@@ -3,3 +3,8 @@ build/
 *.olean
 *.ilean
 *.trace
+
+# Large raw outputs (4-5 MB each: every node repeats its full goal state).
+# Regenerate with `lake exe extract`; to be replaced by a compact schema.
+out/TacticHeavy.json
+out/AIGenerated.json
