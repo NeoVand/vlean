@@ -1,7 +1,7 @@
 /-
 Visual Lean extraction spike.
 
-Usage (from `spike/`):  lake exe extract <file.lean> [out.json] [--tagged]
+Usage (from `spike/`):  lake exe extract <file.lean> [out.json] [--no-tagged]
 
 Elaborates <file.lean> with Lean's own frontend in the project's environment
 (LEAN_PATH as set by `lake exe`), then walks the resulting InfoTrees and writes
@@ -12,8 +12,9 @@ reconstructed: every string is produced by `ppExpr` (or the infoview's
 `goalToInteractive`) in the local and metavariable context that Lean recorded for
 that node. The only heuristic output is marked `heuristic: true`.
 
-`--tagged` additionally emits, for every goal target, the subexpression spans of
-`ppExprTagged` (the infoview's interactive rendering).
+By default every goal target also gets the subexpression spans of `ppExprTagged` (the
+infoview's interactive rendering): `[start, end)` codepoint offsets plus the `SubExpr.Pos`
+of the subterm. `--no-tagged` turns this off.
 -/
 import Lean
 
@@ -675,6 +676,13 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
             let ty ← try some <$> (ppE (← inferType e)) catch _ => pure none
             let hd := (e.consumeMData.getAppFn.constName?).map toString
             let hs ← hypsOf te.lctx san
+            -- keep the holes the source wrote (`?_`, `by …` blocks: synthetic-opaque mvars) as
+            -- holes, instead of showing what later filled them
+            let mctx0 ← getMCtx
+            let holes := (te.expr.collectMVars {}).result.filter fun m =>
+              (mctx0.findDecl? m).any (·.kind.isSyntheticOpaque)
+            modifyMCtx fun mctx => holes.foldl (init := mctx) fun mctx m =>
+              { mctx with eAssignment := mctx.eAssignment.erase m, dAssignment := mctx.dAssignment.erase m }
             let ana ← anatomyOf te.expr [] none (rawArgs? := some te.expr.consumeMData.getAppArgs)
             return (et, ty, hd, hs, ana)
         registerConsts ci ana.2.1
@@ -777,6 +785,8 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let trees := s.commandState.infoState.trees.toArray
   let (_, st) ← (trees.forM (walk none {})).run { tagged }
   let tactics := markReaderLevel st.tactics
+  let nOverrides := st.goals.fold (init := 0) (fun n _ g => n + (g.hypOverrides?.map (·.size) |>.getD 0))
+    + st.terms.foldl (init := 0) (fun n t => n + (t.ctxOverrides?.map (·.size) |>.getD 0))
   let fm := inputCtx.fileMap
   let mut decls := #[]
   let cmdCtxs : Array (Option Range × CommandContextInfo) := trees.filterMap fun
@@ -814,7 +824,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     ("file", toJson path.toString), ("leanVersion", toJson Lean.versionString),
     ("source", toJson input),
     ("stats", Json.mkObj [("goals", toJson st.goals.size), ("hyps", toJson st.hyps.size),
-       ("goalVariants", toJson st.goalVariants), ("hypOverrides", toJson st.hypVariants),
+       ("goalVariants", toJson st.goalVariants), ("hypOverrides", toJson nOverrides),
        ("tacticSteps", toJson tactics.size), ("termSteps", toJson st.terms.size),
        ("diffs", toJson st.diffs.size), ("anatomies", toJson st.anatomies.size)]),
     ("declarations", toJson decls), ("messages", toJson msgs),
@@ -822,23 +832,23 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies),
     ("tacticSteps", toJson tactics), ("termSteps", toJson st.terms)]
-  let summary := s!"{decls.size} decls, {tactics.size} tactic steps, {st.terms.size} term steps, {st.goals.size} goals ({st.goalVariants} variants), {st.hyps.size} hyps ({st.hypVariants} overrides), {st.diffs.size} diffs, {msgs.size} messages"
+  let summary := s!"{decls.size} decls, {tactics.size} tactic steps, {st.terms.size} term steps, {st.goals.size} goals ({st.goalVariants} variants), {st.hyps.size} hyps ({nOverrides} overrides), {st.diffs.size} diffs, {msgs.size} messages"
   let summary := if msgs.any (·.severity == "error") then "ERRORS; " ++ summary else summary
   return (json, summary)
 
 end VLean
 
 unsafe def main (args : List String) : IO UInt32 := do
-  let tagged := args.contains "--tagged"
-  match args.filter (· != "--tagged") with
+  let tagged := !args.contains "--no-tagged"
+  match args.filter (· != "--no-tagged") with
   | [inp] | [inp, _] =>
     initSearchPath (← findSysroot)
     enableInitializersExecution
     let (json, summary) ← VLean.run inp tagged
-    match args.filter (· != "--tagged") with
+    match args.filter (· != "--no-tagged") with
     | [_, o] => IO.FS.writeFile o json; IO.eprintln s!"wrote {o}: {summary}"
     | _ => IO.print json
     return if summary.startsWith "ERRORS" then 2 else 0
   | _ =>
-    IO.eprintln "usage: lake exe extract <file.lean> [out.json] [--tagged]"
+    IO.eprintln "usage: lake exe extract <file.lean> [out.json] [--no-tagged]"
     return 1

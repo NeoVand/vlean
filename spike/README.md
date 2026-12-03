@@ -30,12 +30,13 @@ lake exe extract Bench/AIGenerated.lean out/AIGenerated.json
 Optional checks (Python 3, no dependencies):
 
 ```bash
-python3 tools/dump.py out/Euclid.json --terms   # human-readable steps and goals
-python3 tools/check_links.py out/TacticHeavy.json  # do mvar/fvar ids link up?
+python3 tools/dump.py out/Euclid.json --terms --anatomy   # human-readable steps and goals
+python3 tools/check_links.py out/TacticHeavy.json           # do the ids link up?
 ```
 
 `lake exe extract FILE` with no second argument prints the JSON to stdout. The exit code is
-2 if Lean reported an error in the file.
+2 if Lean reported an error in the file. `--no-tagged` drops the `ppExprTagged` spans of goal
+targets (about 4% of the output).
 
 ## Files
 
@@ -48,52 +49,97 @@ python3 tools/check_links.py out/TacticHeavy.json  # do mvar/fvar ids link up?
 | `Bench/TacticHeavy.lean` | Mathlib's Schröder-Bernstein proof (`schroeder_bernstein_of_rel`), verbatim |
 | `Bench/AIGenerated.lean` | DeepSeek-Prover-V2's proof of miniF2F `induction_sumkexp3eqsumksq` (sum of cubes) |
 | `out/*.json` | extractor output per benchmark |
-| `out/Euclid.txt` | `tools/dump.py --terms` rendering of `out/Euclid.json` |
+| `out/Euclid.txt` | `tools/dump.py --terms --anatomy` rendering of `out/Euclid.json` |
 | `tools/dump.py`, `tools/check_links.py` | reading aids, not part of the extraction |
 
-## JSON schema (brief)
+## JSON schema (brief): `vlean-spike/2`, compact
+
+Each goal, hypothesis, constant signature and step anatomy is stored once, in a table; steps
+refer to it by id. One table entry or array element per line.
 
 ```text
-{ file, leanVersion,
-  declarations: [ { name, kind, range, type, valueConstants[], typeConstants[] } ],
-  tacticSteps:  [ TacticStep ],
-  termSteps:    [ TermStep ],
-  messages:     [ { severity, pos, text } ] }      -- errors, warnings and linter output
+{ schema: "vlean-spike/2", file, leanVersion,
+  source        the whole input file; every `range` slices it (`source[sb:eb]` as UTF-8 bytes)
+  stats         counts
+  declarations: [ { name, kind, range, type, valueConstants[], typeConstants[] } ]
+  messages:     [ { severity, pos: [line, col], text } ]     -- errors, warnings, linter output
+  goals:        { key: Goal }       key = mvar id, or "mvarId#k" if the same mvar was later
+                                    rendered differently (in practice: its case tag changed)
+  hyps:         { fvarId: Hyp }
+  constants:    { name: { type, binders: [[name, binderInfo, type]] } }   -- heads of anatomies
+  constantNames:[ name ]            -- anatomy `constants` are indices into this list
+  anatomies:    [ Anatomy ]
+  diffs:        [ Diff ]
+  fvarAliases:  [ { id, baseId, userName } ]   -- Lean's FVarAliasInfo nodes, as recorded
+  tacticSteps:  [ TacticStep ]
+  termSteps:    [ TermStep ] }
 
-Range = { start: Pos, stop: Pos }
-Pos   = { line (1-based), col (0-based, Unicode codepoints), byte (0-based UTF-8 offset) }
+Range = [startLine, startCol, startByte, stopLine, stopCol, stopByte]
+        lines 1-based; columns 0-based in Unicode codepoints; bytes 0-based UTF-8 offsets
+
+Goal = { mvarId, caseTag?, type, hyps: [fvarId],
+         hypOverrides?: [ { fvarId, userName } | { fvarId, hyp: Hyp } ],
+                  -- where this goal displays a hypothesis differently from the `hyps` table
+                  -- (in practice only the name: `n✝` once a later `n` shadows it)
+         targetSpans?: [ { s, e, tag } ] }   -- ppExprTagged: [s, e) codepoint offsets into
+                                             -- `type`, tag = SubExpr.Pos of that subterm
+Hyp  = { userName (as the infoview shows it, ✝ for inaccessible or shadowed), inaccessible,
+         type, value? (let only), isProp, isInstImplicit, isImplementationDetail, isAuxDecl }
 
 TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in pre-order
-  id                 unique within the file; shared id space with termSteps
-  parentId           nearest emitted ancestor (tactic or term step), or null
-  parentTacticId     nearest TacticInfo ancestor, or null
-  depth              TacticInfo nesting depth
-  range, text        source range and the exact source text of that range
-  original           false if the syntax is synthetic (produced by a macro expansion)
-  kind, elaborator   syntax node kind, and the elaborator that ran
-  goalsBefore[], goalsAfter[]   Goal
-  assigned[]         goalsBefore mvar ids that are assigned in the after-state (worked on)
-  dropped[]          goalsBefore ids missing from goalsAfter but still unassigned (focusing)
-  produced[]         goalsAfter ids not in goalsBefore
-  assignedConstants[]  constants in the term this step assigned to its goals (unsolved
-                       subgoals left as metavariables). For simp this exposes the lemmas used.
+  id, parentId, parentTacticId, depth, range, original, kind, elaborator
+  goalsBefore[], goalsAfter[]   goal keys
+  assigned[]      goalsBefore mvar ids assigned in the after-state (worked on)
+  dropped[]       goalsBefore ids missing from goalsAfter but still unassigned (focusing)
+  produced[]      goalsAfter ids not in goalsBefore
+  anatomy[]       one anatomy index per assigned goal
+  replaces[]      [ { newFVar, oldFVar, basis, heuristic } ]   see below
+  diff?           index into `diffs`, for nodes whose goal list changed
+  isSeqItem       original node whose parent tactic node is tacticSeq1Indented/Bracketed
+  isContainer     has a seq item among its descendants
 
-Goal = { mvarId, caseTag (null if none), type, hyps: [Hyp] }
-Hyp  = { fvarId, userName (inaccessible names end in ✝), inaccessible, type, value (let only),
-         isProp, isInstImplicit, isImplementationDetail, isAuxDecl }
+Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfter, with
+         -- delayed assignments expanded where their goal is already solved, so open goals
+         -- show up as holes
+  goal?          the assigned goal (tactic steps)
+  headKind       const / fvar / mvar / lambda / let / proj / lit / sort / forall / other
+  head?          constant name, fvar id, or (mvar) the goal it stands for
+  lambdaBinders?
+  args[]         { idx, binder (explicit/implicit/instImplicit/strictImplicit/unknown),
+                   kind: newGoal | hole | hyp | bound | term, ref? (mvar or fvar id),
+                   text? (pretty-printed if small, truncated), size,
+                   goals? fvars? (what a term argument contains),
+                   head? headKind? args? (explicit term arguments, broken down 3 levels deep)
+                   lambda? body? (for functions) }
+                 args are omitted for terms over 5000 objects (automation)
+  usedFVars[]    every local the term reads
+  constants[]    indices into constantNames
+  size           distinct objects in the term (sharing-aware)
+  text?          the whole term, if small
+  derived[]      { newFVar, fromFVars[] }: a new hypothesis introduced through a delayed
+                 assignment whose value is built from these fvars (read from the term)
 
-TermStep  -- TermInfo of structural terms: have, let, fun, ⟨..⟩, show, suffices, by, match,
-          -- calc; the direct sub-terms of those (a have's type and value, a fun's body);
-          -- and the top-level term argument of exact, refine, apply, have, obtain, rcases,
-          -- set, use, calc, ...
-  id, parentId, parentTacticId, range, original, text, kind, elaborator
-  expectedType, type   pretty-printed (null if unavailable)
-  headConst            head constant of the elaborated term, if it is a constant application
-  hyps[]               the local context the term was elaborated in (same Hyp shape)
+replaces.basis   proofTerm   new hypothesis's value built from the vanished one (`derived`)
+                 fvarAlias   Lean recorded an FVarAliasInfo
+                 sameName    vanished and new hypothesis share a name (heuristic: true); this
+                             is exactly what the infoview's own diff (`diffHypothesesBundle`) does
+
+Diff = { before: [GoalDiff], after: [GoalDiff] }   -- the infoview's own goal diff
+GoalDiff = { mvarId, inserted?, removed?, type, spans: [{s, e, tag}],
+             hyps: [ { fvarIds, names, inserted?, removed?, type, spans } ] }   (marked only)
+           tag: wasChanged / wasInserted / wasDeleted (after), willChange / ... (before)
+
+TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffices, by, match,
+         -- calc), their direct sub-terms, and the top-level term of exact, refine, apply, ...
+  id, parentId, parentTacticId, range, original, kind, elaborator
+  expectedType, type, headConst
+  ctx[], ctxOverrides?    local context (fvar ids into `hyps`)
+  anatomy                 index; `?_` and `by` holes in the source stay holes
 ```
 
-Ids: `mvarId` and `fvarId` are Lean's internal unique names (`_uniq.N`), stable within one
-extraction run and unique within a file. They are not stable across runs or Lean versions.
+Ids: `mvarId` and `fvarId` are Lean's internal unique names (`_uniq.N`). They are
+deterministic for a given file and toolchain (two runs give byte-identical JSON), not stable
+across edits or Lean versions.
 
 ## Measurements (this container: 4 cores, 15 GB RAM)
 
@@ -105,13 +151,14 @@ deterministic for a given file and toolchain.
 Disk: `spike/.lake` 7.6 GB (Mathlib and dependency sources plus prebuilt oleans), toolchain
 in `~/.elan` 3.1 GB, Mathlib download cache `~/.cache/mathlib` 0.5 GB.
 
-Extraction (`lake exe extract`, warm file cache; peak RSS of the process tree):
+Extraction (`lake exe extract`, warm file cache; peak RSS of the process tree). Schema 2 is
+the compact schema with anatomy, diffs and tagged targets; schema 1 was the first version.
 
-| File | Imports | Tactic steps | Term steps | JSON | Wall | Peak RSS | Plain `lean` on same file |
-|---|---|---|---|---|---|---|---|
-| Euclid | one Mathlib module | 36 | 33 | 0.1 MB | 1.8 s | 1.6 GB | 1.3 s, 1.6 GB |
-| TacticHeavy | one Mathlib module | 434 | 115 | 4.7 MB | 6.6 s | 1.7 GB | 1.5 s, 1.6 GB |
-| AIGenerated | `import Mathlib` | 627 | 141 | 3.8 MB | 12.9 s | 6.6 GB | 4.9 s, 6.5 GB |
+| File | Imports | Tactic steps | Term steps | JSON (schema 1 → 2) | gzip | Wall (1 → 2) | Peak RSS | Plain `lean` |
+|---|---|---|---|---|---|---|---|---|
+| Euclid | one Mathlib module | 36 | 33 | 0.10 → 0.07 MB | 9 KB | 1.8 → 1.6 s | 1.6 GB | 1.3 s |
+| TacticHeavy | one Mathlib module | 434 | 115 | 4.7 → 0.53 MB | 42 KB | 6.6 → 7.2 s | 1.7 GB | 1.5 s |
+| AIGenerated | `import Mathlib` | 627 | 141 | 3.8 → 0.69 MB | 53 KB | 12.9 → 17.0 s | 6.6 GB | 4.9 s |
 
 Memory is dominated by loading the imported `.olean` files (full `import Mathlib` costs about
 6.5 GB of RSS with or without the extractor). Extraction overhead is the pretty-printing of
@@ -134,5 +181,12 @@ See the spike report for the full list. The points a renderer must handle:
   goal) has no node at all.
 * Term-mode proofs have no tactic nodes. Euclid's main proof appears only as term steps.
 * `calc` steps after the first have synthetic ranges spanning the whole `calc`.
-* `simp` does not record its lemmas, but the term it assigned (`assignedConstants`) names them.
+* `simp` does not record its lemmas, but the term it assigned (anatomy `constants`) names them.
   `grind` hides its proof in auxiliary `_proof_N` lemmas.
+* A goal's case tag can change after the goal is created (`case body =>` clears it), so the
+  same mvar id can need two renderings (`goals` keys `id#1`).
+* Shadowed names: the infoview shows an older `n` as `n✝` once a newer `n` exists, so a
+  hypothesis's displayed name depends on the goal (`hypOverrides`).
+* Lean records no link between a hypothesis and its rewritten version. `rw … at h` leaves
+  one in the proof term (`replaces`, basis proofTerm); `subst`, `rcases` and `ring_nf at`
+  do not, and the infoview itself matches by name.
