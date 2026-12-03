@@ -1,0 +1,113 @@
+# Bench/Euclid.lean  (Lean 4.36.0)
+decl theorem Nat.vlean_exists_infinite_primes : ∀ (n : ℕ), ∃ p, n ≤ p ∧ Prime p
+decl theorem Nat.vlean_not_bddAbove_setOfPred_prime : ¬BddAbove {p | Prime p}
+
+== step 29 (parent None, depth 0) 36:74-40:19 Lean.Parser.Term.byTactic
+   by
+     rw [not_bddAbove_iff]
+     intro n
+     obtain ⟨p, hi, hp⟩ := exists_infinite_primes n.succ
+     exact ⟨p, hp, hi⟩
+   before:
+      [_uniq.317]
+        ⊢ ¬BddAbove {p | Prime p}
+   after:  (no goals)
+
+== step 30 (parent 29, depth 1) 36:74-36:76 by
+   by
+   before:
+      [_uniq.317]
+        ⊢ ¬BddAbove {p | Prime p}
+   after:  (no goals)
+
+== step 31 (parent 30, depth 2) 37:2-40:19 Lean.Parser.Tactic.tacticSeq
+   rw [not_bddAbove_iff]
+     intro n
+     obtain ⟨p, hi, hp⟩ := exists_infinite_primes n.succ
+     exact ⟨p, hp, hi⟩
+   before:
+      [_uniq.317]
+        ⊢ ¬BddAbove {p | Prime p}
+   after:  (no goals)
+
+== step 32 (parent 31, depth 3) 37:2-40:19 Lean.Parser.Tactic.tacticSeq1Indented
+   rw [not_bddAbove_iff]
+     intro n
+     obtain ⟨p, hi, hp⟩ := exists_infinite_primes n.succ
+     exact ⟨p, hp, hi⟩
+   before:
+      [_uniq.317]
+        ⊢ ¬BddAbove {p | Prime p}
+   after:  (no goals)
+
+== step 33 (parent 32, depth 4) 37:2-37:23 Lean.Parser.Tactic.rwSeq
+   rw [not_bddAbove_iff]
+   before:
+      [_uniq.317]
+        ⊢ ¬BddAbove {p | Prime p}
+   after:
+      [_uniq.353]
+        ⊢ ∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y
+
+== step 39 (parent 37, depth 9) 37:6-37:22 null
+   not_bddAbove_iff
+   before:
+      [_uniq.317]
+        ⊢ ¬BddAbove {p | Prime p}
+   after:
+      [_uniq.353]
+        ⊢ ∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y
+
+== step 42 (parent 41, depth 9) 37:22-37:23 «]»
+   ]
+   before:
+      [_uniq.353]
+        ⊢ ∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y
+   after:
+      [_uniq.353]
+        ⊢ ∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y
+
+== step 61 (parent 32, depth 4) 38:2-38:9 Lean.Parser.Tactic.intro
+   intro n
+   before:
+      [_uniq.353]
+        ⊢ ∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y
+   after:
+      [_uniq.360]
+        n : ℕ
+        ⊢ ∃ y ∈ {p | Prime p}, n < y
+
+== step 62 (parent 61, depth 5) 38:2-38:9 null
+   intro n
+   before:
+      [_uniq.353]
+        ⊢ ∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y
+   after:
+      [_uniq.360]
+        n : ℕ
+        ⊢ ∃ y ∈ {p | Prime p}, n < y
+
+== step 63 (parent 32, depth 4) 39:2-39:53 Lean.Parser.Tactic.obtain
+   obtain ⟨p, hi, hp⟩ := exists_infinite_primes n.succ
+   before:
+      [_uniq.360]
+        n : ℕ
+        ⊢ ∃ y ∈ {p | Prime p}, n < y
+   after:
+      [_uniq.408]
+        n : ℕ
+        p : ℕ
+        hi : n.succ ≤ p
+        hp : Prime p
+        ⊢ ∃ y ∈ {p | Prime p}, n < y
+
+== step 66 (parent 32, depth 4) 40:2-40:19 Lean.Parser.Tactic.exact
+   exact ⟨p, hp, hi⟩
+   before:
+      [_uniq.408]
+        n : ℕ
+        p : ℕ
+        hi : n.succ ≤ p
+        hp : Prime p
+        ⊢ ∃ y ∈ {p | Prime p}, n < y
+   after:  (no goals)
