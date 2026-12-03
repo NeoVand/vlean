@@ -19,10 +19,10 @@
 ],
 "messages": [],
 "goals": {
-"_uniq.317": {"hyps":["_uniq.316"],"mvarId":"_uniq.317","type":"¬BddAbove {p | Prime p}"},
-"_uniq.353": {"hyps":["_uniq.316"],"mvarId":"_uniq.353","type":"∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y"},
-"_uniq.360": {"hyps":["_uniq.316","_uniq.359"],"mvarId":"_uniq.360","type":"∃ y ∈ {p | Prime p}, n < y"},
-"_uniq.408": {"hyps":["_uniq.316","_uniq.359","_uniq.388","_uniq.406","_uniq.407"],"mvarId":"_uniq.408","type":"∃ y ∈ {p | Prime p}, n < y"}
+"_uniq.317": {"hyps":["_uniq.316"],"mvarId":"_uniq.317","targetSpans":[{"e":12,"s":11,"tag":"/"},{"e":22,"s":21,"tag":"/1/1/1/1/1"},{"e":22,"s":15,"tag":"/1/1/1/1"},{"e":23,"s":10,"tag":"/1/1"},{"e":23,"s":1,"tag":"/1"},{"e":23,"s":0,"tag":"/"}],"type":"¬BddAbove {p | Prime p}"},
+"_uniq.353": {"hyps":["_uniq.316"],"mvarId":"_uniq.353","targetSpans":[{"e":4,"s":3,"tag":"/"},{"e":8,"s":7,"tag":"/0"},{"e":14,"s":13,"tag":"/"},{"e":19,"s":18,"tag":"/0"},{"e":29,"s":28,"tag":"/1/1/1/0/1/0/1/1/1/1"},{"e":29,"s":22,"tag":"/1/1/1/0/1/0/1/1/1"},{"e":30,"s":17,"tag":"/1/1/1/0/1/0/1"},{"e":33,"s":32,"tag":"/1/1/1/1/0/1"},{"e":37,"s":36,"tag":"/1/1/1/1/1"},{"e":37,"s":32,"tag":"/1/1/1/1"},{"e":37,"s":11,"tag":"/1"},{"e":37,"s":0,"tag":"/"}],"type":"∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y"},
+"_uniq.360": {"hyps":["_uniq.316","_uniq.359"],"mvarId":"_uniq.360","targetSpans":[{"e":3,"s":2,"tag":"/"},{"e":8,"s":7,"tag":"/"},{"e":18,"s":17,"tag":"/1/1/0/1/0/1/1/1/1"},{"e":18,"s":11,"tag":"/1/1/0/1/0/1/1/1"},{"e":19,"s":6,"tag":"/1/1/0/1/0/1"},{"e":22,"s":21,"tag":"/1/1/1/0/1"},{"e":26,"s":25,"tag":"/1/1/1/1"},{"e":26,"s":21,"tag":"/1/1/1"},{"e":26,"s":0,"tag":"/"}],"type":"∃ y ∈ {p | Prime p}, n < y"},
+"_uniq.408": {"hyps":["_uniq.316","_uniq.359","_uniq.388","_uniq.406","_uniq.407"],"mvarId":"_uniq.408","targetSpans":[{"e":3,"s":2,"tag":"/"},{"e":8,"s":7,"tag":"/"},{"e":18,"s":17,"tag":"/1/1/0/1/0/1/1/1/1"},{"e":18,"s":11,"tag":"/1/1/0/1/0/1/1/1"},{"e":19,"s":6,"tag":"/1/1/0/1/0/1"},{"e":22,"s":21,"tag":"/1/1/1/0/1"},{"e":26,"s":25,"tag":"/1/1/1/1"},{"e":26,"s":21,"tag":"/1/1/1"},{"e":26,"s":0,"tag":"/"}],"type":"∃ y ∈ {p | Prime p}, n < y"}
 },
 "hyps": {
 "_uniq.17": {"inaccessible":false,"isAuxDecl":true,"isImplementationDetail":true,"isInstImplicit":false,"isProp":true,"type":"∀ (n : ℕ), ∃ p, n ≤ p ∧ Prime p","userName":"vlean_exists_infinite_primes"},
