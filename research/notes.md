@@ -167,6 +167,10 @@ audit would be new.
 
 All within the goal and current scope.
 
+The verdicts below are cautions to test against, not decisions. The user's
+direction (2026-12-03) is to do novel, delightful work and not to worry about
+existing solutions, so bold ideas are pruned by prototype, not by citation.
+
 | Our idea | Verdict | Why |
 |---|---|---|
 | One metaphor at every scale | Dropped | Fit to the question beats uniformity (reports 3, 4). Replace with coordinated views sharing one identity model. |
@@ -188,7 +192,8 @@ New requirements taken on:
 Raised by the research; not acted on.
 
 1. A funded project overlaps ours. Does that change anything for you, once
-   verified?
+   verified? **Answered 2026-12-03: no. We do not worry about existing
+   solutions.**
 2. Hosting a paste-anything service costs hundreds of dollars a month. Start
    with a gallery plus a command people run locally, or host from the start?
 3. Should the judging test in `CLAUDE.md` be widened to check local
