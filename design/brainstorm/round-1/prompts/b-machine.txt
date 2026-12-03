@@ -1,0 +1,17 @@
+A precise, charming cutaway illustration of a small machine, landscape, in the spirit of an exploded technical drawing crossed with a marble run. It presents a mathematical proof as a machine that can be run.
+
+At the top, a title in an elegant serif: "There is always a bigger prime". Under it, smaller: "A proof is a machine. Put in any number n. Out comes a prime p with n ≤ p."
+
+The machine runs left to right. At the far left, an input funnel labelled "n" with a marble marked "5" dropping in. The marble travels along a brass track through three parts in sequence, each a distinct mechanism with a small engraved label and a little display window showing the current value:
+part 1 labelled "factorial", window showing "5! = 120"
+part 2 labelled "add 1", window showing "121"
+part 3 labelled "smallest prime factor", window showing "11"
+At the far right, an output tray labelled "p" holding a marble marked "11".
+
+Hanging above the output tray, two stamped paper tags: one reads "p is prime ✓", the other reads "n ≤ p ✓".
+
+Below the main track, a side chamber drawn with a dashed outline and labelled "Why is n ≤ p?". Inside it a short blocked track with a red stop sign at its end and three small plaques in order: "suppose p ≤ n", "then p divides n! and n! + 1", "so p divides 1: impossible".
+
+At the bottom, a simple slider control labelled "n" set at 5, with tick marks from 0 to 10.
+
+Style: warm off-white paper, fine ink linework, brass and teal accents, soft watercolour shading, the care of a vintage engineering plate with modern clean typography. Mathematics in an elegant serif italic. All text must be spelled exactly as given, sharp and fully legible, with correct mathematical symbols.

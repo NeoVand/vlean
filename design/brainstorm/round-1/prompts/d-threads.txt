@@ -1,0 +1,18 @@
+An elegant information graphic, landscape, that shows a mathematical proof as coloured threads running from left to right, like a woven ribbon diagram or a transit map. Each thread is one thing we know. Where a step of the proof happens, the threads it uses pass through a small round numbered knot, and a new thread begins there.
+
+At the top, a title in an elegant serif: "There is always a bigger prime". Under it, smaller: "Follow a thread to see where each fact is used."
+
+Threads, from top to bottom, each with a neat label at the point where it begins:
+a grey thread labelled "n", starting at the far left edge
+a teal thread labelled "p, the smallest prime factor of n! + 1", starting at knot 1
+a gold thread labelled "p is prime", starting at knot 2
+a coral dashed thread labelled "suppose p ≤ n", starting at knot 3: this one is a what-if
+a violet thread labelled "p divides n!", starting at knot 4
+a violet thread labelled "p divides 1", starting at knot 5
+a green thread labelled "n ≤ p", starting at knot 6
+
+The grey thread feeds knot 1. The teal thread feeds knots 2, 4 and 5. The coral dashed thread feeds knot 4. The violet threads and the gold thread meet at knot 6, where the coral dashed thread ends in a small red cross: the what-if is impossible. At the far right, a final knot marked with a star gathers the teal, gold and green threads into a rounded box that reads: "a prime p with n ≤ p".
+
+The gold thread is shown highlighted, slightly thicker and glowing, with a small tooltip beside it: "used twice: to break the what-if, and in the answer".
+
+Style: off-white background, smooth flowing curves, soft rounded line ends, a calm confident palette, beautiful spacing, the polish of a museum wall graphic. Labels in a clean sans-serif, mathematics in an elegant serif italic. All text must be spelled exactly as given, sharp and fully legible, with correct mathematical symbols.

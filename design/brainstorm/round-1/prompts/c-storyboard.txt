@@ -1,0 +1,13 @@
+A five-panel storyboard, landscape, laid out as one row of five equal panels, explaining a mathematical proof like a clean modern comic. Ligne claire style, restrained palette of ink blue, warm yellow and off-white, with one accent of red.
+
+Above the panels, a title in an elegant serif: "There is always a bigger prime".
+
+Every panel shows the same tidy wooden workbench seen from above. On the bench lie labelled index cards: these are the things we have. Pinned at the top right corner of each panel is a small yellow note: this is what we still want. The same cards stay in the same places from panel to panel, and each new card is the only thing that changes.
+
+Panel 1. Cards on bench: "n". Pinned note: "want: a prime p with n ≤ p". Caption below: "Someone hands us a number n."
+Panel 2. Cards: "n", and a new card "p". Same pinned note. Caption: "We build n! + 1 and take its smallest prime factor. Call it p."
+Panel 3. Cards: "n", "p", and a new card "p is prime ✓". Pinned note now reads: "want: n ≤ p". Caption: "p is prime. Half done."
+Panel 4. The bench is tinted pale red, as a what-if. Cards: "n", "p", "p is prime ✓", and a new card "suppose p ≤ n" with a bold red cross through it. Caption: "Could p ≤ n? Then p divides n! and n! + 1, so p divides 1. Impossible."
+Panel 5. Cards: "n", "p", "p is prime ✓", and a new card "n ≤ p ✓". The pinned note is stamped "done". Caption: "So n ≤ p. There is always a bigger prime."
+
+Between panels, a small arrow in the gutter. Generous margins, calm composition, hand-drawn warmth with exact, careful lettering. Mathematics in an elegant serif italic. All text must be spelled exactly as given, sharp and fully legible, with correct mathematical symbols.
