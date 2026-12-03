@@ -196,12 +196,64 @@ Raised by the research; not acted on.
 4. Three features the research argues for and the scope excludes: an axiom
    and trust view, reader prompts, an AI or authored narrative.
 
-## To verify against primary sources
+## Verified against primary sources
 
-- The funded Visual Proof Environment: who, what exactly, any code or demo.
-- What Proof Atlas, Lean-TUI and Paperproof actually show, and whether any
-  takes pasted Lean with no setup.
-- Explorable Proofs and its 16-person study.
-- Whether Massot and Miller's informal rendering is public.
-- AXLE's terms and limits.
-- Whether any existing tool classifies steps by their effect on the state.
+Checked 2026-12-03 by going to project pages, repositories and funder pages.
+
+**Corrections to the reports**
+- Explorable Proofs is not from Avigad's group. Its authors are at Penn,
+  Brown, CMU and Buffalo, and it uses LLMs to generate the Lean and link the
+  prose. Its 16-person study compared against a written proof plus a chatbot.
+- The "Core Grant" label on the funded project could not be confirmed.
+
+**The funded project is real and has shipped nothing yet.** "A Visual Proof
+Environment for Understanding AI-Generated Mathematics" is among the AI for
+Math Fund's 2026 winners. Matthew Colbrook and Miles Cranmer, Cambridge. The
+public description: in-browser Lean, a multi-zoom visual interface, an LLM
+engine proposing type-checked lemma decompositions, a web app and a VS Code
+companion, and a pre-registered comprehension study. No code, demo, paper,
+timeline or award amount is public.
+
+**A paste-Lean visual tool already exists: Formality** (elanroth/Formality,
+first commits November 2026, labelled experimental). Paste Lean, name a
+theorem, and Lean 4.33 runs in the browser as WebAssembly with a subset of
+Mathlib. It draws the elaborated proof term as a tree of coloured bars with no
+formulas on them; a 16-line proof yields 247 bars. No AI. It shows neither
+tactic steps nor goal states. So the paste-and-see interaction is not new; a
+readable result still is.
+
+**What the nearest views actually show**
+- Paperproof (active, VS Code only): hypotheses and goals in nested boxes,
+  from the InfoTree. Tactic proofs only; it states it cannot render term
+  proofs. Its web playground converts plain-language text with an LLM and does
+  not read Lean.
+- Lean-TUI (terminal, launched January 2026): a Paperproof-inspired tableau
+  that repeats the full hypothesis list in every box, a before/after diff, and
+  a rule-based data-flow view for term-mode code. No AI. One Lean version per
+  build.
+- Proof Atlas: a hand-built artifact for a single proof, not a tool.
+- Massot and Miller's informal rendering: slides only; no public code or demo.
+- Axiom's Stacks reader: Lean source beside the LaTeX; no goal states.
+- VisualProof, Palomar, LeanArchitect, Verso Blueprint: declaration-level or
+  trust-level; none shows the inside of a proof.
+- Lean Workbench: in beta with no public address.
+
+**AXLE is public.** Axiom's hosted Lean service answered an anonymous request
+and returns the goal at the end of each line as flat text, for Lean 4.21 to
+4.37 with Mathlib. No pricing or terms were found. It does not return the
+tree, ids or term data our views need.
+
+**Where that leaves originality.** Among the tools checked, none classifies
+steps by their effect, shows only what changed, folds a proof to exact claims,
+or reads tactic and term proofs in one view. Each neighbour shows either the
+whole state at every step or the raw shape of the proof term. This is a
+statement about what was found, not a proof that nothing else exists.
+
+**Effect on the questions for the user**
+- Question 1: the overlap is real in ambition and puts an LLM at the core,
+  which we deliberately do not. Nothing of theirs can be compared yet.
+- Question 2 gains a third option. Formality shows Lean can run in the
+  reader's browser, which removes both the server bill and the need to
+  sandbox other people's code. Costs: a large download, one pinned Lean
+  version, and only part of Mathlib. Whether our extractor runs that way
+  needs a first-hand test.
