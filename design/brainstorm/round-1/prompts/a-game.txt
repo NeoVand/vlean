@@ -1,0 +1,16 @@
+A beautifully designed app interface, landscape, that presents a mathematical proof as a two-player game.
+
+At the top, a title in an elegant serif: "There is always a bigger prime". Under it, smaller: "For every number n, there is a prime p with n ≤ p."
+
+The screen is arranged like a board game seen from above. The left side belongs to a player labelled "Challenger", in warm coral. The right side belongs to a player labelled "Prover", in deep teal. Six move cards are laid out in order from top to bottom, each sitting on the side of the player who made the move, joined by a thin winding line and numbered 1 to 6. The text on the cards, exactly:
+
+1, Challenger: "Here is a number: n"
+2, Prover: "I build p, the smallest prime factor of n! + 1"
+3, Prover, with a small green check mark: "p is prime"
+4, Challenger: "But suppose p ≤ n"
+5, Prover: "Then p divides n! and p divides n! + 1, so p divides 1"
+6, Prover, highlighted in gold: "A prime cannot divide 1. Contradiction. So n ≤ p."
+
+At the bottom centre, a small strip: "Prover wins, whatever n is."
+
+Style: refined, modern and playful without being childish. Soft paper-white background, generous whitespace, flat vector illustration with subtle soft shadows, tactile cards with rounded corners. Mathematics set in an elegant serif italic, labels in a clean sans-serif. High-end editorial product design. All text must be spelled exactly as given, sharp and fully legible, with correct mathematical symbols.

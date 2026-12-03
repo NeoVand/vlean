@@ -1,0 +1,17 @@
+A screenshot of a beautifully designed interactive web page, landscape, that lets a reader explore a mathematical proof by trying their own number. Calm, editorial, lots of whitespace, like the finest explorable explanation.
+
+At the top left, a title in an elegant serif: "There is always a bigger prime". Under it: "For every number n, there is a prime p with n ≤ p."
+
+Just under the title, a large friendly control: the text "Try it: n =" followed by a big draggable number "5" with small left and right arrows, and a horizontal slider beneath it.
+
+The main column lists the proof as four numbered steps. In each step, the live values for the chosen number appear as small rounded coloured chips set into the sentence:
+1. "Build n! + 1." with a chip reading "5! + 1 = 121"
+2. "Take its smallest prime factor and call it p." with a chip reading "p = 11"
+3. "p is prime." with a small green check mark
+4. "n ≤ p." with a chip reading "5 ≤ 11" and a small disclosure triangle, opened, revealing an indented paler block titled "Why?" with three short lines: "Suppose p ≤ n.", "Then p divides n! and n! + 1, so p divides 1.", "No prime divides 1."
+
+In the right margin, a narrow column headed "For other numbers" showing a small neat table with two columns headed "n" and "p" and five rows: "3" and "7", "4" and "5", "5" and "11", "6" and "7", "7" and "71". The row for 5 is highlighted.
+
+At the bottom, small grey monospace text: "theorem exists_infinite_primes (n : ℕ) : ∃ p, n ≤ p ∧ Prime p".
+
+Style: warm white page, one accent colour of deep teal with a gold highlight, refined serif body text, clean sans-serif for controls, subtle soft shadows on the chips and slider. All text must be spelled exactly as given, sharp and fully legible, with correct mathematical symbols.

@@ -1,0 +1,13 @@
+A serene, imaginative illustration, landscape, that shows a mathematical proof as worlds inside worlds. Each world is a soft translucent bubble or glass dome holding the things that are true there. A what-if is a smaller world inside, tinted a different colour, and when the what-if turns out to be impossible that inner world visibly cracks.
+
+At the top, a title in an elegant serif: "There is always a bigger prime". Under it, smaller: "A what-if is a world. This one cannot exist."
+
+The large outer world is a pale blue dome labelled on its rim "any number n". Floating inside it are three softly glowing labelled tokens: "n", "p, the smallest prime factor of n! + 1", and "p is prime".
+
+Inside the outer world sits a smaller inner world, a rose-tinted dome labelled on its rim "what if p ≤ n ?". Inside the inner dome float two tokens: "p divides n!" and "p divides 1". A clean bright crack runs across the rose dome, and beside the crack a small label reads: "no prime divides 1".
+
+From the cracked inner world a thin golden arrow leads back out into the outer world to a new green token labelled "so n ≤ p".
+
+At the bottom right of the outer world, a rounded plaque gathers the result: "a prime p with n ≤ p".
+
+Style: luminous and calm, soft gradients, delicate glass refraction, gentle depth, the feel of a beautifully art-directed science picture book for adults. Off-white background. Labels in a clean sans-serif, mathematics in an elegant serif italic. All text must be spelled exactly as given, sharp and fully legible, with correct mathematical symbols.
