@@ -286,3 +286,35 @@ Controls:
 Not polish, sent to the round that reads the new data: with the Typeset lens
 on, the claim drawn through its shape, the strip of what is still to show,
 and the sentences of rows stay in the plain form.
+
+### Found by the first reading test, for round 3
+
+From `reading-test-results.md` (a stand-in reader, two pages). Rules first.
+
+- **A triangle means fold or unfold, and nothing else.** The mark of a step
+  that reaches the goal by a fact ("By") is an arrow with a shaft.
+- **Nothing in the board is cut.** A formula there breaks by the rules
+  above, with the Typeset lens on as well. Only the one-line strip may end
+  in an ellipsis, because the board has the whole of it.
+- **A card stays inside the window** and never covers the line the pointer
+  is on. A statement in a card breaks by the same rules as anywhere.
+- **A control that would change nothing is not shown.**
+- **A sign of ours answers for itself where it stands**: a mark, the grey of
+  an unused fact, the gold diamond, `⊢`, a count such as "to say it: 105".
+  Pointing at it or reaching it by keyboard gives its one sentence, the same
+  sentence the "?" panel has.
+- **Turning a lens on or off moves nothing but what the lens draws.** Going
+  back in the browser returns to the place and the step one left.
+
+Defects:
+
+36. The "By" mark is a triangle and is pressed as a fold.
+37. With Typeset on, a long fact and the closed goal fade out at the board's
+    edge.
+38. A card's statement is cut at the column's edge (`a :: / bs)`); a card
+    opens below the window's foot; a card for a number stays over the words
+    being read.
+39. "shape" is shown on statements where it changes nothing.
+40. Turning Threads on shifts the page sideways. Back returns to a
+    half-scrolled page.
+41. No card on our own signs.
