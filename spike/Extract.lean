@@ -283,15 +283,29 @@ unsafe def notationIdUnsafe : CoreM Nat := do
 
 @[implemented_by notationIdUnsafe] opaque notationId : CoreM Nat
 
+/-- The set of constants: interned by the identity of the map of the file's own constants (kept
+alive with its id, as for `notationId`). The file only adds constants, so equal ids mean the
+same constants. -/
+initialize constantsIntern : IO.Ref (Std.HashMap USize (Nat × NonScalar)) ← IO.mkRef {}
+
+unsafe def constantsIdUnsafe : CoreM Nat := do
+  let m : NonScalar := unsafeCast (← getEnv).constants.map₂
+  let a := ptrAddrUnsafe m
+  if let some (i, _) := (← constantsIntern.get)[a]? then return i
+  let i := (← constantsIntern.get).size
+  constantsIntern.modify (·.insert a (i, m))
+  return i
+
+@[implemented_by constantsIdUnsafe] opaque constantsId : CoreM Nat
+
 /-- The options, the current namespace, the open namespaces and the notation in force: how a
 constant's name is printed (`instPreorder` or `Real.instPreorder`) depends on the namespaces,
 whether `Fintype.card α` prints as a file's `‖α‖` on the notation; every print cache key holds
 all four. -/
 def printOptsKey : MetaM String := do
-  -- round 10: and the constants declared so far in the file. Whether `DualBases.coeffs` prints
-  -- as `coeffs` depends on which constants exist (a later declaration can make the short name
-  -- ambiguous); the file only adds constants, so their number names the set
-  return s!"{← getOptions}|{← getCurrNamespace}|{(← getOpenDecls).map toString}|{← notationId}|{(← getEnv).constants.map₂.size}"
+  -- round 10: and the constants declared so far. Whether `DualBases.coeffs` prints as `coeffs`
+  -- depends on which constants exist (a later declaration can make the short name ambiguous)
+  return s!"{← getOptions}|{← getCurrNamespace}|{(← getOpenDecls).map toString}|{← notationId}|{← constantsId}"
 
 /-- `env` with the scoped states (notation, scoped instances, attributes, …) of `scope`: the
 environment of a declaration's own scope, with everything declared later in the file. -/

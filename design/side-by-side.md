@@ -278,6 +278,19 @@ forward proof (a tall left lane) looks different from a backward one (a
 tall right lane fed from the left). It is the subject of the tutorial's
 third chapter, drawn.
 
+**Judged on six proofs, 2026-12-04.** It tells the reader something the
+two columns do not on `le_three_steps` (what is left to prove shrinks,
+row by row, fed from the left), on Euclid (the claim n ≤ p opens on the
+right, runs to a contradiction and crosses to the left) and on √2 (the
+"if and only if" forks into two directions side by side, each ending in
+"Nothing left"). On Cantor it is correct and adds little. On Bertrand
+(27 rows, four columns) and the IMO lemma (74 rows, twelve columns) it
+does not read. So: it is drawn **after a proof's last step** (the reader
+has read the steps; the picture shows the whole movement), and only when
+the proof has 3 to 30 rows and at most 3 columns of "left to prove" (2 on
+a narrow screen). For larger proofs nothing is drawn until the folds
+below exist.
+
 What we expect to be hard: a proof of eighty steps. The folds we would
 try: a run of steps that only pass the goal on becomes one row; a claim's
 inside folds into its box.
