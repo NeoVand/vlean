@@ -52,23 +52,24 @@ function fitsInside(part: number[][], whole: number[][]): boolean {
 /**
  * Area colours. One per library area, the same on every page, chosen to sit
  * with the app's paper and ink and to stay apart from its gold (the statement's
- * part). Where the shelf's cloth names the same area, the same colour.
+ * part). Where the shelf's cloth names the same area, the same colour. The
+ * values are tokens in `app.css`, each with a light and a dark value.
  */
 export const AREA_COLOURS: Record<string, string> = {
-	'Lean core': '#8a8f8c',
-	'Mathlib.Algebra': '#7a5b3c',
-	'Mathlib.Order': '#3f5f7a',
-	'Mathlib.Data': '#94677a',
-	'Mathlib.Topology': '#5b7a6a',
-	'Mathlib.Analysis': '#a0624f',
-	'Mathlib.Basic': '#6c6f8f',
-	'Mathlib.Logic': '#4b4f56',
-	'Mathlib.NumberTheory': '#34465e',
-	'Mathlib.SetTheory': '#6a5c52',
-	'Mathlib.MeasureTheory': '#5a3f4d',
-	'this file': '#14312f'
+	'Lean core': 'var(--area-core)',
+	'Mathlib.Algebra': 'var(--area-algebra)',
+	'Mathlib.Order': 'var(--area-order)',
+	'Mathlib.Data': 'var(--area-data)',
+	'Mathlib.Topology': 'var(--area-topology)',
+	'Mathlib.Analysis': 'var(--area-analysis)',
+	'Mathlib.Basic': 'var(--area-basic)',
+	'Mathlib.Logic': 'var(--area-logic)',
+	'Mathlib.NumberTheory': 'var(--area-number-theory)',
+	'Mathlib.SetTheory': 'var(--area-set-theory)',
+	'Mathlib.MeasureTheory': 'var(--area-measure-theory)',
+	'this file': 'var(--area-this-file)'
 };
-export const OTHER_COLOUR = '#cfc8b6';
+export const OTHER_COLOUR = 'var(--area-other)';
 export const OTHER = 'other';
 /** The declaration's own file: always named, it holds the top of the tower. */
 export const THIS_FILE = 'this file';

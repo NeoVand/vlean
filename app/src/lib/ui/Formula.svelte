@@ -381,8 +381,8 @@
 	}
 	.pc.on,
 	.typeset :global(.pc.on) {
-		background: rgb(31 111 107 / 0.1);
-		box-shadow: 0 0 0 1px rgb(31 111 107 / 0.25);
+		background: color-mix(in srgb, var(--teal) 10%, transparent);
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--teal) 25%, transparent);
 		border-radius: 2px;
 	}
 	.pc.same {
@@ -474,7 +474,7 @@
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
 		border-radius: 8px;
-		box-shadow: 0 8px 24px rgb(20 49 47 / 0.12);
+		box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 12%, transparent);
 		font-family: var(--serif);
 		font-size: 0.95rem;
 		line-height: 1.4rem;

@@ -348,8 +348,8 @@ lake exe extract Path/To/File.lean out/File.json</code
 		align-items: flex-end;
 		gap: 3px;
 		height: 300px;
-		border-bottom: 7px solid #d9ccb2;
-		box-shadow: 0 1px 0 #c7b899;
+		border-bottom: 7px solid var(--plank);
+		box-shadow: 0 1px 0 var(--plank-edge);
 	}
 	.slot {
 		position: relative;
@@ -369,23 +369,23 @@ lake exe extract Path/To/File.lean out/File.json</code
 			linear-gradient(
 				to bottom,
 				transparent 18px,
-				rgb(255 255 255 / 0.22) 18px 20px,
+				rgb(from var(--sheen) r g b / 0.22) 18px 20px,
 				transparent 20px 24px,
-				rgb(255 255 255 / 0.22) 24px 25px,
+				rgb(from var(--sheen) r g b / 0.22) 24px 25px,
 				transparent 25px calc(100% - 25px),
-				rgb(255 255 255 / 0.22) calc(100% - 25px) calc(100% - 24px),
+				rgb(from var(--sheen) r g b / 0.22) calc(100% - 25px) calc(100% - 24px),
 				transparent calc(100% - 24px)
 			),
 			linear-gradient(
 				to right,
-				rgb(0 0 0 / 0.18),
-				rgb(255 255 255 / 0.07) 22%,
-				rgb(255 255 255 / 0.1) 50%,
-				rgb(0 0 0 / 0.05) 80%,
-				rgb(0 0 0 / 0.22)
+				rgb(from var(--shade) r g b / 0.18),
+				rgb(from var(--sheen) r g b / 0.07) 22%,
+				rgb(from var(--sheen) r g b / 0.1) 50%,
+				rgb(from var(--shade) r g b / 0.05) 80%,
+				rgb(from var(--shade) r g b / 0.22)
 			),
 			var(--cloth);
-		color: #f6efe0;
+		color: var(--cloth-text);
 		text-decoration: none;
 		transition:
 			translate 180ms ease,
@@ -398,8 +398,8 @@ lake exe extract Path/To/File.lean out/File.json</code
 	.pulled .book {
 		translate: 0 -16px;
 		box-shadow:
-			0 10px 18px rgb(20 49 47 / 0.22),
-			0 0 0 1px rgb(0 0 0 / 0.08);
+			0 10px 18px color-mix(in srgb, var(--shadow) 22%, transparent),
+			0 0 0 1px rgb(from var(--shade) r g b / 0.08);
 	}
 	.title {
 		writing-mode: vertical-rl;
@@ -465,8 +465,8 @@ lake exe extract Path/To/File.lean out/File.json</code
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
 		gap: 0.6rem;
-		border-bottom: 7px solid #d9ccb2;
-		box-shadow: 0 1px 0 #c7b899;
+		border-bottom: 7px solid var(--plank);
+		box-shadow: 0 1px 0 var(--plank-edge);
 	}
 	.volume {
 		display: grid;
@@ -484,12 +484,12 @@ lake exe extract Path/To/File.lean out/File.json</code
 		background:
 			linear-gradient(
 				to bottom,
-				rgb(255 255 255 / 0.16) 0 2px,
+				rgb(from var(--sheen) r g b / 0.16) 0 2px,
 				transparent 2px calc(100% - 2px),
-				rgb(0 0 0 / 0.18) calc(100% - 2px)
+				rgb(from var(--shade) r g b / 0.18) calc(100% - 2px)
 			),
-			#2f4a46;
-		color: #f6efe0;
+			var(--cloth-key);
+		color: var(--cloth-text);
 		text-decoration: none;
 		transition: translate 150ms ease;
 	}
@@ -564,7 +564,7 @@ lake exe extract Path/To/File.lean out/File.json</code
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
 		border-radius: 10px;
-		box-shadow: 0 14px 36px rgb(20 49 47 / 0.16);
+		box-shadow: 0 14px 36px color-mix(in srgb, var(--shadow) 16%, transparent);
 	}
 	.late .book-card {
 		left: auto;
@@ -614,7 +614,7 @@ lake exe extract Path/To/File.lean out/File.json</code
 		text-decoration: none;
 	}
 	.read:hover {
-		background: #1f4744;
+		background: var(--read-hover);
 	}
 	.read:focus-visible {
 		outline: 2px solid var(--ink);
@@ -737,16 +737,16 @@ lake exe extract Path/To/File.lean out/File.json</code
 				linear-gradient(
 					to right,
 					transparent 14px,
-					rgb(255 255 255 / 0.22) 14px 16px,
+					rgb(from var(--sheen) r g b / 0.22) 14px 16px,
 					transparent 16px calc(100% - 16px),
-					rgb(255 255 255 / 0.22) calc(100% - 16px) calc(100% - 14px),
+					rgb(from var(--sheen) r g b / 0.22) calc(100% - 16px) calc(100% - 14px),
 					transparent calc(100% - 14px)
 				),
 				linear-gradient(
 					to bottom,
-					rgb(255 255 255 / 0.08),
-					rgb(255 255 255 / 0.02) 50%,
-					rgb(0 0 0 / 0.2)
+					rgb(from var(--sheen) r g b / 0.08),
+					rgb(from var(--sheen) r g b / 0.02) 50%,
+					rgb(from var(--shade) r g b / 0.2)
 				),
 				var(--cloth);
 			border-radius: 2px;
@@ -797,7 +797,7 @@ lake exe extract Path/To/File.lean out/File.json</code
 			top: calc(var(--flat) / 2);
 			left: auto;
 			right: 0.5rem;
-			color: #f6efe0;
+			color: var(--cloth-text);
 		}
 	}
 </style>

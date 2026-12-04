@@ -59,7 +59,8 @@
 	const mid = (i: number) => (geo.y[i] ?? 0) + (geo.h[i] ?? 0) / 2;
 	const tx = (lane: number) => cols - 3 - lane * LANE;
 
-	const FILL = { result: '#fffdf8', cast: '#ece8dc', other: '#f4f1ea' };
+	/** By kind, with the list's own tints: results in the threads' teal, the cast's grey-green, the rest paper. */
+	const FILL = { result: 'var(--teal-bg)', cast: 'var(--cast-bg)', other: 'var(--paper-2)' };
 
 	function indexAt(y: number): number {
 		for (let i = 0; i < blocks.length; i++) if (y < geo.y[i] + geo.h[i] + 0.5) return i;
@@ -159,11 +160,11 @@
 					y1={mid(s.from)}
 					x2={x}
 					y2={mid(s.to)}
-					stroke={on ? 'var(--gold)' : '#8fb3af'}
+					stroke={on ? 'var(--gold)' : 'var(--thread-rest)'}
 					stroke-width={on ? 1.6 : 0.8}
 					opacity={on ? 1 : lit.size ? 0.3 : 0.7}
 				/>
-				<circle cx={x} cy={mid(s.from)} r="1.2" fill={on ? 'var(--gold)' : '#8fb3af'} />
+				<circle cx={x} cy={mid(s.from)} r="1.2" fill={on ? 'var(--gold)' : 'var(--thread-rest)'} />
 			{/each}
 			{#each blocks as b, i (b.name)}
 				<rect
@@ -172,7 +173,7 @@
 					width={Math.max(width - cols, 2)}
 					height={Math.max(geo.h[i], 0.6)}
 					fill={glow?.has(i) ? 'var(--gold-bg)' : FILL[b.role]}
-					stroke={b.role === 'result' ? '#c9c0ac' : 'none'}
+					stroke={b.role === 'result' ? 'var(--result-edge)' : 'none'}
 					stroke-width="0.6"
 					rx={geo.h[i] >= 4 ? 1 : 0}
 				/>
@@ -205,7 +206,7 @@
 		cursor: pointer;
 	}
 	.frame {
-		fill: rgb(20 49 47 / 0.05);
+		fill: color-mix(in srgb, var(--ink) 5%, transparent);
 		stroke: var(--ink-2);
 		stroke-width: 1;
 		transition:

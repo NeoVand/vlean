@@ -2,20 +2,25 @@
  * Book cloth for the shelf: one quiet colour per library area. The palette is
  * its own (dark, dusty bindings) and does not reuse the reader's proof colours
  * (teal, gold, coral, violet, green), so a colour on the shelf never reads as
- * a move or a thread.
+ * a move or a thread. The values are tokens in `app.css`, with a dark set.
  */
 const CLOTH: Record<string, string> = {
-	NumberTheory: '#34465e', // navy
-	Archive: '#6b3a3a', // oxblood
-	Algebra: '#7a5b3c', // saddle brown
-	Logic: '#4b4f56', // slate
-	SetTheory: '#6a5c52', // taupe
-	FieldTheory: '#4a4c6a', // indigo slate
-	Data: '#8a7150', // tan
-	MeasureTheory: '#5a3f4d' // mulberry
+	NumberTheory: 'var(--cloth-navy)', // navy
+	Archive: 'var(--cloth-oxblood)', // oxblood
+	Algebra: 'var(--cloth-brown)', // saddle brown
+	Logic: 'var(--cloth-slate)', // slate
+	SetTheory: 'var(--cloth-taupe)', // taupe
+	FieldTheory: 'var(--cloth-indigo)', // indigo slate
+	Data: 'var(--cloth-tan)', // tan
+	MeasureTheory: 'var(--cloth-mulberry)' // mulberry
 };
 
-const SPARE = ['#55584a', '#70584a', '#3f4b55', '#665a3e'];
+const SPARE = [
+	'var(--cloth-spare-1)',
+	'var(--cloth-spare-2)',
+	'var(--cloth-spare-3)',
+	'var(--cloth-spare-4)'
+];
 
 export function clothOf(area: string): string {
 	if (CLOTH[area]) return CLOTH[area];

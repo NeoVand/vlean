@@ -158,7 +158,7 @@
 		font-size: 0.84em;
 		padding: 0 0.2em;
 		border-radius: 3px;
-		background: #f1eee6;
+		background: var(--code-bg);
 		color: var(--ink);
 	}
 	code.name {

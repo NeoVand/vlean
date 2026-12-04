@@ -517,7 +517,7 @@
 		position: absolute;
 		left: 0;
 		right: 0;
-		background: rgb(20 49 47 / 0.045);
+		background: color-mix(in srgb, var(--ink) 4.5%, transparent);
 		border-radius: 4px;
 	}
 	.band-label {
@@ -686,7 +686,7 @@
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
 		border-radius: 6px;
-		box-shadow: 0 6px 18px rgb(20 49 47 / 0.12);
+		box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow) 12%, transparent);
 		white-space: nowrap;
 		color: var(--ink);
 	}

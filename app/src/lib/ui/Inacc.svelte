@@ -72,7 +72,7 @@
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
 		border-radius: 6px;
-		box-shadow: 0 8px 24px rgb(20 49 47 / 0.12);
+		box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 12%, transparent);
 		font-family: var(--sans);
 		font-size: 0.85rem;
 		line-height: 1.35;

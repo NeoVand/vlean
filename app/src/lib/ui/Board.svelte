@@ -8,7 +8,7 @@
 	import { fade } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Board, BoardFact, BoardGoal } from '#lib/derive/index.js';
-	import { WORDS, addressOf, sourceText } from '#lib/derive/index.js';
+	import { WORDS, addressOf, sourceText, stateAddress } from '#lib/derive/index.js';
 	import { castOf } from '#lib/derive/stage/index.js';
 	import { stagesAfter } from '#lib/derive/stage/replay.js';
 	import Cast from './Cast.svelte';
@@ -64,7 +64,7 @@
 	const cast = $derived(goal && byObject ? castOf(goal) : null);
 	const stage = $derived(
 		withStage && goal && lens.stage && typed
-			? (stagesAfter(reader.model, board.row).get(goal.key) ?? null)
+			? (stagesAfter(reader.model, board.row, board.at?.state).get(goal.key) ?? null)
 			: null
 	);
 	/** A long target with a logical shape is shown as its shape (one switch away from Lean's text). */
@@ -76,7 +76,9 @@
 			? g.targetSkeleton
 			: null;
 	});
-	const key = $derived(board.row?.id ?? 'start');
+	const key = $derived(
+		`${board.row?.id ?? 'start'}${board.at ? `@${board.at.state.step}:${board.at.state.side}` : ''}`
+	);
 
 	const granted = $derived.by(() => {
 		if (!goal) return { shown: [] as BoardFact[], hidden: 0 };
@@ -101,7 +103,7 @@
 		if (!row) return;
 		const text =
 			which === 'link'
-				? `${location.origin}${location.pathname}#${addressOf(row) ?? ''}`
+				? `${location.origin}${location.pathname}${location.search}#${(board.at ? stateAddress(reader.model, board.at.state) : addressOf(row)) ?? ''}`
 				: sourceText(reader.model, row);
 		try {
 			await navigator.clipboard.writeText(text);
@@ -126,7 +128,16 @@
 
 <div class="board" aria-live="polite">
 	<div class="move">
-		{#if board.row}
+		{#if board.at}
+			<!-- a state inside the row: the rule it follows (or precedes), as the author wrote it -->
+			<span class="label">{board.at.state.side === 'after' ? WORDS.after : WORDS.before}</span>
+			<span class="phrase">
+				<code class="code">{board.at.text}</code>
+				{#if board.row}<span class="word">{WORDS.inRow}</span>{#if board.row.role === 'step'}<Mark
+							move={board.row.move}
+						/>{/if}{/if}
+			</span>
+		{:else if board.row}
 			<span class="label">{WORDS.after}</span>
 			<span class="phrase">
 				{#if board.row.role === 'step'}<Mark move={board.row.move} />{/if}
@@ -351,8 +362,8 @@
 	.case {
 		font-family: var(--mono);
 		font-size: 0.7rem;
-		color: #8a4f12;
-		background: #fbe9d4;
+		color: var(--case-ink);
+		background: var(--case-bg);
 		border-radius: 4px;
 		padding: 0 0.35rem;
 		margin-right: 0.35rem;

@@ -75,7 +75,7 @@
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
 		border-radius: 8px;
-		box-shadow: 0 10px 30px rgb(20 49 47 / 0.12);
+		box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 12%, transparent);
 		font-family: var(--sans);
 		font-size: 0.9rem;
 		color: var(--ink);

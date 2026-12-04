@@ -12,6 +12,8 @@
 		namespacesOf,
 		termIndex,
 		rowAtAddress,
+		lineAtAddress,
+		stateAddress,
 		weave,
 		type FactLine,
 		type FindEntry,
@@ -103,7 +105,9 @@
 		const typed = [...g.objects, ...g.facts, { type: g.target }].some(
 			(l) => (l.type.terms?.length ?? 0) > 0
 		);
-		return typed ? (stagesAfter(reader.model, reader.board.row).get(g.key) ?? null) : null;
+		return typed
+			? (stagesAfter(reader.model, reader.board.row, reader.board.at?.state).get(g.key) ?? null)
+			: null;
 	});
 	/** The sticky bar's height: the band sticks right under it. */
 	let barH = $state(0);
@@ -150,12 +154,30 @@
 		const hash = location.hash.slice(1);
 		if (!hash) return;
 		const row = rowAtAddress(r.model, hash);
-		if (row) void jump(row.id, false);
+		if (row) {
+			void jump(row.id, false);
+			return;
+		}
+		// an address inside a row's brackets: the row, at that line of its chain
+		const at = lineAtAddress(r.model, hash);
+		if (at) {
+			r.reveal(at.row.id);
+			r.selectLine(at.row.id, at.ref);
+			void tick().then(() => {
+				const el = document.querySelector(
+					`[data-row="${CSS.escape(at.row.id)}"] [data-chain-line="${at.ref.line}"]`
+				);
+				el?.scrollIntoView({ block: 'center' });
+				rowEl(at.row.id)?.focus({ preventScroll: true });
+				track();
+			});
+		}
 	}
 
-	/** The selected step's address, kept in the URL. */
+	/** The selected step's address, kept in the URL: the row's, or the selected line's inside it. */
 	function setAddress(row: Row | null) {
-		const a = row ? addressOf(row) : null;
+		const st = row && row === reader.selectedRow ? reader.lineState : null;
+		const a = st ? stateAddress(model, st) : row ? addressOf(row) : null;
 		const href = `${location.pathname}${location.search}${a ? `#${a}` : ''}`;
 		if (href === `${location.pathname}${location.search}${location.hash}`) return;
 		try {
@@ -165,6 +187,11 @@
 			// before the router is ready: the address will be set on the next selection
 		}
 	}
+
+	// a line picked with the pointer: the address follows
+	$effect(() => {
+		if (reader.line) setAddress(reader.selectedRow);
+	});
 
 	function selectRow(id: string | null) {
 		reader.select(id);
@@ -286,7 +313,10 @@
 			case 'Escape':
 				if (reader.keys) reader.keys = false;
 				else if (reader.sheet) reader.sheet = false;
-				else if (reader.letGo()) break;
+				else if (reader.line) {
+					reader.line = null;
+					setAddress(reader.selectedRow);
+				} else if (reader.letGo()) break;
 				else if (lens.lean) lens.toggle('lean');
 				else selectRow(null);
 				break;
@@ -459,7 +489,14 @@
 <div class="sticky" bind:clientHeight={barH}>
 	<div class="layout bar-row">
 		<div class="page-col">
-			<StillToShow statement={conclusion} chain={reader.chain} onJump={jump} />
+			<StillToShow
+				statement={conclusion}
+				chain={reader.chain}
+				onJump={jump}
+				now={reader.board.at && !reader.board.closed
+					? reader.board.goals[0]?.target.text
+					: undefined}
+			/>
 			{#if reader.factThread}
 				<FactBar thread={reader.factThread} onJump={jump} />
 			{/if}
@@ -718,7 +755,7 @@
 		position: sticky;
 		top: 0;
 		z-index: 10;
-		background: rgb(251 248 241 / 0.94);
+		background: color-mix(in srgb, var(--paper) 94%, transparent);
 		backdrop-filter: blur(6px);
 		border-bottom: 1px solid var(--hairline);
 	}
@@ -1059,7 +1096,7 @@
 		z-index: 20;
 		background: var(--surface);
 		border-top: 1px solid var(--hairline-strong);
-		box-shadow: 0 -8px 24px rgb(20 49 47 / 0.08);
+		box-shadow: 0 -8px 24px color-mix(in srgb, var(--shadow) 8%, transparent);
 		border-radius: 12px 12px 0 0;
 	}
 	.handle {

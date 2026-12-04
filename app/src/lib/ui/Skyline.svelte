@@ -139,7 +139,7 @@
 		opacity: 0.35;
 	}
 	.tower.lit .hit {
-		fill: rgb(20 49 47 / 0.05);
+		fill: color-mix(in srgb, var(--ink) 5%, transparent);
 	}
 	.tower:focus-visible .hit {
 		stroke: var(--ink);

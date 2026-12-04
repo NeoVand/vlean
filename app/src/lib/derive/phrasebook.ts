@@ -33,6 +33,10 @@ export const WORDS = {
 	stillOpen: (n: number) => (n === 1 ? 'Still open' : `Still open, ${n} goals`),
 	startOfProof: 'At the start of the proof',
 	after: 'After',
+	/** On the board, at a line of a chain: the state before the rule. */
+	before: 'Before',
+	/** After the rule, on the board: the row's mark follows. */
+	inRow: 'in the row',
 	asLeanStates: 'as Lean states it',
 	stepDef:
 		'A step is one tactic or term the author wrote, drawn as one row. Case headers are not steps.',
@@ -84,6 +88,14 @@ export const WORDS = {
 	pin: 'Pin',
 	unpin: 'Unpin',
 	letGo: 'Let go',
+	// the theme switch in the header
+	theme: {
+		label: 'Theme',
+		system: 'System',
+		light: 'Light',
+		dark: 'Dark',
+		next: (to: string) => `switch to ${to}`
+	},
 	// the list of marks, on the welcome page and in the keys panel
 	marks: 'Marks',
 	marksMoves: 'Steps',
@@ -107,6 +119,15 @@ export const WORDS = {
 	castAbout: 'in the statement of',
 	castProofOnly: 'only in the proof of',
 	notMentioned: 'no later declaration mentions it',
+	/** A declaration's folded parts, counted by kind: "11 constructors, 1 recursor". */
+	parts: (counts: [string, number][]) =>
+		counts
+			.map(([k, n]) => {
+				const word = k === 'def' ? 'definition' : k;
+				return `${n} ${n === 1 ? word : `${word}s`}`;
+			})
+			.join(', '),
+	noStepsRecorded: 'no proof steps recorded',
 	full: 'Full',
 	outline: 'Outline',
 	density: 'How much to show',

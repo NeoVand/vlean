@@ -584,7 +584,7 @@
 		padding: 0.25rem 0.4rem;
 	}
 	.region.second.unknown {
-		background: rgb(255 253 248 / 0.7);
+		background: color-mix(in srgb, var(--surface) 70%, transparent);
 		border-style: dashed;
 	}
 	.region.claim {
@@ -734,7 +734,7 @@
 	}
 	.end:hover,
 	.end.lit {
-		background: rgb(251 235 196 / 0.8);
+		background: color-mix(in srgb, var(--gold-bg) 80%, transparent);
 	}
 	[role='button']:focus-visible {
 		outline: 2px solid var(--teal);

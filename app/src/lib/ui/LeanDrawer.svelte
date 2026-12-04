@@ -63,7 +63,7 @@
 		flex-direction: column;
 		background: var(--surface);
 		border-left: 1px solid var(--hairline-strong);
-		box-shadow: -18px 0 40px -28px rgb(20 49 47 / 0.35);
+		box-shadow: -18px 0 40px -28px color-mix(in srgb, var(--shadow) 35%, transparent);
 		z-index: 30;
 	}
 	header {
@@ -101,7 +101,7 @@
 		align-self: center;
 	}
 	.close:hover {
-		background: rgb(20 49 47 / 0.06);
+		background: color-mix(in srgb, var(--ink) 6%, transparent);
 		color: var(--ink);
 	}
 	.scroll {
@@ -135,7 +135,7 @@
 		user-select: none;
 	}
 	.hit {
-		background: rgb(217 154 30 / 0.1);
+		background: color-mix(in srgb, var(--gold) 10%, transparent);
 	}
 	mark {
 		background: var(--gold-bg);

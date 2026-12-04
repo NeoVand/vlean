@@ -89,7 +89,7 @@
 		padding: 0 0.35rem;
 	}
 	.fact.pale {
-		color: #9aa3a0;
+		color: var(--ink-4);
 	}
 	.fact.used {
 		color: var(--ink);

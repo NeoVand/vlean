@@ -46,29 +46,108 @@
 }
 
 :root {
-	--paper: #fbf8f1;
-	--surface: #fffdf8;
-	--hairline: #e6dfd0;
-	--hairline-strong: #d8cfbc;
-	--ink: #14312f;
-	--ink-2: #5e6b68;
-	--ink-3: #7c8784;
+	/*
+	 * Every colour the app draws is one of these tokens. Each holds its light
+	 * and its dark value: light-dark() picks by the page's colour scheme, which
+	 * follows the system unless the reader chose (`data-theme` on <html>, set
+	 * before the first paint in app.html). Print uses the light values.
+	 */
+	color-scheme: light dark;
 
-	--gold: #d99a1e;
-	--gold-ink: #8a5f07;
-	--gold-bg: #fbebc4;
-	--coral: #d9634c;
-	--coral-ink: #a8402c;
-	--coral-bg: #fbe3dc;
-	--violet: #6f5fc2;
-	--violet-bg: #e9e5fa;
-	--green: #2f8f62;
-	--green-ink: #22704b;
-	--green-bg: #ddf1e5;
-	--amber: #d9822b;
-	--teal: #1f6f6b;
-	--teal-bg: #dceeeb;
-	--grey: #8a8f8c;
+	--paper: light-dark(#fbf8f1, #0f1a19);
+	--surface: light-dark(#fffdf8, #162422);
+	/* a second, quieter paper: an example in the file's strip */
+	--paper-2: light-dark(#f4f1ea, #1a2725);
+	--hairline: light-dark(#e6dfd0, #2a3a36);
+	--hairline-strong: light-dark(#d8cfbc, #3a4d47);
+	--ink: light-dark(#14312f, #ede6d6);
+	--ink-2: light-dark(#5e6b68, #bdbaaa);
+	--ink-3: light-dark(#7c8784, #9da397);
+	/* the palest words: a fact the selected step does not concern */
+	--ink-4: light-dark(#9aa3a0, #868d84);
+
+	--gold: light-dark(#d99a1e, #dca22c);
+	--gold-ink: light-dark(#8a5f07, #ecbb55);
+	--gold-bg: light-dark(#fbebc4, #3a2d10);
+	--coral: light-dark(#d9634c, #e8806a);
+	--coral-ink: light-dark(#a8402c, #f29a85);
+	--coral-bg: light-dark(#fbe3dc, #3e221c);
+	--violet: light-dark(#6f5fc2, #a99cf0);
+	--violet-ink: light-dark(#4a3d93, #c7bdff);
+	--violet-bg: light-dark(#e9e5fa, #29254a);
+	--green: light-dark(#2f8f62, #55bb8b);
+	--green-ink: light-dark(#22704b, #74cda1);
+	--green-bg: light-dark(#ddf1e5, #163428);
+	--amber: light-dark(#d9822b, #e9a053);
+	--teal: light-dark(#1f6f6b, #63c0b8);
+	--teal-bg: light-dark(#dceeeb, #163633);
+	--grey: light-dark(#8a8f8c, #959c97);
+	/* a case tag (`zero`, `succ`) */
+	--case-ink: light-dark(#8a4f12, #f2b97e);
+	--case-bg: light-dark(#fbe9d4, #3c2b18);
+	/* a thread at rest: texture, until it is lit */
+	--thread-rest: light-dark(#8fb3af, #6f9e98);
+	/* code in the authors' words */
+	--code-bg: light-dark(#f1eee6, #1f2d2a);
+	/* the file's cast: definitions, structures, instances */
+	--cast-bg: light-dark(#ece8dc, #2a3530);
+	--result-edge: light-dark(#c9c0ac, #4a5a54);
+	/* automation's hatching */
+	--hatch-bg: light-dark(#f1efe9, #1d2b29);
+	--hatch-line: light-dark(#b9bdba, #6a7873);
+	--selection: light-dark(#d6e6e3, #2b4a46);
+	/* shadows fall in the ink's colour on paper, in black at night */
+	--shadow: light-dark(#14312f, #000000);
+	/* light on a book's cloth, and its shade */
+	--sheen: #ffffff;
+	--shade: #000000;
+	/* a selected row or line */
+	--select-bg: color-mix(in srgb, var(--ink) 5.5%, transparent);
+
+	/* the strip: one tint per move, from the move's own colour */
+	--tint-take: light-dark(#c9d3d1, #3d4a48);
+	--tint-suppose: light-dark(#f2c5b9, #6b3d33);
+	--tint-choose: light-dark(#f1d38c, #6e5520);
+	--tint-claim: light-dark(#d5dcda, #34403e);
+	--tint-known: light-dark(#c4e0db, #22504a);
+	--tint-rewrite: light-dark(#d7d0f3, #423a75);
+	--tint-split: light-dark(#f1cfa8, #6b4a26);
+	--tint-restate: light-dark(#e6dfd0, #2f3a36);
+	--tint-sorry: light-dark(#fbe3dc, #4a2820);
+
+	/* the shelf: its plank, and the books' cloth (dark, dusty bindings; none is a proof colour) */
+	--plank: light-dark(#d9ccb2, #3b3428);
+	--plank-edge: light-dark(#c7b899, #2a241c);
+	--cloth-text: light-dark(#f6efe0, #f3ead8);
+	--cloth-key: light-dark(#2f4a46, #2f524d);
+	--read-hover: light-dark(#1f4744, #d8cfbc);
+	--cloth-navy: light-dark(#34465e, #43597c);
+	--cloth-oxblood: light-dark(#6b3a3a, #7f4646);
+	--cloth-brown: light-dark(#7a5b3c, #7b5c3d);
+	--cloth-slate: light-dark(#4b4f56, #5c616b);
+	--cloth-taupe: light-dark(#6a5c52, #6d5f55);
+	--cloth-indigo: light-dark(#4a4c6a, #5a5d80);
+	--cloth-tan: light-dark(#8a7150, #7a6446);
+	--cloth-mulberry: light-dark(#5a3f4d, #6e4d5f);
+	--cloth-spare-1: light-dark(#55584a, #65685a);
+	--cloth-spare-2: light-dark(#70584a, #74604f);
+	--cloth-spare-3: light-dark(#3f4b55, #505d68);
+	--cloth-spare-4: light-dark(#665a3e, #6a5d42);
+
+	/* the tower's library areas: apart from each other and from the gold */
+	--area-core: light-dark(#8a8f8c, #8f9692);
+	--area-algebra: light-dark(#7a5b3c, #ad855b);
+	--area-order: light-dark(#3f5f7a, #6a8cab);
+	--area-data: light-dark(#94677a, #b88a9e);
+	--area-topology: light-dark(#5b7a6a, #80a390);
+	--area-analysis: light-dark(#a0624f, #c9846e);
+	--area-basic: light-dark(#6c6f8f, #9498bb);
+	--area-logic: light-dark(#4b4f56, #858b99);
+	--area-number-theory: light-dark(#34465e, #7189b2);
+	--area-set-theory: light-dark(#6a5c52, #988778);
+	--area-measure-theory: light-dark(#5a3f4d, #a87c94);
+	--area-this-file: var(--ink);
+	--area-other: light-dark(#cfc8b6, #8e8877);
 
 	--serif: 'STIX Two Text', 'vlean STIX Two Math', 'vlean modifier letters', 'vlean dagger', serif;
 	--math: 'STIX Two Text', 'vlean STIX Two Math', 'vlean modifier letters', 'vlean dagger', serif;
@@ -80,8 +159,19 @@
 	/* Past six levels, nesting indents by a smaller step. */
 	--indent-deep: 0.75rem;
 	--radius: 6px;
+}
 
+:root[data-theme='light'] {
 	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+@media print {
+	:root,
+	:root[data-theme='dark'] {
+		color-scheme: light;
+	}
 }
 
 * {
@@ -119,7 +209,7 @@ button {
 }
 
 ::selection {
-	background: #d6e6e3;
+	background: var(--selection);
 }
 
 @media (prefers-reduced-motion: reduce) {

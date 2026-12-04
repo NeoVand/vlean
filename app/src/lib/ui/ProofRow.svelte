@@ -92,7 +92,7 @@
 	const sideCount = $derived(row.side?.length ?? 0);
 	/** A rewrite with more than one rule opens into its chain, in place; folded by default. */
 	const chainable = $derived(!!row.chains?.length && (row.rewrites ?? 0) > 1);
-	let chainOpen = $state(false);
+	const chainOpen = $derived(reader.chainsOpen.has(row.id));
 	/** One rule at a hypothesis: the hypothesis as it now reads, unless a line already shows it. */
 	const lastOnly = $derived.by(() => {
 		const c = row.chains;
@@ -130,7 +130,10 @@
 		if (sel && !sel.isCollapsed) return;
 		const t = e.target as HTMLElement;
 		// Rows of side proofs sit inside this row; they select themselves.
-		if (t.closest('button, [data-fact], .name-card') || t.closest('[data-row]') !== e.currentTarget)
+		if (
+			t.closest('button, [data-fact], .name-card, [data-chain-line]') ||
+			t.closest('[data-row]') !== e.currentTarget
+		)
 			return;
 		onSelect(row.id);
 	}
@@ -326,7 +329,7 @@
 				<button
 					class={['chain-toggle', chainOpen && 'on']}
 					aria-expanded={chainOpen}
-					onclick={() => (chainOpen = !chainOpen)}
+					onclick={() => reader.toggleChain(row.id)}
 				>
 					<svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
 						<path d="M3 1.5 7.5 5 3 8.5Z" fill="currentColor" />
@@ -375,6 +378,8 @@
 				{#each row.chains as c, i (i)}<Chain
 						chain={c}
 						headed={(row.chains?.length ?? 0) > 1}
+						row={row.id}
+						index={i}
 					/>{/each}
 			</div>
 		{:else if lastOnly && row.chains}
@@ -426,7 +431,7 @@
 		outline-offset: -2px;
 	}
 	.row.selected {
-		background: rgb(20 49 47 / 0.055);
+		background: var(--select-bg);
 		box-shadow: inset 2px 0 0 var(--ink);
 	}
 	/* A use of the file's result opened from the file's page. */
@@ -489,7 +494,7 @@
 	}
 	.fold:hover {
 		color: var(--ink);
-		background: rgb(20 49 47 / 0.06);
+		background: color-mix(in srgb, var(--ink) 6%, transparent);
 	}
 	.fold svg {
 		transition: transform 180ms ease;
@@ -600,7 +605,7 @@
 	.rewrite .chip.hint {
 		background: var(--violet-bg);
 		box-shadow: none;
-		color: #4a3d93;
+		color: var(--violet-ink);
 	}
 	.chain-toggle {
 		display: inline-flex;
@@ -707,7 +712,7 @@
 		color: var(--ink-2);
 		background: repeating-linear-gradient(
 			-45deg,
-			rgb(138 143 140 / 0.16) 0 1px,
+			color-mix(in srgb, var(--grey) 16%, transparent) 0 1px,
 			var(--surface) 1px 5px
 		);
 	}
@@ -732,7 +737,7 @@
 		border-left: 2px solid var(--hairline-strong);
 		background: repeating-linear-gradient(
 			-45deg,
-			rgb(138 143 140 / 0.06) 0 1px,
+			color-mix(in srgb, var(--grey) 6%, transparent) 0 1px,
 			transparent 1px 7px
 		);
 		border-radius: 0 4px 4px 0;
@@ -769,8 +774,8 @@
 	.case {
 		font-family: var(--mono);
 		font-size: 0.72rem;
-		color: #8a4f12;
-		background: #fbe9d4;
+		color: var(--case-ink);
+		background: var(--case-bg);
 		border-radius: 4px;
 		padding: 0 0.35rem;
 		line-height: 1.2rem;
@@ -825,7 +830,7 @@
 	}
 	.tag:hover {
 		color: var(--ink);
-		background: rgb(20 49 47 / 0.06);
+		background: color-mix(in srgb, var(--ink) 6%, transparent);
 	}
 	.tag.on {
 		color: var(--surface);
@@ -836,7 +841,7 @@
 	.machine .body {
 		background: repeating-linear-gradient(
 			-45deg,
-			rgb(138 143 140 / 0.13) 0 1px,
+			color-mix(in srgb, var(--grey) 13%, transparent) 0 1px,
 			transparent 1px 6px
 		);
 		border-radius: 4px;

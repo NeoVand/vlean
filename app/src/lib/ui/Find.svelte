@@ -119,7 +119,7 @@
 		position: fixed;
 		inset: 0;
 		z-index: 40;
-		background: rgb(20 49 47 / 0.12);
+		background: color-mix(in srgb, var(--shadow) 12%, transparent);
 	}
 	.find {
 		position: fixed;
@@ -131,7 +131,7 @@
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
 		border-radius: 10px;
-		box-shadow: 0 16px 40px rgb(20 49 47 / 0.18);
+		box-shadow: 0 16px 40px color-mix(in srgb, var(--shadow) 18%, transparent);
 		overflow: hidden;
 	}
 	.field {
@@ -184,12 +184,12 @@
 		color: var(--teal);
 	}
 	.kind.step {
-		background: #fbe3dc;
-		color: #a3402c;
+		background: var(--coral-bg);
+		color: var(--coral-ink);
 	}
 	.kind.name {
-		background: var(--violet-bg, #ece8fb);
-		color: #4f3fb0;
+		background: var(--violet-bg);
+		color: var(--violet-ink);
 	}
 	.text {
 		min-width: 0;

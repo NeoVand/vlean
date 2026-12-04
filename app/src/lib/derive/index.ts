@@ -14,12 +14,19 @@ export {
 	DEFAULT_VISIBLE
 } from './folding';
 export { WORDS, MOVE_NAMES, GLOSSARY } from './phrasebook';
-export type { Chain, ChainLine, ChainReason, ChainEnd, Cut } from './chain';
+export type { Chain, ChainLine, ChainReason, ChainEnd, Cut, StepState } from './chain';
 export { namespacesOf } from './facts';
 export * from './markdown';
 export * from './pieces';
 export { FileIndex } from './file';
-export { boardAfter, boardAtStart, type Board, type BoardFact, type BoardGoal } from './state';
+export {
+	boardAfter,
+	boardAtStart,
+	boardAtStep,
+	type Board,
+	type BoardFact,
+	type BoardGoal
+} from './state';
 export {
 	threadsOf,
 	weave,
@@ -52,3 +59,11 @@ export {
 } from './fileweave';
 export { findIndex, search, type FindEntry, type FindKind } from './find';
 export { commentsOf, type RowWords } from './comments';
+export {
+	stopsOf,
+	stateOf,
+	stateAddress,
+	lineAtAddress,
+	type LineRef,
+	type Stop
+} from './selection';
