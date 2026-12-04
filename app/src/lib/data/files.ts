@@ -62,7 +62,12 @@ export function bookDir(book: BookId): string {
 	return `/data/books/${book}`;
 }
 
+/** A chapter of the tutorial, `learn-<slug>`: its data is in `static/data/learn/`. */
+export const LEARN_PREFIX = 'learn-';
+
 export function dataPath(id: string): string {
+	if (id.startsWith(LEARN_PREFIX))
+		return `/data/learn/${encodeURIComponent(id.slice(LEARN_PREFIX.length))}.json`;
 	const f = parseFileId(id);
 	if (f.kind === 'benchmark') return `/data/${encodeURIComponent(id)}.json`;
 	if (f.kind === 'book')

@@ -1,0 +1,119 @@
+/**
+ * What each name of the source is, laid over the tokenizer's cut: the
+ * library's (a constant the data knows), the proof's own (a hypothesis or
+ * object of a goal), or a tactic (the first word of a recorded tactic step).
+ * Nothing is guessed: a name the data does not place keeps the plain colour.
+ */
+import { namespacesOf, resolveName } from '#lib/derive/index.js';
+import type { Declaration, LeanFile } from '#lib/derive/index.js';
+import { tokenize, type Token } from './lean-tokens';
+
+export type Paint = Token['kind'] | 'library' | 'local' | 'tactic' | 'own';
+
+export interface Piece {
+	text: string;
+	paint: Paint;
+	/** For a library name: the constant it is. */
+	full?: string;
+}
+
+/** The namespaces the file opens (`open A B`, `namespace A`), for resolving short names. */
+export function opensOf(source: string): string[] {
+	const out = new Set<string>();
+	for (const m of source.matchAll(/^\s*(?:open|namespace)\s+([^\n]+)/gmu)) {
+		for (const w of m[1].replace(/--.*$/u, '').split(/\s+/u)) {
+			if (/^[\p{L}_][\p{L}\p{N}_.']*$/u.test(w) && w !== 'in' && w !== 'scoped') out.add(w);
+		}
+	}
+	// `namespace A` inside `namespace B` opens `B.A`
+	return [...out];
+}
+
+export class Painter {
+	private readonly known: (n: string) => boolean;
+	private readonly locals = new Set<string>();
+	private readonly tacticAt = new Set<string>();
+	private readonly opens: string[];
+	private readonly ownNames = new Set<string>();
+
+	constructor(private readonly data: LeanFile) {
+		this.known = (n) => n in data.constants;
+		for (const h of Object.values(data.hyps ?? {}))
+			if (!h.isAuxDecl && !h.isImplementationDetail) this.locals.add(h.userName);
+		for (const t of data.tacticSteps ?? [])
+			if (t.range && !t.isContainer) this.tacticAt.add(`${t.range[0]}:${t.range[1]}`);
+		this.opens = opensOf(data.source);
+		for (const d of data.declarations) this.ownNames.add(d.name);
+	}
+
+	/** The constant a name written in `decl` stands for, if the data knows it. */
+	resolve(text: string, decl?: Declaration): string | null {
+		const named = (decl?.namedConstants as string[] | undefined) ?? null;
+		const ns = [...(decl ? namespacesOf(decl.name) : []), ...this.opens];
+		// a name the declaration's own elaboration used comes first
+		if (named) {
+			const inDecl = resolveName(text, (n) => named.includes(n), ns);
+			if (inDecl) return inDecl;
+			if (text.startsWith('.')) {
+				const hits = named.filter((n) => n.endsWith(text));
+				if (hits.length === 1) return hits[0];
+			}
+		}
+		if (text.startsWith('.')) return null;
+		return resolveName(text, this.known, ns);
+	}
+
+	/**
+	 * The pieces of a block's text, painted. `firstLine` is the block's first
+	 * line in the file; `decl` the declaration it belongs to.
+	 */
+	paint(text: string, firstLine: number, decl?: Declaration): Piece[][] {
+		const lines: Piece[][] = [[]];
+		let line = firstLine;
+		let col = 0;
+		const push = (p: Piece) => {
+			const parts = p.text.split('\n');
+			parts.forEach((s, k) => {
+				if (k) {
+					lines.push([]);
+					line++;
+					col = 0;
+				}
+				if (s) lines[lines.length - 1].push({ ...p, text: s });
+				col += Array.from(s).length;
+			});
+		};
+		for (const t of tokenize(text)) {
+			if (t.kind !== 'name') {
+				push({ text: t.text, paint: t.kind });
+				continue;
+			}
+			const at = `${line}:${col}`;
+			if (this.tacticAt.has(at)) {
+				push({ text: t.text, paint: 'tactic' });
+				continue;
+			}
+			for (const p of this.name(t.text, decl)) push(p);
+		}
+		return lines;
+	}
+
+	/** A name, whole or as `local.field`, painted. */
+	private name(text: string, decl?: Declaration): Piece[] {
+		if (decl && this.ownNames.has(text)) return [{ text, paint: 'own' }];
+		const full = this.resolve(text, decl);
+		if (full) return [{ text, paint: this.ownNames.has(full) ? 'own' : 'library', full }];
+		if (decl && this.locals.has(text)) return [{ text, paint: 'local' }];
+		// `pp.not_dvd_one`: a local fact, then a library lemma reached through it
+		const dot = text.indexOf('.');
+		if (decl && dot > 0 && this.locals.has(text.slice(0, dot))) {
+			const rest = text.slice(dot);
+			const fullRest = this.resolve(rest, decl);
+			return [
+				{ text: text.slice(0, dot), paint: 'local' },
+				fullRest ? { text: rest, paint: 'library', full: fullRest } : { text: rest, paint: 'name' }
+			];
+		}
+		return [{ text, paint: 'name' }];
+	}
+}

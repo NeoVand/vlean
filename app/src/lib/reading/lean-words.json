@@ -1,0 +1,266 @@
+{
+	"theorem": {
+		"plain": "`theorem` begins a statement that will be proved. After its name come the things it is about and its conditions, then a colon and the claim."
+	},
+	"lemma": {
+		"plain": "`lemma` is `theorem` under another name. It is used for the smaller results on the way to a bigger one."
+	},
+	"example": {
+		"plain": "`example` is a theorem without a name. Lean checks its proof, and nothing later can use it."
+	},
+	"def": {
+		"plain": "`def` gives a name to a new thing: a number, a function, a set, a property."
+	},
+	"abbrev": {
+		"plain": "`abbrev` gives a short name to something. Lean treats the short name and the long form as the same thing."
+	},
+	"instance": {
+		"plain": "`instance` tells Lean that a type has a certain structure (for example, that its members can be added), so that the notation and the theorems of that structure apply to it."
+	},
+	"structure": {
+		"plain": "`structure` defines a kind of record: a thing made of named parts."
+	},
+	"class": {
+		"plain": "`class` describes a structure that a type may have, such as a way to add or to compare. Lean then finds it by itself wherever it is needed."
+	},
+	"inductive": {
+		"plain": "`inductive` defines a type by listing every way its members can be built."
+	},
+	"namespace": {
+		"plain": "`namespace X` … `end X`: every name declared in between begins with `X.`"
+	},
+	"open": {
+		"plain": "`open X`: from here on, a name that begins with `X.` can be written without that beginning."
+	},
+	"section": {
+		"plain": "`section` … `end` groups declarations. What `variable` declares inside is forgotten after the `end`."
+	},
+	"variable": {
+		"plain": "`variable` declares things that the statements after it may talk about without introducing them again."
+	},
+	"import": {
+		"plain": "`import` brings in the definitions and theorems of another file."
+	},
+	"noncomputable": {
+		"plain": "`noncomputable` marks a definition that Lean can reason about but cannot run as a program."
+	},
+	"sorry": {
+		"plain": "`sorry` stands where a proof has not been written. Lean accepts the file and warns that something is missing."
+	},
+	":=": {
+		"plain": "`:=` reads “is defined as” or “is proved by”. What follows is the definition or the proof."
+	},
+	"by": {
+		"plain": "`by` begins a proof written as a list of steps. Each step changes what is known or what is left to prove."
+	},
+	"fun": {
+		"plain": "`fun x => …` is a function: given x, it produces what follows the arrow. A proof of “if A then B” is a function that turns a proof of A into a proof of B, so `fun h =>` is how such a proof says “suppose h”."
+	},
+	"have": {
+		"plain": "`have` states a fact, proves it at once, and gives it a name to use later."
+	},
+	"let": {
+		"plain": "`let` gives a name to a value, so that the lines after it can use the name."
+	},
+	"show": {
+		"plain": "`show` says again what is left to prove, often in a clearer form. Lean checks that it is the same statement."
+	},
+	"suffices": {
+		"plain": "`suffices` says that it is enough to prove another statement instead. The proof then shows why that is enough."
+	},
+	"calc": {
+		"plain": "`calc` writes a chain of equalities or inequalities, each link with its own reason."
+	},
+	"·": {
+		"plain": "`·` begins the proof of one part, when what is left to prove has split into several parts."
+	},
+	"<;>": {
+		"plain": "`a <;> b` does step a, then does step b on every part that a left to prove."
+	},
+	"at": {
+		"plain": "`at h` makes a step act on the known fact h instead of on what is left to prove."
+	},
+	"using": {
+		"plain": "`using h` hands the fact h to the step before it."
+	},
+	"with": {
+		"plain": "`with` gives names to the pieces a step produces."
+	},
+	"intro": {
+		"plain": "`intro x` takes the first “for every” or “if” off what is left to prove and gives it the name x. Now x is known, and the rest is left to prove."
+	},
+	"rintro": {
+		"plain": "`rintro` is `intro` that can also take apart what it brings in, for example a pair written ⟨x, hx⟩."
+	},
+	"obtain": {
+		"plain": "`obtain ⟨x, hx⟩ := h` opens a fact of the form “there exists”. It names the thing x and the fact about it hx."
+	},
+	"rcases": {
+		"plain": "`rcases h with ⟨x, hx⟩` takes a known fact apart into its pieces and names them."
+	},
+	"cases": {
+		"plain": "`cases` splits the proof by the forms something can take, one part for each form."
+	},
+	"choose": {
+		"plain": "`choose f hf using h` turns “for every x there exists a y” into a function f that picks the y, with hf saying that it does."
+	},
+	"set": {
+		"plain": "`set x := e` gives the name x to the expression e and writes x wherever e appeared."
+	},
+	"specialize": {
+		"plain": "`specialize h a` applies a known “for every” fact h to one particular a."
+	},
+	"exact": {
+		"plain": "`exact e` finishes: e is exactly what was left to prove."
+	},
+	"apply": {
+		"plain": "`apply e` uses a fact of the form “if A then B” to prove B. After it, A is what is left to prove."
+	},
+	"refine": {
+		"plain": "`refine e` gives part of the answer and leaves the blanks, written `?_`, to be proved next."
+	},
+	"use": {
+		"plain": "`use v` answers a “there exists” by proposing v. What is left to prove is that v has the property."
+	},
+	"exists": {
+		"plain": "`exists v` answers a “there exists” by proposing v. What is left to prove is that v has the property."
+	},
+	"constructor": {
+		"plain": "`constructor` splits what is left to prove into its parts: for “A and B”, first A and then B; for “A if and only if B”, each direction."
+	},
+	"left": {
+		"plain": "`left` chooses to prove the first side of an “or”."
+	},
+	"right": {
+		"plain": "`right` chooses to prove the second side of an “or”."
+	},
+	"ext": {
+		"plain": "`ext x` proves that two sets or two functions are equal by showing that they agree on every x."
+	},
+	"induction": {
+		"plain": "`induction n` proves a statement about every natural number in two parts: for 0, and for n + 1 assuming it for n."
+	},
+	"by_contra": {
+		"plain": "`by_contra h` begins a proof by contradiction. h says that the claim is false, and what is left to prove is that this is impossible."
+	},
+	"by_cases": {
+		"plain": "`by_cases h : P` splits the proof in two: once assuming P, once assuming that P is false."
+	},
+	"exfalso": {
+		"plain": "`exfalso` replaces what is left to prove by “False”. From here on the aim is a contradiction."
+	},
+	"contradiction": {
+		"plain": "`contradiction` finishes when two of the known facts contradict each other."
+	},
+	"absurd": {
+		"plain": "`absurd h h'` finishes from two facts that contradict each other."
+	},
+	"assumption": {
+		"plain": "`assumption` finishes: what is left to prove is already among the known facts."
+	},
+	"rfl": {
+		"plain": "`rfl` proves that two things are equal when they are the same once Lean has computed both."
+	},
+	"trivial": {
+		"plain": "`trivial` finishes a statement that Lean finds obvious."
+	},
+	"rw": {
+		"plain": "`rw [h]` rewrites. Where the left side of the equation h appears in what is left to prove, it puts the right side."
+	},
+	"rwa": {
+		"plain": "`rwa [h]` rewrites like `rw`, then finishes with a fact that is already known."
+	},
+	"simp": {
+		"plain": "`simp` simplifies what is left to prove, using a large collection of equations from the library and the facts it is given."
+	},
+	"simpa": {
+		"plain": "`simpa` simplifies, then finishes with a known fact: the one after `using`, if there is one."
+	},
+	"dsimp": {
+		"plain": "`dsimp` tidies what is left to prove by unfolding definitions. The meaning does not change."
+	},
+	"unfold": {
+		"plain": "`unfold f` replaces the name f by its definition."
+	},
+	"change": {
+		"plain": "`change P` replaces what is left to prove by P. Lean checks that the two are the same by definition."
+	},
+	"norm_num": {
+		"plain": "`norm_num` proves statements about particular numbers by calculating."
+	},
+	"ring": {
+		"plain": "`ring` proves an equation that follows from the rules of adding and multiplying alone, by expanding both sides."
+	},
+	"linarith": {
+		"plain": "`linarith` proves an inequality that follows from the known ones by adding them up, each times a number."
+	},
+	"nlinarith": {
+		"plain": "`nlinarith` works like `linarith`, and may first multiply known inequalities with each other."
+	},
+	"omega": {
+		"plain": "`omega` decides statements about whole numbers that use only adding, comparing and fixed multiples."
+	},
+	"positivity": {
+		"plain": "`positivity` proves that an expression is positive, or not negative, from the way it is built."
+	},
+	"decide": {
+		"plain": "`decide` proves a statement by having Lean compute whether it is true."
+	},
+	"field_simp": {
+		"plain": "`field_simp` clears the fractions from an equation."
+	},
+	"gcongr": {
+		"plain": "`gcongr` proves an inequality between two expressions of the same form from inequalities between their parts."
+	},
+	"push_neg": {
+		"plain": "`push_neg` moves “not” inwards: “not for every” becomes “there exists one for which not”."
+	},
+	"contrapose!": {
+		"plain": "`contrapose!` replaces “if A then B” by “if B is false then A is false”."
+	},
+	"symm": {
+		"plain": "`symm` swaps the two sides of an equation."
+	},
+	"subst": {
+		"plain": "`subst h` uses the equation h, x = e, to write e wherever x appears."
+	},
+	"norm_cast": {
+		"plain": "`norm_cast` moves numbers between number systems (the small arrow ↑, as from ℕ into ℝ) until the two sides match."
+	},
+	"push_cast": {
+		"plain": "`push_cast` moves the arrow ↑ between number systems inwards, onto the smallest parts."
+	},
+	"exact_mod_cast": {
+		"plain": "`exact_mod_cast e` finishes with e, after moving numbers between number systems (the arrow ↑) so that the two match."
+	},
+	"interval_cases": {
+		"plain": "`interval_cases n` tries every whole number in a known range, one case for each."
+	},
+	"aesop": {
+		"plain": "`aesop` searches for a proof by itself, trying the library's rules."
+	},
+	"tauto": {
+		"plain": "`tauto` proves a statement that is true by logic alone."
+	},
+	"⟨": {
+		"plain": "`⟨a, b⟩` builds something out of its parts at once. For “there exists”: the thing and the proof about it. For “A and B”: the two proofs."
+	},
+	"<|": {
+		"plain": "`f <| x` means `f (x)`. It saves a pair of brackets."
+	},
+	"▸": {
+		"plain": "`h ▸ e` rewrites e with the equation h."
+	},
+	"_": {
+		"plain": "`_` is a blank that Lean fills in by itself."
+	},
+	"?_": {
+		"plain": "`?_` is a blank left to be proved in a later step."
+	},
+	"match": {
+		"plain": "`match` looks at the form of a value and gives a result for each form."
+	},
+	"@[simp]": {
+		"plain": "`@[simp]` marks a fact for `simp` to use."
+	}
+}

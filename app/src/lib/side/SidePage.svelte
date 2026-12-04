@@ -1,0 +1,209 @@
+<!--
+	A file on one page: the Lean on the left, its reading on the right, block
+	beside block, one grid row each so the two stay level. A module doc is
+	prose across both columns. Below 900 px: one column, each block's Lean and
+	then its reading.
+-->
+<script lang="ts">
+	import { onMount, type Snippet } from 'svelte';
+	import type { LeanFile } from '#lib/derive/index.js';
+	import { Painter } from '#lib/reading/colours.js';
+	import { commentWords, type Item, type ReadBlock } from '#lib/reading/read.js';
+	import { S } from '#lib/reading/sentences.js';
+	import { lens } from '#lib/ui/lens.svelte.js';
+	import { SvelteSet } from 'svelte/reactivity';
+	import Bar from './Bar.svelte';
+	import LeanCode from './LeanCode.svelte';
+	import Reading from './Reading.svelte';
+	import Prose from './Prose.svelte';
+	import { prefs } from './prefs.svelte.js';
+	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
+
+	interface Props {
+		data: LeanFile;
+		items: Item[];
+		/** Above the blocks: the title, notices, contents. */
+		head?: Snippet;
+		/** Below the blocks. */
+		foot?: Snippet;
+		/** The module docs are the authors' (a shelf file) rather than the page's own text (a chapter). */
+		authors?: boolean;
+		/** How a declaration is named on the page (a chapter drops its namespace). */
+		reading?: Snippet<[ReadBlock]>;
+	}
+	let { data, items, head, foot, authors = true, reading }: Props = $props();
+
+	const painter = $derived(new Painter(data));
+	const declOf = $derived(new Map(data.declarations.map((d) => [d.name, d])));
+	const opened = new SvelteSet<number>();
+
+	onMount(() => {
+		prefs.load();
+		lens.load();
+	});
+</script>
+
+<Bar />
+<main class="page" data-view={prefs.view}>
+	{@render head?.()}
+	<div class="sheet">
+		{#each items as it, i (i)}
+			{#if 'fold' in it}
+				<section class="pair fold">
+					<div class="lean-cell">
+						<button
+							type="button"
+							class="press"
+							aria-expanded={opened.has(i)}
+							onclick={() => (opened.has(i) ? opened.delete(i) : opened.add(i))}
+						>
+							{opened.has(i) ? S.foldClose : S.foldOpen(it.to - it.from + 1)}
+						</button>
+						{#if opened.has(i)}
+							{#each it.blocks as b (b.from)}
+								<LeanCode text={b.text} from={b.from} {painter} {data} />
+							{/each}
+						{/if}
+					</div>
+					<div class="read-cell">
+						<p class="foldsay">{S.foldSay([it.from, it.to], it.names.length)}</p>
+						{#if it.names.length}
+							<p class="foldnames">
+								{S.foldNames}
+								{#each it.names.slice(0, 12) as n, k (k)}<code>{n}</code>{k < Math.min(12, it.names.length) - 1
+										? ', '
+										: it.names.length > 12
+											? ' '
+											: '.'}{/each}
+								{#if it.names.length > 12}{S.foldMoreNames(it.names.length - 12)}{/if}
+							</p>
+						{/if}
+					</div>
+				</section>
+			{:else if it.block.kind === 'moduleDoc' && prefs.view !== 'lean'}
+				<section class="prose-row" class:authors>
+					{#if authors}
+						<p class="who">
+							<MessageSquareText size={15} strokeWidth={1.75} aria-hidden="true" />
+							{S.authorsIntro}
+						</p>
+					{/if}
+					<Prose text={commentWords(it.block.comment?.text ?? it.block.text)} />
+				</section>
+			{:else}
+				{@const b = it.block}
+				<section
+					class="pair"
+					id={b.kind === 'statement' && b.decl ? `decl-${b.decl}` : undefined}
+					data-kind={b.kind}
+					style:--depth={b.depth}
+				>
+					<div class="lean-cell">
+						<LeanCode text={b.text} from={b.from} {painter} {data} decl={b.decl ? declOf.get(b.decl) : undefined} />
+					</div>
+					<div class="read-cell">
+						{#if reading}{@render reading(it)}{:else}<Reading r={it} />{/if}
+					</div>
+				</section>
+			{/if}
+		{/each}
+	</div>
+	{@render foot?.()}
+</main>
+
+<style>
+	.page {
+		max-width: 1500px;
+		margin: 0 auto;
+		padding: 1.5rem 1.25rem 4rem;
+	}
+	.sheet {
+		display: flex;
+		flex-direction: column;
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+		column-gap: 2rem;
+		padding: 0.55rem 0.5rem;
+		border-radius: var(--r-small, 4px);
+	}
+	.pair:hover {
+		background: var(--read-hover, var(--paper-2));
+	}
+	.read-cell {
+		padding-left: calc(var(--depth, 0) * 1.25rem);
+		min-width: 0;
+	}
+	.lean-cell {
+		min-width: 0;
+	}
+	.pair[data-kind='statement'] {
+		margin-top: 1.2rem;
+	}
+	[data-view='reading'] .pair {
+		grid-template-columns: minmax(0, 1fr);
+		max-width: 46rem;
+	}
+	[data-view='reading'] .lean-cell {
+		display: none;
+	}
+	[data-view='lean'] .pair {
+		grid-template-columns: minmax(0, 1fr);
+		padding-top: 0;
+		padding-bottom: 0;
+	}
+	[data-view='lean'] .read-cell {
+		display: none;
+	}
+	[data-view='lean'] .pair[data-kind='statement'] {
+		margin-top: 0;
+	}
+	.prose-row {
+		max-width: 46rem;
+		padding: 1rem 0.5rem 0.75rem;
+	}
+	.who {
+		display: flex;
+		align-items: center;
+		gap: 0.35em;
+		font-size: 0.82em;
+		font-weight: 600;
+		color: var(--ink-3);
+		margin: 0 0 0.3rem;
+	}
+	.foldsay,
+	.foldnames {
+		margin: 0 0 0.3rem;
+		color: var(--ink-2);
+	}
+	.foldnames code {
+		font-family: var(--mono);
+		font-size: 0.88em;
+	}
+	.press {
+		font: inherit;
+		font-size: 0.86rem;
+		color: var(--ink-2);
+		background: none;
+		border: var(--line, 1px) solid var(--hairline);
+		border-radius: var(--r-small, 4px);
+		padding: 0.15rem 0.55rem;
+		cursor: pointer;
+		margin-bottom: 0.4rem;
+	}
+	.press:hover {
+		color: var(--ink);
+		border-color: var(--hairline-strong);
+	}
+	@media (max-width: 899px) {
+		.pair {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 0.5rem;
+			padding: 0.6rem 0.25rem;
+		}
+		.page {
+			padding: 1rem 0.75rem 3rem;
+		}
+	}
+</style>

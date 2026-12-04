@@ -1,0 +1,127 @@
+<!-- The bar above the page: each control is words, the choice remembered between visits. -->
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import Columns2 from '@lucide/svelte/icons/columns-2';
+	import BookOpenText from '@lucide/svelte/icons/book-open-text';
+	import Code from '@lucide/svelte/icons/code';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import { S } from '#lib/reading/sentences.js';
+	import { lens } from '#lib/ui/lens.svelte.js';
+	import { prefs, type Theme, type View } from './prefs.svelte.js';
+
+	const views: { v: View; word: string; icon: typeof Code }[] = [
+		{ v: 'side', word: S.viewSide, icon: Columns2 },
+		{ v: 'reading', word: S.viewReading, icon: BookOpenText },
+		{ v: 'lean', word: S.viewLean, icon: Code }
+	];
+	const themes: { t: Theme; word: string }[] = [
+		{ t: 'system', word: S.themeSystem },
+		{ t: 'light', word: S.themeLight },
+		{ t: 'dark', word: S.themeDark }
+	];
+	function setTypeset(on: boolean) {
+		if (lens.typeset !== on) lens.toggle('typeset');
+	}
+</script>
+
+<div class="bar">
+	<a class="home" href={resolve('/')}><ArrowLeft size={15} aria-hidden="true" /> {S.back}</a>
+	<div class="group" role="group" aria-label={S.view}>
+		<span class="label">{S.view}</span>
+		{#each views as x (x.v)}
+			{@const I = x.icon}
+			<button
+				type="button"
+				aria-pressed={prefs.view === x.v}
+				onclick={() => {
+					prefs.view = x.v;
+					prefs.save();
+				}}><I size={15} aria-hidden="true" /> {x.word}</button
+			>
+		{/each}
+	</div>
+	<div class="group" role="group" aria-label={S.explain}>
+		<span class="label">{S.explain}</span>
+		{#each [true, false] as on (on)}
+			<button
+				type="button"
+				aria-pressed={prefs.explain === on}
+				onclick={() => {
+					prefs.explain = on;
+					prefs.save();
+				}}>{on ? S.on : S.off}</button
+			>
+		{/each}
+	</div>
+	<div class="group" role="group" aria-label={S.symbols}>
+		<span class="label">{S.symbols}</span>
+		<button type="button" aria-pressed={lens.typeset} onclick={() => setTypeset(true)}>{S.typeset}</button>
+		<button type="button" aria-pressed={!lens.typeset} onclick={() => setTypeset(false)}>{S.asTyped}</button>
+	</div>
+	<div class="group" role="group" aria-label={S.theme}>
+		<span class="label">{S.theme}</span>
+		{#each themes as x (x.t)}
+			<button type="button" aria-pressed={prefs.theme === x.t} onclick={() => prefs.setTheme(x.t)}
+				>{x.word}</button
+			>
+		{/each}
+	</div>
+</div>
+
+<style>
+	.bar {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.4rem;
+		padding: 0.55rem 1.25rem;
+		background: var(--paper);
+		border-bottom: var(--line, 1px) solid var(--hairline);
+		font-size: 0.84rem;
+	}
+	.home {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		color: var(--ink-2);
+		text-decoration: none;
+	}
+	.home:hover {
+		color: var(--ink);
+	}
+	.group {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+	}
+	.label {
+		color: var(--ink-3);
+		margin-right: 0.25rem;
+	}
+	button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		font: inherit;
+		color: var(--ink-2);
+		background: none;
+		border: var(--line, 1px) solid var(--hairline);
+		border-radius: var(--r-small, 4px);
+		padding: 0.15rem 0.55rem;
+		cursor: pointer;
+	}
+	button:hover {
+		color: var(--ink);
+		border-color: var(--hairline-strong);
+	}
+	button[aria-pressed='true'] {
+		color: var(--ink);
+		background: var(--paper-2);
+		border-color: var(--hairline-strong);
+		font-weight: 600;
+	}
+</style>
