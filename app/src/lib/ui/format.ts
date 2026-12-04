@@ -80,6 +80,47 @@ export function breakable(text: string): string[] {
 	return text.split(/(?<=[\p{L}\p{N}'][._])(?=\p{L})/u);
 }
 
+/**
+ * A label kept to one line (defect 62): too long, its head and its end with an
+ * ellipsis between, each cut at a space where one is near, so that a name is
+ * not split. `max` counts code points.
+ */
+export function middleCut(text: string, max = 16): string {
+	const cps = (t: string) => Array.from(t);
+	const len = (t: string) => cps(t).length;
+	if (len(text) <= max) return text;
+	const room = max - 1;
+	const words = text.split(' ');
+	/** Words from the list's start while they fit the budget (at least one). */
+	const take = (list: string[], budget: number) => {
+		const out: string[] = [];
+		for (const w of list) {
+			if (out.length && len([...out, w].join(' ')) > budget) break;
+			out.push(w);
+		}
+		return out;
+	};
+	/** A word longer than its room: cut after a dot where one fits (a name's parts), else where it must be. */
+	const fit = (w: string, budget: number, fromEnd: boolean) => {
+		if (len(w) <= budget) return w;
+		const c = cps(w);
+		if (!fromEnd) {
+			const dot = c.slice(0, budget).lastIndexOf('.');
+			return c.slice(0, dot > 1 ? dot + 1 : budget).join('');
+		}
+		const from = c.length - budget;
+		const dot = c.indexOf('.', from - 1);
+		return c.slice(dot >= 0 && dot < c.length - 1 ? dot + 1 : from).join('');
+	};
+	const headWords = take(words, Math.ceil(room * 0.6));
+	const head = headWords.length > 1 ? headWords.join(' ') : fit(headWords[0], Math.ceil(room * 0.6), false);
+	const budget = Math.max(4, room - len(head));
+	const rest = words.slice(headWords.length);
+	const endWords = take([...rest].reverse(), budget).reverse();
+	const end = endWords.length > 1 ? endWords.join(' ') : fit(endWords[0] ?? '', budget, true);
+	return `${head} … ${end}`;
+}
+
 /** Where a row sits horizontally: full steps for the first six levels, smaller ones after. */
 export function indentOf(depth: number): string {
 	const full = Math.min(depth, 6);

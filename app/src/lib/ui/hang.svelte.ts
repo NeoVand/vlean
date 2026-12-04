@@ -48,11 +48,14 @@ export function hangOf(
 	opens: boolean,
 	slack = Infinity,
 	sign: string | null = null,
-	opener = Infinity
+	opener = Infinity,
+	led = false
 ): { hang: [number, number]; at: Hang } {
-	// a chain of one sign (`a + b + c + d`, nested to the left in Lean's tree) is one level:
-	// the inner sum that opens the outer one continues where the outer one does
-	const chain = opens && !!sign && sign === parent.sign;
+	// a chain of one sign printed without brackets is one level (rule 8 counts levels on the
+	// printed form; defect 64): nested to the left (`a + b + c`), the inner sum opens the
+	// outer one; nested to the right (`A ∧ B ∧ C`), the inner one is the outer's last piece,
+	// `led` by the same sign. Either continues where the outer one does
+	const chain = (opens || led) && !!sign && sign === parent.sign;
 	const depth = chain ? parent.depth : parent.depth + 1;
 	const left = [0, 1].map((r) => (opens ? parent.left[r] : parent.cont[r])) as [number, number];
 	// `opener`: the width (in em) of the unit that opens this one. It gives this unit's hang

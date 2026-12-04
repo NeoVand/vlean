@@ -335,7 +335,7 @@
 
 {#snippet factText(l: FactLine)}
 	<!-- rule 9: the statement beside its name, its further lines hanging from where it starts (defect 63) -->
-	<span class="labelled"
+	<span class="stated"
 		>{#if l.replaces}<span class="replaced" title={`replaces ${l.replaces}`}> ↻ </span>{/if}<Formula
 			f={{ text: `${l.name} : `, spans: [] }}
 		/><Formula f={l.type} /></span
@@ -586,7 +586,9 @@
 		{:else if row.after.length}
 			<div class="after">
 				{#each row.after as a, i (i)}
-					<div class="goal"><span class="turnstile">⊢</span><Formula f={a} /></div>
+					<div class="goal">
+						<span class="stated"><span class="turnstile">⊢</span><Formula f={a} /></span>
+					</div>
 				{/each}
 			</div>
 		{/if}
@@ -1093,15 +1095,18 @@
 		flex-wrap: wrap;
 		column-gap: 1.5rem;
 	}
-	.labelled {
+	/* a label (`h :`, `⊢`) and its statement: the statement takes the rest of the line
+	   beside it and breaks there, never leaving the label alone (rule 9, defects 63, 65) */
+	.stated {
 		display: inline-flex;
 		align-items: baseline;
+		column-gap: 0.25em;
 		max-width: 100%;
 	}
-	.labelled > :global(*) {
+	.stated > :global(*) {
 		flex: none;
 	}
-	.labelled > :global(:last-child) {
+	.stated > :global(:last-child) {
 		flex: 0 1 auto;
 		min-width: 0;
 	}
@@ -1114,6 +1119,9 @@
 	.turnstile {
 		color: var(--ink-3);
 		margin-right: 0.45rem;
+	}
+	.stated > .turnstile {
+		margin-right: calc(0.45rem - 0.25em);
 	}
 	/* a case tag: a chip (app.css, data-box) */
 	.case {

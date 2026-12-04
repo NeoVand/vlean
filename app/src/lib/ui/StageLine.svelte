@@ -17,6 +17,7 @@
 	import { tick } from 'svelte';
 	import { getReader } from './context';
 	import { lens } from './lens.svelte.js';
+	import { middleCut } from './format';
 
 	interface Props {
 		axis: Axis;
@@ -230,7 +231,7 @@
 
 {#snippet text(f: FormulaT)}
 	{#if long(f.text)}<span class="cut" data-lean-root data-lean={f.text}>
-			<Formula f={label(f)} />
+			<Formula f={{ text: middleCut(f.text, LONG) }} clip />
 		</span><span class="whole" role="tooltip">
 			<Formula f={label(f)} />
 		</span>{:else}<Formula f={label(f)} />{/if}
@@ -705,14 +706,11 @@
 	.cut + .whole {
 		display: none;
 	}
-	/* a long name is never cut inside: it fades out at the edge, whole on pointing */
+	/* a long label is one line: its head and its end with an ellipsis between (format.ts,
+	   defect 62), the whole on pointing */
 	.cut {
-		position: relative;
 		display: inline-block;
-		max-width: 9.5em;
-		overflow: hidden;
-		vertical-align: bottom;
-		mask-image: linear-gradient(to right, #000 calc(100% - 2em), transparent);
+		white-space: nowrap;
 	}
 	.equal .short {
 		display: none;

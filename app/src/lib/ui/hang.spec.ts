@@ -39,6 +39,18 @@ describe('hang (rule 8: one step per level, at most three)', () => {
 		const other = hangOf(outer.at, true, Infinity, '*');
 		expect(other.at.cont[1]).toBe(outer.at.cont[1] + 1);
 	});
+	it('keeps a chain nested to the right at one level (defect 64)', () => {
+		// A ∧ (B ∧ C), printed `A ∧ B ∧ C`: `∧ B ∧ C` is led by the outer sign and continues
+		// where the outer chain does, so `∧ C` lines up with `∧ B`
+		const root = rootHang(false);
+		const outer = hangOf(root, false, Infinity, '∧');
+		const inner = hangOf(outer.at, false, Infinity, '∧', Infinity, true);
+		expect(inner.hang).toEqual([0, 0]);
+		expect(inner.at.cont).toEqual(outer.at.cont);
+		// bracketed, or led by another sign, it is a level of its own
+		expect(hangOf(outer.at, false, Infinity, '∧').hang[1]).toBe(1);
+		expect(hangOf(outer.at, false, Infinity, '∨', Infinity, true).hang[1]).toBe(1);
+	});
 	it('gives a formula no step when its first part fills it', () => {
 		// `0 ≤ log 4 / 3`: the unit after `0 ` is nearly all of it; a step would squeeze it onto two lines
 		expect(rootHang(false, 0.75).base).toEqual([0, 0]);

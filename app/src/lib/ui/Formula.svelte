@@ -188,6 +188,16 @@
 		const solid = list.filter((it) => it.k !== 'text' || it.t.text.trim());
 		return solid.length > 1 ? firstText(solid[1]) : null;
 	}
+	/**
+	 * Whether a unit is printed as its parent's sign and then a chain of the same sign
+	 * with no bracket between (`∧ B ∧ C` in `A ∧ B ∧ C`): it then continues its
+	 * parent's chain (hang.ts, defect 64).
+	 */
+	function ledBy(items: BItem[], sign: string | null): boolean {
+		if (!sign) return false;
+		const text = itemsText(items).trimStart();
+		return text.startsWith(sign) && !/^[([{⟨]/u.test(text.slice(sign.length).trimStart());
+	}
 	/** Whether a list's first piece (through the pieces that wrap it) is a unit, which then opens it. */
 	function leadsWithUnit(items: BItem[]): boolean {
 		const first = items[0];
@@ -291,12 +301,14 @@
 			const first = start && i === 0;
 			if (it.k === 'text') out += ptextHtml(it.t);
 			else if (it.k === 'unit') {
+				const sign = leadSign(it.items);
 				const h = hangOf(
 					at,
 					first,
 					slackOf(itemsText(it.items), partsOf(it.items)),
-					leadSign(it.items),
-					openerWidth(it.items, false)
+					sign,
+					openerWidth(it.items, false),
+					ledBy(it.items, sign)
 				);
 				out += `${unitOpen(it, h, at, first)}${bhtml(it.items, live, h.at, true)}</span>`;
 			} else if (it.k === 'glue')
@@ -375,12 +387,14 @@
 						out += '<span class="gl">';
 						walk(inner, at, first, product);
 					} else {
+						const sign = leadSign(inner);
 						const h = hangOf(
 							at,
 							first,
 							slackOf(itemsText(inner), partsOf(inner)),
-							leadSign(inner),
-							openerWidth(inner, true)
+							sign,
+							openerWidth(inner, true),
+							ledBy(inner, sign)
 						);
 						out += unitOpen(it, h, at, first);
 						walk(inner, h.at, true, product);
