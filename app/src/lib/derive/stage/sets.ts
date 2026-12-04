@@ -291,16 +291,8 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 		return root?.term.k === 'sort' && root.text !== 'Prop';
 	});
 	const typeNames = new Set(typeObjects.map((o) => o.name));
-	/**
-	 * A function into sets (`f : α → Set X`) draws no arrow: there is no shape for
-	 * it to land in. Its values that facts mention are regions of `X`, and `X` is
-	 * drawn, empty if need be, while such a function is in the context.
-	 */
-	const familyShapes = new Set<string>();
-	for (const o of input.objects) {
-		const ab = arrowType(o.type);
-		if (ab && ab[1].startsWith('Set ')) familyShapes.add(bare(ab[1].slice(4)));
-	}
+	// A function into sets (`f : α → Set X`) draws no arrow: there is no shape for it
+	// to land in. Its values that facts mention are regions of `X`.
 	/** Element types: context types, and the element types of any set the facts mention. */
 	const elementTypes = new Set(typeNames);
 
@@ -470,7 +462,6 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	};
 	for (const o of typeObjects) addShape(o.name);
 	for (const k of order) addShape(setShape.get(k)!);
-	for (const t of familyShapes) if (typeNames.has(t)) addShape(t);
 
 	const focus = (sources: Source[], fvar?: string) =>
 		input.start ||
@@ -782,20 +773,10 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	// a shape is drawn when it holds something or an arrow touches it
 	const used = new Set(arrows.flatMap((a) => [a.from.shape, a.to.shape]));
 	const kept = shapes.filter(
-		(s) =>
-			s.parts.length ||
-			s.dots.length ||
-			s.second ||
-			s.chips.length ||
-			used.has(s.key) ||
-			familyShapes.has(s.key)
+		(s) => s.parts.length || s.dots.length || s.second || s.chips.length || used.has(s.key)
 	);
-	// nothing but hollow dots says nothing about sets; a family's shape does, even empty
-	if (
-		!kept.some(
-			(s) => s.parts.length || s.second || s.dots.some((d) => !d.hollow) || familyShapes.has(s.key)
-		)
-	)
+	// nothing but hollow dots says nothing about sets; a shape with nothing in it is not a picture
+	if (!kept.some((s) => s.parts.length || s.second || s.dots.some((d) => !d.hollow)))
 		return { drawn: new Set(), picture: null };
 	const inPicture = new Set<string>(
 		[
