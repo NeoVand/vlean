@@ -37,6 +37,10 @@
 	import StillToShow from '#lib/ui/StillToShow.svelte';
 	import { stagesAfter } from '#lib/derive/stage/replay.js';
 	import Strip from '#lib/ui/Strip.svelte';
+	import Tower from '#lib/ui/Tower.svelte';
+	import ExerciseNote from '#lib/ui/ExerciseNote.svelte';
+	import { exerciseOf } from '#lib/data/book.js';
+	import { setExercise } from '#lib/ui/context.js';
 	import { binderText, declLabel, plural, splitName } from '#lib/ui/format.js';
 	import { Reader, type Item } from '#lib/ui/reader.svelte.js';
 	import type { PageProps } from './$types';
@@ -65,6 +69,12 @@
 		},
 		get namespaces() {
 			return namespacesOf(data.model.decl.name);
+		}
+	});
+	const exercise = $derived(exerciseOf(data.book, model.decl.name, model.decl.sorry === true));
+	setExercise({
+		get current() {
+			return exercise;
 		}
 	});
 	const name = $derived(splitName(model.decl.name));
@@ -508,6 +518,8 @@
 					{model.mode === 'term' ? 'term-mode proof' : 'tactic proof'}
 				{/if}
 			</p>
+			<ExerciseNote {exercise} />
+			<Tower decl={model.decl} />
 		</header>
 
 		{#if bandStage}
