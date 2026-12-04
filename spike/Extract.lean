@@ -639,7 +639,12 @@ def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp) × Array Nam
     let rk ← timed "hypRenderKey" <|
       hypRenderKey d o ty v es san names nameSet opts tagged insts (← mvarNamesIn es)
     let (h, cs) ← match (← lookup hypRenderCache rk) with
-      | some h => pure h
+      | some h => do
+        if (← IO.getEnv "VLEAN_DBG").isSome then
+          let h2 ← hypOf d o san
+          if h2.1.type != h.1.type then
+            IO.eprintln s!"DBG {d.userName}: cached {h.1.type} fresh {h2.1.type} key {rk.opts} ns {← getCurrNamespace} open {(← getOpenDecls).map toString}"
+        pure h
       | none =>
         let h ← timed "hypOf" <| hypOf d o san
         hypRenderCache.modify (·.insert rk h)
