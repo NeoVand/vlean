@@ -145,9 +145,7 @@ describe('the line: the main theorem', () => {
 		expect(rail(b, 0)).toEqual(['n', 'p', '2 * n']);
 		// 511 is not ordered against p or 2 * n: a lower rail, linked to n by h
 		expect(rail(b, 1)).toEqual(['511']);
-		expect(b.links.map((l) => [text(l.from), l.strict, text(l.to)])).toEqual([
-			['n', false, '511']
-		]);
+		expect(b.links.map((l) => [text(l.from), l.strict, text(l.to)])).toEqual([['n', false, '511']]);
 	});
 });
 

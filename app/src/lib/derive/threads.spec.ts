@@ -54,26 +54,23 @@ describe('threads', () => {
 	});
 
 	const ai = model('AIGenerated', 'induction_sumkexp3eqsumksq');
-	it.skipIf(!ai)(
-		'the machine-written proof: 20 facts, 4 unused, at lines 49 to 53',
-		() => {
-			const m = ai as ProofModel;
-			const t = threadsOf(m);
-			// 23 and 6 before the extractor linked the copies `cases n` makes of `h₃` and `ih`
-			// to their originals (`replaces` with basis eliminator); those copies were threads
-			// of their own, two of them unused.
-			expect(t.list.length).toBe(20);
-			const unused = t.list.filter((x) => !x.uses.length).map((x) => lines(m, x).made);
-			expect(unused.length).toBe(4);
-			for (const [n, l] of [
-				['h₆', 49],
-				['h₇', 50],
-				['h₈', 51],
-				['h₁₀', 53]
-			] as const)
-				expect(named(m, n, l).uses).toEqual([]);
-		}
-	);
+	it.skipIf(!ai)('the machine-written proof: 20 facts, 4 unused, at lines 49 to 53', () => {
+		const m = ai as ProofModel;
+		const t = threadsOf(m);
+		// 23 and 6 before the extractor linked the copies `cases n` makes of `h₃` and `ih`
+		// to their originals (`replaces` with basis eliminator); those copies were threads
+		// of their own, two of them unused.
+		expect(t.list.length).toBe(20);
+		const unused = t.list.filter((x) => !x.uses.length).map((x) => lines(m, x).made);
+		expect(unused.length).toBe(4);
+		for (const [n, l] of [
+			['h₆', 49],
+			['h₇', 50],
+			['h₈', 51],
+			['h₁₀', 53]
+		] as const)
+			expect(named(m, n, l).uses).toEqual([]);
+	});
 
 	const bert = model('gallery/bertrand', 'Bertrand.real_main_inequality');
 	it.skipIf(!bert)('Bertrand real_main_inequality: 15 facts, all used', () => {

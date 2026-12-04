@@ -34,10 +34,11 @@
 		onmouseleave={() => (shown = false)}
 		onfocus={() => (shown = true)}
 		onblur={() => (shown = false)}
-		>{inaccShown(mark)}{#if shown}<span class="card" {id} role="tooltip"
-				>{GLOSSARY.inaccessible}</span
-			>{/if}</span
 	>
+		{inaccShown(mark)}{#if shown}<span class="card" {id} role="tooltip">
+				{GLOSSARY.inaccessible}
+			</span>{/if}
+	</span>
 {:else}
 	<span class="inacc" data-inacc data-lean-root data-lean={mark}>{inaccShown(mark)}</span>
 {/if}

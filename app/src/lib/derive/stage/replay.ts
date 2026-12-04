@@ -36,7 +36,8 @@ export function stagesAfter(model: ProofModel, row: Row | null): Map<string, Sta
 	const at = r.order.get(row?.id ?? 'start') ?? 0;
 	let from = at;
 	while (from > 0 && !r.done.has(from - 1)) from--;
-	let memory: Memory | undefined = from > 0 ? memoryOf([...r.done.get(from - 1)!.values()]) : undefined;
+	let memory: Memory | undefined =
+		from > 0 ? memoryOf([...r.done.get(from - 1)!.values()]) : undefined;
 	for (let i = from; i <= at; i++) {
 		let stages = r.done.get(i);
 		if (!stages) {

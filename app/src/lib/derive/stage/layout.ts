@@ -206,13 +206,14 @@ export function planLines(
 	lt: LocalType
 ): { drawn: Set<string>; cycle: Set<string> } {
 	const anchored = new Set<string>();
-	for (const c of candidates) if (c.line.k !== 'eq') for (const k of keysOf(c.line)) anchored.add(k);
+	for (const c of candidates)
+		if (c.line.k !== 'eq') for (const k of keysOf(c.line)) anchored.add(k);
 	if (claim)
 		for (const p of claimParts(claim, lt).parts)
 			if (p.fact && p.fact.k !== 'eq') for (const k of keysOf(p.fact)) anchored.add(k);
 	const eqs = candidates.filter((c) => c.line.k === 'eq');
 	const take = new Set<string>();
-	for (let changed = true; changed; ) {
+	for (let changed = true; changed;) {
 		changed = false;
 		for (const c of eqs) {
 			if (take.has(c.fact.fvarId)) continue;
@@ -235,7 +236,15 @@ export function planLines(
 			.flatMap((c) => orderEdges(c.line, 'value'))
 			.map((e) => ({ from: uf.find(e.from), to: uf.find(e.to), strict: e.strict }));
 		const nodes = [...new Set(mine.flatMap((c) => keysOf(c.line)).map((k) => uf.find(k)))];
-		if (cyclic(nodes, [...edges, ...valueEdges(mine.flatMap((c) => sides(c.line)), uf)]))
+		if (
+			cyclic(nodes, [
+				...edges,
+				...valueEdges(
+					mine.flatMap((c) => sides(c.line)),
+					uf
+				)
+			])
+		)
 			for (const c of mine) cycle.add(c.fact.fvarId);
 	}
 	return {
@@ -334,8 +343,7 @@ export function layoutLines(input: LayoutInput): { axes: Axis[]; memory: Memory 
 		for (const side of sides(l)) mark(b, side, s);
 		if (l.k === 'eq') b.uf.join(l.a.key, l.b.key);
 		for (const e of orderEdges(l, s)) (claim ? b.claimEdges : b.edges).push(e);
-		if (l.k === 'mem')
-			b.spans.push({ shape: l.span, source: s, elem: l.elem.key, tag: false });
+		if (l.k === 'mem') b.spans.push({ shape: l.span, source: s, elem: l.elem.key, tag: false });
 		if (l.k === 'band') {
 			const key = `${l.above ? '+' : '-'}${l.label}`;
 			const band = b.bands.get(key) ?? { label: l.label, above: l.above, dots: [] };
@@ -411,9 +419,7 @@ function place(b: Building, input: LayoutInput, mem: Map<string, number> | undef
 	const reps = [...new Set(b.order.map((k) => uf.find(k)))];
 	if (!reps.length) return null;
 	const first = new Map(reps.map((r, i) => [r, i]));
-	const value = valueEdges([...b.sides.values()], uf).map(
-		(e): Edge => ({ ...e, source: 'value' })
-	);
+	const value = valueEdges([...b.sides.values()], uf).map((e): Edge => ({ ...e, source: 'value' }));
 	const norm = (e: Edge): Edge => ({ ...e, from: uf.find(e.from), to: uf.find(e.to) });
 	const loop = (e: Edge) => e.from === e.to && !e.strict;
 	const granted = [...b.edges.map(norm), ...value].filter((e) => !loop(e));
@@ -531,7 +537,9 @@ function place(b: Building, input: LayoutInput, mem: Map<string, number> | undef
 		if (!es?.length) return null;
 		const facts = es.filter((e) => e.source !== 'value');
 		const sources = facts.map((e) => e.source as Source);
-		const shown = sources.some((s) => !s.claim) ? facts.filter((e) => !(e.source as Source).claim) : facts;
+		const shown = sources.some((s) => !s.claim)
+			? facts.filter((e) => !(e.source as Source).claim)
+			: facts;
 		return {
 			from,
 			to,

@@ -63,7 +63,9 @@
 	const byObject = $derived(typed && !lens.inOrder);
 	const cast = $derived(goal && byObject ? castOf(goal) : null);
 	const stage = $derived(
-		goal && lens.stage && typed ? (stagesAfter(reader.model, board.row).get(goal.key) ?? null) : null
+		goal && lens.stage && typed
+			? (stagesAfter(reader.model, board.row).get(goal.key) ?? null)
+			: null
 	);
 	/** A long target with a logical shape is shown as its shape (one switch away from Lean's text). */
 	const targetShape = $derived.by(() => {
@@ -180,12 +182,16 @@
 						<button
 							aria-pressed={byObject}
 							class={[byObject && 'on']}
-							onclick={() => lens.inOrder && lens.toggle('inOrder')}>{WORDS.byObject}</button
-						><button
+							onclick={() => lens.inOrder && lens.toggle('inOrder')}
+						>
+							{WORDS.byObject}
+						</button><button
 							aria-pressed={!byObject}
 							class={[!byObject && 'on']}
-							onclick={() => !lens.inOrder && lens.toggle('inOrder')}>{WORDS.inOrder}</button
+							onclick={() => !lens.inOrder && lens.toggle('inOrder')}
 						>
+							{WORDS.inOrder}
+						</button>
 					</span>
 				{/if}
 			</h3>

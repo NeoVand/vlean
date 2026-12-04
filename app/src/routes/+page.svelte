@@ -326,6 +326,8 @@ lake exe extract Path/To/File.lean out/File.json</code
 	}
 	.title {
 		writing-mode: vertical-rl;
+		/* every character turned with the line: a curly apostrophe is not set upright as a dash */
+		text-orientation: sideways;
 		rotate: 180deg;
 		max-height: calc(100% - 64px);
 		overflow: hidden;
