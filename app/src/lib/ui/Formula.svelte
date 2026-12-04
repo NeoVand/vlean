@@ -584,19 +584,71 @@
 	 * that each keeps its handle.
 	 */
 	/**
-	 * A cut typeset formula ends in an ellipsis, as a cut plain one does: MathML is
-	 * not text, so the box's own ellipsis never shows, and the edge would cut a letter
-	 * in two (defect 113). Marked while its line is wider than its box.
+	 * A cut formula ends in an ellipsis at a term's end, in both prints (defect 113):
+	 * cut just before the last sign that still fits (an operator, a relation or a
+	 * comma), never inside a name or a number, and never after a sign left hanging.
+	 * The plain print is text and the typeset one MathML, so the place is found here,
+	 * the same way for both: before the sign's own text (plain) or its `<mo>` (typeset).
+	 * Measured again when the width it has changes.
 	 */
 	function cutMark(node: HTMLElement) {
+		// again whenever the formula drawn in it changes (a step chosen anew)
+		void fallbackHtml;
+		void parts;
 		const box = node.parentElement!;
+		const SIGNS = /^[=≠≤<≥>+\-*/%^•∘∧∨→↔∣∈∉⊆⊂⊇⊃∪∩×≡⊔⊓∆≃≅≈⊢,·]$/u;
 		const check = () => {
-			box.toggleAttribute('data-cut', node.scrollWidth > node.clientWidth + 0.5);
+			node.style.maxWidth = '';
+			box.removeAttribute('data-cut');
+			if (node.scrollWidth <= node.clientWidth + 0.5) return;
+			// the room left beside the ellipsis
+			box.setAttribute('data-cut', '');
+			const left = node.getBoundingClientRect().left;
+			const room = node.clientWidth;
+			let at = 0;
+			const fits = (x: number) => {
+				if (x - left <= room && x - left > at) at = x - left;
+			};
+			for (const mo of node.querySelectorAll('mo'))
+				if (SIGNS.test((mo.textContent ?? '').trim())) {
+					// before the space drawn ahead of the sign, as the plain print cuts before its space
+					const sp =
+						mo.previousElementSibling?.tagName === 'mspace' ? mo.previousElementSibling : mo;
+					fits(sp.getBoundingClientRect().left);
+				}
+			const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+			for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+				if (t.parentElement?.closest('math')) continue;
+				const text = t.textContent ?? '';
+				for (const m of text.matchAll(/ (?=(\S+))/gu)) {
+					if (!SIGNS.test(m[1])) continue;
+					const r = document.createRange();
+					r.setStart(t, m.index);
+					r.setEnd(t, m.index + 1);
+					fits(r.getBoundingClientRect().left);
+				}
+			}
+			if (at > 0) node.style.maxWidth = `${at}px`;
 		};
-		const ro = new ResizeObserver(check);
-		ro.observe(node);
+		// on a change of the width it has only: the cut itself changes the box's
+		let width = -1;
+		const ro = new ResizeObserver(() => {
+			const w = Math.round(box.parentElement?.clientWidth ?? 0);
+			if (w === width) return;
+			width = w;
+			check();
+		});
+		if (box.parentElement) ro.observe(box.parentElement);
 		check();
-		return () => ro.disconnect();
+		const frame = requestAnimationFrame(check);
+		// and when a face comes in: its letters' widths move every place a cut may fall
+		const again = () => check();
+		document.fonts.addEventListener('loadingdone', again);
+		return () => {
+			ro.disconnect();
+			cancelAnimationFrame(frame);
+			document.fonts.removeEventListener('loadingdone', again);
+		};
 	}
 	function joinMarks(node: HTMLElement) {
 		// again whenever the markup is drawn anew (a face coming in redraws it)
@@ -917,8 +969,10 @@
 	>
 		<!-- every text in it is escaped (esc); the rest is our own markup -->
 		<!-- eslint-disable svelte/no-at-html-tags -->
-		{#if clip && plainMath}<span class="cut" {@attach cutMark}>
-				{@html fallbackHtml}
+		{#if clip}<span class="cut" {@attach cutMark}>
+				{#if plainMath}{@html fallbackHtml}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
+								{@render text(part.pieces)}
+							</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
 			</span>{:else if fallback || plainMath}{@html fallbackHtml}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
@@ -1052,7 +1106,7 @@
 		max-width: 100%;
 		vertical-align: bottom;
 	}
-	.clip.typeset {
+	.clip {
 		display: inline-flex;
 		align-items: baseline;
 	}
@@ -1063,7 +1117,7 @@
 		min-width: 0;
 		overflow: hidden;
 	}
-	.clip.typeset:global([data-cut])::after {
+	.clip:global([data-cut])::after {
 		content: '…';
 		flex: none;
 	}

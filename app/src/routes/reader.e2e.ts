@@ -423,3 +423,50 @@ test('a cut typeset formula is typeset whole and ends in an ellipsis (defect 113
 	const after = await peek.evaluate((e) => getComputedStyle(e, '::after').content);
 	expect(after).toBe('"…"');
 });
+
+test('a cut formula ends at a term’s end, in both prints, in the strip and the sheet (defect 113)', async ({
+	page
+}) => {
+	for (const typeset of [false, true]) {
+		for (const [width, sel] of [
+			[1440, 'nav.bar .formula.clip'],
+			[390, '.peek .formula.clip']
+		] as const) {
+			await page.addInitScript(
+				(t) => localStorage.setItem('vlean.lens', JSON.stringify({ stage: true, typeset: t })),
+				typeset
+			);
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto('/read/sensitivity/Sensitivity.huang_degree_theorem');
+			const row = page.locator('.spine .line', { hasText: 'H_q_pos' }).first();
+			await row.scrollIntoViewIfNeeded();
+			await row.click({ position: { x: 4, y: 8 } });
+			await page.evaluate(() => document.fonts.ready);
+			const cut = page.locator(`${sel}[data-cut]`).first();
+			await expect(cut).toBeVisible();
+			// no letter is cut in two at the edge, and what the cut hides begins with a sign
+			const at = await cut.evaluate((f) => {
+				const box = f.querySelector('.cut')!;
+				const edge = box.getBoundingClientRect().right;
+				const chars: { c: string; l: number; r: number }[] = [];
+				const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+				for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+					const s = t.textContent ?? '';
+					for (let i = 0; i < s.length; i++) {
+						const r = document.createRange();
+						r.setStart(t, i);
+						r.setEnd(t, i + 1);
+						const b = r.getBoundingClientRect();
+						if (b.width > 0) chars.push({ c: s[i], l: b.left, r: b.right });
+					}
+				}
+				const split = chars.filter((x) => x.c.trim() && x.l < edge - 0.5 && x.r > edge + 0.5);
+				const next = chars.find((x) => x.c.trim() && x.l >= edge - 0.5);
+				return { split: split.map((x) => x.c).join(''), next: next?.c ?? '' };
+			});
+			const face = `${typeset ? 'typeset' : 'plain'} @${width}`;
+			expect(at.split, face).toBe('');
+			expect(at.next, face).toMatch(/^[=≠≤<≥>+\-*/•∘∧∨→↔∣∈∉⊆⊂∪∩×,]$/u);
+		}
+	}
+});

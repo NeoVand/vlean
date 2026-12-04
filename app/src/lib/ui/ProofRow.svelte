@@ -1022,11 +1022,14 @@
 			opacity: 0.4;
 		}
 	}
-	/* the clip only while it opens: a name card inside may hang out of the chain afterwards */
+	/* the clip only while it opens: a name card inside may hang out of the chain afterwards.
+	   `clip`, not `hidden`: a hidden box can still be scrolled by a script (a scroll into view
+	   of a line below the opening edge), and its scroll then runs back as it opens, sliding
+	   the lines up to 206 px under the pointer between a press and its release */
 	@keyframes chains-clip {
 		from,
 		to {
-			overflow: hidden;
+			overflow: clip;
 		}
 	}
 	/* On a phone, past six levels, what a step grants and leaves (its facts, goals and cases)

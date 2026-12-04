@@ -3,19 +3,24 @@
 # design/polish.md. The gate fails on a finding not listed here and on a listed one
 # no longer found, so this list only shrinks. The reader is finished when it is
 # empty. For this machine's Chromium only (the other engines' findings are not here).
-# `#0`: found in phase N and not yet numbered in design/polish.md (see the phase N report).
+# The numbers in it: 46, with Typeset on a fact that breaks is typeset too; 51, a mark
+# has no fill and crosses no border; 65, a label stands beside the first line of what it
+# labels; 66, on a phone a level costs 12 px (what is left is a column too narrow for
+# the rules); 115, a unit that fits a line but not the rest of its line starts a new
+# one; 116, a sign over a name is centred as one column; 117, a one-line typeset
+# formula is centred in its box; 118, a tag of several lines has equal padding.
 
-light plain 1440 | ai | capitals | li.fact.tag.used  <  ul.tags "ih : ∑ k ∈ Finset.range n, k ^ 3 = (∑ k ∈ Finset.range n, k)" #0
-light plain 1440 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
-light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @479px" #0
-light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #0
-light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #0
+light plain 1440 | ai | capitals | li.fact.tag.used  <  ul.tags "ih : ∑ k ∈ Finset.range n, k ^ 3 = (∑ k ∈ Finset.range n, k)" #118
+light plain 1440 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
+light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @479px" #115
+light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #115
+light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #115
 light plain 390 | ai | mark on border | line "fold on div.stage-band  <  main.page-col "STAGE drawn 0·tagged 1·listed "" #51
 light plain 390 | bertrand | split unit | unit "log x + √(2 * x) * log (2 * x) @191px" #66
 light plain 390 | bertrand | split unit | unit "< x * (2 * x) ^ √(2 * x) @161px" #66
 light plain 390 | bertrand | split unit | unit "+ √(2 * x) * log (2 * x) @160px" #66
 light plain 390 | bertrand | split unit | unit "* (2 * x) ^ √(2 * x) @124px" #66
-light plain 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
+light plain 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
 light plain 390 | foursq | split unit | unit "a ^ 2 + b ^ 2 + c ^ 2 @135px" #66
 light plain 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
 light plain 390 | sens | split unit | unit "∘ ⇑(f m.succ) ∘ fun i => e i) @209px" #66
@@ -46,13 +51,13 @@ light plain 390 | wilson | label alone | line "refine_1.left | refine_1.left 1 �
 light plain 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val < p @390" #65
 light plain 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b ≠ 0 @390" #65
 light plain 390 | wilson | split unit | unit "∃ (_ : a ∈ univ), @125px" #66
-light typeset 1440 | cantor | capitals | div.target  <  section.show "False" #0
-light typeset 1440 | euclid | capitals | div.target  <  section.show "∃ 𝑝 , 𝑛 ≤ 𝑝 ∧ Prime 𝑝" #0
+light typeset 1440 | cantor | capitals | div.target  <  section.show "False" #117
+light typeset 1440 | euclid | capitals | div.target  <  section.show "∃ 𝑝 , 𝑛 ≤ 𝑝 ∧ Prime 𝑝" #117
 light typeset 1440 | sb | split unit | unit "((Equiv.equivEmpty α).trans @256px" #46
 light typeset 1440 | sb | split unit | unit "(Equiv.equivEmpty β).symm) @256px" #46
 light typeset 390 | bertrand | split unit | unit "logx+2·x·log(2·x) @191px" #66
 light typeset 390 | bertrand | split unit | unit "+2·x·log(2·x) @160px" #66
-light typeset 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
+light typeset 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
 light typeset 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
 light typeset 390 | sens | split unit | unit "∘⇑(fm.succ)∘funi=> ei) @209px" #66
 light typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=> ei) @267px" #66
@@ -72,17 +77,17 @@ light typeset 390 | vitali | split unit | unit "(Ba∩Bb).Nonempty @170px" #66
 light typeset 390 | wilson | label alone | line "refine_1.left | refine_1.left 1≤(↑a).val @390" #65
 light typeset 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val<p @390" #65
 light typeset 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b≠0 @390" #65
-dark plain 1440 | ai | capitals | li.fact.tag.used  <  ul.tags "ih : ∑ k ∈ Finset.range n, k ^ 3 = (∑ k ∈ Finset.range n, k)" #0
-dark plain 1440 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
-dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @479px" #0
-dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #0
-dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #0
+dark plain 1440 | ai | capitals | li.fact.tag.used  <  ul.tags "ih : ∑ k ∈ Finset.range n, k ^ 3 = (∑ k ∈ Finset.range n, k)" #118
+dark plain 1440 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
+dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @479px" #115
+dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #115
+dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #115
 dark plain 390 | ai | mark on border | line "fold on div.stage-band  <  main.page-col "STAGE drawn 0·tagged 1·listed "" #51
 dark plain 390 | bertrand | split unit | unit "log x + √(2 * x) * log (2 * x) @191px" #66
 dark plain 390 | bertrand | split unit | unit "< x * (2 * x) ^ √(2 * x) @161px" #66
 dark plain 390 | bertrand | split unit | unit "+ √(2 * x) * log (2 * x) @160px" #66
 dark plain 390 | bertrand | split unit | unit "* (2 * x) ^ √(2 * x) @124px" #66
-dark plain 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
+dark plain 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
 dark plain 390 | foursq | split unit | unit "a ^ 2 + b ^ 2 + c ^ 2 @135px" #66
 dark plain 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
 dark plain 390 | sens | split unit | unit "∘ ⇑(f m.succ) ∘ fun i => e i) @209px" #66
@@ -113,13 +118,13 @@ dark plain 390 | wilson | label alone | line "refine_1.left | refine_1.left 1 �
 dark plain 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val < p @390" #65
 dark plain 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b ≠ 0 @390" #65
 dark plain 390 | wilson | split unit | unit "∃ (_ : a ∈ univ), @125px" #66
-dark typeset 1440 | cantor | capitals | div.target  <  section.show "False" #0
-dark typeset 1440 | euclid | capitals | div.target  <  section.show "∃ 𝑝 , 𝑛 ≤ 𝑝 ∧ Prime 𝑝" #0
+dark typeset 1440 | cantor | capitals | div.target  <  section.show "False" #117
+dark typeset 1440 | euclid | capitals | div.target  <  section.show "∃ 𝑝 , 𝑛 ≤ 𝑝 ∧ Prime 𝑝" #117
 dark typeset 1440 | sb | split unit | unit "((Equiv.equivEmpty α).trans @256px" #46
 dark typeset 1440 | sb | split unit | unit "(Equiv.equivEmpty β).symm) @256px" #46
 dark typeset 390 | bertrand | split unit | unit "logx+2·x·log(2·x) @191px" #66
 dark typeset 390 | bertrand | split unit | unit "+2·x·log(2·x) @160px" #66
-dark typeset 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
+dark typeset 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
 dark typeset 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
 dark typeset 390 | sens | split unit | unit "∘⇑(fm.succ)∘funi=> ei) @209px" #66
 dark typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=> ei) @267px" #66
