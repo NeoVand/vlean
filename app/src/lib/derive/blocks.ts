@@ -82,7 +82,7 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 	const lines = data.source.split('\n');
 	const n = lines.length;
 	/** What each line is already part of: a comment, an extracted declaration. */
-	const owner: (string | null)[] = new Array(n + 2).fill(null);
+	const owner = new Array<string | null>(n + 2).fill(null);
 	const cuts = new Map<number, Cut>();
 	const cut = (c: Cut) => {
 		if (!cuts.has(c.line)) cuts.set(c.line, c);
