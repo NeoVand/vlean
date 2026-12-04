@@ -1,0 +1,123 @@
+<!--
+	The claims enclosing the current row, from the theorem down. Each is a way back.
+-->
+<script lang="ts">
+	import type { Row } from '#lib/derive/index.js';
+	import Formula from './Formula.svelte';
+
+	interface Props {
+		statement: string;
+		chain: Row[];
+		onJump: (id: string | null) => void;
+	}
+
+	let { statement, chain, onJump }: Props = $props();
+</script>
+
+<nav class="bar" aria-label="Still to show">
+	<span class="label">Still to show</span>
+	<ol>
+		<li class={{ last: chain.length === 0 }}>
+			<button onclick={() => onJump(null)} title={statement}>
+				<Formula f={{ text: statement }} clip />
+			</button>
+		</li>
+		{#each chain as r, i (r.id)}
+			<li class={{ last: i === chain.length - 1 }}>
+				<span class="sep" aria-hidden="true">›</span>
+				<button onclick={() => onJump(r.id)} title={r.label?.text}>
+					{#if r.caseTag && r.role === 'header'}<span class="case">{r.caseTag}</span>{/if}
+					<Formula f={{ text: r.label?.text ?? r.tag }} clip />
+				</button>
+			</li>
+		{/each}
+	</ol>
+</nav>
+
+<style>
+	.bar {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+		min-height: 2.5rem;
+		padding: 0.35rem 0;
+	}
+	.label {
+		flex: none;
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+	ol {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		min-width: 0;
+		flex: 1;
+	}
+	li {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		flex: 0 1 auto;
+		max-width: 16rem;
+	}
+	li.last {
+		flex: 0 1 auto;
+		max-width: none;
+	}
+	li:not(.last) {
+		flex-shrink: 3;
+	}
+	.sep {
+		color: var(--ink-3);
+		padding: 0 0.3rem;
+	}
+	button {
+		display: flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		min-width: 0;
+		max-width: 100%;
+		border: 1px solid var(--hairline);
+		background: var(--surface);
+		border-radius: 5px;
+		padding: 0.1rem 0.55rem;
+		font-family: var(--serif);
+		font-size: 0.95rem;
+		line-height: 1.5rem;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	li.last button {
+		color: var(--ink);
+		border-color: var(--hairline-strong);
+	}
+	button:hover {
+		border-color: var(--ink-3);
+		color: var(--ink);
+	}
+	.case {
+		flex: none;
+		font-family: var(--mono);
+		font-size: 0.7rem;
+		color: #8a4f12;
+	}
+	@media (max-width: 40rem) {
+		.label {
+			display: none;
+		}
+		li:not(.last):not(:first-child) {
+			display: none;
+		}
+		li:first-child:not(.last) {
+			max-width: 5.5rem;
+		}
+	}
+</style>
