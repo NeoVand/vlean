@@ -139,6 +139,60 @@ split into `s` and `sᶜ`, `β` into `f '' s` and `(f '' s)ᶜ`, `f` runs from `
 to `f '' s` and `g` from `(f '' s)ᶜ` to `sᶜ`. At the row
 `intro x hx y hy hxy` two dots `x`, `y` appear in `sᶜ`.
 
+## After the first build (2026-12-04)
+
+Parts 1 and 2 are built. The rules hold up: on Bertrand's main inequality the
+picture is the one hoped for, and choosing 18 and 512 visibly moves the
+obligation. Four things were wrong on the screens. These replace what is said
+above where they differ.
+
+**1. Where it sits.** At the top of the board the stage is 330 px wide: too
+small for the simple cases, cut off in the dense ones. A number line is
+horizontal and the sets picture needs two shapes side by side. So the stage
+is a band across the reading column, between the "still to show" bar and the
+rows, and it stays in view while the rows scroll. A handle folds it to its
+counts line. Before any step is selected it shows the statement's own
+picture, right under the statement: for Bertrand's postulate, `n < p ≤ 2 * n`
+with `Prime p`. It takes at most two fifths of the window's height and never
+scrolls inside. The board keeps the cast and the lists. On a narrow screen it
+stays in the sheet.
+
+**2. A number of unknown order.** The first build put it on a lower rail and
+joined it to the main rail by a slanted dashed line, which crossed the bands
+and the claim. No slanted lines. A mark that is not on the main rail has a
+known lower bound and upper bound among the main rail's marks, either of
+which may be missing. It is drawn below the axis on a thin bar that runs from
+the column of its lower bound to the column of its upper bound, and fades out
+on a side where it has none. Its tick sits on the bar. Short dotted
+verticals join the bar's ends to the axis, each with its sign and the fact it
+comes from. The bar is the honest drawing of "somewhere in here". Marks
+ordered among themselves share a bar, in order. Example: `512` on a bar from
+`0.5` (by value) to `x` (`x_large`); in the small case of the main theorem,
+`511` on a bar that starts at `n` (`h`) and fades to the right.
+
+**3. Too much at once.** In the IMO problem and Vitali the line showed every
+order fact of a 40 to 60 fact context and nothing could be read. The picture
+is about the selected step:
+- the main rail stays what the replay built (stability), with the marks the
+  step did not touch drawn pale;
+- a bar is drawn only for marks that occur in what the step used or added, or
+  in the claim;
+- marks the step and the claim do not touch, and that are not on the main
+  rail, are not drawn. The stage says how many and offers them: "4 more
+  numbers", which opens them;
+- marks the step is about that have no known order to the main rail at all
+  get a rail of their own beneath, with the fixed words "order with the line
+  above not known".
+
+**4. The fixed sentence** is put together from fixed clauses, each only when
+true: "Not to scale." "Plain numbers are placed by their value." "Solid marks
+come from granted facts." "Dashed gold is still to show." The first build
+said "everything is placed by a granted fact" under a picture whose marks
+came from the claim.
+
+Also: the counts line says "claim drawn" when it is, since "drawn 0" over a
+picture reads as a mistake.
+
 ## Measured on the gallery (2026-12-04)
 
 Counted from the typed term trees of every hypothesis in the 16 gallery
@@ -175,9 +229,7 @@ What this says:
   components only draw.
 - SVG. Text in it stays selectable. Every mark is reachable by keyboard and
   has a text equivalent for screen readers (the fact it comes from).
-- The stage sits at the top of the board, above "to show"; on a narrow screen
-  it is the first thing in the sheet. It never takes more height than the
-  list it replaces would.
+- Where the stage sits: see "After the first build".
 
 ## Open
 
