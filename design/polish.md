@@ -535,3 +535,58 @@ drawing is 720 px wide and Firefox does not clip it to its strip.
     Lean hands the docstring back with its brackets escaped as Markdown
     allows. A backslash before a punctuation mark is an escape and is not
     drawn, outside code and mathematics.
+
+## The shelf's fifteen main theorems on a phone, side by side (2026-12-04)
+
+Looked at on the accepted round 2 build and on round 3's build in
+progress; all of these are in both. One sheet of four phones at a time
+shows what one page at a time does not.
+
+77. **A label sits beside the last line of what it labels.** When a name
+    or formula after a label wraps, the label lands at its last line, and
+    the sentence reads out of order. Two squares, first row:
+    "GaussianInt.sq_add_sq_of_" and under it "By
+    nat_prime_of_not_irreducible". Fermat's little theorem: "by" beside
+    "eq_one", the second half of the name. Cantor's Obtain row: "∃ a, f a"
+    stands above "which proves = {a | ¬a ∈ f a}". Rule: a label sits at the
+    first line of what it labels; what does not fit beside its label starts
+    on the next line, hung, and never above it.
+78. A number is parted from its noun: "Chain ↑(p - 1)! = -1 3", and
+    "links" on the next line (Wilson). A count and its noun never part.
+79. The arrow of a rewrite used backwards stands alone on a line inside its
+    chip, the name on the next (Wilson: "←", then
+    `Finset.prod_Ico_id_eq_factorial`). The arrow stays with the first
+    piece of the name. (The same family as 65 and 71: a sign alone.)
+80. The header is two lines on one page and four on the next (68 to
+    125 px): "vlean" alone, then the file's title, then the theorem's
+    name, each of the later lines beginning with a stray "/", then the
+    controls. The controls stand at the left when all are there and at the
+    right when one is missing. On a phone the header is two lines: "vlean /
+    the file's title", cut with "…" when long; then the controls, always
+    from the left. The theorem's name is not repeated there: it is the
+    page's heading just below.
+81. On a cold page what is still to show is on screen three times: in the
+    strip under the header, in the statement, and in the sheet at the
+    bottom. Header, strip and sheet together hold 165 to 220 of 844 px.
+    On a phone the strip is not drawn; the sheet at the bottom carries
+    what is still to show. (To check first: whether the strip ever says
+    something the sheet does not, such as the case's name. Then the sheet
+    says it.)
+82. The proof's own map is a speck at the top right when the proof has one
+    or two rows (√2, the arithmetic series, Fermat, two squares). Like 73:
+    the map is drawn only when the proof is longer than the window.
+83. Königsberg's first fact takes eight lines: "Fintype.card", "↑{v",
+    "| Odd (graph.degree v)}", "= 0", and the same again. The set would
+    fit on one line at a phone's smaller indent (66), and more so if the
+    lines after the first could run under the Lean word at the right,
+    which today keeps its column for the whole row.
+84. The conditions of a statement do not share a left edge on a phone
+    ("n ≤ p" and, under it, "and Prime p" in Euclid's statement); at
+    1440 px they do.
+
+Not polish, for the extractor: a theorem's statement is printed without
+the file's own notation while its goals are printed with it. The birthday
+theorem's statement reads `2 * Fintype.card (Fin 23 ↪ Fin 365) < …`, the
+strip above it and the sheet below read `2 * ‖Fin 23 ↪ Fin 365‖ < …`, and
+the author wrote the second. The sensitivity theorem the same (`#s`). A
+statement is printed in the scope of its own declaration.
