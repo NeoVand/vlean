@@ -316,7 +316,9 @@ To be measured before it is built wide: how many states gain a region, and
 whether Vitali's families of balls stay readable under the cap of two
 unrelated regions per shape.
 
-Not in this: membership in `Finset.range n`, `Set.Icc a b` and their kin as
-spans on the line. Gauss's `hi : x ∈ range n` and much of Bertrand would gain
-from it. Next candidate for the line.
+Not in this: membership in `Finset.range n`, `Finset.Ico a b` and their kin
+as spans on the line. Counted the same day over the gallery and the three
+benchmarks: four hypotheses in all (Bertrand 2, Gauss 1, Wilson 1). Too few
+to earn a rule. Not built. The next picture for the line is the induction
+rail: `design/induction.md`.
 
