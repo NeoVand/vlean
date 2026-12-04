@@ -1,0 +1,28 @@
+SCREEN: reading one large proof as a single unfolding page. Three columns.
+
+LEFT COLUMN (narrow, about one fifth of the width), header label "Lean source": small grey monospace code lines, mostly blurred into thin grey bars, with one group of about six lines highlighted by a pale gold band and a thin connector leading to the open block in the centre column.
+
+CENTRE COLUMN (wide). At the very top a slim sticky bar with the label "Still to show" followed by three linked pills: "a prime between n and 2 * n" › "case 511 < n" › "… ≤ 4 ^ n".
+Below it a large serif title: "Nat.exists_prime_lt_and_le_two_mul"
+Under the title, the statement in serif: "For every n : ℕ with n ≠ 0, there is p such that Nat.Prime p and n < p and p ≤ 2 * n."
+Under that a row of four small outlined chips: "146 steps" · "7 named results" · "6 ideas" · "stands on 31,283 results".
+Then the proof as a vertical spine (a thin vertical line with rows hanging off it, indented by nesting). Rows, top to bottom:
+1. orange fork icon — "Split: 511 < n, or n ≤ 511"
+2. Block header with an orange left border — "Case 511 < n" — at the right end a pill "136 steps" and a tiny strip of coloured ticks.
+   Inside this block, indented:
+   a. teal check icon — "Known: 4 ^ n < n * n.centralBinom"
+   b. coral icon — "Suppose there is no prime p with n < p ≤ 2 * n"
+   c. a FOLDED row with a small right-pointing triangle — "n.centralBinom ≤ (2 * n) ^ sqrt (2 * n) * 4 ^ (2 * n / 3)" — pill "44 steps" and tiny tick strip
+   d. an OPEN block with a down-pointing triangle — "n * (2 * n) ^ sqrt (2 * n) * 4 ^ (2 * n / 3) ≤ 4 ^ n" — pill "86 steps". Inside it, further indented:
+      - gold diamond — "Let f x = log x + √(2 * x) * log (2 * x) − log 4 / 3 * x"
+      - folded row — "f is concave on (0.5, ∞)" — pill "20 steps"
+      - gold diamond — "Enough: find x₁ < x₂ ≤ x with 0 ≤ f x₁ and f x₂ ≤ 0"
+      - gold diamond — "Choose x₁ = 18 and x₂ = 512"
+      - folded row with grey hatching — "0 ≤ f 18" — pill "9 steps, arithmetic"
+      - folded row with grey hatching — "f 512 ≤ 0" — pill "25 steps, arithmetic"
+   e. coral burst icon — "Contradiction: 4 ^ n < n * n.centralBinom ≤ 4 ^ n"
+3. Block header with an orange left border — "Case n ≤ 511" — pill "13 steps".
+   Inside: a row "Same step, 10 times" followed by ten small overlapping cards, like a fanned deck, labelled 317, 163, 83, 43, 23, 13, 7, 5, 3, 2; then a row with a gold diamond — "Choose p = 2".
+In the narrow gutter just left of the spine run four thin vertical coloured threads, each starting at a small round token labelled "n", "p", "f", "x", running down beside the rows where that object exists, with a small dot on each row that uses it.
+
+RIGHT COLUMN (very narrow), header label "Whole proof": a tall thin overview strip showing the entire proof as stacked coloured blocks whose heights are proportional to their step counts, indented by nesting, with six small gold diamonds marking the ideas, and a translucent rectangle showing which part is currently on screen. The largest block, about half the strip, is hatched grey and violet.

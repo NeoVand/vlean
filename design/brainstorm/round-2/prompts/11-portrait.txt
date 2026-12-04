@@ -1,0 +1,14 @@
+SCREEN: the "portrait" of one theorem: the first thing shown after Lean code is dropped in, before any proof is opened. A single wide card centred on the paper background, composed with great typographic care, like the title page of a beautiful book combined with a few small instruments.
+
+Top left, small label: "Theorem · Mathlib.NumberTheory.Bertrand"
+Large serif statement across the card: "For every n : ℕ with n ≠ 0, there is p such that Nat.Prime p and n < p and p ≤ 2 * n."
+Under it, in small grey monospace: "theorem Nat.exists_prime_lt_and_le_two_mul (n : ℕ) (hn0 : n ≠ 0) : ∃ p, Nat.Prime p ∧ n < p ∧ p ≤ 2 * n"
+
+Below, a row of five small instrument panels of equal size, each with a tiny caption:
+1. caption "Try it" — a stepper with "n = 30" and a result "p = 43", with small text "30 < 43 ≤ 60".
+2. caption "Who moves" — a row of four small tokens alternating in two colours (slate and gold) reading "n" (slate), "n ≠ 0" (slate), "p" (gold), "three claims" (gold), with tiny labels "given to us" under the slate ones and "we must find" under the gold ones.
+3. caption "Shape" — a small icicle chart: one wide bar on top, under it a long bar and a short bar, under the long bar two bars, the last one hatched grey; six gold diamonds.
+4. caption "Made from" — a small horizontal stacked bar in several colours with a legend of four entries: "Algebra", "Topology", "Analysis", "Order".
+5. caption "Stands on" — two bars: a tiny one "131 to state it" and a long one "31,283 to prove it", and under them "3 axioms".
+
+At the bottom of the card, three quiet text links in a row: "Read the proof — 146 steps", "See the file — 8 declarations", "What does Nat.Prime mean?".

@@ -1,0 +1,21 @@
+SCREEN: one moment deep inside a long proof (the Schröder–Bernstein theorem), where 27 things are in play. The screen shows how the board stays readable: it is organised around the objects (the "cast"), and only what the current step needs is lit.
+
+TOP BAR: left, title "Function.Embedding.schroeder_bernstein"; right, "step 41 of 49".
+A slim line under it: "27 things granted · 2 used by this step".
+
+LEFT TWO THIRDS — heading "Granted". A tidy grid of object cards. Each card has a round coloured token with the object's name, its type in small text, and under it the facts about that object. Cards and facts that the current step does not use are drawn pale and low-contrast; the two used facts are full-contrast with a gold outline.
+Cards (pale unless stated):
+- "α β" — "types"
+- "f" — "α → β" — fact "Injective f"
+- "g" — "β → α" — fact "Injective g"
+- "s" — "Set α" — facts "(g '' (f '' s)ᶜ)ᶜ = s", "g '' (f '' s)ᶜ = sᶜ"
+- "g'" — "α → β" — facts "LeftInverse g' g" (LIT, gold outline), "g' '' sᶜ = (f '' s)ᶜ"
+- "h" — "α → β" — fact "Surjective h"
+- "x'" — "β" — facts "x' ∈ (f '' s)ᶜ", "g x' ∈ sᶜ"
+- "y'" — "β" — facts "y' ∈ (f '' s)ᶜ", "g y' ∈ sᶜ"
+Between the cards for x' and y', one fact that links several objects is drawn as a small card with thin lines to the tokens g', g, x' and y': "g' (g x') = g' (g y')" (LIT, gold outline).
+At the bottom of this area a quiet line: "R, F and 4 more — not used since step 12", shown as a row of small pale tokens.
+
+RIGHT THIRD — heading "To show": a large card "g x' = g y'". Under it the current move as a teal card: "Use LeftInverse g' g on both sides of g' (g x') = g' (g y')" with two thin gold connectors running back to the two lit facts. Under that a small before/after pair: "g' (g x') = g' (g y')" then an arrow then "x' = y'", with the changed parts tinted violet.
+
+BOTTOM: a thin full-width strip labelled "Whole proof" with 49 small ticks in muted colours, nested brackets above them, and a round playhead on tick 41.

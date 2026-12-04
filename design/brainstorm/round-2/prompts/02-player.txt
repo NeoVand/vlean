@@ -1,0 +1,16 @@
+SCREEN: the same large proof viewed as a "player": a board showing one moment of the proof, with a timeline of the whole proof underneath, like a careful mix of a chess analysis board and a film editor.
+
+TOP BAR: title "Nat.exists_prime_lt_and_le_two_mul" on the left; on the right a counter "step 87 of 146".
+
+MAIN AREA, left two thirds — THE BOARD, split into two halves by a thin vertical line.
+Left half, heading "Granted". It contains three object cards, each a rounded card with a coloured round token and the facts known about that object listed under it:
+- token "n" — "n : ℕ" — facts: "n ≠ 0", "511 < n"
+- token "x" — "x : ℝ" — fact: "512 ≤ x"
+- token "f" — "f : ℝ → ℝ" — facts: "f x = log x + √(2 * x) * log (2 * x) − log 4 / 3 * x", "f is concave on (0.5, ∞)"
+Under the cards a quiet line: "+ 9 more granted facts, not used here".
+Right half, heading "To show". One large card: "∃ x₁ x₂, 0.5 < x₁ ∧ x₁ < x₂ ∧ x₂ ≤ x ∧ 0 ≤ f x₁ ∧ f x₂ ≤ 0"
+Bridging the two halves, in the middle, the current move as a gold card with a gold diamond: "Choose x₁ = 18 and x₂ = 512". Two thin gold connectors run from "18" and "512" on the move card to the symbols x₁ and x₂ in the To-show card.
+
+MAIN AREA, right third — heading "Moves": a compact indented list with small coloured icons; the rows read "Split: 511 < n, or n ≤ 511", "Case 511 < n", "Known: 4 ^ n < n * n.centralBinom", "Suppose no prime p with n < p ≤ 2 * n", "centralBinom bound · 44", "Main inequality · 86", "Let f x = …", "f is concave · 20", "Enough: find x₁ < x₂ ≤ x …", "Choose x₁ = 18 and x₂ = 512" (this row highlighted in gold), "0 ≤ f 18 · 9", "f 512 ≤ 0 · 25", "Contradiction", "Case n ≤ 511". Rows that are ideas have a small gold diamond.
+
+BOTTOM, full width — THE TIMELINE. First a transport row: buttons previous step, play, next step, and a label "1×". Then a scrub bar divided into three labelled chapters: a short one "Split", a very long one "Case 511 < n", and a short one "Case n ≤ 511"; a round playhead sits about 60% along. Under the scrub bar, a chart labelled "Still owed" made of four stacked rows of rounded blocks, each block lying exactly under the stretch of time it covers: row 1 one full-width block "a prime between n and 2 * n"; row 2 two blocks "case 511 < n" (long) and "case n ≤ 511" (short); row 3 under the long one, two blocks "centralBinom bound" and "main inequality" (the second about twice as long as the first); row 4 under "main inequality" one block "real_main_inequality" hatched in grey. A thin vertical playhead line crosses all rows. Six small gold diamonds sit on the timeline where ideas happen. Under that, four thin horizontal lanes labelled "n", "p", "f", "x", each with a coloured bar from where the object appears to where it is last used.

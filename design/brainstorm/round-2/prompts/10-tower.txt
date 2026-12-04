@@ -1,0 +1,10 @@
+SCREEN: "What this theorem stands on" — a tall, calm cross-section diagram, like a geological core sample or an iceberg seen from the side, on the paper background.
+
+At the very top, small and alone above a thin waterline, a gold flag-shaped card: "A prime between n and 2 * n" with the subtitle "Nat.exists_prime_lt_and_le_two_mul".
+Just under the waterline a small band labelled on the left "this file" and on the right "7 results · 146 steps".
+Below it the body widens into a large mass made of thousands of tiny dots arranged in horizontal layers, getting slightly denser toward the bottom. The mass is divided into coloured regions, each labelled inside with a name and a count:
+"Algebra 6,146", "Topology 3,915", "Analysis 3,853", "Order 3,792", "Data 3,686", "Lean core 6,760", a region "Other 3,105", and a small region "Number theory 26".
+Along the left side a vertical ruler labelled "216 layers deep" with tick marks at 50, 100, 150, 200.
+At the very bottom, three small dark stones in a row, labelled "propext", "Quot.sound", "Classical.choice", under the heading "3 axioms".
+On the right side, two summary cards. Card one: "To state it" with a tiny pile of dots and the number "131". Card two: "To prove it" with a huge pile of dots and the number "31,283". Under them one line in small serif: "22,724 theorems · 6,879 definitions".
+A thin gold path of connected dots runs from the flag down through the mass to one tiny highlighted dot labelled "Real.log", showing that any dot can be followed.

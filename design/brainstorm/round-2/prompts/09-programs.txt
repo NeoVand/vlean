@@ -1,0 +1,18 @@
+SCREEN: the same application showing Lean code that is a PROGRAM, not a proof. Left column (one third) "Lean source" in monospace, exactly these lines:
+inductive Tree where
+  | leaf
+  | node (l : Tree) (v : Nat) (r : Tree)
+
+def Tree.sum : Tree → Nat
+  | leaf => 0
+  | node l v r => l.sum + v + r.sum
+
+#eval (node (node leaf 2 leaf) 5 leaf).sum
+
+Right two thirds, three stacked cards on the paper background:
+
+CARD 1, heading "Tree — a kind of data with 2 shapes". Two shape drawings side by side: shape "leaf", a small green dot; shape "node", a round node with three labelled sockets underneath: "l : Tree", "v : Nat", "r : Tree". The two Tree sockets are drawn as the same outline as the whole card's token, to show a tree contains trees.
+
+CARD 2, heading "Tree.sum — a machine from Tree to Nat". A machine box with one input on the left labelled "Tree" and one output on the right labelled "Nat". Inside, two parallel lanes, one per shape: lane "leaf" goes straight to the output value "0"; lane "node l v r" shows three inputs l, v, r, where l and r each pass through a small copy of the same machine (drawn as a miniature of the box with a looping arrow, labelled "itself"), and then all three meet at a "+" joint leading to the output.
+
+CARD 3, heading "Run it". On the left, a small drawn tree: a root node labelled 5 whose left child is a node labelled 2 and whose other children are green leaf dots. Next to it an evaluation trail of four short rows, each a little narrower than the last: "sum (node (node leaf 2 leaf) 5 leaf)", "sum (node leaf 2 leaf) + 5 + sum leaf", "(0 + 2 + 0) + 5 + 0", "7". The final "7" sits in a gold chip.
