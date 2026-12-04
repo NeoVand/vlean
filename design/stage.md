@@ -312,9 +312,23 @@ and `{a | ¬a ∈ f a}`; the dot `a` hollow in the margin, because no fact says
 which side it is on. Honesty rule 2 already said how to draw that. Here the
 drawing of "not known" is the theorem.
 
-To be measured before it is built wide: how many states gain a region, and
-whether Vitali's families of balls stay readable under the cap of two
-unrelated regions per shape.
+Measured when it was built (2026-12-04, 15 gallery files and 3 benchmarks):
+Cantor 2 states gain a region, Königsberg 2, Vitali 8; no state goes over
+the cap of two unrelated regions that was not over it before. Three things
+the build showed, and what is decided:
+
+- **A shape with nothing in it is not a picture.** The build kept the shape
+  of a family's type even when empty, to show `α` alone at Cantor's start.
+  In Vitali that put two empty boxes and an arrow on 16 states that had no
+  picture before. Decided: shapes alone are not drawn, as before. Cantor's
+  picture appears at the row that gives it something to say.
+- **A point granted to be in two regions is drawn inside both.** Vitali line
+  409 has `e ∈ B a` and `e ∈ B b`; the build put `e` in the first and
+  outside the second, which contradicts a granted fact. Two memberships of
+  one point prove the regions meet, so they are drawn meeting, with the
+  point in the part they share. "Relation not known" stays on the rest.
+- **Nothing sits on a caption.** A hollow dot in the margin and the words
+  under a shape each have their own room.
 
 Not in this: membership in `Finset.range n`, `Finset.Ico a b` and their kin
 as spans on the line. Counted the same day over the gallery and the three
