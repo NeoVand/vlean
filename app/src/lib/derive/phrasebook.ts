@@ -58,6 +58,8 @@ export const WORDS = {
 	things: (n: number) => (n === 2 ? 'Two things to show' : `${n} things to show`),
 	restate: 'Restate as',
 	contradiction: 'Contradiction',
+	/** After `sorry` on its row: it proves nothing. */
+	notProved: 'not proved',
 	closed: 'closed',
 	using: 'using',
 	with: 'with',
@@ -242,6 +244,7 @@ export const MOVE_NAMES: Record<Move, string> = {
 	machine: 'automation',
 	restate: 'restate',
 	contradiction: 'contradiction',
+	sorry: 'sorry: not proved',
 	unknown: 'no words for this step yet'
 };
 
