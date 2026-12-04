@@ -43,7 +43,15 @@ export async function loadShelf(fetch: Fetch): Promise<Book[]> {
 	const entries = (await res.json()) as GalleryEntry[];
 	const books: Book[] = [];
 	for (const e of entries) {
-		const summary = summarize(e.slug, await loadFile(fetch, e.slug));
+		let data;
+		try {
+			data = await loadFile(fetch, e.slug);
+		} catch (err) {
+			// an index entry whose file is missing is left off the shelf, not a failed build
+			console.warn(`The gallery index lists ${e.slug}, but its file could not be loaded:`, err);
+			continue;
+		}
+		const summary = summarize(e.slug, data);
 		const total = (name: string) => e.tower?.[name]?.all.total ?? -1;
 		const main = summary.decls.reduce((a, b) => (total(b.name) > total(a.name) ? b : a));
 		books.push({

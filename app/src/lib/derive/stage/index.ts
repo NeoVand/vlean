@@ -108,8 +108,12 @@ function stageFact(f: BoardFact): StageFact {
 	return { fvarId: f.fvarId, name: f.name, formula: f.type, added: f.added, used: f.used };
 }
 
-/** The stage of one goal; `memory` is the rails of the step before (for stability). */
-export function stageOf(goal: BoardGoal, memory?: Memory): Stage {
+/**
+ * The stage of one goal; `memory` is the rails of the step before (for
+ * stability); `start`: the state at the start of the proof, whose focus is
+ * the whole statement.
+ */
+export function stageOf(goal: BoardGoal, memory?: Memory, start = false): Stage {
 	const { objects } = objectIds(goal);
 	const locals = new Map(goal.objects.map((o) => [o.fvarId, o.type]));
 	const lt = (id: string) => locals.get(id);
@@ -147,6 +151,8 @@ export function stageOf(goal: BoardGoal, memory?: Memory): Stage {
 		claim,
 		lt,
 		addedObjects: new Set(goal.objects.filter((o) => o.added).map((o) => o.fvarId)),
+		usedObjects: new Set(goal.objects.filter((o) => o.used).map((o) => o.fvarId)),
+		start,
 		memory
 	});
 	return { places, counts, axes, cycle: plan.cycle, cast: castOf(goal), memory: next };

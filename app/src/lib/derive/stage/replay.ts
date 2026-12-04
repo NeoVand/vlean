@@ -42,7 +42,7 @@ export function stagesAfter(model: ProofModel, row: Row | null): Map<string, Sta
 		let stages = r.done.get(i);
 		if (!stages) {
 			stages = new Map();
-			for (const g of boardAfter(model, r.rows[i]).goals) stages.set(g.key, stageOf(g, memory));
+			for (const g of boardAfter(model, r.rows[i]).goals) stages.set(g.key, stageOf(g, memory, i === 0));
 			r.done.set(i, stages);
 		}
 		memory = memoryOf([...stages.values()]);

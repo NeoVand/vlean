@@ -1,13 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-/** The gallery's books, as many as its index lists. */
+/** The gallery's books: the entries of its index whose file is there. */
+const GALLERY = resolve(import.meta.dirname, '../../static/data/gallery');
 const SHELF = (
-	JSON.parse(
-		readFileSync(resolve(import.meta.dirname, '../../static/data/gallery/index.json'), 'utf8')
-	) as unknown[]
-).length;
+	JSON.parse(readFileSync(resolve(GALLERY, 'index.json'), 'utf8')) as { slug: string }[]
+).filter((e) => existsSync(resolve(GALLERY, `${e.slug}.json`))).length;
 
 /** One proof per development file: it loads, shows rows, and a folded block unfolds. */
 const PROOFS = [
