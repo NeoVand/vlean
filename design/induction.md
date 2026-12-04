@@ -163,6 +163,22 @@ cell then shows the other slots, or the case's name alone.
 - Any animation of dominoes falling. The picture is static and each mark is a
   fact.
 
+## Added after the first reading test (2026-12-04)
+
+`reading-test-results.md`, findings 1 and 2.
+
+- **Every case has its row**, whether or not Lean groups its steps under
+  it. In `reverse_append` the `nil` case is written under a bullet and the
+  `cons` case is simply what the next tactic works on. The reader makes the
+  `cons` row from the case's goal and puts under it the steps that work on
+  that goal, so the two cases look alike.
+- **The strip of what is still to show names the case** the chosen step is
+  in, also when the case is a single row.
+- **The author's plan.** A comment between `by` and the first step speaks
+  about the whole proof ("The proof is by induction on prime
+  factorization …"). It is shown at the head of the rows as the author's
+  words. This holds for every proof, not only inductions.
+
 ## Acceptance
 
 - `Nat.sum_four_squares`: four cells as in the table; "by `Nat.recOnMul`".
@@ -176,3 +192,9 @@ cell then shows the other slots, or the case's name alone.
 - An instance built by induction in `Sensitivity`: "to build".
 - Newcomer test on `reverse_append`: can they say which line is the thing
   assumed and where it gets used (the chain's `ih` step)?
+- `reverse_append`: a `cons` row like the `nil` row. `Nat.sum_four_squares`:
+  the author's sentence on the induction at the head of the rows; with the
+  `prime` case chosen, the strip and the board agree.
+- The stand-in reader of `reading-test-results.md`, run again on the same two
+  pages, answers its question 6 (why the split, what each case means, what
+  each may assume) from the page.
