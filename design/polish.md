@@ -830,3 +830,16 @@ chip, the spacing inside typeset terms is even). What is left:
      the foot, cut mid-letter where round 2 ended with "…". One line that
      may be cut is cut with "…" at a term's end, in both prints of a
      formula.
+
+## A statement in a narrow column (2026-12-04)
+
+Seen in the new column beside a definition (Sensitivity's `e`, the fact
+`exists_eigenvalue`, a column 340 px wide).
+
+114. **A bound is parted from its variable.** "there is" / "y : V m.succ
+     with y" / "∈ Span (e ″ H) ⊓ (g m).range" / "such that" / "y ≠ 0".
+     The bound `y ∈ …` is one formula; `y` is left at the end of a line
+     and its relation begins the next. A bound breaks as every formula
+     does: after its relation sign, hung, and only when it does not fit
+     on a line of its own. "with" begins the line of the bound it
+     introduces.
