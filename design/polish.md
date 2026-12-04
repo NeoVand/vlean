@@ -590,3 +590,34 @@ theorem's statement reads `2 * Fintype.card (Fin 23 ↪ Fin 365) < …`, the
 strip above it and the sheet below read `2 * ‖Fin 23 ↪ Fin 365‖ < …`, and
 the author wrote the second. The sensitivity theorem the same (`#s`). A
 statement is printed in the scope of its own declaration.
+
+## The same fifteen, their first rows at 1440 px (2026-12-04)
+
+On the accepted round 2 build. Fewer than on the phone; the rows hold up.
+
+85. The tick touches the name before it when the name has no chip:
+    "By euler_four_squares✓" (four squares, last row). Beside a chip or a
+    variable it has its space ("using hp ✓"). The tick always keeps one
+    word space from what it follows.
+86. **The author's line ends are kept inside a comment**, so a paragraph
+    breaks twice: once where the box is full and again where the author's
+    editor wrapped. Bertrand: "…on the central binomial", then
+    "coefficient." alone. Vitali: "…small enough to", "ensure that", "they
+    only see…"; and "…all its sets have", "nonempty", "interior." Rule:
+    inside a paragraph the author's line end is a space. A blank line
+    starts a paragraph. A line the author began with a list sign or an
+    indent keeps its own line.
+87. A comma begins a line: "using u_disj" and, under it, ", ht, ut"
+    (Vitali, `u_count`). A list of names breaks after a comma, never
+    before one. (The family of 65, 71 and 79: a sign alone.)
+88. "By GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible, enough to"
+    and "show" alone on the next line (two squares). The words of one
+    phrase of the page do not part: "enough to show" goes to the next line
+    whole.
+89. A step the page has no sentence for is shown as its Lean, run together
+    as one wrapped paragraph: Bertrand's `run_tac do for i in […] do let
+    i : Term := …` in four lines broken wherever the box ends, where the
+    author wrote five lines with their own indents; the vieta jumping
+    `apply … (H := fun a b => …)` the same. Lean shown as Lean keeps its
+    own lines and indents, as the drawer shows them; a line too long for
+    the box wraps hung under its own start.
