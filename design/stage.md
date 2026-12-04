@@ -259,10 +259,13 @@ What this says:
 
 ## Open
 
-- **What is the picture of an equation?** The largest kind of fact has no
-  drawing. In these proofs a compound equation is mostly used as a rewrite
-  rule or is the thing a `calc` chain proves, so its picture may belong to the
-  moves (what is replaced by what, where) and not to the stage. Not designed.
+- **What is the picture of an equation?** Answered in two halves, after the
+  second build. Where both sides are things the stage can place, an equation
+  is one thing with two names: equal numbers share a mark (`m = my`), equal
+  sets share a region (`s = (g '' (f '' s)ᶜ)ᶜ`). Where it is a compound
+  equation used as a rule, its picture is in the moves: `chain.md`. An
+  equation that is neither (granted, between compound terms, never used as a
+  rule) stays listed.
 - Divisibility (`a ∣ b`, 17 facts, in the number-theory proofs) is an order
   too and could have a drawing of its own. Not designed.
 
