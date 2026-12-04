@@ -262,3 +262,146 @@ statement about what was found, not a proof that nothing else exists.
   sandbox other people's code. Costs: a large download, one pinned Lean
   version, and only part of Mathlib. Whether our extractor runs that way
   needs a first-hand test.
+
+---
+
+# Stage 2 research, read on 2026-12-04
+
+Three reports ordered the day the user set stage 2: `running-lean-for-users.md`,
+`hosting-accounts-funding.md`, `ai-access-and-lean-agents.md`. Our own
+directions were written first, in `../design/platform.md`. Each report is read
+with the three questions. Nothing here is a decision; the user chooses.
+
+## Measured by us (not in the reports)
+
+The first report could only quote one outside author's numbers for an older
+Lean. So, on this machine (4 cores, 15 GB, Lean v4.36.0, Mathlib v4.36.0, files
+already in the page cache, other work running at load 2.4), one run of our
+extractor each:
+
+| File | Seconds | Peak resident | Private and unshareable |
+|---|---|---|---|
+| three lines, `import Mathlib` | 6.4 | 6.7 GB | 0.31 GB |
+| machine-written benchmark, `import Mathlib`, 627 steps | 16.7 | 6.7 GB | 0.35 GB |
+| Bertrand's postulate, its own imports, 1,383 steps | 22.1 | 4.6 GB | 3.07 GB |
+| tactic-heavy benchmark, its own imports | 5.8 | 1.7 GB | 0.14 GB |
+| Euclid, its own imports | 2.6 | 1.6 GB | 0.12 GB |
+
+Read: about 5.7 GB of Mathlib is mapped from disk and is held once however
+many runs share the machine. A run's own memory is 0.1 to 0.4 GB for ordinary
+files and 3 GB for a heavy one. A run takes 3 to 22 seconds with nothing kept
+warm but the disk cache. Not measured: a cold disk, a worker forked after the
+import, a container platform.
+
+## Spot-checked at the source (2026-12-04)
+
+Read again by a separate fetch, with quotes: Cloudflare Containers' sizes,
+prices and image limit (largest: 4 vCPU, 12 GiB, 20 GB disk; image no larger
+than the disk); Hetzner's AX prices (AX42 €99 a month, €49 setup; the page
+does not itself confirm 64 GB on that model); OpenRouter's sign-in flow
+(usage billed to the user's own credits, optional spending limit; it advises
+against keeping the key in browser storage); "Sign in with ChatGPT" (plan
+usage in supported apps; the page lists partners and does not state who else
+may join); Anthropic's rule (no Claude.ai login or plan credentials in
+third-party apps; Max, Ultra and Team plans carry monthly API credits used
+through an ordinary key). All five agree with the reports.
+
+## Running Lean for visitors
+
+Rules out:
+- All of Mathlib in a browser tab. Community builds load a chosen part at
+  about 460 MB of download and 2.5 GB of tab memory, which a school laptop or
+  a phone does not have.
+- Functions on Cloudflare Workers or Vercel as the place Lean runs (far too
+  small). GitHub's Actions or Codespaces as our own back end (their terms).
+  A person's own repository running the extractor in its own automation is a
+  different thing and stays open.
+- Any outside "check this proof" service as the source of the reader's data:
+  the extractor is our own program.
+
+Confirms:
+- "A function, kept by its fingerprint" and "the machine knows nothing".
+- Runs sharing warm workers instead of a process per person: the public Lean
+  editor keeps a process per open document, and it was killed for memory in
+  December 2025 at a 113 GB peak.
+- The isolation those who do this in public rely on is bubblewrap: no
+  network, read-only files, fresh namespaces. Lean's own `lake check` now
+  does the same.
+
+Missed by us:
+- Limits on memory, time and output per run are not optional. The public
+  editor's sandbox sets no memory limit.
+- A worker forked from a process that has already imported Mathlib starts
+  checking in a quarter of a second (reported, one author). That would take
+  our 6 seconds for a small file to under one.
+- A machine that wakes from nothing pays for the import from a cold disk:
+  104 s reported on a small cloud machine. This is what "scale to zero"
+  costs here, and nobody has measured it on the platforms we would use.
+- A page on our address calling a helper on the visitor's own computer now
+  meets a permission prompt in Chrome and may not work in Safari.
+
+## Hosting, accounts, files, money
+
+Rules out:
+- Vercel's free plan once any money is taken (non-commercial only).
+- Lemon Squeezy (closing 2027-03-31). ORCID's free sign-in beside paid
+  features. Counting on "Sign in with Google" for school students: school
+  accounts block unknown apps for under-18s by default.
+- InstantDB, Replicache and Electric as a base for syncing files.
+
+Confirms:
+- No account to read or learn, files kept in the browser, no profiles, no
+  messaging: this is also the design with the least legal duty towards
+  school-age users.
+- Megabyte data files want a host that does not charge for traffic.
+  Cloudflare does not.
+
+Missed by us:
+- A public gallery of users' proofs would make the site a "user-to-user
+  service" under the UK's Online Safety Act. Unlisted links do not.
+- Safari may delete what a site stores in the browser after a period
+  without visits. "Your files are kept in this browser" needs an honest
+  warning and an easy export.
+- How payment can be taken, and which grants are open to us, depend on the
+  user's country and on whether there is a legal body. We do not know
+  either.
+- Funders with dates close by (report's reading, not re-checked): Mozilla
+  Fellowship letter of intent 2026-12-17, NLnet 2027-01-03, Astera
+  2027-01-07. To the user as information.
+
+## AI access and Lean agents
+
+Rules out:
+- "Sign in with Claude" and "Sign in with Gemini" as things we may build.
+  Anthropic forbids it without approval; Google documents no route.
+
+Confirms:
+- A person's own key, used straight from their browser, works with every
+  large provider. It costs us nothing.
+- The reader is where a person checks what an agent proved. Provers are now
+  strong and cheap (a full Putnam benchmark solved at a reported $0.17 a
+  problem), and what Lean cannot catch is a statement that compiles and does
+  not say what was meant: one 2026 study found 60.5% of such statements
+  faithful. Showing what a statement says is what the lens is for.
+
+Missed by us:
+- OpenRouter's sign-in is a permitted "sign in with your AI account" today,
+  billed to the person, with a spending limit they set.
+- Some subscriptions now include API credits (Claude Max, Ultra, Team;
+  ChatGPT Pro and Business). For those people, pasting a key is using their
+  subscription.
+- "Sign in with ChatGPT" can bill a person's plan in supported apps. Whether
+  a hosted open-source app is admitted is not stated on the page we read.
+- Chrome's built-in model and in-browser models need no account at all, and
+  are weak.
+- The Lean FRO is preparing its own interface for agents (`lean-beam`), and
+  a free hosted Lean service with an agent interface exists (AXLE). An agent
+  of ours could lean on either for quick checks, not for the reader's data.
+
+## Questions these raise for the user
+
+- The country the project is run from, and whether a legal body exists or is
+  wanted. Payments and grants turn on it.
+- Whether to spend about a hundred dollars a month on a server from the
+  first day, or to accept a long first wait on a platform that sleeps.
+- Whether the charter's "Not for profit" stays as written.
