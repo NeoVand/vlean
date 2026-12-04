@@ -5,7 +5,7 @@
  * word is first met, which lines fold away).
  */
 import { blocksOf, type Block } from '#lib/derive/blocks.js';
-import { boardAfter, boardAtStart } from '#lib/derive/index.js';
+import { boardAfter, boardAtStart, termIndex } from '#lib/derive/index.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
 import type { Formula, ProofModel, Row, Skeleton } from '#lib/derive/index.js';
 import { tokenize } from './lean-tokens';
@@ -14,6 +14,8 @@ import WORDS from './lean-words.json';
 import {
 	S,
 	changedSay,
+	enoughSay,
+	liftNote,
 	commandSay,
 	factSay,
 	firstSentence,
@@ -182,6 +184,36 @@ function partsAfter(model: ProofModel, r: Row): Formula[] {
 	return out;
 }
 
+/** Every formula text a block's reading prints, joined. */
+function printed(r: ReadBlock): string {
+	const says: Say[] = [];
+	if (r.statement) {
+		says.push(r.statement.say, ...(r.statement.start ?? []));
+		if (r.statement.proof)
+			says.push(r.statement.proof.say, ...r.statement.proof.why.map((w) => w.say));
+	}
+	for (const s of r.steps) says.push(s.say, ...s.changed, ...s.why.map((w) => w.say));
+	return says
+		.flat()
+		.flatMap((p) => (p.t === 'math' ? [p.f.text] : []))
+		.join('\n');
+}
+
+/** The logic's own words: their library descriptions add nothing ("Exists: Existential quantification."). */
+const LOGIC = new Set(['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq', 'True', 'False']);
+
+/** The local facts known just before a row, by name, from Lean's record of the state. */
+function factsBefore(model: ProofModel, r: Row): Map<string, Formula> | undefined {
+	const k = model.rows.indexOf(r);
+	try {
+		const b = k > 0 ? boardAfter(model, model.rows[k - 1]) : boardAtStart(model);
+		const g = b.goals[0];
+		return g ? new Map(g.facts.filter((f) => !f.inst).map((f) => [f.name, f.type])) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 /** The binders of a statement's shape, all levels. */
 function bindersOf(sk: Skeleton): { name: string; prop: boolean }[] {
 	if (sk.k === 'forall' || sk.k === 'exists') return [...sk.binders, ...bindersOf(sk.body)];
@@ -268,6 +300,23 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const notes = guideOf(opts.file);
 	const metNames = new Set<string>();
 	const metWords = new Set<string>();
+	/** What a lifted `↑x` lands in, from the pieces Lean tagged (read once, when the reading first prints `↑`). */
+	let lifts: Map<string, string> | null = null;
+	const liftType = (t: string): string | undefined => {
+		if (!lifts) {
+			lifts = new Map();
+			const sources: [string, { s: number; e: number; type?: string }[]][] = [...termIndex(data)];
+			for (const d of data.declarations) if (d.typeTerms) sources.push([d.type, d.typeTerms]);
+			for (const [text, terms] of sources) {
+				const cps = Array.from(text);
+				for (const x of terms) {
+					const sub = cps.slice(x.s, x.e).join('');
+					if (sub.startsWith('↑') && x.type && !lifts.has(sub)) lifts.set(sub, x.type);
+				}
+			}
+		}
+		return lifts.get(t);
+	};
 	const metCommands = new Set<string>();
 
 	const isRead = (b: Block) => b.kind === 'statement' || b.kind === 'step';
@@ -358,10 +407,15 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				out.command = c.say;
 			}
 		}
+		if (b.kind === 'statement') lastLeft = null;
 		if (b.kind === 'statement' && decl) {
 			const st = statementSay(decl);
 			out.statement = { ...st };
-			if (model?.mode === 'tactic') out.statement.start = startSay(boardAtStart(model));
+			if (model?.mode === 'tactic') {
+				const start = boardAtStart(model);
+				out.statement.start = startSay(start);
+				lastLeft = start.goals[0]?.target.text ?? null;
+			}
 			if (b.bodyUnread) {
 				const at = b.text.indexOf(':=');
 				const body = at >= 0 ? b.text.slice(at + 2).replace(/--.*$/gmu, '') : '';
@@ -414,7 +468,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const s =
 				lone && r.closes && painter.isLocal(lone) && !painter.resolve(lone, decl)
 					? localConclusion(lone)
-					: stepSay(r, model ? partsAfter(model, r) : []);
+					: stepSay(r, model ? partsAfter(model, r) : [], {
+							decl,
+							facts: model ? factsBefore(model, r) : undefined
+						});
 			// the row's own text in the block: from where it starts to where the next row starts
 			const k = b.rows.indexOf(r);
 			const own = b.text.slice(
@@ -429,18 +486,36 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				r
 			);
 			const changed = changedSay(r, s);
-			// a tactic step that leaves one goal: say what is left, from Lean's record of the state after it
+			// a claim proved by one fact given a proof of a negation: say what is now enough, from Lean's record
 			if (
-				model &&
-				r.origin === 'tactic' &&
-				r.role === 'step' &&
-				!r.closes &&
-				!s.saidGoal &&
-				!r.after.length
+				(s.kind === 'claim' || s.kind === 'fact') &&
+				r.origin === 'term' &&
+				r.facts.length === 1 &&
+				r.stepId != null
 			) {
+				const app = data.termSteps.find(
+					(t) => t.parentId === r.stepId && t.kind === 'Lean.Parser.Term.app'
+				);
+				const arg = app
+					? data.termSteps.find(
+							(t) =>
+								t.parentId === app.id &&
+								!!t.expectedType &&
+								(t.expectedType.startsWith('¬') || t.expectedType === 'False')
+						)
+					: undefined;
+				if (arg?.expectedType) changed.push(enoughSay(arg.expectedType));
+			}
+			// a tactic step that leaves one goal: say what is left, from Lean's record of the state after it
+			// (only when it changed: the reader has what was last said in mind)
+			if (model && r.origin === 'tactic' && r.role === 'step' && !r.closes && !r.after.length) {
 				try {
 					const g = boardAfter(model, r).goals;
-					if (g.length === 1) changed.push(leftSay(g[0].target));
+					if (g.length === 1) {
+						const t = g[0].target.text;
+						if (!s.saidGoal && t !== lastLeft) changed.push(leftSay(g[0].target));
+						lastLeft = t;
+					}
 				} catch {
 					// no record of the state: nothing is said
 				}
@@ -470,7 +545,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				if (metNames.has(f)) continue;
 				metNames.add(f);
 				const c = data.constants[f];
-				if (c?.doc && c.module && c.kind !== 'theorem')
+				if (c?.doc && c.module && c.kind !== 'theorem' && !LOGIC.has(f))
 					out.docs.push({ full: f, library: libraryOf(c.module), doc: firstSentence(c.doc) });
 			}
 			for (const w of wordsIn(b.text)) {
@@ -478,6 +553,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				metWords.add(w);
 				const entry = (WORDS as Record<string, { plain: string }>)[w];
 				out.words.push({ word: w, plain: entry.plain });
+			}
+			// the arrow of a number moved to another number system, the first time the reading prints it
+			if (!metWords.has('↑')) {
+				const lift = /↑(\(?[\p{L}\p{N}_'.]+\)?)/u.exec(printed(out));
+				if (lift) {
+					metWords.add('↑');
+					out.words.push({ word: '↑', plain: liftNote(lift[1], liftType(lift[0])) });
+				}
 			}
 			for (const t of tokenize(b.text))
 				if (t.kind === 'comment' || t.kind === 'doc') out.comments.push(t.text);
@@ -570,6 +653,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	}
 
 	let currentDecl: Declaration | undefined;
+	/** What is left to prove as the reading last said it (the goal's text), in the declaration being read. */
+	let lastLeft: string | null = null;
 	const readOne = (b: Block) => {
 		currentDecl = b.decl ? declOf.get(b.decl) : undefined;
 		return readBlock(b);

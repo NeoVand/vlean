@@ -78,6 +78,34 @@ describe('the reading', () => {
 		]);
 	});
 
+	it('closes a “there is” in words and says what a turned-around claim leaves', () => {
+		const bs = blocks('gallery/infinitely-many-primes', 'infinitely-many-primes');
+		const end = bs.find((b) => b.block.text.includes('⟨p, np, pp⟩'))!.steps[0];
+		expect(flat(end.lead) + flat(end.say)).toBe(
+			'Conclusion. Take p. Then n ≤ p, which is np, and p is prime, which is pp. This is what was to be proved.'
+		);
+		const np = bs.find((b) => b.block.text.includes('have np'))!.steps[0];
+		expect(np.changed.map(flat)).toContain('So it is enough to show that p ≤ n cannot be.');
+	});
+
+	it('says “Left to prove” only when it changed, and gives the logic’s words no description', () => {
+		const bs = blocks('gallery/bertrand', 'bertrand');
+		const f = bs.find((b) => b.block.text.trimStart().startsWith('let f'))!.steps[0];
+		expect(flat(f.say)).toContain('the function that sends x to');
+		expect(f.changed).toEqual([]);
+		const docs = bs.flatMap((b) => b.docs.map((d) => d.full));
+		for (const w of ['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq']) expect(docs).not.toContain(w);
+	});
+
+	it('explains the up-arrow the first time the reading prints it', () => {
+		const bs = blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational');
+		const notes = bs.flatMap((b) => b.words.filter((w) => w.word === '↑'));
+		expect(notes).toHaveLength(1);
+		expect(notes[0].plain).toMatch(
+			/^`↑q` is `q` seen as a number of another kind, here a real number\. /u
+		);
+	});
+
 	it('finds the guide’s notes by the file', () => {
 		expect(guideOf('infinitely-many-primes')).toHaveLength(5);
 		expect(guideOf('cantor')).toHaveLength(0);

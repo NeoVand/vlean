@@ -604,8 +604,61 @@ function partsSay(parts: Formula[]): Say {
 	];
 }
 
+/** What is known where a step stands: the declaration's statement, and the facts with their statements. */
+export interface StepContext {
+	decl?: { type: string; skeleton?: Skeleton };
+	/** The local facts known before the step, by name. */
+	facts?: Map<string, Formula>;
+}
+
+/**
+ * A goal in words where it is a part of the declaration's statement (the same
+ * reader as the theorem's sentence), else as Lean prints it.
+ */
+export function goalWords(f: Formula, decl?: StepContext['decl']): Say {
+	if (decl?.skeleton) {
+		const cps = Array.from(decl.type);
+		const find = (sk: Skeleton): Skeleton | null => {
+			const r = (sk as { range?: [number, number] }).range;
+			if (r && cps.slice(r[0], r[1]).join('') === f.text) return sk;
+			const kids =
+				sk.k === 'forall' || sk.k === 'exists'
+					? [sk.body]
+					: sk.k === 'implies'
+						? [...sk.premises, sk.body]
+						: sk.k === 'not'
+							? [sk.arg]
+							: sk.k === 'leaf'
+								? []
+								: sk.args;
+			for (const k of kids) {
+				const x = find(k);
+				if (x) return x;
+			}
+			return null;
+		};
+		const sk = find(decl.skeleton);
+		if (sk) return propWords(sk, decl.type);
+	}
+	return prop(f);
+}
+
+/**
+ * The closing `⟨p, np, pp⟩` of a "there is … such that": "Take p. Then n ≤ p,
+ * which is np, and p is prime, which is pp. This is what was to be proved."
+ */
+function takeSay(witnesses: string[], parts: { name: string; type: Formula }[]): Say {
+	const out: Say = [text(' Take '), ...list(witnesses.map((w) => [math(w)])), text('. Then ')];
+	parts.forEach((p, i) => {
+		if (i) out.push(text(i === parts.length - 1 ? ', and ' : ', '));
+		out.push(...prop(p.type), text(', which is '), code(p.name));
+	});
+	out.push(text('. This is what was to be proved.'));
+	return out;
+}
+
 /** The reading of one step, from what the model knows of it. */
-export function stepSay(r: Row, parts: Formula[] = []): StepSay {
+export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): StepSay {
 	const e = exprs(r);
 	const lean = r.lean.trim();
 	const tag = r.tag;
@@ -789,10 +842,34 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 		case 'choose': {
 			const say: Say = [text(' '), ...list(e.map((x) => [math(x)])), text('.')];
 			if (r.closes && r.label) {
+				// a witness and the local facts about it: said from the parts
+				const told = r.using.map((u) => ({ name: u, type: ctx.facts?.get(u) }));
+				if (
+					r.flags.includes('witness') &&
+					e.length &&
+					told.length &&
+					told.every((t) => t.type) &&
+					lean === `⟨${[...e.map((x) => x.text), ...r.using].join(', ')}⟩`
+				)
+					return {
+						kind: 'conclusion',
+						lead: [text('Conclusion.')],
+						say: takeSay(
+							e.map((x) => x.text),
+							told as { name: string; type: Formula }[]
+						),
+						saidGoal: true,
+						saidUsing: true
+					};
 				const using = r.using.length
 					? [text(' With '), ...list(r.using.map((u) => [code(u)])), text(', this')]
 					: [text(' This')];
-				say.push(...using, text(' proves '), math(r.label), text(', which was to be proved.'));
+				say.push(
+					...using,
+					text(' proves that '),
+					...goalWords(r.label, ctx.decl),
+					text(', which was to be proved.')
+				);
 				return { kind: 'conclusion', lead: [text('Choose')], say, saidGoal: true, saidUsing: true };
 			}
 			if (r.after.length) {
@@ -1157,6 +1234,38 @@ function valueSay(v: string): Say {
 		text(' to '),
 		math(m[2])
 	];
+}
+
+/** After a claim proved by turning it around (`le_of_not_ge fun h => …`): what is now enough. */
+export function enoughSay(expected: string): Say {
+	const t = expected.trim();
+	if (t === 'False') return [text('So it is enough to show that this leads to something false.')];
+	return [
+		text('So it is enough to show that '),
+		...prop(bare(t.slice(1).trim())),
+		text(' cannot be.')
+	];
+}
+
+/** The number systems a lifted number can land in, as the note says them. */
+const NUMBER_KINDS: Record<string, string> = {
+	ℕ: 'a natural number',
+	ℤ: 'an integer',
+	ℚ: 'a rational number',
+	ℝ: 'a real number',
+	ℂ: 'a complex number'
+};
+
+/**
+ * The note on `↑x`, the first time the reading prints the arrow: `x` moved to
+ * another number system, with where it lands when that is a named one.
+ */
+export function liftNote(x: string, type?: string): string {
+	const kind = type ? NUMBER_KINDS[type] : undefined;
+	return (
+		`\`↑${x}\` is \`${x}\` seen as a number of another kind${kind ? `, here ${kind}` : ''}. ` +
+		'Lean writes the arrow where a number moves from one number system to another; the source leaves it out.'
+	);
 }
 
 /** A known fact on its line: "pp: p is prime", or Lean's statement where there are no words for it. */
