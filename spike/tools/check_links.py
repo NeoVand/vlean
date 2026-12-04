@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """Sanity checks that ids in an extractor JSON (schema vlean-spike/3) link up.
-Usage: python3 tools/check_links.py out/X.json"""
+Usage: python3 tools/check_links.py out/X.json
+Given a gallery index.json (a list), checks the index instead: each entry's `main` is one of
+its `names`, with a `mainSource` from the known list, and a "100" main is on the 100 list."""
 import json, sys
 from collections import defaultdict
 
 d = json.load(open(sys.argv[1]))
+if isinstance(d, list):
+    MAIN_SOURCES = {"100", "100-alias", "first", "chosen"}
+    bad = [e["slug"] for e in d if "failed" not in e and (e.get("main") not in e["names"]
+           or e.get("mainSource") not in MAIN_SOURCES
+           or (e["mainSource"].startswith("100") and e.get("titleSource") != "100"))]
+    print(f"index entries: {len(d)}; main missing, unknown source or inconsistent: {len(bad)} {bad}")
+    sys.exit(1 if bad else 0)
 G, H, A = d["goals"], d["hyps"], d["anatomies"]
 steps = d["tacticSteps"]; byid = {s["id"]: s for s in steps}
 base = lambda k: k.split("#")[0]          # goal key -> mvar id
@@ -204,5 +213,40 @@ for dec in d["declarations"]:
         elif cols != [n for _, n in t["areas"]] or p["areas"] != [a for a, _ in t["areas"]]: pbad += 1
 if npro: print(f"tower profiles: {npro}, inconsistent: {pbad}")
 problems += pbad
+
+# 11b. The statement placed in the full tower (`statement.inAll.rows`): as many rows as the full
+#      profile, its columns; the cells sum to statement.total; the root (alone in the full
+#      tower's top row) is there; and every cell is at most the full profile's cell, so the
+#      statement nests inside the whole.
+nin = ibad = 0
+for dec in d["declarations"]:
+    tw = dec.get("tower") or {}
+    if "all" not in tw or "statement" not in tw: continue
+    nin += 1
+    ia = tw["statement"].get("inAll")
+    ar = tw["all"]["profile"]["rows"]
+    if ia is None: ibad += 1; continue
+    r = ia["rows"]
+    if len(r) != len(ar) or any(len(x) != len(y) for x, y in zip(r, ar)): ibad += 1
+    elif sum(map(sum, r)) != tw["statement"]["total"]: ibad += 1
+    elif r and r[-1] != ar[-1]: ibad += 1
+    elif any(a > b for x, y in zip(r, ar) for a, b in zip(x, y)): ibad += 1
+if nin: print(f"statement inside the full tower: {nin}, not nesting: {ibad}")
+problems += ibad
+
+# 12. Tactic documentation table: every kind of a tactic step has an entry; `altOf` names an
+#     entry of the table; `docOf` is the kind itself or its `altOf`; a name has a known source.
+tt = d.get("tactics")
+if tt is not None:
+    kinds = {s["kind"] for s in steps}
+    tbad = len(kinds - set(tt))
+    for k, e in tt.items():
+        if "altOf" in e and e["altOf"] not in tt: tbad += 1
+        if "doc" in e and e.get("docOf") not in (k, e.get("altOf")): tbad += 1
+        if "name" in e and e.get("nameSource") not in ("custom", "firstToken"): tbad += 1
+        if not e.get("tactic") and set(e) != {"tactic"}: tbad += 1
+    print(f"tactic kinds: {len(kinds)}, table entries: {len(tt)}, with doc: "
+          f"{sum('doc' in e for e in tt.values())}, with name: {sum('name' in e for e in tt.values())}; bad: {tbad}")
+    problems += tbad
 
 sys.exit(1 if problems else 0)

@@ -3,7 +3,7 @@
  * is its nearest sequence-item ancestor through `parentTacticId`.
  */
 import { tacticEffect, ownText, type Effect } from './effect';
-import { bracketArgs, firstToken, namedFacts, statesType } from './facts';
+import { bracketArgs, firstToken, recordedFacts, statesType, stepNames } from './facts';
 import type { FileIndex } from './file';
 import { isSort, start } from './file';
 import {
@@ -237,9 +237,25 @@ function tacticRow(
 		return row;
 	}
 
-	classify(cx, row, s, key, eff, own, kids.length > 0);
+	classify(cx, row, s, key, eff, own, kids.length > 0, ownNamedConstants(f, s, cut));
 	inlineProof(row);
 	return row;
+}
+
+/**
+ * The constants the step's own syntax names, per Lean's record
+ * (`namedConstants` of the step and of the tactic and term steps under it),
+ * leaving out what the steps that are rows of their own name.
+ */
+export function ownNamedConstants(f: FileIndex, s: TacticStep, cut: TacticStep[]): string[] {
+	const stop = new Set(cut.map((k) => k.id));
+	const out: string[] = [];
+	const walk = (st: TacticStep | TermStep) => {
+		for (const n of stepNames(st)) if (!out.includes(n)) out.push(n);
+		for (const c of f.childrenOf.get(st.id) ?? []) if (!stop.has(c.id)) walk(c);
+	};
+	walk(s);
+	return out;
 }
 
 /** Moves whose single row can stand for a claim's whole proof. */
@@ -355,7 +371,8 @@ function classify(
 	key: string,
 	eff: Effect,
 	own: string,
-	hasChildren: boolean
+	hasChildren: boolean,
+	namedConsts: string[]
 ) {
 	const { f } = cx;
 	const p0 = eff.produced[0];
@@ -364,7 +381,8 @@ function classify(
 	const props = added.filter((l) => l.isProp);
 	const anatomy = f.anatomy(s.anatomy[0]);
 	const targetFalse = eff.before?.type.trim() === 'False';
-	const chips = () => namedFacts(own, eff.constants, eff.head, cx.namespaces);
+	const chips = () =>
+		recordedFacts(namedConsts, new Set(eff.constants), eff.head, f.data.constants, cx.namespaces);
 	const setUsing = () => {
 		if (hasChildren) return;
 		row.using = eff.used.filter((l) => l.isProp && !l.isInst).map((l) => l.name);
@@ -386,6 +404,8 @@ function classify(
 	if (MACHINE.has(key)) {
 		move('machine', phrase.machine(firstToken(own)));
 		row.hints = bracketArgs(own);
+		// The hints are the author's text; Lean's record adds which named lemmas left no trace.
+		row.facts = chips().filter((c) => c.notInTerm);
 		row.after = afterTargets();
 		setUsing();
 		row.using = row.using.filter((u) => !row.hints.some((h) => h.includes(u)));

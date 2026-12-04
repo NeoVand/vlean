@@ -2,8 +2,10 @@
 	The threads, in the page's left margin: one lane per fact alive at some
 	visible row. A filled dot where the fact is made, joined to its row by a
 	short stem; a ring at each use written by name, a smaller paler ring at each
-	silent use; a hollow ring in secondary ink for a fact the proof Lean built
-	does not use. Rows are measured from the page, so the gutter folds with it.
+	silent use, a short crossbar where a row names the fact and the term it built
+	does not hold it (a dotted ring was tried and does not read at 7 px, 1x); a
+	hollow ring in secondary ink for a fact the proof Lean built does not use,
+	its line dashed when some row still names it. Rows are measured from the page, so the gutter folds with it.
 -->
 <script lang="ts">
 	import type { Row, Strand } from '#lib/derive/index.js';
@@ -89,7 +91,7 @@
 					onmouseleave={() => leave(s.thread.id)}
 					onclick={() => reader.selectFact(s.thread.id)}
 				>
-					{#if s.unused}
+					{#if s.unused && !s.namedOnly}
 						<circle class="dead" cx={x} cy={y0} r="3" />
 						<path class="stem" d={`M${x + 3} ${y0} H${width}`} />
 					{:else}
@@ -102,15 +104,24 @@
 							stroke-width={lit ? weight(s.thread.uses.length) : restWeight(s.thread.uses.length)}
 						/>
 						{#if s.made >= 0}<path class="stem" d={`M${x} ${y0} H${width}`} />{/if}
-						<circle class="made" cx={x} cy={y0} r={lit ? 3.2 : 2.3} />
+						{#if s.namedOnly}
+							<circle class="dead" cx={x} cy={y0} r="3" />
+						{:else}
+							<circle class="made" cx={x} cy={y0} r={lit ? 3.2 : 2.3} />
+						{/if}
 						{#each s.rings as g (g.at)}
 							{@const ry = y(g.at)}
-							<circle
-								class={['use', !g.named && 'silent']}
-								cx={x}
-								cy={ry}
-								r={lit ? (g.named ? 2.6 : 1.9) : g.named ? 1.9 : 1.3}
-							/>
+							{#if g.inTerm}
+								<circle
+									class={['use', !g.named && 'silent']}
+									cx={x}
+									cy={ry}
+									r={lit ? (g.named ? 2.6 : 1.9) : g.named ? 1.9 : 1.3}
+								/>
+							{:else}
+								{@const half = Math.min(lit ? 4 : 2.8, pitch / 2 - 0.7)}
+								<path class="mention" d={`M${x - half} ${ry} H${x + half}`} />
+							{/if}
 							{#if g.count > 1}
 								<text class="count" x={x + 4} y={ry - 3}>{g.count}</text>
 							{/if}
@@ -185,6 +196,16 @@
 		fill: var(--paper);
 		stroke: currentColor;
 		stroke-width: 1.4;
+	}
+	.mention {
+		stroke: currentColor;
+		stroke-width: 1.3;
+	}
+	.strand.lit .mention {
+		stroke-width: 1.6;
+	}
+	.unused .line {
+		stroke-dasharray: 2 2.5;
 	}
 	.use.silent {
 		stroke-width: 1;

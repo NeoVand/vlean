@@ -1,69 +1,56 @@
 /**
- * Which library facts a step used.
+ * Which library facts a step used, from Lean's record only.
  *
- * The proof term's constants (`anatomy.constants`) are complete but noisy:
- * they include instances, notation heads and logical plumbing. A constant is
- * shown as a fact the step used only when (1) it occurs in the step's proof
- * term, (2) the author wrote its name (or a dot-suffix of it) in the step's own
- * text, and (3) its last name segment contains an underscore, which is how
- * Mathlib names theorems (definitions are lowerCamel, types UpperCamel).
- * Condition (3) is a naming convention, not elaboration data; see the report.
+ * A chip is a constant the step's own syntax names (`namedConstants`, from
+ * Lean's info tree) whose kind in the constants table is a theorem (or an
+ * axiom). It is solid when the proof term the step built holds it
+ * (`anatomy.constants`), dotted otherwise: named here, not in the proof Lean
+ * built (a `simp` lemma that left no trace, a definition-level fact).
  */
+import type { ConstantInfo, TacticStep, TermStep } from './schema';
 import type { FactChip } from './types';
 
-const IDENT = /@?[\p{L}_][\p{L}\p{N}_'!?₀-ₜ]*(?:\.[\p{L}_][\p{L}\p{N}_'!?₀-ₜ]*)*/gu;
+const FACT_KINDS = new Set(['theorem', 'axiom']);
 
-/** Lean identifiers written in a piece of source text. */
-export function identifiers(text: string): string[] {
-	const out: string[] = [];
-	for (const m of stripComments(text).matchAll(IDENT)) {
-		let t = m[0];
-		if (t.startsWith('@')) t = t.slice(1);
-		if (t.startsWith('_root_.')) t = t.slice(7);
-		out.push(t);
-	}
-	return out;
-}
-
-function stripComments(text: string): string {
-	return text.replace(/\/-[\s\S]*?-\//g, ' ').replace(/--[^\n]*/g, ' ');
-}
-
-function looksLikeTheorem(name: string): boolean {
-	const last = name.slice(name.lastIndexOf('.') + 1);
-	return last.includes('_') && !/^_|_proof_\d+$|^eq_\d+$/.test(last) && !name.includes('._');
+/**
+ * The constants one recorded step names (`namedConstants`). Field notation
+ * (`pp.not_dvd_one h₂`) is not in it: the extractor records what an
+ * identifier resolves to, not what a `.name` after a term resolves to.
+ */
+export function stepNames(st: TacticStep | TermStep): string[] {
+	return (st.namedConstants as string[] | undefined) ?? [];
 }
 
 /**
- * Library facts named in `text`, among `constants`, in the order the author
- * wrote them. `head`, if it is one of them, comes first.
+ * Library facts named by a step, in the order recorded, without repeats.
+ * `head`, if it is one of them, comes first.
  */
-export function namedFacts(
-	text: string,
-	constants: string[],
+export function recordedFacts(
+	named: string[],
+	inTerm: ReadonlySet<string>,
 	head: string | undefined,
+	constants: Record<string, ConstantInfo>,
 	namespaces: string[]
 ): FactChip[] {
-	const candidates = constants.filter(looksLikeTheorem);
-	if (candidates.length === 0) return [];
 	const found: string[] = [];
-	for (const token of identifiers(text)) {
-		const parts = token.split('.');
-		for (let i = 0; i < parts.length; i++) {
-			const suffix = parts.slice(i).join('.');
-			const exact = candidates.filter((c) => c === suffix);
-			const matches = exact.length ? exact : candidates.filter((c) => c.endsWith('.' + suffix));
-			if (matches.length) {
-				for (const m of matches) if (!found.includes(m)) found.push(m);
-				break;
-			}
-		}
+	for (const n of named) {
+		if (found.includes(n)) continue;
+		const kind = constants[n]?.kind;
+		if (kind && FACT_KINDS.has(kind)) found.push(n);
 	}
 	if (head && found.includes(head)) {
 		found.splice(found.indexOf(head), 1);
 		found.unshift(head);
 	}
-	return found.map((full) => ({ full, name: shorten(full, namespaces) }));
+	return found.map((full) => {
+		const chip: FactChip = { full, name: shorten(full, namespaces) };
+		if (!inTerm.has(full)) chip.notInTerm = true;
+		return chip;
+	});
+}
+
+function stripComments(text: string): string {
+	return text.replace(/\/-[\s\S]*?-\//g, ' ').replace(/--[^\n]*/g, ' ');
 }
 
 /** Drop the namespaces the declaration lives in, as Lean's printer would. */

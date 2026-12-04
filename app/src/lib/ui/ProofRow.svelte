@@ -252,8 +252,12 @@
 							{WORDS.by}
 						</span>{/if}
 					{#each row.facts as fact (fact.full)}<NameCard full={fact.full}>
-							<code class="chip"><Name name={fact.name} /></code>
-						</NameCard>{/each}
+							<code class={['chip', fact.notInTerm && 'name-only']}><Name name={fact.name} /></code>
+						</NameCard>{/each}{#if row.facts.some((c) => c.notInTerm)}<span class="word name-only-words"
+							>{row.facts.every((c) => c.notInTerm)
+								? WORDS.namedHere
+								: `${WORDS.dottedMeans}`}</span
+						>{/if}
 				</span>
 			{/if}
 			{#if row.using.length}
@@ -520,6 +524,18 @@
 		white-space: normal;
 		display: inline-block;
 		max-width: 100%;
+	}
+	/* Named by the step, not in the proof term it built: an outline of dots, no fill. */
+	.chip.name-only {
+		background: none;
+		color: var(--ink-2);
+		box-shadow: none;
+		outline: 1px dotted var(--ink-3);
+		outline-offset: -1px;
+	}
+	.name-only-words {
+		font-size: 0.85rem;
+		color: var(--ink-3);
 	}
 	.chip.hint {
 		background: var(--surface);

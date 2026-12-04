@@ -52,10 +52,33 @@ GALLERY = [
      ["Vitali.exists_disjoint_covering_ae"], ""),
 ]
 LIMIT = 5_000_000
-# The entry's main declaration: the first of its declarations, or for a whole-file entry this one.
-MAIN = {"bertrand": "Nat.exists_prime_lt_and_le_two_mul", "konigsberg": "Konigsberg.not_isEulerian",
-        "birthday": "Theorems100.birthday", "imo-1988-q6": "imo1988_q6",
-        "sensitivity": "Sensitivity.huang_degree_theorem"}
+# Main declaration of a whole-file entry that the 100-theorems page does not name (see `main_of`)
+MAIN = {"imo-1988-q6": "imo1988_q6", "sensitivity": "Sensitivity.huang_degree_theorem"}
+
+
+def main_of(slug, d, hundred, decls):
+    """(main declaration, mainSource): the declaration the title names.
+    "100":       the 100-theorems page names it (if it names several, the first it lists);
+    "100-alias": the page names an `alias` of a declaration of the entry: that declaration;
+    "first":     the first of the entry's selected declarations (`--decl`), its headline;
+    "chosen":    a whole-file entry, chosen by hand in MAIN."""
+    names = [x["name"] for x in d["declarations"]]
+    listed = sorted((hundred[n][2], n) for n in names if n in hundred)
+    if listed:
+        n = listed[0][1]
+        x = next(x for x in d["declarations"] if x["name"] == n)
+        src = d["source"].encode()[x["range"][2]:x["range"][5]].decode()
+        m = re.match(r"\s*alias\s+\S+\s*:=\s*(\S+)", src)
+        if m:
+            tgt = [y for y in names if y == m.group(1) or y.endswith("." + m.group(1))]
+            if tgt:
+                return tgt[0], "100-alias"
+        return n, "100"
+    if decls:
+        return decls[0], "first"
+    if slug in MAIN:
+        return MAIN[slug], "chosen"
+    return None, None
 
 
 def hundred_list():
@@ -63,8 +86,8 @@ def hundred_list():
     out = {}
     for num, e in yaml.safe_load(open(HUNDRED)).items():
         names = ([e["decl"]] if "decl" in e else []) + list(e.get("decls") or [])
-        for n in names:
-            out[n] = (num, e["title"])
+        for i, n in enumerate(names):
+            out[n] = (num, e["title"], i)
     return out
 
 
@@ -75,7 +98,7 @@ def title_of(d, hundred, main=None):
     first heading of the file's module documentation; else the main declaration's name."""
     for x in d["declarations"]:
         if x["name"] in hundred:
-            num, t = hundred[x["name"]]
+            num, t, _ = hundred[x["name"]]
             return t, "100", num
     mains = [x for x in d["declarations"] if x["name"] == main] or d["declarations"][:1]
     for x in mains:
@@ -141,8 +164,10 @@ def main():
         size = os.path.getsize(out)
         d = json.load(open(out))
         s = summary(d)
-        title, source, num = title_of(d, hundred, MAIN.get(slug, decls[0] if decls else None))
+        main, main_src = main_of(slug, d, hundred, decls)
+        title, source, num = title_of(d, hundred, main)
         e = {"slug": slug, "title": title, "titleSource": source, **({"hundred": num} if num else {}),
+             "main": main, "mainSource": main_src,
              "names": decls or s["declarations"],
              "file": path, "lineRange": s["lines"], "seqItems": s["seqItems"],
              "tacticNodes": s["tacticNodes"], "termSteps": s["termSteps"],

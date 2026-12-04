@@ -2,3 +2,4 @@
 __pycache__/
 *.tmp.ts
 .claude/worktrees/
+app/shots/

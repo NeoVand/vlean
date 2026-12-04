@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile, type ProofModel } from './index';
-import { lineOf, namesIdent, threadsOf, type Thread } from './threads';
+import { lineOf, threadsOf, type Thread } from './threads';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 
@@ -29,14 +29,6 @@ function named(m: ProofModel, name: string, made: number): Thread {
 }
 
 describe('threads', () => {
-	it('tells a name from part of a longer one', () => {
-		expect(namesIdent('rwa [hns]', 'hns')).toBe(true);
-		expect(namesIdent("rw [← hns, g'g.image_image]", "g'g")).toBe(true);
-		expect(namesIdent('rw [hns₁]', 'hns')).toBe(false);
-		expect(namesIdent('exact foo.hns', 'hns')).toBe(false);
-		expect(namesIdent("exact hns'", 'hns')).toBe(false);
-	});
-
 	const sb = model('TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel');
 	it.skipIf(!sb)('Schröder–Bernstein: 28 facts, 4 not in the proof term, hns the pivot', () => {
 		const m = sb as ProofModel;

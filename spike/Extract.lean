@@ -307,6 +307,8 @@ structure Goal where
   deriving ToJson, BEq
 
 initialize mismatchRef : IO.Ref Nat ← IO.mkRef 0
+/-- The syntax kind of every tactic step, by the string written in `kind`. -/
+initialize tacticKindsRef : IO.Ref (Std.HashMap String Name) ← IO.mkRef {}
 
 /-- Typed spans for `e`, if enabled. They index the tagged rendering (the infoview's); when
 that differs from `text` (the plain `ppExpr` rendering, which is what `type` fields hold; seen
@@ -1456,6 +1458,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           let i := (← get).diffs.size
           modify fun s => { s with diffs := s.diffs.push df, diffKeys := s.diffKeys.insert key i }
           pure (some i)
+      tacticKindsRef.modify (·.insert (toString ti.stx.getKind) ti.stx.getKind)
       modify fun s => { s with tactics := s.tactics.push {
         id, parentId := d.parent, parentTacticId := d.parentTactic, depth := d.depth
         range := r, original := isOriginalStx ti.stx
@@ -1633,7 +1636,8 @@ partial def towerDeps (env : TowerEnv) (n : Name) (proofs : Bool) (visiting : Li
 /-- Everything reachable from `root` (itself included, as in `tools/Tower.lean`): counts by
 kind, the axioms reached, the longest dependency chain (`layers`, counted in constants) and the
 counts by library area. Dependencies and depths are cached across declarations. -/
-def towerOfM (env : TowerEnv) (root : Name) (proofs : Bool) : TowerM Json := do
+def towerOfM (env : TowerEnv) (root : Name) (proofs : Bool) :
+    TowerM (Json × Array (Name × String)) := do
   let mut seen : Std.HashSet Name := {}
   let mut stack : Array (Name × Bool) := #[(root, false)]
   let mut nThm := 0; let mut nDef := 0; let mut nOther := 0
@@ -1675,18 +1679,97 @@ def towerOfM (env : TowerEnv) (root : Name) (proofs : Bool) : TowerM Json := do
     if h : l < rows.size then
       rows := rows.set l (rows[l].modify c (· + 1))
   let profile := Json.mkObj [("areas", toJson (sorted.map (·.1))), ("rows", toJson rows)]
-  return Json.mkObj [("total", toJson seen.size), ("theorems", toJson nThm),
+  return (Json.mkObj [("total", toJson seen.size), ("theorems", toJson nThm),
     ("definitions", toJson nDef), ("other", toJson nOther),
     ("axioms", toJson ((axioms.map toString).qsort (· < ·))),
     ("layers", toJson ((← get).depth.getD (root, proofs) 0)),
     ("areas", toJson (sorted.map fun (a, n) => toJson #[toJson a, toJson n])),
-    ("profile", profile)]
+    ("profile", profile)], areaOfN)
 
-def towerOf (env : TowerEnv) (root : Name) (proofs : Bool) : IO Json := do
+/-- Both towers of `root`. `statement.inAll.rows` places the statement's constants (the
+closure without proofs) at their layers in the full tower (depth computed with proofs), in the
+full tower's area columns: so it nests cell by cell inside `all.profile.rows`. (The statement
+tower's own `profile` keys depth without proofs, where a theorem met on the way sits lower.)
+The statement closure is a subset of the full one, so every depth is in the cache. -/
+def towersOf (env : TowerEnv) (root : Name) : IO Json := do
   let c ← towerCache.modifyGet fun c => (c, {})
-  let (j, c) ← (towerOfM env root proofs).run c
+  let ((all, _), c) ← (towerOfM env root true).run c
+  let ((stmt, stmtNs), c) ← (towerOfM env root false).run c
   towerCache.set c
-  return j
+  let areas : Array String :=
+    ((all.getObjValD "profile").getObjValAs? (Array String) "areas").toOption.getD #[]
+  let layers := c.depth.getD (root, true) 0
+  let col : Std.HashMap String Nat := areas.foldl (init := {}) fun m a => m.insert a m.size
+  let mut rows : Array (Array Nat) := Array.replicate layers (Array.replicate areas.size 0)
+  for (n, a) in stmtNs do
+    let l := c.depth.getD (n, true) 1 - 1
+    if h : l < rows.size then
+      rows := rows.set l (rows[l].modify (col.getD a 0) (· + 1))
+  let stmt := stmt.setObjVal! "inAll" (Json.mkObj [("rows", toJson rows)])
+  return Json.mkObj [("all", all), ("statement", stmt)]
+
+/-! ## Lean's documentation of the tactics a file uses -/
+
+/-- One entry per syntax kind in `tacticSteps[].kind`, from Lean's own records
+(`Lean.Parser.Tactic.Doc`, `Lean.Elab.Tactic.Doc`):
+- `tactic`: the kind is in the `tactic` syntax category (`isTactic`); false for the structural
+  nodes of a tactic block (`null`, `«;»`, `tacticSeq1Indented`, …), which then carry nothing else;
+- `altOf`: the kind is declared (`tactic_alt`) as another form of that tactic;
+- `doc`: `findDocString?`, as the editor's hover shows it: the canonical tactic's docstring (for an
+  alternative form, the one of `altOf`), followed by its `tactic_extension` texts and recommended
+  spellings, manual links resolved; absent when Lean has none. `docOf` names the kind it belongs
+  to (the kind itself, or `altOf`);
+- `name`: the user-facing name Lean's tactic documentation shows (`allTacticDocs`): a custom
+  name registered for the kind (`nameSource` "custom"), else the first token of its syntax, as
+  `firstTacticTokens` reads it from the parser tables (`nameSource` "firstToken"); absent when
+  Lean finds neither;
+- `tags`: the tactic tags applied to the canonical kind (`register_tactic_tag`, `@[tactic_tag]`). -/
+def tacticTable (ci : ContextInfo) (full? : Option Environment) (kinds : Array String) : IO Json := do
+  let m ← tacticKindsRef.get
+  ci.runMetaM {} do
+    let env ← getEnv
+    let firsts ← Lean.Elab.Tactic.Doc.firstTacticTokens
+    let allTags := Lean.Parser.Tactic.Doc.tacticTagExt.toEnvExtension.getState env |>.importedEntries
+      |>.push ((Lean.Parser.Tactic.Doc.tacticTagExt.exportEntriesFn env
+                 (Lean.Parser.Tactic.Doc.tacticTagExt.getState env)).exported)
+    let mut tagsOf : NameMap (Array Name) := {}
+    for arr in allTags do
+      for (tac, tag) in arr do
+        let ts := tagsOf.getD tac #[]
+        unless ts.contains tag do tagsOf := tagsOf.insert tac (ts.push tag)
+    let entry (n : Name) : MetaM Json := do
+      if !Lean.Parser.Tactic.Doc.isTactic env n then return Json.mkObj [("tactic", false)]
+      let alt := Lean.Parser.Tactic.Doc.alternativeOfTactic env n
+      let canon := alt.getD n
+      let doc ← match ← findDocString? env n, full? with
+        | none, some full => findDocString? full n
+        | d, _ => pure d
+      let custom ← Lean.Parser.Tactic.Doc.customTacticName n
+      let (name?, src?) := match custom, firsts.find? n with
+        | some c, _ => (some c, some "custom")
+        | none, some t => (some t, some "firstToken")
+        | none, none => (none, none)
+      let tags := (tagsOf.getD canon #[]).map toString |>.qsort (· < ·)
+      return Json.mkObj <| [("tactic", toJson true)] ++
+        (match name? with | some x => [("name", toJson x), ("nameSource", toJson src?)] | none => []) ++
+        (match alt with | some a => [("altOf", toJson (toString a))] | none => []) ++
+        (match doc with | some d => [("doc", toJson d), ("docOf", toJson (toString canon))] | none => []) ++
+        (if tags.isEmpty then [] else [("tags", toJson tags)])
+    let mut out : Array (String × Json) := #[]
+    let mut keys : Std.HashSet String := {}
+    let mut canons : Array Name := #[]
+    for k in kinds do
+      let some n := m[k]? | continue
+      if keys.contains k then continue
+      keys := keys.insert k
+      out := out.push (k, ← entry n)
+      if let some a := Lean.Parser.Tactic.Doc.alternativeOfTactic env n then canons := canons.push a
+    -- the canonical form of an alternative is listed too, so that every `altOf` resolves
+    for a in canons do
+      unless keys.contains (toString a) do
+        keys := keys.insert (toString a)
+        out := out.push (toString a, ← entry a)
+    return Json.mkObj (out.qsort (·.1 < ·.1)).toList
 
 /-! ## Comments -/
 
@@ -1982,8 +2065,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     let skel ← timed "skeleton" <| ci.runMetaM {} (try some <$> skeletonOf c.type catch _ => pure none)
     let doc ← findDocString? finalEnv c.name
     let tower ← if cfg.tower then timed "tower" do
-        pure (some (Json.mkObj [("all", ← towerOf tenv c.name true),
-                                ("statement", ← towerOf tenv c.name false)]))
+        pure (some (← towersOf tenv c.name))
       else pure none
     let sortNames (ns : Array Name) := ns.map toString |>.qsort (· < ·)
     decls := decls.push {
@@ -2017,6 +2099,9 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let comments := comments.filter fun c =>
     cfg.decls.isEmpty || c.kind == "moduleDoc" || cmdRanges.any fun r => r.sb ≤ c.range.sb && c.range.eb ≤ r.eb
   let mismatched ← mismatchRef.get
+  let tacTable ← timed "tacticDocs" <| tacticTable
+    { env := finalEnv, fileMap := fm, options := opts, currNamespace := .anonymous, openDecls := [],
+      ngen := {} } full? (tactics.map (·.kind))
   let json ← timed "render" do
     let fields := [
     ("schema", toJson "vlean-spike/3"),
@@ -2032,7 +2117,8 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     ("goals", tableJson st.goals), ("hyps", tableJson st.hyps), ("constants", tableJson st.consts),
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies),
-    ("tacticSteps", toJson tactics), ("termSteps", toJson terms)]
+    ("tacticSteps", toJson tactics), ("termSteps", toJson terms),
+    ("tactics", tacTable)]
     let r := render fields
     IO.FS.writeFile "/dev/null" (toString r.length)
     pure r

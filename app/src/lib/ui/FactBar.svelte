@@ -19,8 +19,10 @@
 	const reader = $derived(box.current);
 	const at = $derived(reader.selected ? (reader.threads.index.get(reader.selected) ?? -1) : -1);
 	const v = $derived(at >= 0 ? varAt(reader.threads, thread, at) : thread.vars[0]);
-	const named = $derived(thread.uses.filter((u) => u.named));
-	const silent = $derived(thread.uses.filter((u) => !u.named));
+	const named = $derived(thread.uses.filter((u) => u.inTerm && u.named));
+	const silent = $derived(thread.uses.filter((u) => u.inTerm && !u.named));
+	/** Named by a row's text, not in the term that row built. */
+	const nameOnly = $derived(thread.uses.filter((u) => !u.inTerm));
 	const pinned = $derived(reader.pins.has(thread.id));
 	const line = (id: string) => lineOf(reader.model.byId.get(id)) ?? '?';
 </script>
@@ -58,6 +60,8 @@
 		{/if}
 		{#if !thread.uses.length}
 			<span class="dot">·</span><span class="word">{WORDS.notInProof}</span>
+		{:else if !named.length && !silent.length}
+			<span class="dot">·</span><span class="word">{WORDS.namedNever}</span>
 		{/if}
 		{#if named.length}
 			<span class="dot">·</span><span class="word">{WORDS.usedAt}</span>
@@ -70,6 +74,16 @@
 			{#each silent as u, i (u.row)}<button class="ln silent" onclick={() => onJump(u.row)}>
 					{line(u.row)}
 				</button>{#if i < silent.length - 1}<span class="comma">,</span>{/if}{/each}
+		{/if}
+		{#if nameOnly.length && (named.length || silent.length)}
+			<span class="dot">·</span><span class="word">{WORDS.namedNotInTermAt}</span>
+			{#each nameOnly as u, i (u.row)}<button class="ln name-only" onclick={() => onJump(u.row)}>
+					{line(u.row)}
+				</button>{#if i < nameOnly.length - 1}<span class="comma">,</span>{/if}{/each}
+		{:else if nameOnly.length}
+			{#each nameOnly as u, i (u.row)}<button class="ln name-only" onclick={() => onJump(u.row)}>
+					{line(u.row)}
+				</button>{#if i < nameOnly.length - 1}<span class="comma">,</span>{/if}{/each}
 		{/if}
 	</span>
 	<button class="close" title={WORDS.letGo} onclick={() => reader.selectFact(null)}>
@@ -130,6 +144,11 @@
 	}
 	.ln.silent {
 		color: var(--ink-3);
+	}
+	.ln.name-only {
+		color: var(--ink-3);
+		text-decoration-style: dotted;
+		text-decoration-color: currentColor;
 	}
 	.ln:hover {
 		text-decoration-color: currentColor;
