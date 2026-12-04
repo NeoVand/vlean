@@ -870,3 +870,38 @@ Four kinds were new and get their numbers now.
      as a tag (`ih : ∑ k ∈ Finset.range n, …`) now wraps, with 2 px above
      and none below. A tag of several lines is judged on its first line's
      capitals with its own padding, equal above and below.
+
+## Round 3, reviewed and its follow-up (2026-12-04, late)
+
+Round 3 is accepted. Seen by eye on Vitali and Sensitivity at 1440 px:
+86, 87, 93, 111 and 112 are as their rules ask. Three things came out of
+the review.
+
+113, finished. The plain print still cut a formula inside a name ("…(#(H
+∩ q.a…"). Both prints now cut at the same place, just before the last
+sign that fits, and the cut is measured again when a font arrives (it was
+measured before the fonts, which is why the sheet at 390 px cut inside a
+letter).
+
+119. **A press lost while a chain opens.** For the 180 ms a chain takes to
+     open, its lines sat in a box that hides what overflows it, and such a
+     box can still be scrolled by a script. Anything that scrolled a line
+     into view during the opening (a test did; focus moving into the chain
+     would) scrolled that box, and the lines then slid back under the
+     pointer, up to 206 px between a press and its release. Rule: a box
+     that only clips, clips (`overflow: clip`); it is never a second
+     thing that can scroll. Fixed in the chain. To check wherever else an
+     opening is clipped.
+120. **A picture of a whole page is not the same every time.** About one
+     run in twenty a reference picture of a whole page differs (Euclid
+     light, Gauss dark, Gauss light), always in what depends on the
+     window's height: the sticky strip, the stage's band, the proof's map.
+     Taking a picture of the whole page changes the window's height for
+     the moment of the picture. Open. Rule for the fix: a reference
+     picture is taken with nothing on the page able to change while it is
+     taken; a test that fails one time in twenty is a failing test.
+
+The list of known findings grew by one line, in two themes: Bertrand at
+390 px with Typeset on, a crumb in the strip whose powers are now drawn
+raised, so the formula is tall and sits low in its box. It is an instance
+of 117 and goes with the strip on a phone (81).

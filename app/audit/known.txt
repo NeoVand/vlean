@@ -57,6 +57,7 @@ light typeset 1440 | sb | split unit | unit "((Equiv.equivEmpty α).trans @256px
 light typeset 1440 | sb | split unit | unit "(Equiv.equivEmpty β).symm) @256px" #46
 light typeset 390 | bertrand | split unit | unit "logx+2·x·log(2·x) @191px" #66
 light typeset 390 | bertrand | split unit | unit "+2·x·log(2·x) @160px" #66
+light typeset 390 | bertrand | capitals | button  <  li "𝑥 · ( 2 · 𝑥 ) 2 · 𝑥 · 4 2 · 𝑥 3 ≤ 4 𝑥" #117
 light typeset 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
 light typeset 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
 light typeset 390 | sens | split unit | unit "∘⇑(fm.succ)∘funi=> ei) @209px" #66
@@ -124,6 +125,7 @@ dark typeset 1440 | sb | split unit | unit "((Equiv.equivEmpty α).trans @256px"
 dark typeset 1440 | sb | split unit | unit "(Equiv.equivEmpty β).symm) @256px" #46
 dark typeset 390 | bertrand | split unit | unit "logx+2·x·log(2·x) @191px" #66
 dark typeset 390 | bertrand | split unit | unit "+2·x·log(2·x) @160px" #66
+dark typeset 390 | bertrand | capitals | button  <  li "𝑥 · ( 2 · 𝑥 ) 2 · 𝑥 · 4 2 · 𝑥 3 ≤ 4 𝑥" #117
 dark typeset 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
 dark typeset 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
 dark typeset 390 | sens | split unit | unit "∘⇑(fm.succ)∘funi=> ei) @209px" #66
