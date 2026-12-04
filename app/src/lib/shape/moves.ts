@@ -15,13 +15,22 @@
  */
 import {
 	allRows,
+	boardAfter,
 	indexOf,
 	threadsOf,
 	type Formula,
 	type ProofModel,
 	type Row
 } from '#lib/derive/index.js';
-import { KIND_WORDS, prop, stepSay, type ReadKind, type Say } from '#lib/reading/sentences.js';
+import {
+	KIND_WORDS,
+	SHAPE,
+	prop,
+	stepSay,
+	type Part,
+	type ReadKind,
+	type Say
+} from '#lib/reading/sentences.js';
 
 /** A box of the left lane: a fact (its name and statement), or an object the proof defined. */
 export interface KnownBox {
@@ -41,7 +50,11 @@ export interface LeftBox {
 	kind: 'goal' | 'claim' | 'done';
 	/** Column of the right lane (0 is the main thread; a split or a claim inside takes the next free). */
 	col: number;
-	/** A part's name in words ("First direction, left to right."), a claim's name. */
+	/** A small label over the box: "Claim", or "Case" for a part Lean names by a tag. */
+	label: string;
+	/** The tag of such a part, in the code face (`h₁.refine_1`). */
+	code: string;
+	/** A part's name in the reading's own words ("First direction, left to right."). */
 	title: Say;
 	say: Say;
 	/** The box above it in the same thread, joined by a line. */
@@ -53,7 +66,10 @@ export interface MoveRow {
 	at: number;
 	row: Row | null;
 	kind: ReadKind | null;
+	/** The kind's word alone ("By"). */
 	word: string | null;
+	/** What the step column says: the reading's lead, kept short ("By `Nat.le_trans`"). */
+	step: Say;
 	depth: number;
 	known: KnownBox[];
 	left: LeftBox[];
@@ -75,6 +91,33 @@ interface GoalThread {
 	text: string;
 	/** The claim row whose inside this thread is, when it is a claim's. */
 	claim: Row | null;
+}
+
+const sayLength = (s: Say) =>
+	s.reduce((n, p) => n + (p.t === 'math' ? p.f.text.length : p.s.length), 0);
+
+/** The longest the step column's words may be before the kind's word stands alone. */
+const STEP_MAX = 26;
+
+/**
+ * The step column's words: the reading's own lead without its full stop; for
+ * "By" and "Lean checks", the name the reading gives next (the lemma, the
+ * tactic), when it fits.
+ */
+export function stepWords(r: Row): Say {
+	const s = stepSay(r);
+	const word: Say = [{ t: 'text', s: KIND_WORDS[s.kind] }];
+	const lead: Say = s.lead
+		.map((p): Part => (p.t === 'text' ? { t: 'text', s: p.s.replace(/\.\s*$/, '') } : p))
+		.filter((p) => p.t !== 'text' || p.s.trim() !== '');
+	let out = lead.length ? lead : word;
+	const named = s.say.find((p) => p.t === 'code');
+	if (named && !lead.some((p) => p.t === 'code')) {
+		if (s.kind === 'by') out = [{ t: 'text', s: 'By ' }, named];
+		else if (s.kind === 'checks')
+			out = [{ t: 'text', s: `${KIND_WORDS.checks} (` }, named, { t: 'text', s: ')' }];
+	}
+	return sayLength(out) > STEP_MAX ? word : out;
 }
 
 const formulaOfGoal = (g: {
@@ -109,6 +152,7 @@ export function movesOf(model: ProofModel): Moves {
 		row: null,
 		kind: null,
 		word: null,
+		step: [],
 		depth: 0,
 		known: [],
 		left: [],
@@ -126,6 +170,12 @@ export function movesOf(model: ProofModel): Moves {
 		proved: string | null
 	) => {
 		const vr = t.vars[v];
+		// brought in again with the same statement: the same fact, no second box
+		const prev = v > 0 ? factBox.get(t.vars[v - 1].fvarId) : undefined;
+		if (prev && t.vars[v - 1].type === vr.type) {
+			factBox.set(vr.fvarId, prev);
+			return;
+		}
 		const id = box('k');
 		mr.known.push({
 			id,
@@ -149,7 +199,16 @@ export function movesOf(model: ProofModel): Moves {
 			: null;
 	if (claim0) {
 		const id = box('g');
-		start.left.push({ id, kind: 'goal', col: take(), title: [], say: prop(claim0), from: null });
+		start.left.push({
+			id,
+			kind: 'goal',
+			col: take(),
+			label: '',
+			code: '',
+			title: [],
+			say: prop(claim0),
+			from: null
+		});
 		open.set(model.start?.goal ?? 'root', { col: 0, last: id, text: claim0.text, claim: null });
 	} else gaps.push({ row: 'start', what: 'no initial goal and no conclusion' });
 
@@ -158,6 +217,23 @@ export function movesOf(model: ProofModel): Moves {
 	const deferred = new Map<string, string>(); // claim row id -> its thread key
 	const headerOf = new Map<string, Row>(); // goal mvar -> the header that takes it up
 	for (const r of all) if (r.role === 'header' && r.goalMvar) headerOf.set(r.goalMvar, r);
+
+	/** A claim's box: its name, if it has one, and its statement ("np: n ≤ p"). */
+	const claimSay = (parent: Row | undefined, statement: Formula): Say => {
+		const name = parent ? threads.list.find((t) => t.made === parent.id)?.vars[0]?.name : undefined;
+		return name
+			? [{ t: 'code', s: name }, { t: 'text', s: ': ' }, ...prop(statement)]
+			: prop(statement);
+	};
+	/** A part's title: the reading's words, or "Case" and the tag Lean gave it. */
+	const partTitle = (h: Row | undefined): Pick<LeftBox, 'label' | 'code' | 'title'> => {
+		if (!h) return { label: '', code: '', title: [] };
+		const lead = stepSay(h).lead;
+		const tag = lead.find((p) => p.t === 'code');
+		return tag && tag.t === 'code'
+			? { label: SHAPE.caseWord, code: tag.s, title: [] }
+			: { label: '', code: '', title: lead };
+	};
 
 	/** The term thread a row belongs to: its nearest ancestor claim, or the root. */
 	const termKey = (r: Row): string => {
@@ -172,7 +248,16 @@ export function movesOf(model: ProofModel): Moves {
 
 	const close = (key: string, th: GoalThread, mr: MoveRow) => {
 		const id = box('d');
-		mr.left.push({ id, kind: 'done', col: th.col, title: [], say: [], from: th.last });
+		mr.left.push({
+			id,
+			kind: 'done',
+			col: th.col,
+			label: '',
+			code: '',
+			title: [],
+			say: [],
+			from: th.last
+		});
 		open.delete(key);
 		free(th.col);
 		if (th.claim) deferred.set(th.claim.id, id);
@@ -185,6 +270,7 @@ export function movesOf(model: ProofModel): Moves {
 			row: r,
 			kind: s.kind,
 			word: KIND_WORDS[s.kind],
+			step: stepWords(r),
 			depth: r.depth,
 			known: [],
 			left: [],
@@ -210,9 +296,10 @@ export function movesOf(model: ProofModel): Moves {
 						id,
 						kind: 'claim',
 						col,
-						// the reading's own lead for the claim ("Claim np.")
-						title: parent ? stepSay(parent).lead : [],
-						say: prop(f1),
+						label: SHAPE.claim,
+						code: '',
+						title: [],
+						say: claimSay(parent, f1),
 						from: null
 					});
 					th = { col, last: id, text: f1.text, claim: parent ?? null };
@@ -234,6 +321,8 @@ export function movesOf(model: ProofModel): Moves {
 							id,
 							kind: 'goal',
 							col: th.col,
+							label: '',
+							code: '',
 							title: [],
 							say: prop(f1),
 							from: th.last
@@ -258,7 +347,7 @@ export function movesOf(model: ProofModel): Moves {
 							id,
 							kind: 'goal',
 							col,
-							title: h ? stepSay(h).lead : [],
+							...partTitle(h),
 							say: prop(f1),
 							from: th!.last
 						});
@@ -281,8 +370,10 @@ export function movesOf(model: ProofModel): Moves {
 						id,
 						kind: 'claim',
 						col,
-						title: stepSay(parent).lead,
-						say: prop(parent.label),
+						label: SHAPE.claim,
+						code: '',
+						title: [],
+						say: claimSay(parent, parent.label),
 						from: null
 					});
 					th = { col, last: id, text: parent.label.text, claim: parent };
@@ -297,6 +388,8 @@ export function movesOf(model: ProofModel): Moves {
 						id,
 						kind: 'goal',
 						col: th.col,
+						label: '',
+						code: '',
 						title: [],
 						say: prop(r.label),
 						from: th.last
@@ -308,6 +401,24 @@ export function movesOf(model: ProofModel): Moves {
 			}
 		}
 
+		// what `obtain` takes out: the objects Lean added at this row, when the lines leave them out
+		if (r.tag === 'obtain' && !r.lines.some((l) => !l.isProp)) {
+			const named = new Set(r.lines.map((l) => l.name));
+			for (const g of boardAfter(model, r).goals.slice(0, 1))
+				for (const o of g.objects)
+					if (o.added && !named.has(o.name))
+						mr.known.push({
+							id: box('o'),
+							kind: 'object',
+							name: o.name,
+							say: [
+								{ t: 'text', s: ': ' },
+								{ t: 'math', f: o.type }
+							],
+							from: null,
+							proved: null
+						});
+		}
 		// objects the step introduced or defined
 		for (const l of r.lines)
 			if (!l.isProp && !l.inst)
@@ -392,4 +503,19 @@ export function movesOf(model: ProofModel): Moves {
 		m.known.sort((a, b) => rank(a) - rank(b));
 	}
 	return { rows: out, cols: Math.max(1, taken.length), gaps };
+}
+
+/**
+ * Whether the picture is worth drawing: 3 to 30 rows, at most 3 columns on the
+ * right, and something to see (a line from a fact to a step, or what is left
+ * to prove changing at least twice).
+ */
+export function movesWorth(model: ProofModel, m: Moves = movesOf(model)): boolean {
+	if (m.rows.length < 3 || m.rows.length > 30 || m.cols > 3) return false;
+	const uses = m.rows.some((r) => r.uses.length > 0);
+	const changes = m.rows.reduce(
+		(n, r) => n + r.left.filter((b) => b.kind !== 'done' && b.from !== null).length,
+		0
+	);
+	return uses || changes >= 2;
 }

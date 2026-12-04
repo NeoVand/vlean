@@ -1285,6 +1285,11 @@ export const SHAPE = {
 	left: 'What is left to prove',
 	start: 'At the start',
 	nothingLeft: 'Nothing left',
+	/** Added to the caption when the proof has a claim that crosses. */
+	crossing:
+		'A claim begins on the right, as something to prove. When it is proved it crosses to the left, as something known.',
+	claim: 'Claim',
+	caseWord: 'Case',
 	provedHere: 'Proved here, so now known.',
 	showWhole: 'Show the whole statement',
 	notice:

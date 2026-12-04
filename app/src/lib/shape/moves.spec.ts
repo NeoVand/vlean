@@ -7,22 +7,32 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
 import type { Say } from '#lib/reading/sentences.js';
-import { movesOf } from './moves';
+import { movesOf, movesWorth } from './moves';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
-const moves = (file: string, name: string) => {
+const model = (file: string, name: string) => {
 	const data = asLeanFile(JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')));
 	const m = buildFile(data).find((x) => x.decl.name === name);
 	if (!m) throw new Error(`no ${name}`);
-	return movesOf(m);
+	return m;
 };
-const text = (s: Say) => s.map((p) => (p.t === 'math' ? p.f.text : p.s)).join('');
+const moves = (file: string, name: string) => movesOf(model(file, name));
+const text = (s: Say) =>
+	s.map((p) => (p.t === 'math' ? p.f.text : p.t === 'code' ? `\`${p.s}\`` : p.s)).join('');
 
 describe('how a proof moves', () => {
 	it('le_three_steps: all backward, one thread on the right down to nothing left', () => {
 		const m = moves('learn/known-and-left-to-prove', 'Learn.le_three_steps');
 		expect(m.cols).toBe(1);
 		expect(m.rows.map((r) => r.word)).toEqual([null, 'Take', 'By', 'By', 'Conclusion']);
+		// the step column: the reading's lead, with the lemma when it fits
+		expect(m.rows.map((r) => text(r.step))).toEqual([
+			'',
+			'Take',
+			'By `Nat.le_add_right_of_le`',
+			'By `Nat.le_trans`',
+			'Conclusion'
+		]);
 		expect(
 			m.rows.map((r) => r.left.map((b) => (b.kind === 'done' ? 'done' : text(b.say))))
 		).toEqual([
@@ -46,8 +56,9 @@ describe('how a proof moves', () => {
 		const m = moves('gallery/infinitely-many-primes', 'Nat.exists_infinite_primes');
 		expect(m.rows[1].known[0]).toMatchObject({ kind: 'object' });
 		const claim = m.rows[4].left[0];
-		expect(claim).toMatchObject({ kind: 'claim', col: 1 });
-		expect(text(claim.say)).toBe('n ≤ p');
+		expect(claim).toMatchObject({ kind: 'claim', col: 1, label: 'Claim', code: '' });
+		expect(text(claim.say)).toBe('`np`: n ≤ p');
+		expect(text(m.rows[4].step)).toBe('Claim `np`');
 		// after `fun h`, left to prove inside the claim is False
 		expect(text(m.rows[5].left[0].say)).toBe('False');
 		const closed = m.rows[8].left[0];
@@ -69,6 +80,11 @@ describe('how a proof moves', () => {
 			['done']
 		]);
 		expect(text(m.rows[1].left[0].say)).toBe('False');
+		// `obtain`'s witness, as Lean added it at that row, and its fact
+		expect(m.rows[2].known.map((k) => [k.kind, k.name, text(k.say)])).toEqual([
+			['object', 'a', ': α'],
+			['fact', 'ha', ': f a = {a | ¬a ∈ f a}']
+		]);
 	});
 
 	it('√2: a split into two directions, side by side, each named', () => {
@@ -82,6 +98,43 @@ describe('how a proof moves', () => {
 		// hq rewritten in place by `rintro ⟨q', rfl⟩`: a new box joined to the first
 		const hq = m.rows.flatMap((r) => r.known).filter((k) => k.name === 'hq');
 		expect(hq[1].from).toBe(hq[0].id);
+	});
+
+	it('a part Lean names only by a tag: "Case" and the tag, never the tag as words', () => {
+		const m = moves('gallery/bertrand', 'centralBinom_le_of_no_bertrand_prime');
+		const parts = m.rows.flatMap((r) => r.left).filter((b) => b.code);
+		expect(parts.map((b) => [b.label, b.code])).toContainEqual(['Case', 'h₁.refine_1']);
+		expect(parts.every((b) => b.title.length === 0)).toBe(true);
+		expect(text(m.rows.find((r) => r.kind === 'checks')!.step)).toBe('Lean checks (`dsimp`)');
+		// a lead past 26 characters: the kind's word alone
+		expect(m.rows.map((r) => text(r.step))).toContain('By');
+	});
+
+	it('a fact brought in again with the same statement is the same fact', () => {
+		const m = moves('gallery/imo-1988-q6', 'Imo1988Q6.constant_descent_vieta_jumping');
+		const boxes = m.rows.flatMap((r) => r.known);
+		for (const k of boxes)
+			if (k.from) {
+				const prev = boxes.find((b) => b.id === k.from)!;
+				expect(text(k.say)).not.toBe(text(prev.say));
+			}
+	});
+
+	it('drawn only where it is worth it', () => {
+		expect(movesWorth(model('learn/known-and-left-to-prove', 'Learn.le_three_steps'))).toBe(true);
+		expect(movesWorth(model('gallery/infinitely-many-primes', 'Nat.exists_infinite_primes'))).toBe(
+			true
+		);
+		expect(
+			movesWorth(model('gallery/sqrt-two-irrational', 'irrational_sqrt_ratCast_iff_of_nonneg'))
+		).toBe(true);
+		expect(movesWorth(model('gallery/cantor', 'Function.cantor_surjective'))).toBe(true);
+		expect(movesWorth(model('gallery/bertrand', 'centralBinom_le_of_no_bertrand_prime'))).toBe(
+			false
+		);
+		expect(
+			movesWorth(model('gallery/imo-1988-q6', 'Imo1988Q6.constant_descent_vieta_jumping'))
+		).toBe(false);
 	});
 
 	it('Bertrand and the IMO problem: every goal and fact found', () => {
