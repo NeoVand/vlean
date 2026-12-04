@@ -58,7 +58,19 @@ describe('how a proof moves', () => {
 		const claim = m.rows[4].left[0];
 		expect(claim).toMatchObject({ kind: 'claim', col: 1, label: 'Claim', code: '' });
 		expect(text(claim.say)).toBe('`np`: n ≤ p');
-		expect(text(m.rows[4].step)).toBe('Claim `np`');
+		// a fact or a claim: the kind's word alone, the name is on the box
+		expect(m.rows.map((r) => text(r.step))).toEqual([
+			'',
+			'Define',
+			'Fact',
+			'Fact',
+			'Claim',
+			'Suppose',
+			'Fact',
+			'Fact',
+			'Contradiction',
+			'Choose'
+		]);
 		// after `fun h`, left to prove inside the claim is False
 		expect(text(m.rows[5].left[0].say)).toBe('False');
 		const closed = m.rows[8].left[0];
@@ -129,6 +141,11 @@ describe('how a proof moves', () => {
 			movesWorth(model('gallery/sqrt-two-irrational', 'irrational_sqrt_ratCast_iff_of_nonneg'))
 		).toBe(true);
 		expect(movesWorth(model('gallery/cantor', 'Function.cantor_surjective'))).toBe(true);
+		// on a narrow page, at most two columns on the right
+		const euclid = model('gallery/infinitely-many-primes', 'Nat.exists_infinite_primes');
+		expect(movesWorth(euclid, { width: 390 })).toBe(true);
+		expect(movesOf(euclid).cols).toBe(2);
+		expect(movesWorth(euclid, { width: 1400 })).toBe(true);
 		expect(movesWorth(model('gallery/bertrand', 'centralBinom_le_of_no_bertrand_prime'))).toBe(
 			false
 		);

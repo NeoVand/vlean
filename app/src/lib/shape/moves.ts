@@ -100,23 +100,25 @@ const sayLength = (s: Say) =>
 const STEP_MAX = 26;
 
 /**
- * The step column's words: the reading's own lead without its full stop; for
- * "By" and "Lean checks", the name the reading gives next (the lemma, the
- * tactic), when it fits.
+ * The step column's words: the reading's lead without the name it gives
+ * ("Fact", "Claim": the name is on the box beside it) or its full stop; for "By" and "Lean checks", the library fact or the
+ * tactic the reading names next, when it fits.
  */
 export function stepWords(r: Row): Say {
 	const s = stepSay(r);
 	const word: Say = [{ t: 'text', s: KIND_WORDS[s.kind] }];
-	const lead: Say = s.lead
-		.map((p): Part => (p.t === 'text' ? { t: 'text', s: p.s.replace(/\.\s*$/, '') } : p))
-		.filter((p) => p.t !== 'text' || p.s.trim() !== '');
-	let out = lead.length ? lead : word;
-	const named = s.say.find((p) => p.t === 'code');
-	if (named && !lead.some((p) => p.t === 'code')) {
-		if (s.kind === 'by') out = [{ t: 'text', s: 'By ' }, named];
-		else if (s.kind === 'checks')
-			out = [{ t: 'text', s: `${KIND_WORDS.checks} (` }, named, { t: 'text', s: ')' }];
-	}
+	// the lead's own words, without the name it gives and without its full stop
+	const lead = s.lead
+		.filter((p) => p.t === 'text')
+		.map((p) => (p.t === 'text' ? p.s : ''))
+		.join('')
+		.replace(/[\s.]+$/, '')
+		.trim();
+	const named = s.say.find((p): p is Extract<Part, { t: 'code' }> => p.t === 'code');
+	let out: Say = lead ? [{ t: 'text', s: lead }] : word;
+	if (named && s.kind === 'by') out = [{ t: 'text', s: 'By ' }, named];
+	else if (named && s.kind === 'checks')
+		out = [{ t: 'text', s: `${KIND_WORDS.checks} (` }, named, { t: 'text', s: ')' }];
 	return sayLength(out) > STEP_MAX ? word : out;
 }
 
@@ -505,13 +507,23 @@ export function movesOf(model: ProofModel): Moves {
 	return { rows: out, cols: Math.max(1, taken.length), gaps };
 }
 
+/** Below this width (CSS pixels) the right lane has room for two columns only. */
+export const NARROW = 640;
+
 /**
  * Whether the picture is worth drawing: 3 to 30 rows, at most 3 columns on the
- * right, and something to see (a line from a fact to a step, or what is left
- * to prove changing at least twice).
+ * right (2 on a page narrower than `NARROW`: no picture is better than a
+ * cramped one), and something to see (a line from a fact to a step, or what
+ * is left to prove changing at least twice). The page asks with its own width;
+ * without one, the wide rule.
  */
-export function movesWorth(model: ProofModel, m: Moves = movesOf(model)): boolean {
-	if (m.rows.length < 3 || m.rows.length > 30 || m.cols > 3) return false;
+export function movesWorth(
+	model: ProofModel,
+	{ width }: { width?: number } = {},
+	m: Moves = movesOf(model)
+): boolean {
+	const most = width !== undefined && width < NARROW ? 2 : 3;
+	if (m.rows.length < 3 || m.rows.length > 30 || m.cols > most) return false;
 	const uses = m.rows.some((r) => r.uses.length > 0);
 	const changes = m.rows.reduce(
 		(n, r) => n + r.left.filter((b) => b.kind !== 'done' && b.from !== null).length,
