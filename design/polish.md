@@ -706,3 +706,30 @@ On round 3's build in progress, 1440 and 390 px.
 98. On a phone, in "Three more, to compare", the second line of a
     description starts under the file's name, not under the description's
     first line (77's rule: what is beside a label hangs under itself).
+
+## The fifteen at 768 px (2026-12-04)
+
+On round 3's build in progress. The pages themselves hold at this width:
+the statement, the rows, the sheet at the foot. The header does not.
+
+99. **At 768 px the header does not fit** on any page that has the
+    Threads lens (ten of the fifteen). The find control is squeezed to its
+    glass against the end of the theorem's name, its key hint lying over
+    both; the theme switch is cut by the right edge ("Ligh", "Li", or the
+    sun alone). The file's title and the theorem's name are cut to a dozen
+    letters each ("Cantor's…", "Function.cantor…"). The same thing was
+    measured as "200 % zoom" (`every-hand-and-eye.md`, 7) and on the phone
+    (80). One rule for all three: **the header takes the widest of three
+    forms that fits whole, and nothing in it is ever cut by the edge or
+    lies over its neighbour.**
+    - Wide: one line. "vlean / the file's title / the theorem's name",
+      the find box, the lenses, "?", the theme switch with its word.
+    - Middle: one line. "vlean / the file's title"; the theorem's name is
+      left out, since it is the page's heading just below; find is its
+      glass alone; the theme switch is its sign alone.
+    - Narrow: two lines, as 80 decides.
+    A title too long for its form is cut with "…" at a word's end and
+    never under twenty letters; if that cannot be had, the next narrower
+    form is taken. The test that walks the width from 320 to 1440 px
+    (`every-hand-and-eye.md`, 7) also fails when two things in the header
+    overlap or one is cut by the edge.
