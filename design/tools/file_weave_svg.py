@@ -15,12 +15,11 @@ Rules tried here:
   proof or body is a ring.
 - Nothing in the file uses it: it is a result the file hands on. Marked with a diamond.
 - Named in a later proof's text but not in the term Lean built (Sensitivity.lean line
-  286 names `f_zero` in a `simp only` list; it holds by `rfl` and leaves no trace). The
-  extractor does not record this yet, so THIS SCRIPT GUESSES it by looking for the
-  short name as a whole word in later source text. A guess, for the design check only;
-  the product must take it from Lean. Drawn as a small dotted ring.
+  286 names `f_zero` in a `simp only` list; it holds by `rfl` and leaves no trace).
+  Taken from `namedConstants`. Drawn as a small dotted ring. An earlier version of this
+  script guessed these from the source text and read `card H` as a use of `Q.card`.
 """
-import json, sys, html, re
+import json, sys, html
 path, out = sys.argv[1:3]
 K = float(sys.argv[3]) if len(sys.argv) > 3 else 2.4
 OBJ = len(sys.argv) > 4 and sys.argv[4] == 'objects'
@@ -41,6 +40,8 @@ names = set(outer)
 steps = lambda t: sum(1 for s in d['tacticSteps'] if s.get('isSeqItem') and s.get('range') and t['range'][2] <= s['range'][2] < t['range'][5])
 FACT = {'theorem', 'lemma'}
 idx = {t['name']: i for i, t in enumerate(tops)}
+kind_of = {t['name']: t['kind'] for t in tops}
+a_is_fact = lambda n: kind_of[n] in FACT
 use = {}  # (maker, user) -> 'about' | 'in'
 for t in tops:
     about, inside = set(), set()
@@ -50,21 +51,15 @@ for t in tops:
     for a in about | inside:
         if a != t['name'] and idx[a] < idx[t['name']]:
             use[(a, t['name'])] = 'about' if a in about else 'in'
-src = d['source'].encode()
-body = {t['name']: src[t['range'][2]:t['range'][5]].decode(errors='replace') for t in tops}
-strip_comments = lambda s: re.sub(r'/-.*?-/', '', re.sub(r'--.*', '', s), flags=re.S)
-for a in tops:
-    if a['kind'] not in FACT: continue
-    last = a['name'].split('.')[-1]
-    if len(last) < 4: continue
-    # the bare last component only when it has an underscore; otherwise it must be written
-    # with its namespace (`card H` is not `Q.card`: the first version of this guess said it was)
-    parts = a['name'].split('.')
-    forms = [re.escape('.'.join(parts[i:])) for i in range(len(parts) - 1)] + ([re.escape(last)] if '_' in last else [])
-    pat = re.compile(r'(?<![\w.])(?:' + '|'.join(forms) + r")(?![\w'])")
-    for u in tops:
-        if idx[u['name']] > idx[a['name']] and (a['name'], u['name']) not in use and pat.search(strip_comments(body[u['name']])):
-            use[(a['name'], u['name'])] = 'named'
+# named in a later declaration's text but not in the term Lean built: from `namedConstants`
+# (constants the text names, read from Lean's info tree), never from matching text
+for t in tops:
+    named = set()
+    for m in members[t['name']]:
+        named |= {outer[nm(c)] for c in m.get('namedConstants', []) if nm(c) in names}
+    for a in named:
+        if a != t['name'] and idx[a] < idx[t['name']] and (a, t['name']) not in use and a_is_fact(a):
+            use[(a, t['name'])] = 'named'
 users = {t['name']: sorted((u for (a, u) in use if a == t['name']), key=idx.get) for t in tops}
 
 # geometry: the file's own lines, scaled; a floor so one-liners stay visible
@@ -128,7 +123,7 @@ for t in tops:
     elif fact:
         o.append(f'<path d="M{X0-13} {mid(n):.1f} l5 -5 l5 5 l-5 5z" fill="{GOLD}"/>')
 o.append(f'<text x="{X0}" y="{H-24:.0f}" font-size="10" fill="{SEC}">● stated here   ○ in a later proof Lean built   ◆ nothing in this file uses it</text>')
-o.append(f'<text x="{X0}" y="{H-10:.0f}" font-size="10" fill="{SEC}">◌ named in a later proof, not in what Lean built (guessed from the text)</text>')
+o.append(f'<text x="{X0}" y="{H-10:.0f}" font-size="10" fill="{SEC}">◌ named in a later proof, not in the proof Lean built</text>')
 o.append('</svg>')
 open(out, 'w').write('\n'.join(o))
 nu = sum(1 for t in tops if isfact(t) and not users[t['name']])

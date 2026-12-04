@@ -42,6 +42,6 @@ echoing the style description. It is not part of the design.
   is from the image model. `data-file-threads-bertrand`, `-konigsberg`,
   `-sensitivity`: each result of a file as a line to the later declarations
   that use it. `-sensitivity-with-definitions`: the same with definitions
-  drawn as lines too, kept because it shows why they should not be. The
-  dotted rings are guessed from the source text and labelled so; the data
-  does not record them yet.
+  drawn as lines too, kept because it shows why they should not be. A
+  dotted ring is a lemma a later proof names in its text that is not in the
+  proof Lean built; it is read from the data, like everything else here.

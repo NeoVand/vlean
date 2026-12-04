@@ -49,28 +49,32 @@ A line from each declaration to the later declarations that use it.
    Constructors, a generated `ext_iff`, lemmas made by `simps`. Königsberg goes
    from 26 entries to 11 and loses nothing a reader wrote.
 
-4. **The picture was wrong before it was right, twice. Both are data gaps.**
-   With the data as it is, 11 of the 25 results in Sensitivity looked as if
-   nothing in the file used them. Checked against the source:
+4. **The picture was wrong before it was right, twice. Both were gaps in the
+   data, both now closed.** At first, 11 of the 25 results in Sensitivity
+   looked as if nothing in the file used them. Checked against the source:
    - `f_matrix` ends with `simp [..., Q.adj_iff_proj_eq, Q.adj_iff_proj_adj]`,
-     and an earlier line has `simp [Q.not_adjacent_zero]`. The data lists
+     and an earlier line has `simp [Q.not_adjacent_zero]`. The data listed
      `f_matrix._simp_1`, `_simp_2`, `_simp_3` instead: helper constants Lean
-     generates. **Uses that go through a generated helper are lost.** Every
-     larger file has such names (Bertrand 11, the IMO problem 28, Sensitivity
-     24). In the reader today the same gap makes a row lose a lemma's chip.
+     generates. **Uses that went through a generated helper were lost.** Every
+     larger file had such names (Bertrand 11, the IMO problem 28, Sensitivity
+     24), and in the reader the same gap made a row lose a lemma's chip.
    - `f_squared` has `simp only [..., f_zero, ...]` on line 286. `f_zero` holds
      by definition and leaves no trace in the proof Lean built. **Named in the
      text, not in the term**: the mirror image of a silent use.
 
-   Both are asked of the extractor: helpers resolved to the lemmas behind
-   them, and per step the constants its text names (`namedConstants`).
+   The extractor now replaces each helper by the lemmas behind it, and records
+   per step the constants its text names (`namedConstants`, from Lean's info
+   tree). With that, the truth for Sensitivity: 6 results are not used in the
+   file, 4 of the 11 were used through `simp`, and 1 (`f_zero`) is named and
+   not in the built proof. Across the 19 files there are 43 such
+   named-but-not-in-the-term pairs.
 
-5. **Guessing from the text is not an option.** To see the second gap I
-   matched lemma names in later source text. The first version of that guess
-   read `card H` as a use of `Q.card`. The plots mark the guessed uses as
-   guessed. The reader itself still does a guess of this kind (it matches
+5. **Guessing from the text is not an option.** To see the second gap before
+   the data had it, I matched lemma names in later source text. That guess
+   read `card H` as a use of `Q.card`. The plots are now drawn from Lean's
+   record only. The reader itself still does a guess of this kind (it matches
    identifiers in a row's text against the constants of its term, in
-   `app/src/lib/derive/facts.ts`); it goes when `namedConstants` arrives.
+   `app/src/lib/derive/facts.ts`); it is to be replaced by `namedConstants`.
 
 ## The design this leads to
 
@@ -81,8 +85,7 @@ A line from each declaration to the later declarations that use it.
   The new mark applies inside proofs as well (`simp [h]` where `h` was not
   needed).
 - **"Not used in this file"**, in those words. Usually it is what the file is
-  for, or a small lemma meant for other files. No judgement, and not drawn
-  until gap 4 is closed.
+  for, or a small lemma meant for other files. No judgement.
 - **The file's cast.** Definitions, structures and instances as chips at the
   head of the file page, each with the number of later declarations that
   mention it. Pointing at one lights them, told apart: the statement mentions
