@@ -114,7 +114,7 @@
 	.fact.pointed {
 		color: var(--ink);
 		background: var(--gold-bg);
-		border-color: var(--gold);
+		border-color: var(--gold-line);
 	}
 	.fact.added {
 		border-color: var(--ink-2);

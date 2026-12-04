@@ -29,6 +29,6 @@
 		height: 12px;
 		margin-left: -1.5px;
 		background: transparent;
-		border: 1.6px dashed var(--gold);
+		border: 1.6px dashed var(--gold-line);
 	}
 </style>

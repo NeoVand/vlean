@@ -624,7 +624,7 @@
 	}
 	.join {
 		fill: none;
-		stroke: var(--gold);
+		stroke: var(--gold-line);
 		stroke-width: 1.6;
 		stroke-dasharray: 4 3;
 	}
@@ -656,14 +656,14 @@
 		border-style: dashed;
 	}
 	.region.claim {
-		outline: 1.6px dashed var(--gold);
+		outline: 1.6px dashed var(--gold-line);
 		outline-offset: -4px;
 	}
 	.region.lit {
 		background: var(--gold-bg);
 	}
 	.region.added .names {
-		box-shadow: 0 0 0 1px var(--gold);
+		box-shadow: 0 0 0 1px var(--gold-line);
 		border-radius: 3px;
 	}
 	.region.pale .names {
@@ -754,10 +754,10 @@
 	}
 	.dot.claim .disc {
 		background: transparent;
-		border: 1.6px dashed var(--gold);
+		border: 1.6px dashed var(--gold-line);
 	}
 	.dot.added .disc {
-		outline: 1.5px solid var(--gold);
+		outline: 1.5px solid var(--gold-line);
 		outline-offset: 1.5px;
 	}
 	.dot.lit .disc {

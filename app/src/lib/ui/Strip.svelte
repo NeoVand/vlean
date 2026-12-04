@@ -244,7 +244,7 @@
 							y1={ty(s.from)}
 							x2={x}
 							y2={ty(s.to)}
-							stroke={on ? 'var(--gold)' : 'var(--thread-rest)'}
+							stroke={on ? 'var(--gold-line)' : 'var(--thread-rest)'}
 							stroke-width={on ? 1.6 : 0.8}
 							opacity={on ? 1 : lit.size ? 0.3 : 0.6}
 						/>
@@ -270,6 +270,8 @@
 					width="5"
 					height="5"
 					fill="var(--gold)"
+					stroke="var(--gold-ink)"
+					stroke-width="0.8"
 					transform={`rotate(45 ${d.x + 3.5} ${d.y})`}
 				/>
 			{/each}

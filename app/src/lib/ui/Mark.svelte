@@ -26,7 +26,7 @@
 	{:else if move === 'suppose'}
 		<circle cx="7" cy="7" r="4.2" fill="var(--coral-bg)" stroke="var(--coral)" stroke-width="1.4" />
 	{:else if move === 'choose'}
-		<circle cx="7" cy="7" r="4.4" fill="var(--gold)" />
+		<circle cx="7" cy="7" r="4.4" fill="var(--gold)" stroke="var(--gold-ink)" stroke-width="1" />
 	{:else if move === 'claim'}
 		<rect
 			x="2.9"
@@ -48,7 +48,7 @@
 			height="8.2"
 			rx="1"
 			fill="var(--gold-bg)"
-			stroke="var(--gold)"
+			stroke="var(--gold-line)"
 			stroke-width="1.4"
 		/>
 		<path d="M5 6h4M5 8.2h4" stroke="var(--gold-ink)" stroke-width="1.1" />
@@ -79,7 +79,7 @@
 		<path
 			d="M7 12V7.2M7 7.2 3 2.6M7 7.2l4-4.6"
 			fill="none"
-			stroke="var(--amber)"
+			stroke="var(--amber-line)"
 			stroke-width="1.6"
 			stroke-linecap="round"
 		/>

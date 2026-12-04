@@ -1301,7 +1301,6 @@ abbrev M := StateT St IO
 
 def fresh : M Nat := modifyGet fun s => (s.nextId, { s with nextId := s.nextId + 1 })
 
-/-- Anatomies are stored once: wrapper nodes around a tactic assign the same term. -/
 /-- The index of a Relation in the `props` table (added if new). -/
 def propIndex (j : Json) : M Nat := do
   let key := j.compress
@@ -1326,6 +1325,7 @@ partial def indexProps (j : Json) : M Json := do
   | .arr xs => return .arr (← xs.mapM indexProps)
   | _ => return j
 
+/-- Anatomies are stored once: wrapper nodes around a tactic assign the same term. -/
 def registerAnatomy (a : Anatomy) (consts : Array Name) : M Nat := do
   let a := { a with args := ← a.args.mapM indexProps
                     prop? := ← a.prop?.mapM fun p => do return toJson (← propIndex p) }
@@ -1647,7 +1647,24 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                   wantTopTerm := termTakingTactics.contains ti.stx.getKind
                   rootMCtx := some final, discarded
                   origParent := if isOriginalStx ti.stx then some id else d.origParent }
-      for c in children do walk ci d' c
+      -- attempts that failed without leaving a trace in the metavariable context: `repeat`
+      -- runs its body until it throws and then restores the state (`evalRepeat`), so its last
+      -- iteration failed; `first` runs its alternatives in order until one succeeds
+      -- (`evalFirst`), so every alternative before the last one run failed
+      let isTac : InfoTree → Bool := fun t => match t with
+        | .context _ (.node (.ofTacticInfo _) _) => true
+        | .node (.ofTacticInfo _) _ => true
+        | _ => false
+      let kinds := ti.stx.getKind
+      let tacIdx := (List.range children.size).filter fun i => isTac children[i]!
+      let failed : List Nat :=
+        if kinds == ``Lean.Parser.Tactic.tacticRepeat_ then tacIdx.getLast?.toList
+        else if kinds == ``Lean.Parser.Tactic.first then tacIdx.dropLast
+        else []
+      let mut i := 0
+      for c in children do
+        walk ci (if failed.contains i then { d' with discarded := true } else d') c
+        i := i + 1
     | .ofTermInfo te =>
       -- an identifier the source writes, resolved by the elaborator to a constant (`exact foo`,
       -- `simp [foo]`, `rw [← foo]`, `h.trans` resolved to `Eq.trans`): what the text names,
