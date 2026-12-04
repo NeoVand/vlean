@@ -19,6 +19,7 @@
 		[['l'], 'show or hide the Lean source'],
 		[['t'], 'show or hide the threads'],
 		[['m'], 'typeset formulas, or show them as Lean prints them'],
+		[['s'], 'show or hide the stage, a picture of the objects at the selected step'],
 		[['←', '→'], 'in a focused formula: move among its pieces'],
 		[['/', 'Ctrl K'], 'find a fact, a step, a name'],
 		[['?'], 'show or hide these keys'],

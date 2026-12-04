@@ -237,6 +237,9 @@
 			case 'm':
 				lens.toggle('typeset');
 				break;
+			case 's':
+				lens.toggle('stage');
+				break;
 			case '/':
 				if (model.mode === 'none') break;
 				e.preventDefault();
@@ -361,6 +364,14 @@
 				onclick={() => lens.toggle('typeset')}
 			>
 				{WORDS.typeset}
+			</button>
+			<button
+				class={['head-button', 'lens', lens.stage && 'on']}
+				aria-pressed={lens.stage}
+				title="Stage (s)"
+				onclick={() => lens.toggle('stage')}
+			>
+				{WORDS.stage}
 			</button>
 			<button
 				class={['head-button', 'lens', lens.lean && 'on']}

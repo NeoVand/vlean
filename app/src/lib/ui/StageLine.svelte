@@ -1,0 +1,658 @@
+<!--
+	One line of the stage: the numbers of one ordered type, placed only by what
+	is granted. Marks on the main rail in the order the facts give, the sign
+	between neighbours with the fact's name beneath; marks whose order against
+	the main rail is not known on a lower rail, joined by dashed links; spans
+	for interval sets; bands for `c ≤ g t` and `g t ≤ c`; the claim in gold,
+	dashed. Positions are percentages of the line, so that a pushed mark slides.
+-->
+<script lang="ts">
+	import type { Axis, LineMark, LineSign, Source } from '#lib/derive/stage/index.js';
+	import { WORDS, type Formula as FormulaT } from '#lib/derive/index.js';
+	import Formula from './Formula.svelte';
+	import { getReader } from './context';
+
+	interface Props {
+		axis: Axis;
+		/** Fact ids lit from elsewhere on the board. */
+		glow: ReadonlySet<string> | null;
+		onglow: (ids: string[] | null) => void;
+	}
+
+	let { axis, glow, onglow }: Props = $props();
+
+	const box = getReader();
+	const reader = $derived(box.current);
+	const uid = $props.id();
+
+	/** Narrowest and widest column, in px; the line scrolls sideways when the columns need more room. */
+	const COL_MIN = 58;
+	const COL_MAX = 170;
+	/** Labels shown on a mark (an equation can merge many); the rest on pointing. */
+	const LABELS = 2;
+	const SPAN = 22;
+	const BAND = 26;
+	const RAIL = 46;
+	/** A label longer than this (code points) is cut in the middle. */
+	const LONG = 16;
+
+	const spans = $derived(axis.spans);
+	const above = $derived(axis.bands.filter((b) => b.above));
+	const below = $derived(axis.bands.filter((b) => !b.above));
+	const maxTags = $derived(Math.min(2, Math.max(0, ...axis.marks.map((m) => m.tags.length))));
+
+	const top = 4;
+	const spanTop = top;
+	const aboveTop = $derived(spanTop + spans.length * SPAN + (spans.length ? 4 : 0));
+	const axisY = $derived(aboveTop + above.length * BAND + 14);
+	const labelTop = $derived(axisY + 8);
+	const belowTop = $derived(labelTop + 22 + Math.max(15, maxTags * 15) + 4);
+	const railTop = $derived(belowTop + below.length * BAND + (below.length ? 6 : 0));
+	const height = $derived(railTop + (axis.rails - 1) * RAIL + 4);
+
+	const byKey = $derived(new Map(axis.marks.map((m) => [m.key, m])));
+	/** Shown labels: the context variable first, then the shortest. */
+	const shownLabels = (m: LineMark) =>
+		[...m.labels]
+			.sort((a, b) => Number(!!b.fvar) - Number(!!a.fvar) || cps(a.text).length - cps(b.text).length)
+			.slice(0, LABELS);
+	/** Even spacing: every column as wide as the widest mark needs (estimated from its text). */
+	const col = $derived.by(() => {
+		let need = 0;
+		for (const m of axis.marks) {
+			const shown = shownLabels(m);
+			const chars = shown.reduce((n, l) => n + Math.min(LONG, cps(l.text).length), 0);
+			// the text, the `=` between labels and the `= …` of hidden ones, the padding
+			const labels =
+				chars * 8.6 + (shown.length - 1) * 16 + (m.labels.length > LABELS ? 22 : 0) + 12;
+			const tags = Math.max(0, ...m.tags.slice(0, 2).map((t) => Math.min(LONG, cps(t.text).length)));
+			need = Math.max(need, labels, tags * 7 + 12);
+		}
+		// and room for the sign between two neighbours
+		return Math.round(Math.min(COL_MAX + 60, Math.max(COL_MIN, need + 26)));
+	});
+	const pct = (x: number) => ((x + 0.5) / axis.width) * 100;
+	const xOf = (key: string | undefined) => {
+		const m = key ? byKey.get(key) : undefined;
+		return m ? pct(m.x) : 0;
+	};
+	const railY = (rail: number) => (rail === 0 ? axisY : railTop + (rail - 1) * RAIL + 10);
+
+	const cps = (s: string) => Array.from(s);
+	const long = (s: string) => cps(s).length > LONG;
+	const cut = (s: string) => {
+		const c = cps(s);
+		return c.length > LONG ? `${c.slice(0, 7).join('')}…${c.slice(-7).join('')}` : s;
+	};
+
+	/** A fact id lit anywhere: pointed at, its thread lit, or lit from the board. */
+	function factLit(id: string | null): boolean {
+		if (!id) return false;
+		if (glow?.has(id) || reader.pointed?.ref === id) return true;
+		const t = reader.threads.byFVar.get(id);
+		return !!t && reader.lit.has(t.id);
+	}
+	function markLit(m: LineMark): boolean {
+		if (m.fvar && (reader.pointed?.ref === m.fvar || glow?.has(m.fvar))) return true;
+		return m.sources.some((s) => factLit(s.fvarId));
+	}
+	const signLit = (s: LineSign) => s.sources.some((x) => factLit(x.fvarId));
+
+	const ids = (ss: Source[]) => ss.flatMap((s) => (s.fvarId ? [s.fvarId] : []));
+	const said = (s: Source) => (s.claim ? `${WORDS.toShow}: ${s.text}` : `${s.name} : ${s.text}`);
+
+	function enterMark(m: LineMark) {
+		if (m.fvar) reader.pointVar({ ref: m.fvar, name: m.labels[0].text });
+		else onglow(ids(m.sources));
+	}
+	function enterFacts(ss: Source[]) {
+		const own = ss.filter((s) => s.fvarId);
+		if (own.length === 1) reader.pointVar({ ref: own[0].fvarId!, name: own[0].name });
+		else onglow(ids(ss));
+	}
+	function leave() {
+		reader.pointVar(null);
+		onglow(null);
+	}
+	/** Enter or click: select the fact (its thread), as a fact handle does. */
+	function choose(ss: Source[], e: Event) {
+		if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
+		e.preventDefault();
+		const id = ss.find((s) => s.fvarId)?.fvarId;
+		const t = id ? reader.threads.byFVar.get(id) : undefined;
+		if (t) reader.selectFact(t.id);
+	}
+	/** Per lower rail: its marks, and the main-rail marks whose order against them is not known. */
+	const unknownRails = $derived.by(() => {
+		const out: { rail: number; marks: string[]; against: string[] }[] = [];
+		for (const u of axis.unknown) {
+			const m = byKey.get(u.mark);
+			if (!m) continue;
+			let r = out.find((x) => x.rail === m.rail);
+			if (!r) out.push((r = { rail: m.rail, marks: [], against: [] }));
+			r.marks.push(m.labels[0].text);
+			for (const k of u.against) {
+				const t = byKey.get(k)?.labels[0].text;
+				if (t && !r.against.includes(t)) r.against.push(t);
+			}
+		}
+		return out;
+	});
+	const signText = (s: LineSign) => (s.strict ? '<' : '≤');
+	const markSaid = (m: LineMark) =>
+		[m.labels.map((l) => l.text).join(' = '), ...m.sources.map(said), ...m.tags.map(said)].join('; ');
+	const signSaid = (s: LineSign) =>
+		s.byValue
+			? `${byKey.get(s.from)?.labels[0].text} ${signText(s)} ${byKey.get(s.to)?.labels[0].text}: ${WORDS.byValue}`
+			: s.sources.map(said).join('; ');
+	const label = (f: FormulaT) => f;
+</script>
+
+{#snippet text(f: FormulaT)}
+	{#if long(f.text)}<span class="cut" data-lean-root data-lean={f.text}>{cut(f.text)}</span><span
+			class="whole"
+			role="tooltip"><Formula f={label(f)} /></span
+		>{:else}<Formula f={label(f)} />{/if}
+{/snippet}
+
+{#snippet sign(s: LineSign, x: number, y: number, between = true)}
+	<span
+		class={[
+			'sign',
+			s.claim && 'claim',
+			s.byValue && 'value',
+			signLit(s) && 'lit',
+			s.sources.some((q) => q.added) && 'added'
+		]}
+		style:left="{x}%"
+		style:top="{y}px"
+		role="button"
+		tabindex="0"
+		aria-label={signSaid(s)}
+		title={s.byValue ? WORDS.byValue : undefined}
+		data-sign={between ? `${s.from}\u0001${s.to}` : undefined}
+		onpointerenter={() => enterFacts(s.sources)}
+		onpointerleave={leave}
+		onfocus={() => enterFacts(s.sources)}
+		onblur={leave}
+		onclick={(e) => choose(s.sources, e)}
+		onkeydown={(e) => choose(s.sources, e)}
+	>
+		<span class="op">{signText(s)}</span>
+		{#if !s.byValue && !s.claim}<span class="who">
+				{s.sources.map((q) => q.name).join(', ')}
+			</span>{/if}
+	</span>
+{/snippet}
+
+<div class="line" style:min-width="{axis.width * col}px" style:height="{height}px" data-axis={axis.type}>
+	<svg class="strokes" aria-hidden="true">
+		<defs>
+			<marker
+				id="{uid}-arrow"
+				viewBox="0 0 8 8"
+				refX="7"
+				refY="4"
+				markerWidth="8"
+				markerHeight="8"
+				orient="auto"
+			>
+				<path d="M1 1 7 4 1 7" fill="none" stroke="currentColor" stroke-width="1.2" />
+			</marker>
+		</defs>
+		<!-- the axis -->
+		<line class="axis" x1="0.5%" x2="94%" y1={axisY} y2={axisY} marker-end="url(#{uid}-arrow)" />
+		<!-- lower rails: order not known against the main rail -->
+		{#each Array.from({ length: axis.rails - 1 }, (_, i) => i + 1) as r (r)}
+			{@const on = axis.marks.filter((m) => m.rail === r)}
+			<line
+				class="rail"
+				x1="{Math.max(0, pct(Math.min(...on.map((m) => m.x))) - 4)}%"
+				x2="{Math.min(100, pct(Math.max(...on.map((m) => m.x))) + 4)}%"
+				y1={railY(r)}
+				y2={railY(r)}
+			/>
+		{/each}
+		{#each axis.links as l (`${l.from}\u0001${l.to}`)}
+			<line
+				class={['link', signLit(l) && 'lit']}
+				x1="{xOf(l.from)}%"
+				x2="{xOf(l.to)}%"
+				y1={railY(l.fromRail) + (l.fromRail === 0 ? 4 : -4)}
+				y2={railY(l.toRail) + (l.toRail === 0 ? 4 : -4)}
+			/>
+		{/each}
+		{#each spans as s, i (i)}
+			{@const y = spanTop + i * SPAN + 15}
+			{@const x1 = s.lo ? xOf(s.lo) : 0.5}
+			{@const x2 = s.hi ? xOf(s.hi) : 94}
+			<line
+				class={['span', s.source.claim && 'claim']}
+				x1="{x1}%"
+				x2="{x2}%"
+				y1={y}
+				y2={y}
+				marker-end={s.hi ? undefined : `url(#${uid}-arrow)`}
+			/>
+			{#if s.lo}<line class="drop" x1="{x1}%" x2="{x1}%" y1={y} y2={axisY} />{/if}
+			{#if s.hi}<line class="drop" x1="{x2}%" x2="{x2}%" y1={y} y2={axisY} />{/if}
+			{#if s.lo}<circle class={['end', s.loOpen && 'open']} cx="{x1}%" cy={y} r="3.2" />{/if}
+			{#if s.hi}<circle class={['end', s.hiOpen && 'open']} cx="{x2}%" cy={y} r="3.2" />{/if}
+		{/each}
+	</svg>
+
+	<span class="type" style:top="{axisY - 11}px">{axis.type}</span>
+
+	{#each spans as s, i (i)}
+		<span
+			class={['span-tag', factLit(s.source.fvarId) && 'lit', s.source.added && 'added']}
+			style:left="{s.lo ? xOf(s.lo) : 0.5}%"
+			style:top="{spanTop + i * SPAN}px"
+			role="button"
+			tabindex="0"
+			aria-label={said(s.source)}
+			onpointerenter={() => enterFacts([s.source])}
+			onpointerleave={leave}
+			onfocus={() => enterFacts([s.source])}
+			onblur={leave}
+			onclick={(e) => choose([s.source], e)}
+			onkeydown={(e) => choose([s.source], e)}
+		>
+			<span class="who">{s.source.name}</span>
+			{#if !long(s.source.text) || cps(s.source.text).length <= 40}<span class="said">
+					<Formula f={{ text: s.source.text }} />
+				</span>{/if}
+		</span>
+	{/each}
+
+	{#each [...above.map((b, i) => ({ b, y: aboveTop + i * BAND })), ...below.map( (b, i) => ({ b, y: belowTop + i * BAND }) )] as { b, y } (`${b.above}${b.label}`)}
+		<div class="band" style:top="{y}px" style:height="{BAND - 4}px">
+			<span class="band-label"><Formula f={{ text: b.label }} /></span>
+			{#each b.dots as d (`${d.at}:${d.source.fvarId ?? d.source.text}`)}
+				<span
+					class={[
+						'dot',
+						xOf(d.at) > 70 && 'left',
+						d.source.claim && 'claim',
+						factLit(d.source.fvarId) && 'lit',
+						d.source.added && 'added'
+					]}
+					style:left="{xOf(d.at)}%"
+					role="button"
+					tabindex="0"
+					aria-label={said(d.source)}
+					onpointerenter={() => enterFacts([d.source])}
+					onpointerleave={leave}
+					onfocus={() => enterFacts([d.source])}
+					onblur={leave}
+					onclick={(e) => choose([d.source], e)}
+					onkeydown={(e) => choose([d.source], e)}
+				>
+					<span class="disc"></span>
+					<span class="who">{d.source.claim ? WORDS.toShow : d.source.name}</span>
+				</span>
+			{/each}
+		</div>
+	{/each}
+
+	{#each axis.marks as m (m.key)}
+		{@const y = railY(m.rail)}
+		<span
+			class={['tick', m.witness && 'witness', markLit(m) && 'lit']}
+			style:left="{pct(m.x)}%"
+			style:top="{y}px"
+			aria-hidden="true"
+		></span>
+		<span
+			class={['mark', m.witness && 'witness', m.added && 'added', markLit(m) && 'lit']}
+			style:left="{pct(m.x)}%"
+			style:top="{y + 8}px"
+			role="button"
+			tabindex="0"
+			aria-label={markSaid(m)}
+			data-mark={m.labels[0].text}
+			onpointerenter={() => enterMark(m)}
+			onpointerleave={leave}
+			onfocus={() => enterMark(m)}
+			onblur={leave}
+			onclick={(e) => choose(m.sources, e)}
+			onkeydown={(e) => choose(m.sources, e)}
+		>
+			<span class="labels">
+				{#each shownLabels(m) as l, i (l.key)}{#if i}<span class="eq">=</span>{/if}{@render text(
+						l.formula
+					)}{/each}{#if m.labels.length > LABELS}<span class="eq">= …</span>{/if}
+			</span>
+			{#each m.tags.slice(0, 2) as t, i (i)}
+				<span class={['tag', t.claim && 'claim', factLit(t.fvarId) && 'lit']}>
+					{@render text({ text: t.text })}
+				</span>
+			{/each}
+			{#if m.tags.length > 2}<span class="tag">{WORDS.moreArgs(m.tags.length - 2)}</span>{/if}
+		</span>
+	{/each}
+
+	{#each axis.signs as s (`${s.from}\u0001${s.to}`)}
+		{@render sign(s, (xOf(s.from) + xOf(s.to)) / 2, railY(s.rail) + 8)}
+	{/each}
+	{#each axis.links as l (`${l.from}\u0001${l.to}`)}
+		<!-- the link's sign sits on the lower rail's row, halfway along -->
+		{@render sign(
+			l,
+			(xOf(l.from) + xOf(l.to)) / 2,
+			railY(Math.max(l.fromRail, l.toRail)) - 6,
+			false
+		)}
+	{/each}
+
+</div>
+{#each unknownRails as u (u.rail)}
+	<p class="unknown">
+		{u.marks.join(', ')}
+		{WORDS.and}
+		{u.against.join(', ')}: {WORDS.orderNotKnown}
+	</p>
+{/each}
+
+<style>
+	.line {
+		position: relative;
+		width: 100%;
+		font-family: var(--math);
+		color: var(--ink);
+	}
+	.strokes {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+		pointer-events: none;
+		color: var(--ink);
+	}
+	.axis {
+		stroke: var(--ink);
+		stroke-width: 1.2;
+	}
+	.rail {
+		stroke: var(--ink-2);
+		stroke-width: 1;
+		stroke-dasharray: 4 3;
+	}
+	.link {
+		stroke: var(--ink-2);
+		stroke-width: 1;
+		stroke-dasharray: 4 3;
+	}
+	.link.lit {
+		stroke: var(--gold-ink);
+		stroke-width: 1.6;
+	}
+	.span {
+		stroke: var(--ink);
+		stroke-width: 1.2;
+	}
+	.drop {
+		stroke: var(--hairline-strong);
+		stroke-width: 1;
+		stroke-dasharray: 1 3;
+	}
+	.end {
+		fill: var(--ink);
+		stroke: var(--ink);
+		stroke-width: 1.2;
+	}
+	.end.open {
+		fill: var(--surface);
+	}
+	.type {
+		position: absolute;
+		right: 0;
+		font-size: 1rem;
+		color: var(--ink-2);
+	}
+	.band {
+		position: absolute;
+		left: 0;
+		right: 0;
+		background: rgb(20 49 47 / 0.045);
+		border-radius: 4px;
+	}
+	.band-label {
+		position: absolute;
+		left: 0.4rem;
+		top: 50%;
+		transform: translateY(-50%);
+		font-size: 0.82rem;
+		color: var(--ink-2);
+		white-space: nowrap;
+	}
+	.dot {
+		position: absolute;
+		top: 50%;
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		transform: translate(-5px, -50%);
+		cursor: pointer;
+		transition: left 200ms ease;
+	}
+	.dot.left {
+		flex-direction: row-reverse;
+		transform: translate(calc(-100% + 5px), -50%);
+	}
+	.disc {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: var(--ink);
+		flex: none;
+	}
+	.dot.claim .disc {
+		width: 12px;
+		height: 12px;
+		margin-left: -1.5px;
+		background: transparent;
+		border: 1.6px dashed var(--gold);
+	}
+	.dot .who {
+		white-space: nowrap;
+		font-size: 0.72rem;
+		font-style: italic;
+		color: var(--ink-2);
+	}
+	.dot.claim .who {
+		color: var(--gold-ink);
+	}
+	.dot.lit .disc {
+		box-shadow: 0 0 0 3px var(--gold-bg);
+	}
+	.dot.added .disc {
+		outline: 1.5px solid var(--gold);
+		outline-offset: 1.5px;
+	}
+	.tick {
+		position: absolute;
+		width: 1.4px;
+		height: 11px;
+		background: var(--ink);
+		transform: translate(-50%, -50%);
+		transition:
+			left 200ms ease,
+			top 200ms ease;
+	}
+	.tick.witness {
+		width: 10px;
+		height: 10px;
+		background: var(--surface);
+		border: 1.6px dashed var(--gold);
+		border-radius: 50%;
+	}
+	.tick.lit {
+		background: var(--gold-ink);
+	}
+	.mark {
+		position: absolute;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		transform: translateX(-50%);
+		max-width: 12em;
+		white-space: nowrap;
+		cursor: pointer;
+		transition:
+			left 200ms ease,
+			top 200ms ease;
+		animation: appear 200ms ease both;
+	}
+	.labels {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.25rem;
+		padding: 0 0.3rem;
+		font-size: 1rem;
+		line-height: 1.3rem;
+		background: var(--surface);
+		border: 1px solid transparent;
+		border-radius: 4px;
+	}
+	.mark.added .labels {
+		border-color: var(--gold);
+	}
+	.mark.lit .labels {
+		background: var(--gold-bg);
+	}
+	.mark.witness .labels {
+		color: var(--gold-ink);
+		border: 1.4px dashed var(--gold);
+	}
+	.eq {
+		color: var(--ink-2);
+	}
+	.mark :global(.formula) {
+		white-space: nowrap;
+	}
+	.tag {
+		font-size: 0.78rem;
+		line-height: 0.95rem;
+		padding: 0 0.2rem;
+		color: var(--ink-2);
+		background: var(--surface);
+		border-radius: 3px;
+	}
+	.tag.claim {
+		color: var(--gold-ink);
+	}
+	.tag.lit {
+		background: var(--gold-bg);
+		color: var(--ink);
+	}
+	.cut + .whole {
+		display: none;
+	}
+	.cut {
+		position: relative;
+	}
+	.mark:hover .whole,
+	.mark:focus-visible .whole,
+	.tag:hover .whole {
+		display: block;
+		position: absolute;
+		z-index: 30;
+		left: 50%;
+		top: calc(100% + 4px);
+		transform: translateX(-50%);
+		padding: 0.25rem 0.5rem;
+		background: var(--surface);
+		border: 1px solid var(--hairline-strong);
+		border-radius: 6px;
+		box-shadow: 0 6px 18px rgb(20 49 47 / 0.12);
+		white-space: nowrap;
+		color: var(--ink);
+	}
+	.sign {
+		position: absolute;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		transform: translateX(-50%);
+		cursor: pointer;
+		border-radius: 4px;
+		padding: 0 0.2rem;
+		transition: left 200ms ease;
+		animation: appear 200ms ease both;
+	}
+	.op {
+		font-size: 1rem;
+		line-height: 1.3rem;
+	}
+	.sign .who {
+		font-size: 0.72rem;
+		line-height: 0.9rem;
+		font-style: italic;
+		color: var(--ink-2);
+	}
+	.sign.value .op {
+		color: var(--ink-2);
+	}
+	.sign.claim {
+		color: var(--gold-ink);
+		outline: 1.4px dashed var(--gold);
+		outline-offset: -1px;
+	}
+	.sign.lit {
+		background: var(--gold-bg);
+	}
+	.sign.added {
+		box-shadow: 0 0 0 1px var(--gold);
+	}
+	.span-tag {
+		position: absolute;
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.3rem;
+		font-size: 0.78rem;
+		line-height: 1rem;
+		padding: 0 0.25rem;
+		white-space: nowrap;
+		color: var(--ink-2);
+		cursor: pointer;
+		border-radius: 3px;
+	}
+	.span-tag .who {
+		font-style: italic;
+	}
+	.span-tag.lit {
+		background: var(--gold-bg);
+		color: var(--ink);
+	}
+	.span-tag.added {
+		box-shadow: 0 0 0 1px var(--gold);
+	}
+	.unknown {
+		margin: 0;
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		line-height: 1.05rem;
+		font-style: italic;
+		color: var(--ink-2);
+	}
+	[role='button']:focus-visible {
+		outline: 2px solid var(--teal);
+		outline-offset: 1px;
+	}
+	@keyframes appear {
+		from {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mark,
+		.sign,
+		.tick,
+		.dot {
+			transition: none;
+			animation: none;
+		}
+	}
+</style>

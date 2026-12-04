@@ -148,6 +148,8 @@ export interface Replace {
 
 export interface TacticStep {
 	id: number;
+	/** Part of an abandoned attempt (`first | a | b`): not a step of the proof Lean kept. */
+	discarded?: boolean;
 	parentId: number | null;
 	parentTacticId: number | null;
 	depth: number;
@@ -254,6 +256,8 @@ export function asLeanFile(raw: unknown): LeanFile {
 		diffs: [],
 		termSteps: [],
 		stats: {},
-		...d
+		...d,
+		// steps of an abandoned attempt are not rows (for now; how to show them is open)
+		tacticSteps: (d.tacticSteps ?? []).filter((s) => !s.discarded)
 	} as LeanFile;
 }

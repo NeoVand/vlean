@@ -1564,6 +1564,7 @@ structure Decl where
   skeleton? : Option Json := none     -- logical skeleton of `type`, see `skeletonOf`
   tower? : Option Json := none        -- `--tower`
   namedConstants : Array String := #[]   -- constants its text names (statement and body)
+  sorry? : Option Bool := none           -- true: the proof uses `sorry` (an exercise left open)
   deriving ToJson
 
 /-! ## What a declaration stands on (`--tower`) -/
@@ -1760,6 +1761,79 @@ def declKind (env : Environment) (c : ConstantInfo) : String :=
     | .opaqueInfo _ => "opaque" | .quotInfo _ => "quot" | .inductInfo _ => "inductive"
     | .ctorInfo _ => "constructor" | .recInfo _ => "recursor"
 
+/-! ## `example`s
+
+An `example` adds nothing to the environment, so it is read from the info tree: the command's
+own syntax gives its range; the elaborated body (the term node spanning the body syntax) gives
+the statement (its expected type, closed over the example's own binders and the section
+variables it mentions) and the proof term. Name: `example@LINE`, its first line. -/
+
+/-- The outermost non-binder term node whose syntax spans exactly `[sb, eb)`, with its context. -/
+partial def findTermAt (fm : FileMap) (sb eb : Nat) (ctx? : Option ContextInfo) :
+    InfoTree → Option (ContextInfo × TermInfo)
+  | .context pci t => findTermAt fm sb eb (pci.mergeIntoOuter? ctx?) t
+  | .hole _ => none
+  | .node i cs => Id.run do
+    if let (.ofTermInfo te, some ci) := (i, ctx?) then
+      if !te.isBinder then
+        if let some r := stxRange? fm te.stx then
+          if r.sb == sb && r.eb == eb then return some (ci, te)
+    for c in cs do
+      if let some x := findTermAt fm sb eb ctx? c then return some x
+    return none
+
+/-- Fvars bound by binder nodes whose syntax lies in `[sb, eb)`. -/
+partial def bindersIn (fm : FileMap) (sb eb : Nat) : InfoTree → Array FVarId
+  | .context _ t => bindersIn fm sb eb t
+  | .hole _ => #[]
+  | .node i cs =>
+    let own := match i with
+      | .ofTermInfo te =>
+        if te.isBinder then
+          match te.expr, stxRange? fm te.stx with
+          | .fvar f, some r => if sb ≤ r.sb && r.eb ≤ eb then #[f] else #[]
+          | _, _ => #[]
+        else #[]
+      | _ => #[]
+    cs.foldl (init := own) fun acc c => acc ++ bindersIn fm sb eb c
+
+/-- Statement and proof of an `example` command, if the tree is one. -/
+def exampleOf (fm : FileMap) (t : InfoTree) :
+    IO (Option (Range × String × Option Json × Array Name × Array Name × Bool)) := do
+  let .context (.commandCtx _) (.node cmd _) := t | return none
+  let stx := cmd.stx
+  unless stx.getKind == ``Parser.Command.declaration && stx[1].getKind == ``Parser.Command.example do
+    return none
+  let some r := stxRange? fm stx | return none
+  let sig := stx[1][1]; let val := stx[1][2]
+  let body := if val.getKind == ``Parser.Command.declValSimple then val[1] else val
+  let some br := stxRange? fm body | return none
+  let some (ci, te) := findTermAt fm br.sb br.eb none t | return none
+  let some sr := stxRange? fm sig | return none
+  let own := bindersIn fm sr.sb sr.eb t
+  let res ← ci.runMetaM te.lctx do
+    let some ety := te.expectedType? | return none
+    let ety ← instantiateMVars ety
+    let v ← instantiateMVars te.expr
+    -- the example's own binders, and whatever the statement needs from the section variables
+    let mut keep : Std.HashSet FVarId := own.foldl (·.insert ·) {}
+    let mut todo := collectFVarIds ety ++ own
+    while !todo.isEmpty do
+      let f := todo.back!; todo := todo.pop
+      let some ld := te.lctx.find? f | continue
+      keep := keep.insert f
+      for g in collectFVarIds (← instantiateMVars ld.type) do
+        unless keep.contains g do todo := todo.push g
+    let xs := te.lctx.foldl (init := #[]) fun acc ld =>
+      if keep.contains ld.fvarId && !ld.isAuxDecl then acc.push (mkFVar ld.fvarId) else acc
+    let stmt ← mkForallFVars xs ety
+    let tyStr ← ppE stmt
+    let skel ← try some <$> skeletonOf stmt catch _ => pure none
+    let vc ← expandAux v.getUsedConstants
+    let tc ← expandAux stmt.getUsedConstants
+    return some (tyStr, skel, vc, tc, v.hasSorry || vc.contains ``sorryAx)
+  return res.map fun (ty, sk, vc, tc, so) => (r, ty, sk, vc, tc, so)
+
 /-! ## Main -/
 
 structure Message' where
@@ -1905,9 +1979,19 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       valueConstants := sortNames (← expandAuxIn finalEnv ((c.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[]))
       typeConstants := sortNames (← expandAuxIn finalEnv c.type.getUsedConstants)
       doc? := doc, skeleton? := skel, tower? := tower
+      sorry? := if (c.value? (allowOpaque := true)).any (·.hasSorry) then some true else none
       namedConstants := (st.namedAt.filterMap fun (b, n) =>
           if r.sb ≤ b && b < r.eb && n != toString c.name then some n else none)
         |>.toList.eraseDups.toArray.qsort (· < ·) : Decl }
+  for t in walkTrees do
+    if let some (r, ty, skel, vc, tc, so) ← (try exampleOf fm t catch _ => pure none) then
+      let sortNames (ns : Array Name) := ns.map toString |>.qsort (· < ·)
+      decls := decls.push {
+        name := s!"example@{r.sl}", kind := "example", range := some r, type := ty
+        valueConstants := sortNames vc, typeConstants := sortNames tc, skeleton? := skel
+        namedConstants := (st.namedAt.filterMap fun (b, n) =>
+            if r.sb ≤ b && b < r.eb then some n else none) |>.toList.eraseDups.toArray.qsort (· < ·)
+        sorry? := if so then some true else none : Decl }
   let inSel (p : Position) : Bool :=
     cfg.decls.isEmpty || (let b := (fm.ofPosition p).byteIdx; cmdRanges.any fun r => r.sb ≤ b && b ≤ r.eb)
   let msgs ← (s.commandState.messages.toArray.filter (inSel ·.pos)).mapM fun m => do

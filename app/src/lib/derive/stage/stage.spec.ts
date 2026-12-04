@@ -1,0 +1,269 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { allRows, asLeanFile, boardAfter, buildFile, type ProofModel } from '../index';
+import type { BoardFact, BoardGoal } from '../state';
+import { stageOf, type Axis, type Stage } from './index';
+
+const DATA = resolve(import.meta.dirname, '../../../../static/data');
+
+function model(file: string, name: string): ProofModel {
+	const path = resolve(DATA, `${file}.json`);
+	if (!existsSync(path)) throw new Error(`no data ${file}`);
+	const data = asLeanFile(JSON.parse(readFileSync(path, 'utf8')));
+	const m = buildFile(data).find((x) => x.decl.name === name);
+	if (!m) throw new Error(`no declaration ${name}`);
+	return m;
+}
+
+function goalsAt(m: ProofModel, lean: string | null): BoardGoal[] {
+	const row = lean === null ? null : allRows(m).find((r) => r.lean?.startsWith(lean));
+	if (row === undefined) throw new Error(`no row ${lean}`);
+	return boardAfter(m, row).goals;
+}
+
+const text = (key: string) => key.split('\u0000')[1];
+
+/** The marks of a rail, left to right, by their first label. */
+function rail(a: Axis, n: number): string[] {
+	return a.marks
+		.filter((m) => m.rail === n)
+		.sort((x, y) => x.x - y.x)
+		.map((m) => m.labels.map((l) => l.text).join(' = '));
+}
+
+function names(g: BoardGoal, s: Stage, k: 'drawn' | 'tagged' | 'listed'): string[] {
+	const all = [...g.objects, ...g.facts];
+	return s.counts[k].map((id) => all.find((l) => l.fvarId === id)!.name);
+}
+
+function markOf(a: Axis, label: string) {
+	const m = a.marks.find((x) => x.labels.some((l) => l.text === label));
+	if (!m) throw new Error(`no mark ${label}`);
+	return m;
+}
+
+describe('the line: Bertrand.real_main_inequality', () => {
+	const m = model('gallery/bertrand', 'Bertrand.real_main_inequality');
+
+	it('after obtain: the main rail, 512 below, the span, the dots and the claim ring', () => {
+		const [g] = goalsAt(m, 'obtain ⟨x1, x2, h1, h2, h0, h3, h4⟩');
+		const s = stageOf(g);
+		expect(s.axes).toHaveLength(1);
+		const [a] = s.axes;
+		expect(a.type).toBe('ℝ');
+		expect(rail(a, 0)).toEqual(['0', '0.5', 'x1', 'x2', 'x']);
+		expect(rail(a, 1)).toEqual(['512']);
+		// 512 is right of 0.5 by value, and linked to x by x_large
+		expect(markOf(a, '512').x).toBeGreaterThan(markOf(a, '0.5').x);
+		expect(a.links.map((l) => [text(l.from), text(l.to), l.sources.map((x) => x.name)])).toEqual([
+			['512', 'x', ['x_large']]
+		]);
+		expect(a.unknown.map((u) => [text(u.mark), u.against.map(text)])).toEqual([
+			['512', ['x1', 'x2']]
+		]);
+		// the signs: by value, h1, h2, h0
+		expect(
+			a.signs.map((x) => [
+				text(x.from),
+				x.strict ? '<' : '≤',
+				text(x.to),
+				x.byValue ? 'value' : x.sources.map((y) => y.name).join()
+			])
+		).toEqual([
+			['0', '<', '0.5', 'value'],
+			['0.5', '<', 'x1', 'h1'],
+			['x1', '<', 'x2', 'h2'],
+			['x2', '≤', 'x', 'h0']
+		]);
+		// h5 : 0 < x is shown by the order: drawn, with no sign of its own
+		expect(markOf(a, '0').sources.map((x) => x.name)).toContain('h5');
+		// the span of Set.Ioi 0.5, carrying h
+		expect(a.spans).toHaveLength(1);
+		expect(a.spans[0]).toMatchObject({ tag: true, loOpen: true, hi: undefined });
+		expect(text(a.spans[0].lo!)).toBe('0.5');
+		expect(a.spans[0].source.name).toBe('h');
+		// a dot above x1 (h3), a dot below x2 (h4), the claim a ring below x
+		const above = a.bands.find((b) => b.above)!;
+		const below = a.bands.find((b) => !b.above)!;
+		expect(above.label).toBe('0 ≤ f');
+		expect(above.dots.map((d) => [text(d.at), d.source.name])).toEqual([['x1', 'h3']]);
+		expect(below.label).toBe('f ≤ 0');
+		expect(below.dots.map((d) => [text(d.at), d.source.claim ? 'claim' : d.source.name])).toEqual([
+			['x2', 'h4'],
+			['x', 'claim']
+		]);
+		// hf' and hf are listed; h is tagged (its span is on the line)
+		expect(names(g, s, 'listed')).toEqual(["hf'", 'hf']);
+		expect(names(g, s, 'tagged')).toEqual(['h']);
+		expect(names(g, s, 'drawn').sort()).toEqual(
+			['x_large', 'h5', 'h1', 'h2', 'h0', 'h3', 'h4'].sort()
+		);
+	});
+
+	it('after refine: two goals, 0 ≤ f 18 and f 512 ≤ 0, with 18 and 512 the marks', () => {
+		const gs = goalsAt(m, 'refine ⟨18, 512');
+		expect(gs.map((g) => g.target.text)).toEqual(['0 ≤ f 18', 'f 512 ≤ 0']);
+		const [a1] = stageOf(gs[0]).axes;
+		const [a2] = stageOf(gs[1]).axes;
+		const ring = (a: Axis) =>
+			a.bands.flatMap((b) =>
+				b.dots.filter((d) => d.source.claim).map((d) => [b.label, text(d.at)])
+			);
+		expect(ring(a1)).toEqual([['0 ≤ f', '18']]);
+		expect(ring(a2)).toEqual([['f ≤ 0', '512']]);
+		expect(rail(a1, 0)).toEqual(['0', '0.5', '18', '512', 'x']);
+	});
+});
+
+describe('the line: the main theorem', () => {
+	const m = model('gallery/bertrand', 'Nat.exists_prime_lt_and_le_two_mul');
+
+	it('at its start: n, a dashed gold p, 2 * n; Prime p on p, n ≠ 0 on n', () => {
+		const [g] = goalsAt(m, null);
+		const s = stageOf(g);
+		const [a] = s.axes;
+		expect(a.type).toBe('ℕ');
+		expect(rail(a, 0)).toEqual(['n', 'p', '2 * n']);
+		expect(markOf(a, 'p').witness).toBe(true);
+		expect(markOf(a, 'n').witness).toBe(false);
+		expect(a.signs.every((x) => x.claim)).toBe(true);
+		expect(markOf(a, 'p').tags.map((t) => [t.text, t.claim])).toEqual([['Prime p', true]]);
+		expect(markOf(a, 'n').tags.map((t) => t.name)).toEqual(['hn0']);
+		// n ≠ 0 is not an order fact: tagged on n
+		expect(names(g, s, 'tagged')).toEqual(['hn0']);
+		expect(s.counts.drawn).toEqual([]);
+	});
+
+	it('after the case split: 511 < n in one case, n ≤ 511 in the other', () => {
+		const [inl, inr] = goalsAt(m, 'rcases lt_or_ge 511 n');
+		const a = stageOf(inl).axes[0];
+		expect(rail(a, 0)).toEqual(['511', 'n', 'p', '2 * n']);
+		expect(a.signs[0]).toMatchObject({ strict: true, claim: false });
+		expect(a.signs[0].sources.map((x) => x.name)).toEqual(['h']);
+		const b = stageOf(inr).axes[0];
+		expect(rail(b, 0)).toEqual(['n', 'p', '2 * n']);
+		// 511 is not ordered against p or 2 * n: a lower rail, linked to n by h
+		expect(rail(b, 1)).toEqual(['511']);
+		expect(b.links.map((l) => [text(l.from), l.strict, text(l.to)])).toEqual([
+			['n', false, '511']
+		]);
+	});
+});
+
+describe('the line: a contradiction among order facts', () => {
+	it('Vitali, R0 = 0 and 0 < R0: no line, the facts listed', () => {
+		const m = model('gallery/vitali', 'Vitali.exists_disjoint_covering_ae');
+		const [g] = goalsAt(m, 'rw [h, image_empty, Real.sSup_empty] at R0_def');
+		const s = stageOf(g);
+		expect(s.axes.filter((a) => a.type === 'ℝ')).toEqual([]);
+		const listed = names(g, s, 'listed');
+		expect(listed).toEqual(expect.arrayContaining(['R0_def', 'R0pos', 'H']));
+		expect(names(g, s, 'drawn')).toEqual([]);
+	});
+
+	it('built by hand: a < b, b < a', () => {
+		const n: BoardFact = obj('_n', 'a');
+		const goal: BoardGoal = {
+			key: 'g',
+			target: { text: 'False', terms: [{ s: 0, e: 5, k: 'const', ref: 'False' }] },
+			objects: [n, obj('_m', 'b')],
+			facts: [lt('h1', '_n', 'a', '_m', 'b'), lt('h2', '_m', 'b', '_n', 'a')],
+			instances: 0
+		};
+		const s = stageOf(goal);
+		expect(s.axes).toEqual([]);
+		expect(s.counts.listed).toHaveLength(2);
+	});
+});
+
+describe('the cast', () => {
+	it('Schröder–Bernstein after have hns: by object', () => {
+		const m = model('TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel');
+		const [g] = goalsAt(m, 'have hns');
+		const { cast } = stageOf(g);
+		const by: Record<string, [string, string[]][]> = Object.fromEntries(
+			cast.groups.map((x) => [
+				x.group,
+				x.items.map((i): [string, string[]] => [i.object.name, i.tags.map((t) => t.name)])
+			])
+		);
+		expect(by.types).toEqual([
+			['α', []],
+			['β', []]
+		]);
+		expect(by.functions.map((x) => x[0])).toEqual(['f', 'g', 'R']);
+		expect(by.functions.find((x) => x[0] === 'f')?.[1]).toEqual(['hf']);
+		expect(by.sets).toEqual([['s', []]]);
+		expect(cast.between.map((b) => b.fact.name)).toEqual(expect.arrayContaining(['hs', 'hns']));
+	});
+
+	it('an equation-heavy state: drawn 0, everything tagged or listed', () => {
+		const m = model('gallery/schroeder-bernstein', 'Function.Embedding.schroeder_bernstein_of_rel');
+		const [g] = goalsAt(m, 'have hns');
+		const s = stageOf(g);
+		expect(s.axes).toEqual([]);
+		expect(s.counts.drawn.length + s.counts.tagged.length + s.counts.listed.length).toBe(
+			g.facts.length
+		);
+	});
+
+	it('a goal with 199 facts sorts quickly and keeps every fact in one place', () => {
+		const objects = Array.from({ length: 40 }, (_, i) => obj(`_x${i}`, `x${i}`));
+		const facts = Array.from({ length: 199 }, (_, i) =>
+			lt(`h${i}`, `_x${i % 40}`, `x${i % 40}`, `_x${(i * 7 + 1) % 40}`, `x${(i * 7 + 1) % 40}`)
+		);
+		const goal: BoardGoal = {
+			key: 'g',
+			target: { text: 'False', terms: [{ s: 0, e: 5, k: 'const', ref: 'False' }] },
+			objects,
+			facts,
+			instances: 0
+		};
+		const t0 = performance.now();
+		const s = stageOf(goal);
+		expect(performance.now() - t0).toBeLessThan(500);
+		const placed = s.counts.drawn.length + s.counts.tagged.length + s.counts.listed.length;
+		expect(placed).toBe(199);
+	});
+});
+
+describe('stability', () => {
+	it('a mark keeps its rail from the step before when the order allows', () => {
+		const m = model('gallery/bertrand', 'Nat.exists_prime_lt_and_le_two_mul');
+		const [start] = goalsAt(m, null);
+		const before = stageOf(start);
+		const [, inr] = goalsAt(m, 'rcases lt_or_ge 511 n');
+		const after = stageOf(inr, before.memory).axes[0];
+		expect(rail(after, 0)).toEqual(['n', 'p', '2 * n']);
+	});
+});
+
+function obj(id: string, name: string): BoardFact {
+	return {
+		fvarId: id,
+		name,
+		type: { text: 'ℕ', terms: [{ s: 0, e: 1, k: 'const', ref: 'Nat' }] },
+		used: false,
+		added: false
+	};
+}
+
+function lt(name: string, a: string, an: string, b: string, bn: string): BoardFact {
+	const text = `${an} < ${bn}`;
+	const n = Array.from(text).length;
+	return {
+		fvarId: `_${name}`,
+		name,
+		type: {
+			text,
+			terms: [
+				{ s: 0, e: n, k: 'sub', head: 'LT.lt', type: 'Prop' },
+				{ s: 0, e: an.length, k: 'fvar', ref: a },
+				{ s: n - bn.length, e: n, k: 'fvar', ref: b }
+			]
+		},
+		used: false,
+		added: false
+	};
+}

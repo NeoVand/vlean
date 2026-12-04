@@ -1,4 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
+
+/** The gallery's books, as many as its index lists. */
+const SHELF = (
+	JSON.parse(
+		readFileSync(resolve(import.meta.dirname, '../../static/data/gallery/index.json'), 'utf8')
+	) as unknown[]
+).length;
 
 /** One proof per development file: it loads, shows rows, and a folded block unfolds. */
 const PROOFS = [
@@ -9,13 +18,13 @@ const PROOFS = [
 	['vitali', 'Vitali.exists_disjoint_covering_ae']
 ] as const;
 
-test('the shelf holds 16 books, smallest first, and Read opens one', async ({ page }) => {
+test('the shelf holds every book of the gallery index, smallest first, and Read opens one', async ({ page }) => {
 	const requests: string[] = [];
 	page.on('request', (r) => requests.push(new URL(r.url()).pathname));
 	await page.goto('/');
 	await expect(page.locator('h1')).toHaveText('vlean');
 	const books = page.locator('.book');
-	await expect(books).toHaveCount(16);
+	await expect(books).toHaveCount(SHELF);
 	const steps = await page
 		.locator('.book .count')
 		.evaluateAll((els) => els.map((e) => Number((e.textContent ?? '').replace(/\D/g, ''))));

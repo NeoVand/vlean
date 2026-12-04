@@ -99,7 +99,30 @@ export const WORDS = {
 	docOf: 'documentation of',
 	// typeset
 	typeset: 'Typeset',
-	leanText: 'Lean text'
+	leanText: 'Lean text',
+	// the stage
+	stage: 'Stage',
+	drawn: 'drawn',
+	tagged: 'tagged',
+	listed: 'listed',
+	notToScale: (literal: boolean) =>
+		literal
+			? 'Not to scale. Plain numbers are placed by their value, everything else by a granted fact.'
+			: 'Not to scale. Everything is placed by a granted fact.',
+	orderNotKnown: 'order not known',
+	byValue: 'by value',
+	byObject: 'by object',
+	inOrder: 'in order',
+	groups: {
+		types: 'types',
+		numbers: 'numbers and elements',
+		functions: 'functions',
+		sets: 'sets',
+		other: 'other objects'
+	},
+	between: 'between',
+	otherFacts: 'other facts',
+	noOrderLine: 'Order facts with a cycle: no line.'
 } as const;
 
 /**
