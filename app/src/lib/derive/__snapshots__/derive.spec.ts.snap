@@ -19,6 +19,6 @@ Claim np : n ≤ p   by le_of_not_ge  ◆claim  ▾ 4   <have>
     Suppose h : p ≤ n      <fun>
     h₁ : p ∣ n !   by dvd_factorial, minFac_pos  using h  ◆claim   <have>
     h₂ : p ∣ 1   by dvd_add_iff_right, minFac_dvd  using h₁  ◆claim   <have>
-    Contradiction   by Prime.not_dvd_one  using pp, h₂  ✓   <term>
+    Contradiction   using pp, h₂  ✓   <term>
 Choose p   using np, pp  ✓  ◆witness   <⟨⟩>"
 `;
