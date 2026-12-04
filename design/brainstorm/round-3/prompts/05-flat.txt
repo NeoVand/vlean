@@ -1,0 +1,14 @@
+SCREEN: the reading page for a proof written by a machine: one very long, flat list of 84 intermediate claims with no nesting, followed by one closing step. The screen shows how such a proof is made readable without inventing structure.
+
+Header: title "imo_2019_p1 — written by a machine" and at the right "84 claims · 2,137 steps", then an outlined button "Lean".
+Under the header a calm summary bar with three statements separated by thin dividers: "31 of 84 claims lead to the conclusion", "53 are never used", "longest chain: 9 claims".
+At the right end of the bar a switch with two options: "All 84" and "Only what is used (31)" — the second is selected.
+
+Main column: a vertical list of rows, each one claim. Each row has, from left to right: a small step number in grey; a narrow GUTTER of thin vertical threads; the claim as serif mathematics; and at the far right a small weight pill and a quiet monospace tag.
+The file's own comments appear as small italic section headings between groups of rows: "-- Step 1: f is additive on even numbers", "-- Step 2: find f 0", "-- Step 3: f is linear".
+Rows visible (about twelve), with these labels: "h₁ : f (2 * 0) + 2 * f 0 = f (f 0)", "h₂ : ∀ b, f 0 + 2 * f b = f (f b)", "h₅ : ∀ a, f (2 * a) = 2 * f a − f 0", "h₉ : ∀ a b, f (a + b) = f a + f b − f 0", "h₁₄ : ∃ c, ∀ x, f x = c * x + f 0", "h₂₀ : c = 0 ∨ c = 2".
+Between some rows a thin collapsed line of pale text reads "7 unused claims hidden" or "12 unused claims hidden", with a tiny triangle.
+In the gutter, thin coloured threads run downward from the dot of the row where a claim is made to dots on the later rows that use it, like the lines of a subway map; most threads are short, and one thread (starting at h₂) is long and has many dots. The row "h₉" is selected with a pale gold background: the threads coming INTO it from h₂ and h₅ are thickened in gold, and the threads going OUT of it to later rows are thickened in teal. A small caption by the selected row: "uses h₂, h₅ · used by h₁₄, h₂₀".
+Last row at the bottom, hatched in grey: "nlinarith [h₁₄, h₂₀, sq_nonneg (c − 1)]" with a green check and the tag "nlinarith".
+
+Far right, the narrow overview strip: a tall column of 84 thin horizontal ticks, 31 of them in ink and 53 in very pale grey, with three small section labels beside it and a translucent window showing the visible part.

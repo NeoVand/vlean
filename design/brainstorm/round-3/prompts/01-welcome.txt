@@ -1,0 +1,13 @@
+SCREEN: the welcome page.
+
+Top left, the wordmark "vlean". Top right, two quiet text links: "About" and "GitHub".
+
+Upper third, centred: a large serif headline "See what Lean is saying." and under it one line in smaller serif: "Drop in any Lean code and read it as a proof, step by step, with nothing made up."
+Under that, a wide, calm drop zone with a dashed hairline border and rounded corners, containing a small upload glyph and the text "Drop a .lean file here, or paste code" and, in small monospace under it, "theorem two_add_two : 2 + 2 = 4 := by norm_num".
+
+Lower two thirds: a section heading in serif, "Famous proofs, from small to large". Below it a long wooden-free, minimal BOOKSHELF drawn as a single hairline shelf line on which nine books stand upright side by side, seen from the front so that their SPINES face us. The books get steadily THICKER from left to right: the first is as thin as a pamphlet, the last is a very thick tome. All spines are the same height, in muted paper colours (cream, sage, dusty blue, clay, plum) with a thin gold band near the top. Each spine has its title written vertically in serif. Titles from left to right:
+"Cantor's theorem", "Infinitely many primes", "√2 is irrational", "Fermat's little theorem", "Schröder–Bernstein", "Sum of four squares", "Bertrand's postulate", "Vitali covering theorem", "A proof written by a machine".
+Under each book, on the shelf edge, a tiny label with its size, from left to right: "4 steps", "10 steps", "12 steps", "31 steps", "49 steps", "88 steps", "146 steps", "276 steps", "2,137 steps".
+The seventh book, "Bertrand's postulate", is pulled slightly forward and tilted, and beside it floats a small cover card with the text: "Bertrand's postulate" / "∃ p, Nat.Prime p ∧ n < p ∧ p ≤ 2 * n" / "146 steps · stands on 31,283 results" / a small button "Read".
+
+At the very bottom, a quiet footer line: "Everything shown comes from Lean itself. Open source, MIT."
