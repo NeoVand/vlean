@@ -58,6 +58,7 @@ print caches (same output, slower; used to check that caching changes nothing).
 | `Bench/Euclid.lean` | Mathlib's `Nat.exists_infinite_primes` (term mode) plus its tactic-mode corollary, verbatim |
 | `Bench/TacticHeavy.lean` | Mathlib's Schröder-Bernstein proof (`schroeder_bernstein_of_rel`), verbatim |
 | `Bench/AIGenerated.lean` | DeepSeek-Prover-V2's proof of miniF2F `induction_sumkexp3eqsumksq` (sum of cubes) |
+| `Bench/Large.lean` | DeepSeek-Prover-V2's 2,108-line proof of miniF2F `aime_1984_p7`, verbatim (not in `Bench.lean`: it takes 75 s to compile; its JSON, 32 MB, is not in `out/`) |
 | `out/*.json` | extractor output per benchmark |
 | `out/Euclid.txt` | `tools/dump.py --terms --anatomy` rendering of `out/Euclid.json` |
 | `tools/dump.py`, `tools/check_links.py` | reading aids, not part of the extraction |
@@ -209,19 +210,51 @@ deterministic for a given file and toolchain.
 Disk: `spike/.lake` 7.6 GB (Mathlib and dependency sources plus prebuilt oleans), toolchain
 in `~/.elan` 3.1 GB, Mathlib download cache `~/.cache/mathlib` 0.5 GB.
 
-Extraction (`lake exe extract`, warm file cache; peak RSS of the process tree). Schema 2 is
-the compact schema with anatomy, diffs and tagged targets; schema 1 was the first version.
+Extraction (`lake exe extract`, warm file cache, one process at a time; peak RSS of the
+process tree). Schema 2 is the compact schema with anatomy, diffs and tagged targets; schema 1
+was the first version; schema 3 adds typed spans, skeletons, comments, docstrings and kinds,
+and prints each distinct goal, hypothesis and term once (see "Where the time goes").
 
-| File | Imports | Tactic steps | Term steps | JSON (schema 1 → 2) | gzip | Wall (1 → 2) | Peak RSS | Plain `lean` |
+| File | Imports | Tactic steps | Term steps | JSON (schema 1 → 2 → 3) | gzip (3) | Wall (1 → 2 → 3) | Peak RSS | Plain `lean` |
 |---|---|---|---|---|---|---|---|---|
-| Euclid | one Mathlib module | 36 | 33 | 0.10 → 0.07 MB | 9 KB | 1.8 → 1.6 s | 1.6 GB | 1.3 s |
-| TacticHeavy | one Mathlib module | 434 | 115 | 4.7 → 0.53 MB | 42 KB | 6.6 → 7.2 s | 1.7 GB | 1.5 s |
-| AIGenerated | `import Mathlib` | 627 | 141 | 3.8 → 0.69 MB | 53 KB | 12.9 → 17.0 s | 6.6 GB | 4.9 s |
+| Euclid | one Mathlib module | 36 | 33 | 0.10 → 0.07 → 0.08 MB | 12 KB | 1.8 → 1.6 → 2.0 s | 1.6 GB | 1.3 s |
+| TacticHeavy | one Mathlib module | 434 | 115 | 4.7 → 0.53 → 0.61 MB | 52 KB | 6.6 → 7.2 → 4.0 s | 1.7 GB | 1.5 s |
+| AIGenerated | `import Mathlib` | 627 | 141 | 3.8 → 0.69 → 0.93 MB | 70 KB | 12.9 → 17.0 → 10.7 s | 6.6 GB | 4.9 s |
+| Mathlib `NumberTheory/Bertrand.lean` | Mathlib modules | 1,383 | 207 | 2.0 → 2.25 MB | | 43 → 9.0 s | | 3.3 s |
+| Mathlib `MeasureTheory/Covering/Vitali.lean` | Mathlib modules | 1,678 | 1,011 | 4.1 → 5.1 MB | | 411* → 60 s | | |
+| `Bench/Large.lean` (2,108-line machine proof) | `import Mathlib` | 33,949 | 2,489 | 31.7 MB (schema 3) | | 440 s (elaboration 77 s) | | 75 s |
 
-Memory is dominated by loading the imported `.olean` files (full `import Mathlib` costs about
-6.5 GB of RSS with or without the extractor). Extraction overhead is the pretty-printing of
-every goal at every node, and Mathlib tactics running in the interpreter (the extractor
-binary links only Lean core, so Mathlib tactic code is interpreted, not native).
+\* measured while three other extractions ran on the same 4 cores; Bertrand took 136 s that
+way and 43 s alone. Peak RSS was not re-measured for schema 3 (`/usr/bin/time` is absent).
+`--tower` loads the imports a second time in full (about 4 s and some memory more).
+
+### Where the time goes (`VLEAN_PROFILE=1`)
+
+Lean's own work is small: on Bertrand, import 1.0 s and elaboration 1.2 to 1.5 s. Under
+schema 2 the remaining 35 to 45 s were the extractor's own printing: each of the 1,383 tactic
+nodes printed its goals before and after with every hypothesis (2,766 goal renderings for 221
+distinct goals, 49,126 `ppExpr` calls: 31 s), recomputed the anatomy of the same term for
+every wrapper node (10.5 s, 8 s of it printing small arguments), and re-rendered goals for
+Lean's diff (3 s). Schema 3 prints each goal, hypothesis, term and interactive goal once per
+distinct key: the instantiated expressions with binder names compared exactly, the displayed
+names in the context, the types of the locals mentioned, the open metavariables with their
+names and whether those names are still theirs, and the options. Bertrand now spends 5.8 s
+in the walk. `VLEAN_NOCACHE=1` turns the caches off; the output is byte-identical with and
+without them on Euclid, TacticHeavy, AIGenerated, Bertrand and Sensitivity.
+
+One meaning change came with the caches: anatomy `size` used to count heap objects
+(`numObjs`), which depends on how a term happens to be shared in memory, so a cached term
+and a freshly built equal term could differ. `size` now counts structurally distinct
+subterms (the term hash-consed). Sizes are smaller, and the size thresholds (400 for an
+argument's text, 300 for a term's text, 5000 for an argument breakdown) now admit a few more
+texts and breakdowns. Also, the head of a broken-down `fun` body that is a variable bound in
+the term itself is now `headKind: bound` with its name, instead of a fresh internal fvar id
+that meant nothing and changed with caching.
+
+On the 2,108-line machine proof the walk takes 360 s: 34k tactic nodes whose goals carry up
+to 199 hypotheses. Goal keys alone cost 19 s; rendering 2,862 distinct goals, Lean's diff of
+4,017 goal-list changes (72 s, every hypothesis of every goal rendered interactively) and
+anatomy (34 s) make up most of the rest. Not yet optimised.
 
 ## What the InfoTree looks like (short version)
 
