@@ -3,9 +3,9 @@ name: publish
 # Builds the reader and publishes it as this repository's pages:
 #   https://neovand.github.io/vlean/
 #
-# One setting is made once, by the repository's owner:
-#   Settings → Pages → Build and deployment → Source: "GitHub Actions".
-# Until then the first job stops with "Get Pages site failed".
+# It needs the repository's Pages source to be "GitHub Actions"
+# (Settings → Pages → Build and deployment). If that is ever switched off,
+# the first job stops with "Get Pages site failed".
 #
 # The site is the reader only: static files, nothing runs on a server.
 

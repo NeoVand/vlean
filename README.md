@@ -4,6 +4,8 @@ A visual lens over [Lean 4](https://lean-lang.org). Give it Lean code and it
 shows the mathematics in it: what a theorem claims, how its proof goes, and
 what is known and what is still to show at every step.
 
+**Read with it now: <https://neovand.github.io/vlean/>**
+
 ![Euclid's theorem on the infinitude of primes, as the reader shows it](design/pictures/reader-euclid.png)
 
 It is for two readers. The mathematician who wants to look at a proof in a
