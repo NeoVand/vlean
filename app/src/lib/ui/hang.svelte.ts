@@ -1,0 +1,109 @@
+/**
+ * Rule 8 of "How a formula breaks" (design/polish.md): a line that continues a
+ * formula is indented one step (1 em) for each level of the term tree it is
+ * under, at most three.
+ *
+ * A unit that breaks starts a line of its own, either where its parent's
+ * further lines start or, when it opens its parent, where its parent starts.
+ * Its own further lines start at its depth (capped), so its hanging indent is
+ * that depth less where it starts. Two cases are carried side by side: the
+ * formula in a sentence (`[0]`, its further lines start at the sentence's
+ * edge) and the formula as a block (`[1]`, the formula's own further lines
+ * one step in).
+ */
+export interface Hang {
+	/** The unit's depth in the break structure. */
+	depth: number;
+	/** Where the formula's own further lines start (0 or 1 step). */
+	base: [number, number];
+	/** Where the unit starts, in steps from the formula's edge. */
+	left: [number, number];
+	/** Where its further lines start. */
+	cont: [number, number];
+	/** The sign that leads its further pieces (`+` in `a + b + c`), if any. */
+	sign?: string | null;
+}
+
+export const MAX_STEPS = 3;
+
+/**
+ * The formula's own lines. A `h :` formula hangs its statement from where the
+ * statement starts (rule 9), so its steps count from there. A formula whose
+ * slack (below) is under a step takes none: its first part would be squeezed.
+ */
+export function rootHang(headed: boolean, slack = Infinity): Hang {
+	const base: [number, number] = headed || Math.floor(slack - 0.15) < 1 ? [0, 0] : [0, 1];
+	return { depth: 0, base, left: [0, 0], cont: base };
+}
+
+/**
+ * A unit inside `parent`: its hanging indent, and where its own lines start.
+ *
+ * `slack` (in em) is how much wider the unit is than its widest piece that
+ * cannot break: the browser counts the indent into the narrowest width a box
+ * can take, so a larger indent would widen a short unit that never breaks.
+ */
+export function hangOf(
+	parent: Hang,
+	opens: boolean,
+	slack = Infinity,
+	sign: string | null = null
+): { hang: [number, number]; at: Hang } {
+	// a chain of one sign (`a + b + c + d`, nested to the left in Lean's tree) is one level:
+	// the inner sum that opens the outer one continues where the outer one does
+	const chain = opens && !!sign && sign === parent.sign;
+	const depth = chain ? parent.depth : parent.depth + 1;
+	const left = [0, 1].map((r) => (opens ? parent.left[r] : parent.cont[r])) as [number, number];
+	const cont = [0, 1].map((r) =>
+		Math.max(
+			left[r],
+			Math.min(depth + parent.base[r], MAX_STEPS, left[r] + Math.floor(slack - 0.15))
+		)
+	) as [number, number];
+	return {
+		hang: [cont[0] - left[0], cont[1] - left[1]],
+		at: { depth, base: parent.base, left, cont, sign }
+	};
+}
+
+/**
+ * How much wider (in em) a unit's text is than its widest part that goes
+ * whole onto a line: a word, or a unit inside it. A hanging indent no larger
+ * leaves every part room on a line of the unit's own width.
+ */
+export function slackOf(text: string, parts: string[]): number {
+	return emWidth(text) - Math.max(0, ...parts.map(emWidth));
+}
+
+let ctx: CanvasRenderingContext2D | null | undefined;
+/** Widths read so far (not state: `fonts.gen` is what is watched). */
+let widths: Record<string, number> = Object.create(null) as Record<string, number>;
+/**
+ * Bumped each time a face finishes loading (the mathematical signs' face comes in
+ * only once a sign is drawn): widths read before are another face's, and are read again.
+ */
+const fonts = $state({ gen: 0 });
+
+/** A text's width in the formula face, in em (measured once per face; estimated where nothing is drawn). */
+export function emWidth(text: string): number {
+	if (typeof document === 'undefined') return Array.from(text).length * 0.45;
+	if (ctx === undefined) {
+		ctx = document.createElement('canvas').getContext('2d');
+		const face = getComputedStyle(document.documentElement).getPropertyValue('--math').trim();
+		if (ctx) ctx.font = `100px ${face || 'serif'}`;
+		document.fonts?.addEventListener('loadingdone', () => {
+			widths = Object.create(null) as Record<string, number>;
+			fonts.gen++;
+		});
+	}
+	if (!ctx) return Array.from(text).length * 0.45;
+	// read in a formula's drawing, this makes it draw again when a face comes in
+	void fonts.gen;
+	let w = widths[text];
+	if (w === undefined) {
+		// a no-break space is drawn as wide as a space; the canvas may take it from another face
+		w = ctx.measureText(text.replaceAll('\u00a0', ' ')).width / 100;
+		widths[text] = w;
+	}
+	return w;
+}

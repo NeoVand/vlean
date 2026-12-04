@@ -474,6 +474,7 @@ print(f"lambda nodes: {nlam}, binders not as hypotheses: {lb}"); problems += lb
 #     term step, or the tactic step of a `by` block, with the same range; `rhsTermStep` agrees.
 rb11 = nalt = 0; rtab = defaultdict(int)
 for t in d["termSteps"]:
+    if not t["original"]: continue    # code Lean wrote (`deriving Repr`): all its syntax is at the clause
     for al in (t.get("destructure") or {}).get("alternatives", []):
         if "rhsRange" not in al: continue
         nalt += 1
@@ -497,7 +498,7 @@ def hyp_terms(f, gkey):
 def ranges_ok(slots, terms):
     rs = {(t["s"], t["e"]) for t in terms}
     return all((r[0], r[1]) in rs for per in slots for r in per)
-eb = []; nel = ncase = nslot = nhid = nwith = 0; ntgt = tmatch = twith = 0
+eb = []; nel = ncase = nslot = nhid = nwith = 0; ntgt = tmatch = twith = 0; nrw = nrww = ngen = 0
 CN = d.get("constantNames", [])
 for s in steps:
     e = s.get("elim")
@@ -534,7 +535,13 @@ for s in steps:
     # are the variable's own printed occurrences, and a case has slots only where its goal is
     # the claim with the variable replaced by the case's value (Lean checked syntactically).
     sf = e.get("slotsFrom")
-    if sf not in ("motive", "target"): bad.append(f"slotsFrom {sf}")
+    if sf not in ("motive", "target", "none"): bad.append(f"slotsFrom {sf}")
+    # Round 8 (D2): `cases h : e`. The target is `e` with the equation's name, and no slots.
+    if sf == "none":
+        ngen += 1
+        if not any("equation" in t for t in e["targets"]): bad.append("slotsFrom none without an equation")
+        if "slots" in e or any("slots" in c for c in e["cases"]): bad.append("slots in a cases h : e")
+        if not all("values" in c for c in e["cases"]): bad.append("cases h : e case without values")
     if sf == "target":
         ntgt += 1
         tf = [t.get("fvar") for t in e["targets"]]
@@ -555,9 +562,22 @@ for s in steps:
                     for r in per:
                         if txt[r[0]:r[1]] not in (v, f"({v})"): bad.append(f"target case slot text {c['name']}")
             else: twith += 1
+            # Round 8 (D1): hypotheses `cases` rewrote, slots by the same rule
+            for h in c.get("rewritten", []):
+                nrw += 1
+                if h["fvar"] not in G[c["goal"]]["hyps"]: bad.append(f"rewritten not in the case {h['fvar']}")
+                elif not ranges_ok(h["slots"], hyp_terms(h["fvar"], c["goal"])): bad.append(f"rewritten slots {h['fvar']}")
+                else:
+                    ht = H[h["fvar"]]["type"]
+                    for i, per in enumerate(h["slots"]):
+                        v = c["values"][i]["text"]
+                        for r in per:
+                            if ht[r[0]:r[1]] not in (v, f"({v})"): bad.append(f"rewritten slot text {h['fvar']}")
+            nrww += c.get("rewrittenWithheld", 0)
     if bad: eb.append((s["id"], bad[:3]))
 print(f"elim: {nel} steps, {ncase} cases ({nwith} with slots: {nslot} ranges, {nhid} hidden); bad: {eb[:4]}")
-print(f"elim slotsFrom target: {ntgt} steps; cases whose goal is the claim with the value: {tmatch}, withheld: {twith}")
+print(f"elim slotsFrom target: {ntgt} steps; cases whose goal is the claim with the value: {tmatch}, withheld: {twith}; "
+      f"rewritten hypotheses: {nrw}, withheld {nrww}; cases h : e: {ngen}")
 problems += len(eb)
 
 # 14. Named cases (the chain view's acceptance tests), checked when the file holds them.
@@ -715,6 +735,79 @@ if "cases m; contradiction" in seltext:          # MIL infinitely many primes, `
     ok = any([vtexts(c) for c in e["cases"]] == [["0"], ["n✝ + 1"]]
              and [tslots(c) for c in e["cases"]] == [["0"], ["n✝ + 1"]] for _, e in TG)
     named.append(("MIL cases m on ℕ: slots from the target, 0 and n✝ + 1 in the cases", ok))
+# Round 8 (A5): a skeleton is a view of the statement's one printed text. Leaves in order are
+# substrings of the text at the ranges given; printed binder names occur in the text; a binder
+# type with a range is the text there.
+sk_nodes = sk_bad = sk_hidden = sk_bnames = 0
+def check_skel(n, text, last):
+    global sk_nodes, sk_bad, sk_hidden, sk_bnames
+    sk_nodes += 1
+    if n.get("printed") is False: sk_hidden += 1
+    r = n.get("range")
+    if r is not None:
+        if not (0 <= r[0] <= r[1] <= len(text)): sk_bad += 1
+        elif n["k"] == "leaf":
+            if "text" in n and text[r[0]:r[1]] != n["text"]: sk_bad += 1
+            if r[0] < last: sk_bad += 1
+            last = r[1]
+    for b in n.get("binders", []):
+        if n.get("printed") is not False and b.get("nameShown", True):
+            sk_bnames += 1
+            if not re.search(r"(?<![\w.'])" + re.escape(b["name"]) + r"(?![\w'])", text): sk_bad += 1
+        t = b.get("type", {})
+        if "range" in t and text[t["range"][0]:t["range"][1]] != t.get("text", text[t["range"][0]:t["range"][1]]): sk_bad += 1
+    for c in n.get("args", []): last = check_skel(c, text, last)
+    if "body" in n: last = check_skel(n["body"], text, last)
+    return last
+import re
+for g in G.values():
+    if "targetSkeleton" in g: check_skel(g["targetSkeleton"], g["type"], 0)
+for x in d["declarations"]:
+    if "skeleton" in x: check_skel(x["skeleton"], x["type"], 0)
+print(f"skeletons: {sk_nodes} nodes, {sk_hidden} not printed as such, {sk_bnames} binder names; bad: {sk_bad}")
+problems += sk_bad
+
+# Round 8 (B): shapes. Holes sorted, in the source, of a known kind; two consecutive sequence
+# items with equal keys have the same holes in the same order.
+src = d["source"].encode()
+holes = d.get("holes", [])
+hb = sum(1 for a, b in zip(holes, holes[1:]) if (a["s"], a["e"]) >= (b["s"], b["e"]))
+for h in holes:
+    t = src[h["s"]:h["e"]].decode(errors="replace")
+    if h["k"] not in ("number", "local", "new") or not t or any(c.isspace() for c in t): hb += 1
+    elif h["k"] == "number" and not re.fullmatch(r"[0-9][0-9_.eExXa-fA-FoObB+-]*", t): hb += 1
+    elif h["k"] != "number" and "fvar" not in h: hb += 1
+import bisect
+hs_starts = [h["s"] for h in holes]
+def holes_in(r):
+    i = bisect.bisect_left(hs_starts, r[2])
+    out = []
+    while i < len(holes) and holes[i]["s"] < r[5]:
+        if holes[i]["e"] <= r[5]: out.append(holes[i]["k"])
+        i += 1
+    return out
+seq = defaultdict(list)
+for s in steps:
+    if s.get("isSeqItem") and s.get("range"): seq[s["parentTacticId"]].append(s)
+nshape = sum(1 for s in steps if "shape" in s)
+noshape = sum(1 for s in steps if s.get("isSeqItem") and "shape" not in s)
+pairs = pbad = 0
+for p, cs in seq.items():
+    cs.sort(key=lambda s: s["range"][2])
+    for a, b in zip(cs, cs[1:]):
+        if a.get("shape") and a.get("shape") == b.get("shape"):
+            pairs += 1
+            if holes_in(a["range"]) != holes_in(b["range"]): pbad += 1
+for s in steps:
+    alts = s.get("alternatives", [])
+    for a, b in zip(alts, alts[1:]):
+        if a["shape"] == b["shape"] and a.get("range") and b.get("range"):
+            pairs += 1
+            if holes_in(a["range"]) != holes_in(b["range"]): pbad += 1
+print(f"shapes: {nshape} sequence items keyed ({noshape} without), {len(holes)} holes; "
+      f"{pairs} equal-key neighbours; bad holes {hb}, neighbours with different holes {pbad}")
+problems += hb + pbad + noshape
+
 #  Generalized field notation names the constant it resolves to (data gap 1).
 FIELD = {"pp.not_dvd_one": "Nat.Prime.not_dvd_one"}
 allnamed = {n for t in steps + d["termSteps"] for n in t["namedConstants"]}
@@ -729,6 +822,63 @@ for k in (".trans_le", ".trans_lt"):
 PROJ = {"And.left": "left", "And.right": "right", "Iff.mp": "mp", "Iff.mpr": "mpr"}
 pn = [n for n in PROJ if n in allnamed and not re.search(r"\b" + PROJ[n] + r"\b", seltext)]
 if pn: named.append((f"numeric projections named: {pn}", False))
+# Round 8 (C): Bench/Kinds.lean, Lean that is not a proof.
+DK = {x["name"]: x for x in d["declarations"]}
+if "Kinds.sumTo" in DK:
+    info = lambda n: DK[n].get("info", {})
+    srcb = d["source"].encode()
+    at = lambda r: srcb[r[2]:r[5]].decode()
+    st = info("Kinds.sumTo")
+    named.append(("Kinds: sumTo structural, two equations, a recursive call sumTo n",
+        st.get("recursion", {}).get("kind") == "structural" and len(st.get("equations", [])) == 2
+        and [(c["callee"], [a["text"] for a in c["args"]]) for c in st.get("recursiveCalls", [])] == [("sumTo", ["n"])]))
+    m = [t for t in d["termSteps"] if t.get("destructure") and t["range"] and t["range"][2] == st["equations"][0]["range"][2]]
+    named.append(("Kinds: sumTo's match prints its patterns 0 and n.succ, the second introduces n",
+        bool(m) and [[p["text"] for p in a.get("printedPatterns", [])] for a in m[0]["destructure"]["alternatives"]] == [["0"], ["n.succ"]]
+        and len(m[0]["destructure"]["alternatives"][1]["introduced"]) == 1))
+    h = info("Kinds.halve")
+    named.append(("Kinds: halve well-founded, termination_by and decreasing_by ranges",
+        h.get("recursion", {}).get("kind") == "wellFounded" and at(h["terminationBy"]).startswith("termination_by")
+        and at(h["decreasingBy"]).startswith("decreasing_by")))
+    named.append(("Kinds: Pair is an abbrev, double has no recursion",
+        info("Kinds.Pair").get("abbrev") is True and "recursion" not in info("Kinds.double")))
+    tr = info("Kinds.Tree")["inductive"]["constructors"]
+    named.append(("Kinds: Tree.node has left, value, right; left and right recursive",
+        [(a.get("name"), a["recursive"]) for a in tr[1]["args"]] == [("left", True), ("value", False), ("right", True)]))
+    le = info("Kinds.Le3")["inductive"]["constructors"][1]["args"]
+    named.append(("Kinds: Le3.step's hypothesis argument has no name and is recursive",
+        "name" not in le[-1] and le[-1]["recursive"] and le[-1]["type"]["text"] == "n ≼ m"))
+    pp = info("Kinds.PosPoint")["structure"]
+    named.append(("Kinds: PosPoint fields x, y from Point (y default 0), pos a law; parent Point",
+        [(f["name"], f.get("from"), f["law"], f.get("default", {}).get("text")) for f in pp["fields"]]
+        == [("x", "Kinds.Point", False, None), ("y", "Kinds.Point", False, "0"), ("pos", None, True, None)]
+        and [p["structure"] for p in pp["parents"]] == ["Kinds.Point"]))
+    named.append(("Kinds: Size is a class",
+        info("Kinds.Size")["inductive"]["isClass"] is True))
+    i1, i2, i3 = info("Kinds.instSizeNat"), info("Kinds.listSize"), info("Kinds.instDecidableEqColour")
+    named.append(("Kinds: instances by fields, by a term, by deriving",
+        i1.get("instanceGiven") == "fields" and i1["instance"]["fields"][0]["name"] == "size"
+        and i2.get("instanceGiven") == "term" and i3.get("instanceGiven") == "deriving"
+        and DK["Kinds.instDecidableEqColour"].get("generatedBy") == "Kinds.Colour"))
+    gen = info("Kinds.Tree").get("generated", {})
+    named.append(("Kinds: Tree's generated declarations counted, Tree.rec marked",
+        gen.get("count") == len(gen.get("names", [])) > 0 and DK["Kinds.Tree.rec"].get("generatedBy") == "Kinds.Tree"))
+    named.append(("Kinds: isEven and isOdd one recursive block",
+        info("Kinds.isEven")["recursion"]["block"] == ["Kinds.isEven", "Kinds.isOdd"]))
+    named.append(("Kinds: the where helper go calls go k (acc + (k + 1) ^ 2)",
+        [[a["text"] for a in c["args"]] for c in info("Kinds.sumSquares.go").get("recursiveCalls", [])] == [["k", "acc + (k + 1) ^ 2"]]))
+    eqs = [s["rule"].get("equations") for s in steps if s.get("rule") and at(s["range"]).startswith("sumTo")]
+    named.append(("Kinds: rw [sumTo, sumTo, sumTo] uses sumTo.eq_2, eq_2, eq_1 (and sumTo_eq's eq_2)",
+        [e for e in eqs][-3:] == [["Kinds.sumTo.eq_2"], ["Kinds.sumTo.eq_2"], ["Kinds.sumTo.eq_1"]]))
+    pe = info("Kinds.sumTo_eq")["parameters"]
+    named.append(("Kinds: sumTo_eq's opening goal: n a parameter, the theorem itself only in scope",
+        [H[f]["userName"] for f in pe["parameters"]] == ["n"] and all(H[f]["isAuxDecl"] for f in pe["inScopeOnly"])))
+    named.append(("Kinds: theorem by equations calls itself at n",
+        [[a["text"] for a in c["args"]] for c in info("Kinds.isEven_two_mul").get("recursiveCalls", [])] == [["n"]]))
+    named.append(("Kinds: notation, infix and macro are syntax declarations",
+        {info(n).get("syntaxCommand") for n in DK if n.startswith("Kinds.«term") or n == "Kinds.tacticTriv"}
+        == {"Lean.Parser.Command.mixfix", "Lean.Parser.Command.notation", "Lean.Parser.Command.macro"}))
+    named.append(("Kinds: two examples", sum(1 for n in DK if n.startswith("example@")) == 2))
 for n, ok in named: print(f"named case {'ok' if ok else 'FAILED'}: {n}")
 problems += sum(not ok for _, ok in named)
 

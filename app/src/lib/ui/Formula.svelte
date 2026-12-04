@@ -47,7 +47,7 @@
 </script>
 
 <script lang="ts">
-	import { hangOf, rootHang, type Hang } from './hang';
+	import { hangOf, rootHang, slackOf, type Hang } from './hang.svelte';
 	import {
 		GLOSSARY,
 		WORDS,
@@ -120,9 +120,51 @@
 	const math = $derived(tree && lens.typeset ? layout(tree) : null);
 	/** How the plain formula breaks: by Lean's term tree (breaks.ts). */
 	const btree = $derived(tree && !math ? breakTree(tree) : null);
+	/** The text of a list of break items, as drawn. */
+	function itemsText(items: BItem[]): string {
+		return items
+			.map((it) => (it.k === 'text' ? it.t.text : itemsText(it.k === 'node' ? it.kids : it.items)))
+			.join('');
+	}
+	/** The parts of a list that go whole onto a line: its words (a no-break space joins), and its units. */
+	function partsOf(items: BItem[]): string[] {
+		const units: string[] = [];
+		const walk = (list: BItem[]) => {
+			for (const it of list) {
+				if (it.k === 'unit') units.push(itemsText(it.items));
+				else if (it.k !== 'text') walk(it.k === 'node' ? it.kids : it.items);
+			}
+		};
+		walk(items);
+		return [...itemsText(items).split(/[ \n]+/u), ...units];
+	}
+	/** The sign that leads a unit's further pieces (`+` in `a + b + c`), through the pieces that wrap them. */
+	function leadSign(items: BItem[]): string | null {
+		let list = items;
+		for (;;) {
+			const solid = list.filter((it) => it.k !== 'text' || it.t.text.trim());
+			if (solid.length === 1 && (solid[0].k === 'node' || solid[0].k === 'glue'))
+				list = solid[0].k === 'node' ? solid[0].kids : solid[0].items;
+			else break;
+		}
+		const firstText = (it: BItem): string | null =>
+			it.k === 'text'
+				? it.t.text.trim() || null
+				: (() => {
+						const kids = it.k === 'node' ? it.kids : it.items;
+						return kids.length ? firstText(kids[0]) : null;
+					})();
+		const solid = list.filter((it) => it.k !== 'text' || it.t.text.trim());
+		return solid.length > 1 ? firstText(solid[1]) : null;
+	}
+	/** Whether a list's first piece (through the pieces that wrap it) is a unit, which then opens it. */
+	function leadsWithUnit(items: BItem[]): boolean {
+		const first = items[0];
+		if (!first || first.k === 'text') return false;
+		return first.k === 'unit' || leadsWithUnit(first.k === 'node' ? first.kids : first.items);
+	}
 	/** `h : …`: the statement hangs from where it starts, beside its name (rule 9). */
-	const headed = (items: BItem[] | null | undefined) =>
-		items?.[0]?.k === 'unit' && !!items[0].head;
+	const headed = (items: BItem[] | null | undefined) => items?.[0]?.k === 'unit' && !!items[0].head;
 
 	/**
 	 * A formula that stands as a block (a flex item, a board's line) indents
@@ -130,7 +172,11 @@
 	 * with the words.
 	 */
 	function blockish(node: HTMLElement) {
-		node.toggleAttribute('data-block', getComputedStyle(node).display !== 'inline');
+		const mark = () =>
+			node.toggleAttribute('data-block', getComputedStyle(node).display !== 'inline');
+		// a formula made before it is in the page (a keyed block entering) is read once it is
+		if (node.isConnected) mark();
+		else requestAnimationFrame(mark);
 	}
 	/** No ranges in the data: the brackets' ranges, for breaking only. */
 	const fallback = $derived(
@@ -138,6 +184,10 @@
 			? breakTree(pieceTree(drawn.f.text, bracketTerms(drawn.f.text), drawn.f.spans))
 			: null
 	);
+	/** The formula's own hang (rule 8), capped by its slack as a unit's is (hang.ts). */
+	const rootOf = (items: BItem[]) =>
+		rootHang(headed(items), slackOf(itemsText(items), partsOf(items)));
+	const rootAt = $derived(btree ? rootOf(btree) : fallback ? rootOf(fallback) : null);
 	/** Long names (a dot or an underscore in them) as one piece, with their break points. */
 	function nameRuns(s: string): { name: boolean; text: string; pieces: string[] }[] {
 		const out: { name: boolean; text: string; pieces: string[] }[] = [];
@@ -342,12 +392,19 @@
 	live: boolean,
 	at: Hang,
 	start: boolean
-)}{#each list as it, i (i)}{#if it.k === 'text'}{@render ptext(it.t)}{:else if it.k === 'unit'}{@const h =
-				hangOf(at, start && i === 0)}<span
-				class={['u', it.head && 'hd']}
-				style:max-width={it.room ? `calc(100% - ${it.room}ch)` : undefined}
-				style:--h0="{h.hang[0]}em"
-				style:--h1="{h.hang[1]}em"
+)}{#each list as it, i (i)}{#if it.k === 'text'}{@render ptext(
+				it.t
+			)}{:else if it.k === 'unit'}{@const h = hangOf(
+				at,
+				start && i === 0,
+				slackOf(itemsText(it.items), partsOf(it.items)),
+				leadSign(it.items)
+			)}{@const opens = start && i === 0}<span
+				class={['u', it.head && 'hd', opens && 'op', leadsWithUnit(it.items) && 'ld']}
+				style:--h0={h.hang[0]}
+				style:--h1={h.hang[1]}
+				style:--p0={opens ? at.cont[0] - at.left[0] : undefined}
+				style:--p1={opens ? at.cont[1] - at.left[1] : undefined}
 			>
 				{@render bitems(it.items, live, h.at, true)}
 			</span>{:else if it.k === 'glue'}<span class="gl">
@@ -436,7 +493,14 @@
 		{@attach math ? cutEdges : undefined}
 		{@attach joinMarks}
 		{@attach blockish}
-		class={['formula', 'pieces', math && 'typeset', !math && headed(btree) && 'headed']}
+		class={[
+			'formula',
+			'pieces',
+			math && 'typeset',
+			!math && headed(btree) && 'headed',
+			btree && leadsWithUnit(btree) && 'ld'
+		]}
+		style:--hr={rootAt?.base[1]}
 		role="group"
 		aria-label={math ? f.text : undefined}
 		aria-describedby={shown && piece && hasCard(piece) ? cardId : undefined}
@@ -453,13 +517,19 @@
 		{:else if math}
 			<math data-lean-root data-lean={f.text}><MathNodes ms={math} {on} /></math>
 		{:else}
-			{@render bitems(btree ?? [], true, rootHang(headed(btree)), true)}
+			{@render bitems(btree ?? [], true, rootAt ?? rootHang(false), true)}
 		{/if}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
 	</span>
 {:else}
 	<!-- data-ranges="none": the data brought no sub-term ranges for a text of three words or more (the audit counts them) -->
 	<span
-		class={['formula', clip && 'clip', fallback && headed(fallback) && 'headed']}
+		class={[
+			'formula',
+			clip && 'clip',
+			fallback && headed(fallback) && 'headed',
+			fallback && leadsWithUnit(fallback) && 'ld'
+		]}
+		style:--hr={rootAt?.base[1]}
 		title={clip ? f.text : undefined}
 		data-ranges={fallback && /\S\s+\S+\s+\S/u.test(f.text) ? 'none' : undefined}
 		{@attach joinMarks}
@@ -468,7 +538,7 @@
 		{#if fallback}{@render bitems(
 				fallback,
 				false,
-				rootHang(headed(fallback)),
+				rootAt ?? rootHang(false),
 				true
 			)}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
@@ -492,29 +562,71 @@
 	.gl > :global(:not(.mk, mark)) {
 		white-space: pre-wrap;
 	}
+	/* a long name glued to the text before it (`IsClosed[Pseudo…]`) flows on from it and breaks
+	   after its dots there (as a box of its own it could not leave the glue's line); a
+	   piece of it wider than a narrow column breaks where it must, not past the page's edge */
+	.gl > .nm {
+		display: inline;
+		overflow-wrap: anywhere;
+	}
 	/* a unit of the break structure, and a long name: each moves to the next line whole,
 	   and breaks inside only when it is wider than its line */
 	.u,
 	.nm {
 		display: inline-block;
+	}
+	/* a sign before a broken unit sits on the unit's first line; a word before a formula, on its first */
+	.u,
+	.formula {
+		baseline-source: first;
+	}
+	.nm {
 		max-width: 100%;
 	}
 	/*
-	 * Rule 8: a line that continues a unit is one step (1 em) in from the unit's
-	 * first line, a hanging indent; units in units step further, at most three
-	 * steps in all (the formula's own, and two of units).
+	 * Rule 8: a line that continues a unit is indented by the levels it is
+	 * under (hang.ts): a hanging indent, the padding taken back on the first
+	 * line, so a unit on a further line has the line's width to fill.
 	 */
+	/* a step: 1 em, or on a narrow column (a deep row on a phone) 6% of the column's width (a row's body is a container) */
+	.formula {
+		--step: min(1em, 6cqi);
+	}
 	.u {
-		text-indent: var(--h0) hanging;
+		padding-left: calc(var(--h0) * var(--step));
+		text-indent: calc(-1 * var(--h0) * var(--step));
+		max-width: 100%;
 	}
-	.formula[data-block]:not(.headed, .clip, .typeset) {
-		text-indent: 1em hanging;
+	.formula:global([data-block]):not(.headed, .clip, .typeset) {
+		padding-left: calc(var(--hr, 1) * var(--step));
+		text-indent: calc(-1 * var(--hr, 1) * var(--step));
 	}
-	[data-block] .u {
-		text-indent: var(--h1) hanging;
+	:global([data-block]) .u {
+		padding-left: calc(var(--h1) * var(--step));
+		text-indent: calc(-1 * var(--h1) * var(--step));
+	}
+	/*
+	 * A unit that opens its parent starts the parent's first line, where the
+	 * parent's hang is given back. It takes that room by a negative margin
+	 * (the parent's first line then not indented back): sized to the parent's
+	 * narrower box instead, it would break needlessly.
+	 */
+	.u.op {
+		margin-left: calc(-1 * var(--p0) * var(--step));
+		max-width: calc(100% + var(--p0) * var(--step));
+	}
+	:global([data-block]) .u.op {
+		margin-left: calc(-1 * var(--p1) * var(--step));
+		max-width: calc(100% + var(--p1) * var(--step));
+	}
+	.u.ld,
+	:global([data-block]) .u.ld,
+	.formula.ld:global([data-block]):not(.headed, .clip, .typeset) {
+		text-indent: 0;
 	}
 	.nm,
 	.card {
+		padding-left: 0;
 		text-indent: 0;
 	}
 	/* Rule 9: `h :` and the statement beside it, whose further lines hang from where it starts */

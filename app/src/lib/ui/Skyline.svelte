@@ -147,7 +147,8 @@
 	}
 	.total {
 		font-family: var(--sans);
-		font-size: 10.5px;
+		/* 11px (was 10.5px): nothing drawn smaller (design/polish.md, defect 50) */
+		font-size: 11px;
 		fill: var(--ink-3);
 		font-variant-numeric: tabular-nums;
 	}

@@ -267,6 +267,9 @@ export const WORDS = {
 	inThisProof: 'in this proof',
 	// the author's words
 	fromSource: 'from the source',
+	/** A long comment, folded after four lines. */
+	wholeComment: 'show all of it',
+	shortComment: 'fold it',
 	moduleDoc: 'module documentation, from the source',
 	docOf: 'documentation of',
 	// typeset

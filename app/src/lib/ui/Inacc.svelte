@@ -50,7 +50,8 @@
 		margin-left: 0.04em;
 		font-family: 'STIX Two Text', serif;
 		font-style: normal;
-		font-size: 0.68em;
+		/* at least 11px (was 0.68em alone, 10.3px in small text): nothing drawn smaller (defect 50) */
+		font-size: max(0.68em, 11px);
 		line-height: 1;
 		vertical-align: 0.55em;
 		letter-spacing: 0;

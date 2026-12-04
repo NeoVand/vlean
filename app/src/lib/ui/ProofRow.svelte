@@ -128,6 +128,19 @@
 	/** A line's own indentation, in characters: where its continuation hangs on a phone. */
 	const indentWidth = (line: string) => line.length - line.trimStart().length;
 	const inlineChild = $derived(row.inline && !open ? row.children[0] : undefined);
+	/**
+	 * The tick ends the row's sentence and takes the last word with it (rule 11):
+	 * drawn inside the last fact chip or the last name used, with no break
+	 * before it; after anything else, at the end of the line.
+	 */
+	const tickWith = $derived.by(() => {
+		if (!(row.closes && row.role === 'step' && !isBlock)) return null;
+		if (sideCount || chainable || row.restates || inlineChild || row.from?.length) return 'end';
+		if (row.using.length) return 'using';
+		if (row.facts.length && !row.facts.some((c) => c.notInTerm)) return 'facts';
+		if (!row.facts.length && !row.hints.length && phraseRuns.length) return 'phrase';
+		return 'end';
+	});
 	/** Rewrite and automation rows with many arguments show the first two. */
 	const HINT_CAP = 3;
 	let hintsAll = $state(false);
@@ -219,6 +232,18 @@
 	}
 </script>
 
+{#snippet chainToggle()}
+	<button
+		class={['chain-toggle', chainOpen && 'on']}
+		aria-expanded={chainOpen}
+		onclick={() => reader.toggleChain(row.id)}
+	>
+		<svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
+			<path d="M3 1.5 7.5 5 3 8.5Z" fill="currentColor" />
+		</svg>{nestedOnly ? WORDS.lemmas(row.lemmas ?? 0) : WORDS.rewrites(row.rewrites ?? 0)}
+	</button>
+{/snippet}
+
 {#snippet factChip(fact: Row['facts'][number])}{#if fact.suffix}
 		<!-- a lemma reached by field notation: one chip as written, a card on each part -->
 		<code
@@ -243,6 +268,14 @@
 				<Name name={fact.name} />
 			</code>
 		</NameCard>{/if}{/snippet}
+
+<!-- a fact chip; the last one carries the tick, with no break before it (rule 11) -->
+{#snippet chipTick(
+	fact: Row['facts'][number],
+	last: boolean
+)}{#if last && tickWith === 'facts'}<span class="nobr">
+			{@render factChip(fact)}&#x2060;{@render check()}
+		</span>{:else}{@render factChip(fact)}{/if}{/snippet}
 
 {#snippet proofChip(child: Row)}<button
 		data-box="chip"
@@ -371,10 +404,10 @@
 	>
 		{#each words as w, i (i)}
 			<div class={['words', w.heading && 'heading']}>
-				<AuthorWords text={w.text} label={WORDS.fromSource} heading={w.heading} />
+				<AuthorWords text={w.text} label={WORDS.fromSource} heading={w.heading} comment />
 			</div>
 		{/each}
-		<div class={['line', row.link && 'linked']}>
+		<div class={['line', row.link && 'linked', row.role === 'header' && row.caseTag && 'tagged']}>
 			{#if row.link}
 				{#if row.link.sign}<span class="sign"><Formula f={row.link.sign} /></span>{/if}
 				<span class="link-rhs"><Formula f={row.link.rhs} /></span>
@@ -383,9 +416,17 @@
 				<span class="case" data-box="chip">{row.arm ?? row.caseTag}</span>
 			{/if}
 			{#if row.role === 'side'}<span class="word">{WORDS.sideProof}</span>{/if}
-			{#each phraseRuns as run, i (i)}{#if run.length > 1}<span class="glue" data-connect>
+			{#each phraseRuns as run, i (i)}{@const tick =
+					tickWith === 'phrase' && i === phraseRuns.length - 1}{#if run.length > 1}<span
+						class="glue"
+						data-connect
+					>
 						{@render seg(run[0])}
-						{@render seg(run[1])}
+						<span class="tail">
+							{@render seg(run[1])}{#if tick}&#x2060;{@render check()}{/if}
+						</span>
+					</span>{:else if tick}<span class="nobr">
+						{@render seg(run[0])}&#x2060;{@render check()}
 					</span>{:else}{@render seg(run[0])}{/if}
 			{/each}
 			{#if row.hints.length}
@@ -407,13 +448,15 @@
 							data-connect
 						>
 							<span class="word">{WORDS.by}</span>
-							{@render factChip(row.facts[0])}
-						</span>{:else}{@render factChip(
-							row.facts[0]
-						)}{/if}{#each row.facts.slice(1) as fact (fact.full)}
-						{@render factChip(fact)}{/each}{#if row.facts.some((c) => c.notInTerm)}<span
-							class="word name-only-words"
-						>
+							{@render chipTick(row.facts[0], row.facts.length === 1)}
+						</span>{:else}{@render chipTick(
+							row.facts[0],
+							row.facts.length === 1
+						)}{/if}{#each row.facts.slice(1) as fact, i (fact.full)}
+						{@render chipTick(
+							fact,
+							i === row.facts.length - 2
+						)}{/each}{#if row.facts.some((c) => c.notInTerm)}<span class="word name-only-words">
 							{row.facts.every((c) => c.notInTerm) ? WORDS.namedHere : `${WORDS.dottedMeans}`}
 						</span>{/if}
 				</span>
@@ -435,10 +478,14 @@
 					{#each row.using as u, i (i)}{#if i === 0}<span class="glue" data-connect>
 								<span class="word">{WORDS.using}</span>
 								<span class="uname">
-									<FactHandle thread={factOf(u)}><Name name={u} /></FactHandle>
+									<FactHandle thread={factOf(u)}>
+										<Name name={u} />
+									</FactHandle>{#if row.using.length === 1 && tickWith === 'using'}&#x2060;{@render check()}{/if}
 								</span>
 							</span>{:else}<span class="uname">
-								<FactHandle thread={factOf(u)}><Name name={u} /></FactHandle>
+								<FactHandle thread={factOf(u)}>
+									<Name name={u} />
+								</FactHandle>{#if i === row.using.length - 1 && tickWith === 'using'}&#x2060;{@render check()}{/if}
 							</span>{/if}{#if i < row.using.length - 1}<span class="sep">,</span>{/if}
 					{/each}
 				</span>
@@ -465,19 +512,14 @@
 					</code>
 				</button>
 			{/if}
-			{#if chainable}
-				<button
-					class={['chain-toggle', chainOpen && 'on']}
-					aria-expanded={chainOpen}
-					onclick={() => reader.toggleChain(row.id)}
-				>
-					<svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
-						<path d="M3 1.5 7.5 5 3 8.5Z" fill="currentColor" />
-					</svg>{nestedOnly ? WORDS.lemmas(row.lemmas ?? 0) : WORDS.rewrites(row.rewrites ?? 0)}
-				</button>
-			{/if}
-			{#if row.restates}<span class="word note">{WORDS.restates}</span>{/if}
-			{#if row.closes && row.role === 'step' && !isBlock}
+			<!-- the tick kept on the line of what comes last (rule 11) -->
+			{#if chainable}{#if tickWith === 'end' && !row.restates}<span class="nobr">
+						{@render chainToggle()}&#x2060;{@render check()}
+					</span>{:else}{@render chainToggle()}{/if}{/if}
+			{#if row.restates}{#if tickWith === 'end'}<span class="nobr">
+						<span class="word note">{WORDS.restates}</span>&#x2060;{@render check()}
+					</span>{:else}<span class="word note">{WORDS.restates}</span>{/if}{/if}
+			{#if tickWith === 'end' && !chainable && !row.restates}
 				{@render check()}
 			{/if}
 		</div>
@@ -656,6 +698,10 @@
 		border-radius: var(--r-small);
 		cursor: pointer;
 	}
+	/* beside a header's box, never on its border (defect 51): the box reaches back its inset and line */
+	.row.header .node {
+		padding-right: calc(var(--inset) + var(--line) + var(--s-4));
+	}
 	/* a mark, not a box (polish.md, decisions after round 1): pointing changes its colour only */
 	.fold:hover {
 		color: var(--ink);
@@ -670,6 +716,8 @@
 	.body {
 		grid-column: 3;
 		min-width: 0;
+		/* a formula's indent steps narrow with the column (Formula.svelte) */
+		container-type: inline-size;
 		font-family: var(--serif);
 		font-size: 1.0625rem;
 		line-height: 1.6rem;
@@ -747,6 +795,24 @@
 		display: inline-block;
 		max-width: 100%;
 		color: var(--ink);
+	}
+	/* a formula in the sentence: its own lines step in from where it starts (rule 8) */
+	.expr > :global(.formula.pieces:not(.typeset, .headed)) {
+		display: inline-block;
+		max-width: 100%;
+	}
+	/* a case's name and its goal: the goal starts beside the name and hangs from there (rule 9) */
+	.line.tagged {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.4rem;
+	}
+	/* 5em (was 8em): on a phone's deep row the goal still starts beside the name */
+	.line.tagged > .expr,
+	.line.tagged > .code {
+		flex: 1 1 5em;
+		min-width: 0;
 	}
 	.lead {
 		font-family: var(--mono);
@@ -871,6 +937,10 @@
 	}
 	/* one of our words and what it introduces: never broken between them; a formula
 	   in it that does not fit on the rest of the line moves down whole */
+	/* `from a and b`: the space between the glued pieces (the markup's is trimmed at the block's edge) */
+	.from > .glue + .glue {
+		margin-left: 0.25em;
+	}
 	.glue {
 		display: inline-block;
 		max-width: 100%;
@@ -884,6 +954,26 @@
 	.glue :global(.formula:not(.clip)) {
 		white-space: pre-wrap;
 	}
+	/* a word and a formula after it in a phrase: the formula takes the rest of the line beside
+	   the word and breaks there, or, with less left than it or 8em, starts the next line (kept on one
+	   line with the word, a formula ran past the line's end) */
+	.glue:has(> .tail > .expr) {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.4rem;
+	}
+	.glue:has(> .tail > .expr) > :global(*:first-child) {
+		margin-right: 0;
+	}
+	.tail:has(> .expr) {
+		/* the basis: the formula's own width up to 8em (a short one stays beside its word);
+		   where calc-size is not known, 4em */
+		flex: 1 1 4em;
+		flex-basis: calc-size(max-content, min(size, 8em));
+		min-width: 0;
+		white-space: normal;
+	}
 	/* `.symm` after its receiver: the same chip, its own card */
 	.suffix {
 		color: var(--ink-2);
@@ -895,18 +985,18 @@
 		color: var(--ink-3);
 		margin-right: 0.25rem;
 	}
-	/*
-	 * The tick ends its sentence and never goes to a line alone (rule 11): it is
-	 * drawn past a box of no width, in room the line keeps for it at its end.
-	 */
 	.closed {
 		color: var(--green);
 		display: inline-block;
-		width: 0;
 		vertical-align: -1px;
 	}
-	.line:has(.closed) {
-		padding-right: 13px;
+	/* the tick with the last word of its sentence: no break between them (rule 11) */
+	.nobr,
+	.uname {
+		white-space: nowrap;
+	}
+	:is(.nobr, .uname, .glue) > .closed {
+		margin-left: 0.4rem;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.closed path {
@@ -1008,7 +1098,18 @@
 		color: var(--case-ink);
 		background: var(--case-bg);
 		margin-right: var(--s-2);
-		align-self: center;
+	}
+	/* beside a statement that may run to several lines: centred on its first line */
+	.case-line > .case,
+	.line.tagged > .case {
+		align-self: flex-start;
+		margin-top: calc((var(--lh) - 20px) / 2);
+	}
+	.line {
+		--lh: 1.6rem;
+	}
+	.cases {
+		--lh: 1.45rem;
 	}
 	.case-line {
 		display: flex;

@@ -221,12 +221,36 @@ def renderDeps (es : Array Expr) (san : LocalContext) : MetaM (Array (Name × SE
     | some fd =>
       let t ← instantiateMVars fd.type
       let fv ← fd.value?.mapM instantiateMVars
-      refs := refs.push (f.name ++ fd.userName, ⟨t⟩)
+      -- the printer marks a local `✝` when a later local of the context has its name
+      -- (`m✝` under a `fun m =>` the anatomy entered): that is part of what it prints
+      let shadowed := match san.findFromUserName? fd.userName with
+        | some d' => d'.fvarId != f
+        | none => false
+      -- which `✝`, `✝¹`, … it gets depends on the locals of the same base name before and
+      -- after it: counted, only for a local that is shadowed or inaccessible (rare)
+      let mark : Name ← if shadowed || fd.userName.hasMacroScopes then do
+          let base := fd.userName.eraseMacroScopes
+          let mut before := 0
+          let mut after := 0
+          let mut past := false
+          for d in san do
+            if d.fvarId == f then past := true
+            else if d.userName.eraseMacroScopes == base then
+              if past then after := after + 1 else before := before + 1
+          pure (Name.mkNum (Name.mkNum `shadowed before) after)
+        else pure .anonymous
+      refs := refs.push (f.name ++ fd.userName ++ mark, ⟨t⟩)
       if let some x := fv then refs := refs.push (f.name ++ `value, ⟨x⟩)
       todo := todo ++ collectFVarIds t ++ (fv.map collectFVarIds |>.getD #[])
     | none => refs := refs.push (f.name, ⟨mkConst .anonymous⟩)
   let sorted := refs.qsort (fun a b => a.1.quickLt b.1)
   return sorted ++ (seeds.extract es.size seeds.size).map fun t => (`mvarType, SExpr.mk t)
+
+/-- The options, the current namespace and the open namespaces: how a constant's name is
+printed (`instPreorder` or `Real.instPreorder`) depends on the last two, so every print cache
+key holds all three. -/
+def printOptsKey : MetaM String := do
+  return s!"{← getOptions}|{← getCurrNamespace}|{(← getOpenDecls).map toString}"
 
 /-- What printing a term depends on (as for hypotheses, see `HypKey`). -/
 structure PPKey where
@@ -249,7 +273,7 @@ def ppCached (e : Expr) : MetaM String := do
       pure ((← internNames (lctx.foldl (init := #[]) fun acc d => acc.push d.userName)) + 1)
     else pure 0
   let key : PPKey := { e := ⟨e⟩, ctxNames := names, refs := ← renderDeps #[e] lctx
-                       mvars := ← mvarNamesIn #[e], opts := toString (← getOptions), insts := ← instsKey }
+                       mvars := ← mvarNamesIn #[e], opts := (← printOptsKey), insts := ← instsKey }
   if let some s := (← lookup ppCache key) then return s
   let s ← ppE e
   ppCache.modify (·.insert key s)
@@ -505,7 +529,7 @@ def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp) × Array Nam
   let allNames := san.foldl (init := #[]) fun acc d => acc.push d.userName
   let names ← internNames allNames
   let nameSet : Std.HashSet Name := allNames.foldl (init := {}) (·.insert ·)
-  let opts := toString (← getOptions)
+  let opts := (← printOptsKey)
   let tagged := (← configRef.get).tagged
   let insts ← instsKey
   for d? in san.decls do
@@ -668,9 +692,30 @@ structure SkelCx where
   root : LocalContext
   rootSize : Nat
   lis : LocalInstances
+  cursor : IO.Ref Nat   -- where the last leaf read ended: leaves come in the print's order
+
+/-- `[a, b)` without parentheses around the whole of it (the tagged printer's range of a
+parenthesized subterm includes them: `(∀ (a : α), R a (f a)) → …`). -/
+def unparen (chars : Array Char) (a b : Nat) : Nat × Nat := Id.run do
+  let mut a := a
+  let mut b := b
+  for _ in [0:chars.size] do
+    if b < a + 2 || chars[a]! != '(' || chars[b - 1]! != ')' then break
+    -- the `(` at `a` must close at `b - 1`
+    let mut depth := 0
+    let mut closesAtEnd := true
+    for i in [a:b] do
+      if chars[i]! == '(' then depth := depth + 1
+      else if chars[i]! == ')' then
+        depth := depth - 1
+        if depth == 0 && i + 1 < b then closesAtEnd := false; break
+    unless closesAtEnd do break
+    a := a + 1
+    b := b - 1
+  return (a, b)
 
 def SkelCx.range? (cx : SkelCx) (p : SubExpr.Pos) : Option (Nat × Nat) :=
-  (cx.byTag[p.toString]?).map fun (a, b, _) => (a, b)
+  (cx.byTag[p.toString]?).map fun (a, b, _) => unparen cx.chars a b
 
 def SkelCx.text (cx : SkelCx) (a b : Nat) : String := String.ofList (cx.chars.extract a b).toList
 
@@ -709,14 +754,31 @@ def SkelCx.aside (cx : SkelCx) (l : LocalContext) (e : Expr) : MetaM Json := do
     return Json.mkObj [("text", toJson t), ("terms", toJson terms)]
 
 /-- A node the print does not show as such: `skeletonOf`'s reading, printed on its own. -/
-def skelFallback (cx : SkelCx) (e : Expr) (p : SubExpr.Pos) (cur : LocalContext) : MetaM Json := do
+def skelFallback (cx : SkelCx) (e : Expr) (p : SubExpr.Pos) (cur : LocalContext)
+    (withRange := true) : MetaM Json := do
   skelStats.modify fun (a, b) => (a, b + 1)
   let extra ← localInstancesOf cur cx.root
   let j ← withLCtx cur (cx.lis ++ extra) (skeletonOf e)
   let j := j.setObjVal! "printed" (toJson false)
-  return match cx.range? p with
-    | some (a, b) => j.setObjVal! "range" (toJson #[a, b])
-    | none => j
+  return match cx.range? p, withRange with
+    | some (a, b), true => j.setObjVal! "range" (toJson #[a, b])
+    | _, _ => j
+
+/-- Binders whose name the node's print does not show (`[Fact p]`, `∃ (_ : a ∈ s)`): marked
+`nameShown: false` (the name is the printer's, kept for reference). -/
+def markHiddenNames (t : String) (bs : Array Json) : Array Json :=
+  bs.map fun b => match b.getObjValAs? String "name" with
+    | .ok n =>
+      let isId (c : Char) := c.isAlphanum || c == '_' || c == '\'' || c == '.' || c == '✝' ||
+        (c.toNat ≥ 0x2080 && c.toNat ≤ 0x209C) || (c.toNat ≥ 0x370 && c.toNat ≤ 0x3FF)
+      let parts := t.splitOn n
+      -- some occurrence not glued to other identifier characters
+      let shown := (List.range (parts.length - 1)).any fun i =>
+        let pre := parts[i]!
+        let post := parts[i + 1]!
+        !(pre.toList.getLast?.any isId) && !(post.toList.head?.any isId)
+      if shown then b else b.setObjVal! "nameShown" (toJson false)
+    | .error _ => b
 
 partial def skelP (cx : SkelCx) (e : Expr) (p : SubExpr.Pos) (n : Nat) (cur : LocalContext) : MetaM Json := do
   let e := e.consumeMData
@@ -751,7 +813,12 @@ partial def skelP (cx : SkelCx) (e : Expr) (p : SubExpr.Pos) (n : Nat) (cur : Lo
       node "not" [("arg", ← skelP cx e.appArg! p.pushAppArg n cur)] "¬" true
     else
       match r? with
-      | some (a, b) => return Json.mkObj [("k", "leaf"), ("range", toJson #[a, b]), ("text", toJson (cx.text a b))]
+      | some (a, b) =>
+        -- a range before the previous leaf's end is not this subterm's print (a position the
+        -- printer gave to a piece of notation elsewhere): read it as not printed
+        if a < (← cx.cursor.get) then return ← skelFallback cx e p cur (withRange := false)
+        cx.cursor.set b
+        return Json.mkObj [("k", "leaf"), ("range", toJson #[a, b]), ("text", toJson (cx.text a b))]
       | none => fallback
 where
   /-- a binder's JSON: its printed name, kind, and its type (and bound) as printed ranges, or
@@ -770,7 +837,14 @@ where
   forallP (e : Expr) (p : SubExpr.Pos) (n : Nat) (cur : LocalContext) (binders premises : Array Json)
       (start : SubExpr.Pos) : MetaM Json := do
     let close (body : Json) : MetaM Json := do
-      let some (a, b) := cx.range? start | return body
+      let some (a, b) := cx.range? start |
+        if !premises.isEmpty then
+          skelStats.modify fun (x, y) => (x, y + 1)
+          return Json.mkObj [("k", "implies"), ("premises", toJson premises), ("body", body), ("printed", toJson false)]
+        else if !binders.isEmpty then
+          skelStats.modify fun (x, y) => (x, y + 1)
+          return Json.mkObj [("k", "forall"), ("binders", toJson binders), ("body", body), ("printed", toJson false)]
+        else return body
       if !premises.isEmpty then
         let t := cx.text a b
         unless (t.splitOn "→").length > 1 do
@@ -782,7 +856,7 @@ where
         unless t.startsWith "∀" do
           skelStats.modify fun (x, y) => (x, y + 1)
           return Json.mkObj [("k", "forall"), ("binders", toJson binders), ("body", body), ("printed", toJson false)]
-        return Json.mkObj [("k", "forall"), ("range", toJson #[a, b]), ("binders", toJson binders), ("body", body)]
+        return Json.mkObj [("k", "forall"), ("range", toJson #[a, b]), ("binders", toJson (markHiddenNames t binders)), ("body", body)]
       return body
     match e with
     | .forallE _ t b bi =>
@@ -791,7 +865,7 @@ where
       let isP ← withLCtx cur cx.lis (try Meta.isProp t catch _ => pure false)
       let dep := b.hasLooseBVars
       let b' := (b.instantiate1 d.toExpr).consumeMData
-      if isP && !dep then
+      if isP && !dep && bi == .default then
         if !binders.isEmpty then
           return ← close (← forallP e p n cur #[] #[] p)
         let pj ← skelP cx t p.pushBindingDomain n cur
@@ -819,7 +893,8 @@ where
       match cx.range? start with
       | some (a, b) =>
         if (cx.text a b).startsWith "∃" then
-          return Json.mkObj [("k", "exists"), ("range", toJson #[a, b]), ("binders", toJson binders), ("body", body)]
+          return Json.mkObj [("k", "exists"), ("range", toJson #[a, b]),
+            ("binders", toJson (markHiddenNames (cx.text a b) binders)), ("body", body)]
       | none => pure ()
       skelStats.modify fun (x, y) => (x, y + 1)
       return Json.mkObj [("k", "exists"), ("binders", toJson binders), ("body", body), ("printed", toJson false)]
@@ -848,7 +923,7 @@ def statementOf (root : LocalContext) (e : Expr) (withSkeleton : Bool) :
   let (t, pos, terms, cs, byTag) ← timed "ppE" <| termsOfFull root e
   if !withSkeleton then return (t, pos, terms, cs, none)
   let cx : SkelCx := { chars := t.toList.toArray, byTag, root, rootSize := root.decls.size
-                       lis := ← getLocalInstances }
+                       lis := ← getLocalInstances, cursor := ← IO.mkRef 0 }
   let skel ← timed "skeleton" <| try some <$> skelP cx e .root 0 root catch _ => pure none
   return (t, pos, terms, cs, skel)
 
@@ -882,7 +957,7 @@ def goalKeyOf (g : MVarId) (decl : MetavarDecl) (san : LocalContext) (tagged : B
     hs := hs.push (d.fvarId.name, d.userName, ⟨t⟩, v.map (⟨·⟩), d.binderInfo.isInstImplicit,
                    d.isImplementationDetail, d.isAuxDecl)
   return { mvar := g.name, tag := decl.userName, type := ⟨ty⟩, hyps := hs
-           mvars := ← mvarNamesIn es, opts := toString (← getOptions), tagged }
+           mvars := ← mvarNamesIn es, opts := (← printOptsKey), tagged }
 
 /-- `VLEAN_INFOVIEW_CHECK`: goals checked, strings equal / different, and goals whose local
 instances differ from those `localInstancesOf` recovers from the context alone. -/
@@ -1384,61 +1459,84 @@ def printedJson (root : LocalContext) (e : Expr) : MetaM (Json × Array Name) :=
                       ("isProof", toJson ip)], cs)
 
 /-- Substitutions in a step's proof term: every `Eq.rec` / `Eq.ndrec` (what `subst` builds,
-printed `h ▸ e`) whose equation has a variable of `vars` on one side and a term without it on
-the other, as (the variable, the term). The term is followed through assignments and delayed
-assignments; a variable bound by a `fun` of the term (a field `rcases` took apart) is read as
-the local the delayed assignment below it turns it into (as in the goal the step leaves), and
-a term that keeps a variable bound only inside the proof is left out (`none`). At most `fuel`
-nodes. -/
-partial def eqRecSubsts (e : Expr) (vars : Array FVarId) (fuel : Nat := 100000) :
+printed `h ▸ e`) whose equation has, on one side, a local that is one of `vars` (the locals the
+step took away), and on the other a term without it, as (that variable, the term read in the
+context `after`). The term is followed through assignments and delayed assignments. Lean's
+`revert`/`intro` inside the step make new locals for old ones: a delayed assignment `?g x`
+whose pending goal's local is `y` says `y` is `x` again, so a local of the equation is traced
+back to the variable it was made from, and the locals of the term forward to those of `after`
+(through the same links; a variable bound by a `fun` of the term is a placeholder that the
+delayed assignment below it names). When the term keeps a local that `after` does not have,
+it is `none`. At most `fuel` nodes. -/
+partial def eqRecSubsts (e : Expr) (vars : Array FVarId) (after : LocalContext) (fuel : Nat := 100000) :
     MetaM (Array (FVarId × Option Expr)) := do
   let n ← IO.mkRef fuel
-  let acc ← IO.mkRef (#[] : Array (FVarId × Expr))
-  let phs ← IO.mkRef (#[] : Array FVarId)
-  let sub ← IO.mkRef (#[] : Array (FVarId × FVarId))
+  let cands ← IO.mkRef (#[] : Array (FVarId × Expr))
+  let fwd ← IO.mkRef (({} : Std.HashMap FVarId FVarId))
+  let seen ← IO.mkRef (({} : Std.HashSet Expr))
   let rec go (e : Expr) : MetaM Unit := do
     if (← n.get) == 0 then return
     n.modify (· - 1)
+    if (← seen.get).contains e then return
+    seen.modify (·.insert e)
     match e with
     | .app .. | .mvar .. =>
       let fn := e.getAppFn
       let args := e.getAppArgs
+      -- a `fun` applied (what `revert`, `intro` leave): its variables are the arguments
+      if fn.isLambda then return ← go e.headBeta
       if let .mvar m := fn then
         if let some d ← getDelayedMVarAssignment? m then
           for i in [:min d.fvars.size args.size] do
             if let (.fvar p, .fvar f) := (args[i]!.consumeMData, d.fvars[i]!) then
-              if (← phs.get).contains p then sub.modify (·.push (p, f))
+              if p != f then fwd.modify (·.insert p f)
           if let some v ← getExprMVarAssignment? d.mvarIdPending then go v
         else if let some v ← getExprMVarAssignment? m then go (v.beta args)
       if (fn.isConstOf ``Eq.rec || fn.isConstOf ``Eq.ndrec) && args.size ≥ 6 then
         let a := (← instantiateMVars args[1]!).consumeMData
         let b := (← instantiateMVars args[4]!).consumeMData
-        let pick (x t : Expr) : Option (FVarId × Expr) :=
-          match x with
-          | .fvar f => if vars.contains f && !t.containsFVar f && !t.hasLooseBVars then some (f, t) else none
-          | _ => none
-        if let some r := (pick b a).orElse fun _ => pick a b then
-          acc.modify fun acc => if acc.any (·.1 == r.1) then acc else acc.push r
+        for (x, t) in [(b, a), (a, b)] do
+          if let .fvar f := x then
+            if !t.containsFVar f && !t.hasLooseBVars then cands.modify (·.push (f, t))
       unless fn.isMVar do go fn
       for x in args do go x
-    | .lam _ t b _ | .forallE _ t b _ =>
-      go t
-      let p ← mkFreshFVarId
-      phs.modify (·.push p)
-      go (b.instantiate1 (.fvar p))
-    | .letE _ t v b _ =>
-      go t; go v
-      let p ← mkFreshFVarId
-      phs.modify (·.push p)
-      go (b.instantiate1 (.fvar p))
+    | .lam _ _ b _ =>
+      -- binder types are not followed (a substitution is a term, not a type)
+      go (b.instantiate1 (.fvar (← mkFreshFVarId)))
+    | .letE _ _ v b _ =>
+      go v
+      go (b.instantiate1 (.fvar (← mkFreshFVarId)))
     | .mdata _ b | .proj _ _ b => go b
     | _ => pure ()
   go e
-  let ps ← phs.get
-  let σ ← sub.get
-  return (← acc.get).map fun (x, t) =>
-    let t' := t.replaceFVars (σ.map (mkFVar ·.1)) (σ.map (mkFVar ·.2))
-    (x, if (collectFVarIds t').any ps.contains then none else some t')
+  let fw ← fwd.get
+  let back : Std.HashMap FVarId FVarId := fw.fold (init := {}) fun m p f => m.insert f p
+  let origin (f : FVarId) : Option FVarId := Id.run do
+    let mut x := f
+    for _ in [:64] do
+      if vars.contains x then return some x
+      match back[x]? with
+      | some p => x := p
+      | none => return none
+    return none
+  let forward (f : FVarId) : Option FVarId := Id.run do
+    let mut x := f
+    for _ in [:64] do
+      if after.contains x then return some x
+      match fw[x]? with
+      | some y => x := y
+      | none => return none
+    return none
+  let mut out : Array (FVarId × Option Expr) := #[]
+  for (f, t) in ← cands.get do
+    let some v := origin f | continue
+    if out.any (·.1 == v) then continue
+    let fs := collectFVarIds t
+    let tos := fs.map forward
+    if tos.all (·.isSome) then
+      out := out.push (v, some (t.replaceFVars (fs.map mkFVar) (tos.map fun y => mkFVar y.get!)))
+    else out := out.push (v, none)
+  return out
 
 /-- The eliminator application in a goal's term, following the goal's assignment and the
 delayed assignments (`intro`, `generalize`) above it. Minor premises are left raw (not
@@ -1731,16 +1829,44 @@ def elimOf (g : MVarId) (after : List MVarId) (usingWritten : Bool) (valuesOnly 
       for t in targets do
         if ← (try isProof t catch _ => pure false) then return .error "excluded: rcases on a proof"
       if info.altsInfo.size < 2 then return .error "excluded: rcases taking apart a single-constructor value"
+    -- `cases h : e`: Lean generalizes `e` to a new variable `x` with `h : e = x` and takes `x`
+    -- apart. The target is then read from that equation, in a goal of the step's context
+    -- that has it: `e` printed in the goal before, with the equation's name. No slots
+    let mut genEqs : Array (Option (Name × Expr)) := #[]
     for t in targets do
-      if let .fvar f := t.consumeMData then
-        unless gdecl.lctx.contains f do return .error "target is a variable the step itself introduced (cases h : e)"
+      let tf? : Option FVarId := match t.consumeMData with
+        | .fvar f => if gdecl.lctx.contains f then none else some f
+        | _ => none
+      if let some f := tf? then
+          let mut found : Option (Name × Expr) := none
+          for (_, md) in (← getMCtx).decls do
+            unless md.lctx.contains f do continue
+            for ld in md.lctx do
+              let ty ← instantiateMVars ld.type
+              if ty.isAppOfArity ``Eq 3 && ty.appArg!.consumeMData == .fvar f &&
+                  (collectFVarIds ty.appFn!.appArg!).all gdecl.lctx.contains then
+                found := some (ld.userName, ty.appFn!.appArg!)
+                break
+            if found.isSome then break
+          if found.isNone then return .error "target is a variable the step itself introduced, without an equation `h : e = x` to read it from"
+          genEqs := genEqs.push found
+      else genEqs := genEqs.push none
+    let genEq := genEqs.any (·.isSome)
     let k := targets.size
     let markers ← (List.range k).toArray.mapM fun _ => mkFreshFVarId
     let body? := motiveBody (← instantiateMVars motive) markers info.numComplexMotiveArgs
-    let tj ← targets.mapM fun t => do
+    let mut tj := #[]
+    for i in [:targets.size] do
+      let t := targets[i]!
       let ip ← try isProof t catch _ => pure false
-      return Json.mkObj ([("text", toJson (← ppE t)), ("isProof", toJson ip)] ++
-        (match t.consumeMData with | .fvar f => [("fvar", toJson (toString f.name))] | _ => []))
+      match genEqs[i]?.join with
+      | some (h, e) =>
+        let (pj, _) ← printedJson gsan e
+        tj := tj.push (Json.mkObj [("text", pj.getObjValD "text"), ("terms", pj.getObjValD "terms"),
+          ("isProof", toJson ip), ("equation", toJson (displayName h))])
+      | none =>
+        tj := tj.push (Json.mkObj ([("text", toJson (← ppE t)), ("isProof", toJson ip)] ++
+          (match t.consumeMData with | .fvar f => [("fvar", toJson (toString f.name))] | _ => [])))
     let gen := extra.filterMap fun e => match e.consumeMData with
       | .fvar f => some (toString f.name) | _ => none
     let motivePat? := body?.bind (stripGen · extra)
@@ -1772,6 +1898,27 @@ def elimOf (g : MVarId) (after : List MVarId) (usingWritten : Bool) (valuesOnly 
         if tfv.any (fun f => ty.containsFVar f) then mention := mention.push d
     for cs in cases do
       let (j, cc, r, matched) ← elimCaseJson cs body? markers extra.size targetPat?
+      -- the hypotheses `cases` rewrote: in the case, the hypothesis of the same name whose type
+      -- is exactly the type before with the variable replaced by the case's value; its slots
+      -- by the same rule as the target's. Where the rule fails, withheld (counted)
+      let mut j := j
+      if let (some _, some vs, some cg) := (targetPat?, cs.values?, cs.goal?) then
+        if let some cd := (← getMCtx).findDecl? cg then
+          let csan ← sanitized cd.lctx
+          let mut hs := #[]
+          let mut withheld := 0
+          for d in mention do
+            let some d' := cd.lctx.findFromUserName? d.userName | withheld := withheld + 1; continue
+            let pat := (← instantiateMVars d.type).replaceFVars (tfv.map mkFVar) (markers.map mkFVar)
+            let res ← withLCtx csan cd.localInstances do
+              slotsFor markers pat .root vs (← instantiateMVars d'.type) csan
+            match res with
+            | some (rs, h) =>
+              hs := hs.push (Json.mkObj [("fvar", toJson (toString d'.fvarId.name)),
+                ("from", toJson (toString d.fvarId.name)), ("slots", rs), ("slotsHidden", toJson h)])
+            | none => withheld := withheld + 1
+          if !hs.isEmpty then j := j.setObjVal! "rewritten" (toJson hs)
+          if withheld > 0 then j := j.setObjVal! "rewrittenWithheld" (toJson withheld)
       cj := cj.push j; consts := consts ++ cc; recursive := recursive || r
       if let some m := matched then
         notes := notes.push s!"target-case\t{if m then "matched" else "withheld"}\t{cs.name}"
@@ -1784,13 +1931,22 @@ def elimOf (g : MVarId) (after : List MVarId) (usingWritten : Bool) (valuesOnly 
               | none => pure "(absent)"
             | none => pure "(no goal)"
           notes := notes.push s!"target-mention\t{mention.size}\t{cs.name}\t{d.userName} : {ex}\t=> {inCase}"
+    let noSlots (j : Json) : Json := match j with
+      | .obj kvs => Json.obj ((kvs.erase "slots").erase "slotsHidden")
+      | j => j
+    let cjOut := if genEq then cj.map fun c =>
+        let c := noSlots c
+        match c.getObjValD "hypotheses" with
+        | .arr hs => c.setObjVal! "hypotheses" (Json.arr (hs.map noSlots))
+        | _ => c
+      else cj
     let j := Json.mkObj ([("using", toJson usingWritten), ("recursive", toJson recursive),
         ("targets", toJson tj), ("generalizing", toJson gen),
-        ("slotsFrom", toJson (if targetPat?.isSome then "target" else "motive"))] ++
-      (match before with
-        | some (rs, h) => [("slots", rs), ("slotsHidden", toJson h)]
-        | none => []) ++
-      [("cases", toJson cj)])
+        ("slotsFrom", toJson (if genEq then "none" else if targetPat?.isSome then "target" else "motive"))] ++
+      (match before, genEq with
+        | some (rs, h), false => [("slots", rs), ("slotsHidden", toJson h)]
+        | _, _ => []) ++
+      [("cases", toJson cjOut)])
     return .ok { json := j, elimName := c, caseGoals := cases.map (·.goal?), consts, notes }
 
 /-! ## Copies made by eliminators (`cases`, `induction`, `rcases`, …)
@@ -2068,7 +2224,7 @@ def goalToInteractiveCached (mvarId : MVarId) : MetaM Widget.InteractiveGoal := 
     let allNames := lctx.foldl (init := #[]) fun acc d => acc.push d.userName
     let names ← internNames allNames
     let nameSet : Std.HashSet Name := allNames.foldl (init := {}) (·.insert ·)
-    let opts := toString (← getOptions)
+    let opts := (← printOptsKey)
     let insts ← instsKey
     let add (hyps : Array Widget.InteractiveHypothesisBundle) (ids : Array (String × FVarId))
         (type : Expr) (value? : Option Expr := none) : MetaM (Array Widget.InteractiveHypothesisBundle) := do
@@ -2199,6 +2355,8 @@ structure TacticStep where
   rule? : Option Json := none        -- a rewrite rule node: { reversed, term }
   occurrences? : Option (Array Nat) := none   -- `nth_rewrite` / `nth_rw`: the occurrence numbers
   location? : Option Json := none    -- a location clause: { hyps, goal, wildcard }
+  shape? : Option String := none     -- sequence items: the key of the step's shape (README)
+  alternatives? : Option (Array Json) := none  -- sibling alternatives: { group, range, shape }
   deriving ToJson, Inhabited
 
 structure TermStep where
@@ -2271,6 +2429,12 @@ structure St where
   calcs : Array (Bool × Nat × Array (Range × Option Range × Bool)) := #[]
                                                  -- (term mode?, step id, steps: term, proof, by?)
   calcProves : Std.HashMap Nat (Json × Option Json) := {}  -- term calc: proves, expected
+  -- shapes: what each identifier the source writes resolved to (byte range -> kind, fvar id or
+  -- constant): `new` (a binder the elaborator made), `local` (a local in scope), `const`
+  identRes : Std.HashMap (Nat × Nat) (String × String) := {}
+  stepStx : Std.HashMap Nat Syntax := {}         -- original tactic steps' syntax, by step id
+  patPrinted : Std.HashMap (Nat × Nat) Json := {}  -- `match` patterns printed, by byte range
+  recCalls : Array (Nat × Json) := #[]             -- recursive calls: start byte, { range, callee, args }
 
 abbrev M := StateT St IO
 
@@ -2592,7 +2756,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           -- wrapper nodes assign the same term to the same goal: compute its anatomy once
           let e ← expandDelayed (mkMVar g)
           let key : AnatomyKey := { goal := g.name, term := ⟨e⟩, produced := produced.map (·.name)
-                                    opts := toString (← getOptions), written := setHash written }
+                                    opts := (← printOptsKey), written := setHash written }
           if let some r := (← lookup anatomyCache key) then return some r
           let r ← anatomyOf e produced (some (toString g.name)) (written := written)
           anatomyCache.modify (·.insert key r)
@@ -2705,6 +2869,23 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           some (objOpt [("reversed", some (toJson !rl[0].isNone)),
                         ("term", (stxRange? fm rl[1]).map toJson)])
         else none
+      -- a rule that names a definition (`rw [sumTo]`): the equation lemmas the step's proof
+      -- term uses (`sumTo.eq_2`), from the assigned terms
+      let rule? ← match rule? with
+        | some rj =>
+          let used ← ciA.runMetaM {} do
+            let mut out : Array String := #[]
+            for g in assigned do
+              let e ← instantiateMVars (mkMVar g)
+              for n in e.getUsedConstants do
+                let isEqn := match n with
+                  | .str _ s => (s.startsWith "eq_" && (s.drop 3).all Char.isDigit && s.length > 3) ||
+                      s == "eq_def" || s == "eq_unfold"
+                  | _ => false
+                if isEqn && !out.contains (toString n) then out := out.push (toString n)
+            return out
+          pure (some (if used.isEmpty then rj else rj.setObjVal! "equations" (toJson used)))
+        | none => pure none
       let args := optArgs ti.stx
       -- `nth_rewrite n₁ n₂ … [rules]`, `nth_rw …`: `"nth_rewrite" optConfig num+ rwRuleSeq loc?`
       let occurrences? : Option (Array Nat) :=
@@ -2825,9 +3006,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           let (some ka, some kb) := (ga[j]?, gb[i]?) | continue
           rem := rem.push (Json.mkObj [("goal", toJson ka), ("from", toJson kb),
                                        ("fvars", toJson (gone.map (toString ·.name)))])
-          if (← IO.getEnv "VLEAN_DEBUG_SUBST").isSome then
-            IO.eprintln s!"subst? {gone.map (·.name)}: {(toString (← ppExpr (← expandDelayed (mkMVar gbs[i]!)))).take 3000}"
-          for (x, t?) in ← eqRecSubsts (mkMVar gbs[i]!) gone do
+          for (x, t?) in ← eqRecSubsts (mkMVar gbs[i]!) gone dA.lctx do
             let t ← instantiateMVars (t?.getD (mkConst .anonymous))
             if t?.isSome && (collectFVarIds t).all dA.lctx.contains then
               let san ← sanitized dA.lctx
@@ -2850,6 +3029,8 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         anatomy := anatomyIds, replaces := reps, diff?, directFVars, namedFVars, closedBy?
         rule?, occurrences?, location?, elim?
         discarded? := if discarded then some true else none } }
+      if isOriginalStx ti.stx then
+        modify fun s => { s with stepStx := s.stepStx.insert id ti.stx }
       -- a `calc` step justified by a `by` block: the block's goal is the step's relation
       if let some rg := r.map fun r => (r.sb, r.eb) then
         if (← get).calcWant.contains rg && !(← get).calcRel.contains rg then
@@ -2890,6 +3071,19 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         walk ci (if failed.contains i then { d' with discarded := true } else d') c
         i := i + 1
     | .ofTermInfo te =>
+      -- shapes: what an identifier the source writes is (the first reading of a range wins)
+      if te.stx.isIdent && isOriginalStx te.stx then
+        if let some ir := stxRange? fm te.stx then
+          unless (← get).identRes.contains (ir.sb, ir.eb) do
+            let x := te.expr.consumeMData
+            let res? : Option (String × String) := match x with
+              | .fvar f => some (if te.isBinder then "new" else "local", toString f.name)
+              | _ => match x.getAppFn.consumeMData with
+                | .const n _ => if te.isBinder then none else some ("const", toString n)
+                | .fvar f => if te.isBinder then none else some ("local", toString f.name)
+                | _ => none
+            if let some res := res? then
+              modify fun s => { s with identRes := s.identRes.insert (ir.sb, ir.eb) res }
       -- an identifier the source writes, resolved by the elaborator to a constant (`exact foo`,
       -- `simp [foo]`, `rw [← foo]`, `h.trans` resolved to `Eq.trans`): what the text names,
       -- whether or not it survives in the term
@@ -2926,6 +3120,31 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       let rr := r.map fun r => (r.sb, r.eb)
       -- a `match` pattern is not a step: its variables are what the `match` introduces
       let inPattern := rr.any fun (a, b) => d.patterns.any fun (p, q) => p ≤ a && b ≤ q
+      -- a whole pattern, printed (`n + 1`), in the pattern's own context
+      if inPattern && !te.isBinder then
+        if let some (a, b) := rr then
+          if d.patterns.contains (a, b) && !(← get).patPrinted.contains (a, b) then
+            let pj ← ci.runMetaM te.lctx do
+              let san ← sanitized te.lctx
+              withLCtx san (← localInstancesOf san) do
+                try pure (some (← printedJson san te.expr).1) catch _ => pure none
+            if let some pj := pj then
+              modify fun s => { s with patPrinted := s.patPrinted.insert (a, b) pj }
+      -- a recursive call: an application whose head is the auxiliary local that stands for the
+      -- function being defined (`isAuxDecl`)
+      if isOriginalStx te.stx && te.stx.getKind == ``Parser.Term.app && !te.isBinder then
+        let x := te.expr.consumeMData
+        if let .fvar f := x.getAppFn.consumeMData then
+          if let some ld := te.lctx.find? f then
+            if ld.isAuxDecl && x.getAppNumArgs > 0 then
+              if let some ir := r then
+                unless (← get).recCalls.any (fun (b, _) => b == ir.sb) do
+                  let args ← ci.runMetaM te.lctx do
+                    let san ← sanitized te.lctx
+                    withLCtx san (← localInstancesOf san) do
+                      x.getAppArgs.mapM fun a => do return (← printedJson san a).1
+                  modify fun s => { s with recCalls := s.recCalls.push (ir.sb, Json.mkObj [
+                    ("range", toJson ir), ("callee", toJson (toString ld.userName)), ("args", toJson args)]) }
       if inPattern && te.isBinder then
         if let .fvar f := te.expr.consumeMData then
           modify fun s => { s with patBinders := s.patBinders.push (rr.map (·.1) |>.getD 0, toString f.name) }
@@ -3045,7 +3264,17 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                 ps.any fun p => p.sb ≤ x.1 && x.1 < p.eb).map (fun (x : Nat × String) => x.2)
             let intro := intro.foldl (init := (#[] : Array String))
               fun (acc : Array String) (f : String) => if acc.contains f then acc else acc.push f
+            -- only for a `match` the source writes (not one in code Lean generated: a
+            -- notation's unexpander, a `deriving` handler)
+            let origPats : Array (Nat × Nat) := te.stx[5][0].getArgs.foldl (init := #[]) fun acc (a : Syntax) =>
+              a[1].getSepArgs.foldl (init := acc) fun acc (grp : Syntax) => grp.getSepArgs.foldl (init := acc) fun acc (p : Syntax) =>
+                if isOriginalStx p then match stxRange? fm p with
+                  | some r => acc.push (r.sb, r.eb) | none => acc
+                else acc
+            let printed := ps.map fun (p : Range) =>
+              if origPats.contains (p.sb, p.eb) then (st.patPrinted[(p.sb, p.eb)]?).getD Json.null else Json.null
             objOpt [("patterns", some (toJson ps)), ("introduced", some (toJson intro)),
+                    ("printedPatterns", if printed.all (· == Json.null) then none else some (toJson printed)),
                     ("rhsRange", rh?.map toJson), ("rhsTermStep", (stepAt rh?).map toJson)]
           let j := Json.mkObj [("discriminants", toJson dj), ("alternatives", toJson aj)]
           modify fun s => { s with terms := s.terms.map fun t =>
@@ -3053,6 +3282,131 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       else
         for c in children do walk ci d c
     | _ => for c in children do walk ci d c
+
+/-! ## Shapes (see README, "Shapes") -/
+
+/-- A hole of a shape: a number literal, a local in scope, or a name the step introduces. -/
+structure Hole where
+  s : Nat
+  e : Nat
+  k : String                     -- "number" | "local" | "new"
+  fvar? : Option String := none
+  deriving Inhabited
+
+instance : ToJson Hole := ⟨fun h => objOpt [("s", some (toJson h.s)), ("e", some (toJson h.e)),
+  ("k", some (toJson h.k)), ("fvar", h.fvar?.map toJson)]⟩
+
+/-- Byte offsets (from the start) of the dots of a dotted identifier as written, outside `«»`. -/
+def identDots (raw : String) : Array Nat := Id.run do
+  let mut out := #[]
+  let mut esc := false
+  let mut off := 0
+  for c in raw.toList do
+    if c == '«' then esc := true
+    else if c == '»' then esc := false
+    else if c == '.' && !esc && off > 0 then out := out.push off
+    off := off + c.utf8Size
+  return out
+
+/-- The serialised tree of `stx` with holes, and the holes in order. Atoms and node kinds
+stay verbatim; an identifier is a hole when the elaborator read it as a local (`local`) or
+as a binder it made (`new`), the full name of a constant when it read a constant, and its
+text otherwise; a dotted identifier whose first part is a local (`h.symm`) is a hole for
+that part followed by the rest as written. Number and decimal literals are holes. -/
+partial def shapeSer (res : Std.HashMap (Nat × Nat) (String × String)) (stx : Syntax) :
+    StateM (String × Array Hole) Unit := do
+  let emit (x : String) : StateM (String × Array Hole) Unit :=
+    modify fun (s, hs) => (s ++ x ++ " ", hs)
+  let hole (s e : Nat) (k : String) (f? : Option String) : StateM (String × Array Hole) Unit :=
+    modify fun (str, hs) => (str ++ "□" ++ k ++ " ", hs.push { s, e, k, fvar? := f? })
+  match stx with
+  | .missing => emit "?"
+  | .atom _ v => emit ("'" ++ v)
+  | .ident _ raw _ _ =>
+    let txt := raw.toString
+    match stx.getPos? (canonicalOnly := true), stx.getTailPos? (canonicalOnly := true) with
+    | some p, some q =>
+      let (s, e) := (p.byteIdx, q.byteIdx)
+      match res[(s, e)]? with
+      | some ("const", c) => emit ("c:" ++ c)
+      | some (k, f) => hole s e k (some f)
+      | none =>
+        -- a prefix read by the elaborator (`h.symm`: `h` is a local, `symm` a field)
+        let pre := (identDots txt).reverse.findSome? fun d => (res[(s, s + d)]?).map (d, ·)
+        match pre with
+        | some (d, ("const", c)) => emit ("c:" ++ c ++ String.Pos.Raw.extract txt ⟨d⟩ txt.rawEndPos)
+        | some (d, (k, f)) =>
+          hole s (s + d) k (some f)
+          emit (String.Pos.Raw.extract txt ⟨d⟩ txt.rawEndPos)
+        | none => emit ("i:" ++ txt)
+    | _, _ => emit ("i:" ++ txt)
+  | .node _ kind args =>
+    if kind == numLitKind || kind == scientificLitKind then
+      match stx.getPos? (canonicalOnly := true), stx.getTailPos? (canonicalOnly := true) with
+      | some p, some q => hole p.byteIdx q.byteIdx "number" none
+      | _, _ => emit "□number"
+    else
+      emit ("(" ++ toString kind)
+      for a in args do shapeSer res a
+      emit ")"
+
+def shapeKey (str : String) : String :=
+  let h := (hash str).toNat
+  let hex := String.ofList (Nat.toDigits 16 h)
+  ("".pushn '0' (16 - hex.length) ++ hex).take 12 |>.toString
+
+def shapeOf (res : Std.HashMap (Nat × Nat) (String × String)) (stx : Syntax) :
+    String × Array Hole :=
+  let ((), (s, hs)) := (shapeSer res stx).run ("", #[])
+  (shapeKey s, hs)
+
+/-- Sibling alternatives inside a step's own syntax (nested tactic blocks left out):
+`| succ n ih => …` of `induction`/`cases`, `| p => …` of `match`, `p | q` of `rcases`
+patterns. Each with its group. -/
+partial def altNodes (stx : Syntax) : Array (String × Syntax) :=
+  go stx #[]
+where
+  go (stx : Syntax) (acc : Array (String × Syntax)) : Array (String × Syntax) :=
+    let k := stx.getKind
+    if k == ``Lean.Parser.Tactic.tacticSeq then acc
+    else if k == ``Lean.Parser.Tactic.inductionAlt then acc.push ("inductionAlt", stx)
+    else if k == ``Lean.Parser.Term.matchAlt then acc.push ("matchAlt", stx)
+    else if k == ``Lean.Parser.Tactic.rcasesPatMed && stx[0].getSepArgs.size > 1 then
+      stx[0].getSepArgs.foldl (init := acc) fun acc p => go p (acc.push ("rcasesAlt", p))
+    else stx.getArgs.foldl (init := acc) fun acc c => go c acc
+
+/-- `shape` for sequence items, `alternatives` for steps with sibling alternatives, and the
+file's holes, sorted by position. -/
+def shapesOf (fm : FileMap) (res : Std.HashMap (Nat × Nat) (String × String))
+    (stxs : Std.HashMap Nat Syntax) (steps : Array TacticStep) : Array TacticStep × Array Hole := Id.run do
+  let mut all : Std.HashMap (Nat × Nat) Hole := {}
+  let mut out := steps
+  -- alternatives belong to the innermost step whose syntax has them (a sequence or `<;>`
+  -- around an `rcases` has them too): steps are in pre-order, so go from the last
+  let mut altSeen : Std.HashSet Nat := {}
+  for i' in [:steps.size] do
+    let i := steps.size - 1 - i'
+    let t := steps[i]!
+    let some stx := stxs[t.id]? | continue
+    let mut t := t
+    if t.isSeqItem then
+      let (k, hs) := shapeOf res stx
+      t := { t with shape? := some k }
+      for h in hs do all := all.insert (h.s, h.e) h
+    let alts := altNodes stx
+    let starts := alts.filterMap fun (_, a) => a.getPos?.map (·.byteIdx)
+    if alts.size > 1 && !starts.any altSeen.contains then
+      for b in starts do altSeen := altSeen.insert b
+      let mut js := #[]
+      for (g, a) in alts do
+        let (k, hs) := shapeOf res a
+        for h in hs do all := all.insert (h.s, h.e) h
+        js := js.push (objOpt [("group", some (toJson g)), ("range", (stxRange? fm a).map toJson),
+                               ("shape", some (toJson k))])
+      t := { t with alternatives? := some js }
+    out := out.set! i t
+  let holes := all.fold (init := #[]) fun acc _ h => acc.push h
+  return (out, holes.qsort fun a b => a.s < b.s || (a.s == b.s && a.e < b.e))
 
 /-- Reader-level flags: `isSeqItem` = original node whose parent tactic node is a tactic
 sequence; `isContainer` = has a sequence item among its descendants. Nothing is deleted. -/
@@ -3091,6 +3445,8 @@ structure Decl where
   namedConstants : Array String := #[]   -- constants its text names (statement and body)
   sorry? : Option Bool := none           -- true: the proof uses `sorry` (an exercise left open)
   isProof : Bool := false                -- its type is a proposition: its value is a proof
+  info? : Option Json := none            -- Lean that is not a proof (README)
+  generatedBy? : Option String := none   -- made by Lean for this declaration, not written
   deriving ToJson
 
 /-! ## What a declaration stands on (`--tower`) -/
@@ -3404,6 +3760,158 @@ def declKind (env : Environment) (c : ConstantInfo) : String :=
     | .opaqueInfo _ => "opaque" | .quotInfo _ => "quot" | .inductInfo _ => "inductive"
     | .ctorInfo _ => "constructor" | .recInfo _ => "recursor"
 
+/-! ## Lean that is not a proof (see README, "Declarations that are not proofs") -/
+
+/-- A formula printed in the current context: text, terms, and whether it is a proof. -/
+def printedHere (e : Expr) : MetaM Json := do
+  let lctx ← getLCtx
+  let li ← localInstancesOf lctx
+  withLCtx lctx li do return (← printedJson {} e).1
+
+/-- An inductive type: its constructors in order, each with its arguments (after the type's
+parameters) and itself applied to them as printed; structure / class flags. -/
+def inductiveInfo (v : InductiveVal) : MetaM Json := do
+  let env ← getEnv
+  let ctors ← v.ctors.toArray.mapM fun cn => do
+    let some (.ctorInfo cv) := env.find? cn | return Json.mkObj [("name", toJson (toString cn))]
+    forallTelescope cv.type fun xs _ => do
+      let params := xs.extract 0 v.numParams
+      let args := xs.extract v.numParams xs.size
+      let mut aj := #[]
+      for x in args do
+        let d ← x.fvarId!.getDecl
+        let t ← instantiateMVars d.type
+        -- recursive: an argument whose type ends in one of the block's types
+        let isRec ← forallTelescopeReducing t fun _ r => pure (v.all.any fun n => r.getAppFn.isConstOf n)
+        aj := aj.push (objOpt [
+          ("name", if d.userName.hasMacroScopes then none else some (toJson (toString d.userName))),
+          ("type", some (← printedHere t)), ("binder", some (toJson (binderStr d.binderInfo))),
+          ("recursive", some (toJson isRec))])
+      let applied ← printedHere (mkAppN (mkConst cn (cv.levelParams.map mkLevelParam)) (params ++ args))
+      return Json.mkObj [("name", toJson (toString cn)), ("args", toJson aj), ("applied", applied)]
+  return Json.mkObj [("constructors", toJson ctors), ("numParams", toJson v.numParams),
+    ("numIndices", toJson v.numIndices), ("recursive", toJson v.isRec),
+    ("mutual", toJson (v.all.map toString)),
+    ("isStructure", toJson (isStructure env v.name)), ("isClass", toJson (isClass env v.name))]
+
+/-- A structure or class: its fields (name, type, law or data, default, the parent it comes
+from) and its parents. -/
+def structureInfo (n : Name) : MetaM (Option Json) := do
+  let env ← getEnv
+  let some si := getStructureInfo? env n | return none
+  let some (.inductInfo v) := env.find? n | return none
+  let some cn := v.ctors.head? | return none
+  let some (.ctorInfo cv) := env.find? cn | return none
+  let parents := getStructureParentInfo env n
+  -- the flat constructor's arguments are the fields, in order (with parents' fields inlined)
+  let fieldNames := getStructureFieldsFlattened env n (includeSubobjectFields := false)
+  forallTelescope cv.type fun xs _ => do
+    let params := xs.extract 0 v.numParams
+    let mut fs := #[]
+    for f in fieldNames do
+      -- the field's type: the projection's type at the parameters and a variable `self`
+      let some proj := getProjFnForField? env n f <|> (findField? env n f).bind (fun s => getProjFnForField? env s f)
+        | fs := fs.push (Json.mkObj [("name", toJson (toString f))]); continue
+      let pt ← instantiateForall (← inferType (mkAppN (mkConst proj (cv.levelParams.map mkLevelParam)) params)) #[]
+      let fj ← forallBoundedTelescope pt (some 1) fun self t => do
+        let law ← try isProp t catch _ => pure false
+        let src := findField? env n f
+        -- an inherited default: the parent's, when the parent has no parameters to supply
+        let dfn := (getDefaultFnForField? env n f) <|> (src.bind fun s =>
+          match env.find? s with
+          | some (.inductInfo sv) => if sv.numParams == 0 then getDefaultFnForField? env s f else none
+          | _ => none)
+        let dflt ← match dfn with
+          | some dn => do
+            let some dc := env.find? dn | pure none
+            -- the default function's body at the parameters (`Point.y._default` is `0`)
+            let dv := dc.value?.map fun v =>
+              let b := (v.beta params).headBeta
+              -- Lean stores a default as `id v`
+              if b.isAppOfArity ``id 2 then b.appArg! else b
+            pure (← dv.mapM printedHere)
+          | none => pure none
+        let _ := self
+        return objOpt [("name", some (toJson (toString f))), ("type", some (← printedHere t)),
+          ("law", some (toJson law)), ("default", dflt),
+          ("from", src.bind fun s => if s == n then none else some (toJson (toString s)))]
+      fs := fs.push fj
+    let _ := si
+    return some (Json.mkObj [("fields", toJson fs),
+      ("parents", toJson (parents.map fun p => Json.mkObj [("structure", toJson (toString p.structName)),
+        ("projection", toJson (toString p.projFn)), ("subobject", toJson p.subobject)]))])
+
+/-- An instance: its class, the class applied as printed (what it is for), and the field
+values when its value is the class's constructor applied (each printed, with whether it is a
+proof). How it is given (fields, term, tactic, deriving) is read from the syntax. -/
+def instanceInfo (c : ConstantInfo) : MetaM (Option Json) := do
+  let env ← getEnv
+  forallTelescope c.type fun xs t => do
+    let some cls := t.getAppFn.constName? | return none
+    let target ← printedHere t
+    let mut fields : Option Json := none
+    if let some val := c.value? (allowOpaque := true) then
+      let body ← instantiateMVars (val.beta xs)
+      let body := body.headBeta
+      if let some (.ctorInfo cv) := (body.getAppFn.constName?.bind env.find?) then
+        if let some si := getStructureInfo? env cv.induct then
+          let args := body.getAppArgs.extract cv.numParams body.getAppNumArgs
+          let mut fj := #[]
+          for i in [:args.size] do
+            let nm := si.fieldNames[i]?.map toString |>.getD s!"#{i}"
+            let a := args[i]!
+            -- a value that is a whole instance of a parent class is a field too (`toX`)
+            fj := fj.push (Json.mkObj [("name", toJson nm), ("value", ← printedHere a)])
+          fields := some (toJson fj)
+    let _ := xs
+    return some (objOpt [("class", some (toJson (toString cls))), ("for", some target), ("fields", fields)])
+
+/-- The recursion of a definition: structural, well-founded, or none; the other declarations
+of its recursive block. -/
+def recursionInfo (n : Name) : MetaM (Option Json) := do
+  let env ← getEnv
+  if let some i := Elab.Structural.eqnInfoExt.find? env n then
+    return some (Json.mkObj [("kind", "structural"), ("block", toJson (i.declNames.map toString))])
+  if let some i := Elab.WF.eqnInfoExt.find? env n then
+    return some (Json.mkObj [("kind", "wellFounded"), ("block", toJson (i.declNames.map toString))])
+  return none
+
+/-- Nodes of the given kinds inside `[sb, eb)` of a command's syntax, outermost first. -/
+partial def nodesIn (stx : Syntax) (kinds : List Name) (sb eb : Nat) : Array Syntax :=
+  go stx #[]
+where
+  go (s : Syntax) (acc : Array Syntax) : Array Syntax :=
+    let inside := match s.getPos? (canonicalOnly := true), s.getTailPos? (canonicalOnly := true) with
+      | some p, some q => sb ≤ p.byteIdx && q.byteIdx ≤ eb
+      | _, _ => false
+    if inside && kinds.contains s.getKind then acc.push s
+    else s.getArgs.foldl (init := acc) fun acc c => go c acc
+
+/-- What a declaration's syntax says: the ranges of `termination_by` / `decreasing_by`; for a
+definition by cases, its alternatives in order (each pattern's range, the right side's range);
+how an instance is given. -/
+def declSyntaxInfo (fm : FileMap) (cmd : Syntax) (r : Range) : List (String × Option Json) :=
+  let one (k : Name) : Option Json :=
+    (nodesIn cmd [k] r.sb r.eb)[0]?.bind (stxRange? fm ·) |>.map toJson
+  let eqns := (nodesIn cmd [``Lean.Parser.Command.declValEqns] r.sb r.eb)[0]?
+  let alts : Option Json := eqns.map fun e =>
+    toJson <| (nodesIn e [``Lean.Parser.Term.matchAlt] r.sb r.eb).map fun a =>
+      -- matchAlt: "| " (term,*) |* " => " rhs
+      let pats := a[1].getSepArgs.flatMap fun grp => grp.getSepArgs
+      objOpt [("range", (stxRange? fm a).map toJson),
+              ("patterns", some (toJson (pats.filterMap (stxRange? fm ·)))),
+              ("rhs", (stxRange? fm a[3]).map toJson)]
+  let given : Option Json :=
+    if (nodesIn cmd [``Lean.Parser.Command.instance] r.sb r.eb).isEmpty then none
+    else if !(nodesIn cmd [``Lean.Parser.Command.whereStructInst] r.sb r.eb).isEmpty then some "fields"
+    else match (nodesIn cmd [``Lean.Parser.Command.declValSimple] r.sb r.eb)[0]? with
+      | some v => some (if v[1].getKind == ``Lean.Parser.Term.byTactic then "tactic" else "term")
+      | none => none
+  [("terminationBy", one ``Lean.Parser.Termination.terminationBy),
+   ("decreasingBy", one ``Lean.Parser.Termination.decreasingBy),
+   ("equations", alts), ("instanceGiven", given),
+   ("abbrev", if (nodesIn cmd [``Lean.Parser.Command.abbrev] r.sb r.eb).isEmpty then none else some (toJson true))]
+
 /-! ## `example`s
 
 An `example` adds nothing to the environment, so it is read from the info tree: the command's
@@ -3573,6 +4081,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let walkTrees := trees.filter fun t => selected (cmdRange? t)
   let (_, st) ← timed "walk" <| (walkTrees.forM (walk none {})).run { tagged }
   let tactics := markReaderLevel st.tactics
+  let (tactics, holes) := shapesOf fm st.identRes st.stepStx tactics
   -- links found by walking terms may name an fvar of an internal goal no step shows (a field
   -- `rcases … ⟨v, rfl⟩` substitutes away at once): drop those
   let shown : Std.HashSet String := st.goals.fold (init := {}) fun acc _ g => g.hyps.foldl (·.insert ·) acc
@@ -3710,9 +4219,12 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let mut decls := #[]
   -- the constants table, plus an entry for every axiom a declaration's tower reaches
   let mut constsOut := st.consts
-  let cmdCtxs : Array (Option Range × CommandContextInfo) := trees.filterMap fun
-    | .context (.commandCtx cci) (.node i _) => some (stxRange? fm i.stx, cci)
+  let cmdCtxs : Array (Option Range × CommandContextInfo × Syntax) := trees.filterMap fun
+    | .context (.commandCtx cci) (.node i _) => some (stxRange? fm i.stx, cci, i.stx)
     | _ => none
+  let allLocal ← finalEnv.getLocalConstantInfos
+  let mut generatedBy : Std.HashMap String String := {}
+  let mut generatedOf : Std.HashMap String (Array String) := {}
   for ac in ← finalEnv.getLocalConstantInfos do
     let c := ac.toConstantInfo
     -- in a `module` file declarations are private unless marked `public`, so their names carry
@@ -3721,9 +4233,10 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       continue
     let some r ← declRange? finalEnv path fm c.name | continue
     unless selected (some r) do continue
-    let cci := (cmdCtxs.find? fun (cr, _) => match cr with
+    let cmd? := cmdCtxs.find? fun (cr, _) => match cr with
       | some cr => cr.sb ≤ r.sb && r.eb ≤ cr.eb
-      | none => false).map (·.2)
+      | none => false
+    let cci := cmd?.map (·.2.1)
     let ci : ContextInfo := match cci with
       | some cci => { cci with env := finalEnv, mctx := {} }
       | none => { env := finalEnv, fileMap := fm, options := opts, currNamespace := .anonymous
@@ -3743,8 +4256,62 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
         unless constsOut.contains an do
           if let some info ← ci.runMetaM {} (try some <$> constInfoOf an.toName catch _ => pure none) then
             constsOut := constsOut.insert an info
+    -- Lean that is not a proof
+    let mut info : List (String × Option Json) := []
+    if let some (_, _, cstx) := cmd? then info := info ++ declSyntaxInfo fm cstx r
+    let sem ← ci.runMetaM {} do
+      let mut fs : List (String × Option Json) := []
+      if let .inductInfo v := c then
+        fs := fs ++ [("inductive", some (← inductiveInfo v)), ("structure", ← structureInfo c.name)]
+      if Meta.isInstanceCore finalEnv c.name then fs := fs ++ [("instance", ← instanceInfo c)]
+      if let .defnInfo _ := c then fs := fs ++ [("recursion", ← recursionInfo c.name)]
+      return fs
+    info := info ++ sem
+    -- a `notation`, `infix`, `macro`, `syntax` command: its parser is a definition
+    if c.type.isConstOf ``Lean.ParserDescr || c.type.isConstOf ``Lean.TrailingParserDescr then
+      info := info ++ [("syntaxCommand", cmd?.map fun (_, _, cs) => toJson (toString cs.getKind))]
+    -- what Lean made for an inductive type: the local constants (auxiliary ones included)
+    -- declared at the type's command, other than the type and its constructors
+    if let (.inductInfo v, some (some cr, _, _)) := (c, cmd?) then
+      let mut gen := #[]
+      for ac in allLocal do
+        let g := ac.toConstantInfo.name
+        if g == c.name || v.ctors.contains g then continue
+        let inCmd ← match ← declRange? finalEnv path fm g with
+          | some gr => pure (cr.sb ≤ gr.sb && gr.eb ≤ cr.eb && !(isStructure finalEnv g || (finalEnv.find? g matches some (.inductInfo _))))
+          | none => pure (c.name.isPrefixOf g)
+        if inCmd then gen := gen.push (toString g)
+      gen := gen.qsort (· < ·)
+      for g in gen do generatedBy := generatedBy.insert g (toString c.name)
+      generatedOf := generatedOf.insert (toString c.name) gen
+    -- parameters: in the opening goal (the first `by` block inside the declaration), the
+    -- locals that are the constant's leading binders, in order, and those only in scope
+    let opening? := tactics.find? fun (t : TacticStep) => t.kind == "Lean.Parser.Term.byTactic" &&
+      t.range.any (fun tr => r.sb ≤ tr.sb && tr.eb ≤ r.eb)
+    let ownBody := !(c matches .inductInfo _ || c matches .ctorInfo _ || c matches .recInfo _)
+    if let some g := (if ownBody then opening? else none).bind (·.goalsBefore[0]?) |>.bind (st.goals[·]?) then
+      let rec bnames (e : Expr) (acc : Array String) : Array String := match e with
+        | .forallE n _ b _ => bnames b (acc.push (toString n.eraseMacroScopes))
+        | _ => acc
+      let bs := bnames c.type #[]
+      let mut j := 0
+      let mut ps := #[]
+      let mut sc := #[]
+      for f in g.hyps do
+        let some h := st.hyps[f]? | continue
+        let un := (h.userName.replace "✝" "")
+        if !h.isAuxDecl && j < bs.size && (bs[j]! == un || h.inaccessible) then
+          ps := ps.push f; j := j + 1
+        else sc := sc.push f
+      info := info ++ [("parameters", some (Json.mkObj [("goal", toJson (opening?.bind (·.goalsBefore[0]?))),
+        ("parameters", toJson ps), ("inScopeOnly", toJson sc)]))]
+    let calls := st.recCalls.filterMap fun (b, j) => if r.sb ≤ b && b < r.eb then some j else none
+    if !calls.isEmpty && (c matches .defnInfo _ || c matches .thmInfo _) then
+      info := info ++ [("recursiveCalls", some (toJson calls))]
+    let info? := if info.all (·.2.isNone) then none else some (objOpt info)
     let sortNames (ns : Array Name) := ns.map toString |>.qsort (· < ·)
     decls := decls.push {
+      info?
       name := toString c.name, kind := declKind finalEnv c, range := some r, type := ty
       -- `allowOpaque`: without it `value?` returns none for theorems
       valueConstants := sortNames (← expandAuxIn finalEnv ((c.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[]))
@@ -3755,6 +4322,19 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       namedConstants := (st.namedAt.filterMap fun (b, n) =>
           if r.sb ≤ b && b < r.eb && n != toString c.name then some n else none)
         |>.toList.eraseDups.toArray.qsort (· < ·) : Decl }
+  decls := decls.map fun (x : Decl) =>
+    let x := { x with generatedBy? := generatedBy[x.name]? }
+    -- a generated declaration has no opening goal of its own; a generated instance is derived
+    let x := if x.generatedBy?.isNone then x else
+      { x with info? := x.info?.map fun j => match j with
+          | .obj kvs =>
+            let j := Json.obj (kvs.erase "parameters")
+            if x.kind == "instance" then j.setObjVal! "instanceGiven" (toJson "deriving") else j
+          | j => j }
+    match generatedOf[x.name]?, x.info? with
+    | some gen, some j => { x with info? := some (j.setObjVal! "generated"
+        (Json.mkObj [("count", toJson gen.size), ("names", toJson gen)])) }
+    | _, _ => x
   for t in walkTrees do
     if let some (r, ty, tt, skel, vc, tc, so, ip) ← (try exampleOf fm t catch _ => pure none) then
       let sortNames (ns : Array Name) := ns.map toString |>.qsort (· < ·)
@@ -3798,7 +4378,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     ("goals", tableJson st.goals), ("hyps", tableJson st.hyps), ("constants", tableJson constsOut),
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies), ("props", toJson st.props),
-    ("tacticSteps", toJson tactics), ("termSteps", toJson terms),
+    ("tacticSteps", toJson tactics), ("termSteps", toJson terms), ("holes", toJson holes),
     ("tactics", tacTable), ("syntaxDocs", synTable)]
     let r := render fields
     IO.FS.writeFile "/dev/null" (toString r.length)

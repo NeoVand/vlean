@@ -20,7 +20,7 @@
 </script>
 
 <script lang="ts">
-	import type { Ring, StrandBase } from '#lib/derive/index.js';
+	import { WORDS, type Ring, type StrandBase } from '#lib/derive/index.js';
 	import { maybeReader } from './context';
 	import ThreadMark from './ThreadMark.svelte';
 
@@ -93,10 +93,31 @@
 	}
 </script>
 
+<!--
+	A row that uses the fact more than once: the count is given on pointing, not
+	drawn (at 9 px on the lines it could not be read; nothing is drawn smaller
+	than the smallest text, 11 px).
+-->
 {#snippet ring(g: Ring, x: number, ry: number, lit: boolean)}
-	<ThreadMark kind={g.inTerm ? (g.named ? 'use' : 'silent') : 'mention'} {x} y={ry} {lit} {pitch} />
 	{#if g.count > 1}
-		<text class="count" x={x + 4} y={ry - 3}>{g.count}</text>
+		<g>
+			<title>{WORDS.usedTimes(g.count)}</title>
+			<ThreadMark
+				kind={g.inTerm ? (g.named ? 'use' : 'silent') : 'mention'}
+				{x}
+				y={ry}
+				{lit}
+				{pitch}
+			/>
+		</g>
+	{:else}
+		<ThreadMark
+			kind={g.inTerm ? (g.named ? 'use' : 'silent') : 'mention'}
+			{x}
+			y={ry}
+			{lit}
+			{pitch}
+		/>
 	{/if}
 {/snippet}
 
@@ -220,14 +241,6 @@
 	}
 	.unused .line {
 		stroke-dasharray: 2 2.5;
-	}
-	.count {
-		font-family: var(--sans);
-		font-size: 9px;
-		fill: currentColor;
-		paint-order: stroke;
-		stroke: var(--paper);
-		stroke-width: 3px;
 	}
 	.hit {
 		stroke: transparent;

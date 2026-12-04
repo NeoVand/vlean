@@ -43,7 +43,6 @@
 		e.stopPropagation();
 		opened = new Set([...opened, key]);
 	}
-	const SPAN = 26;
 	const BAND = 24;
 	const RAIL = 46;
 	/** A label longer than this (code points) is cut in the middle. */
@@ -51,6 +50,13 @@
 	/** A label is a formula box, a tag a tag: their heights (polish.md, the kinds). */
 	const LABEL_H = 37;
 	const TAG_H = 22;
+	/**
+	 * A span's line runs under its tag, never through it (defect 48): the tag on
+	 * top, its line 6 px below. One span's height was 26 with the line at 15,
+	 * across the tag; now 36 with the line at 28.
+	 */
+	const SPAN_LINE = TAG_H + 6;
+	const SPAN = SPAN_LINE + 8;
 
 	const spans = $derived(axis.spans);
 	const above = $derived(axis.bands.filter((b) => b.above));
@@ -299,7 +305,7 @@
 			{/each}
 		{/each}
 		{#each spans as s, i (i)}
-			{@const y = spanTop + i * SPAN + 15}
+			{@const y = spanTop + i * SPAN + SPAN_LINE}
 			{@const x1 = s.lo ? xOf(s.lo) : 0.5}
 			{@const x2 = s.hi ? xOf(s.hi) : 94}
 			<line

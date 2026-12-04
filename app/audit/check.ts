@@ -21,7 +21,14 @@ export type Rule =
 	| 'broken name'
 	| 'split unit'
 	| 'sign ends line'
-	| 'connecting word ends line';
+	| 'connecting word ends line'
+	| 'empty line'
+	| 'bracket alone'
+	| 'no indent'
+	| 'label alone'
+	| 'tick alone'
+	| 'too small'
+	| 'mark on border';
 
 export interface Violation {
 	rule: Rule;
@@ -120,6 +127,17 @@ export function check(m: PageMeasure): Violation[] {
 			text: u,
 			detail: 'goes with what it introduces'
 		});
+	const lines: [Rule, string[], string][] = [
+		['empty line', m.lines.emptyLine, 'no empty line inside a formula (rule 10)'],
+		['bracket alone', m.lines.bracketAlone, 'ends the last line of what it closes (rule 10)'],
+		['no indent', m.lines.noIndent, 'a continued line steps in by its level (rule 8)'],
+		['label alone', m.lines.labelAlone, 'the formula starts beside its label (rule 9)'],
+		['tick alone', m.lines.tickAlone, 'takes the last word with it (rule 11)'],
+		['too small', m.lines.tooSmall, 'nothing smaller than 11 px'],
+		['mark on border', m.lines.markOnBorder, 'a mark is beside a box or inside it']
+	];
+	for (const [rule, list, detail] of lines)
+		for (const t of list) out.push({ rule, sig: 'line', text: t, detail });
 	return out;
 }
 

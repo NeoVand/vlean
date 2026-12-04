@@ -48,7 +48,10 @@ python3 tools/check_links.py out/TacticHeavy.json           # do the ids link up
 Environment: `VLEAN_PROFILE=1` prints where the time went (and the peak of our own memory);
 `VLEAN_NOCACHE=1` turns off the print caches (slower; used to check what caching changes);
 `VLEAN_ELIM_LOG=<file>` appends why a step has no `elim`, and per `slotsFrom: target` case
-whether its goal matched.
+whether its goal matched; `VLEAN_INFOVIEW_CHECK=1` compares every stored goal with the
+infoview's (see "One printer"); `VLEAN_EXTRACT_BIN=<path>` makes `tools/gallery.py` run that
+binary (through `lake env`) instead of `lake exe extract`, so that editing `Extract.lean`
+during a long run does not rebuild it halfway.
 
 ## Files
 
@@ -60,6 +63,7 @@ whether its goal matched.
 | `Bench/Euclid.lean` | Mathlib's `Nat.exists_infinite_primes` (term mode) plus its tactic-mode corollary, verbatim |
 | `Bench/TacticHeavy.lean` | Mathlib's Schröder-Bernstein proof (`schroeder_bernstein_of_rel`), verbatim |
 | `Bench/AIGenerated.lean` | DeepSeek-Prover-V2's proof of miniF2F `induction_sumkexp3eqsumksq` (sum of cubes) |
+| `Bench/Kinds.lean` | Lean that is not a proof: one of each kind of declaration (original, round 8; see "Declarations that are not proofs") |
 | `Bench/Large.lean` | DeepSeek-Prover-V2's 2,108-line proof of miniF2F `aime_1984_p7`, verbatim (not in `Bench.lean`: it takes 75 s to compile; its JSON, 32 MB, is not in `out/`) |
 | `out/*.json` | extractor output per benchmark |
 | `out/Euclid.txt` | `tools/dump.py --terms --anatomy` rendering of `out/Euclid.json` |
@@ -77,10 +81,11 @@ refer to it by id. One table entry or array element per line.
 { schema: "vlean-spike/3", file, leanVersion,
   source        the whole input file; every `range` slices it (`source[sb:eb]` as UTF-8 bytes)
   selected?     the `--decl` names, if any
-  stats         counts (termsMismatched: renderings where the tagged printer, which the typed
-                spans index, printed differently from the plain one; then the tagged text is
-                given as targetTermsText / typeTermsText / valueTermsText. Seen only in Vitali:
-                96 cases, `IsClosed[inst] s` in plain printing, `IsClosed s` in the infoview)
+  stats         counts. termsMismatched is an assertion and is always 0: every stored
+                formula is the text of the tagged printer (`Widget.ppExprTagged`, the infoview's),
+                run in its own context with that context's local instances, and its `…Terms`
+                and `…Spans` index that same string (tools/check_links.py fails otherwise).
+                No `…TermsText` field is written any more
   declarations: [ { name, kind, range, type, valueConstants[], typeConstants[],
                     doc?, skeleton?, tower?, namedConstants[], sorry?, isProof } ]
                 isProof: the declaration's type is a proposition, so its value is a proof
@@ -181,11 +186,11 @@ Goal = { mvarId, caseTag?, type, hyps: [fvarId],
                   -- (in practice only the name: `n✝` once a later `n` shadows it)
          targetSpans?: [ { s, e, tag } ],    -- ppExprTagged: [s, e) codepoint offsets into
                                              -- `type`, tag = SubExpr.Pos of that subterm
-         targetTerms?: [ Term ], targetTermsText?,  -- what every printed piece of `type` is
+         targetTerms?: [ Term ],             -- what every printed piece of `type` is
          targetSkeleton?: Skeleton }         -- absent if the target is a single leaf
 Hyp  = { userName (as the infoview shows it, ✝ for inaccessible or shadowed), inaccessible,
          type, value? (let only), isProp, isInstImplicit, isImplementationDetail, isAuxDecl,
-         typeTerms?: [ Term ], valueTerms?: [ Term ], typeTermsText?, valueTermsText? }
+         typeTerms?: [ Term ], valueTerms?: [ Term ] }
 
 Term = { s, e, k, ref?, head?, type?, impl? }  -- one tagged piece of a printed formula, outer first;
          [s, e) codepoint offsets into the printed text. k:
@@ -206,6 +211,24 @@ Term = { s, e, k, ref?, head?, type?, impl? }  -- one tagged piece of a printed 
 
 Skeleton -- the logical shape of a proposition, read off the connectives Lean prints; leaves
          -- are printed text; no definition is unfolded
+         Since round 8 a skeleton is a view of the statement's one printed text (`type`): it is
+         read from the tagged print's positions, not printed again. Every node the print shows
+         has `range: [s, e)`, codepoint offsets into `type` (parentheses around the whole
+         node left out); a leaf's `text` is `type[s:e]` (kept for the readers of round 7).
+         Binder names are the printer's (`a_1 b_1` where it renames), so no `✝` appears that
+         the print lacks. A binder `type` (and `bound`) is `{ range, text }` into `type`, or,
+         when the print hides it (`∃ h, …` does not print `h`'s type), `{ text, terms }`
+         printed on its own in the printer's context at that binder. `nameShown: false` on
+         a binder whose name the node's print does not show (`[Fact p]`, `∃ (_ : a ∈ s)`).
+         Leaves are read in the print's order; a leaf whose position the printer gave to a
+         piece of text before the previous leaf (a notation's own binder) is not taken as its
+         print: it is `printed: false`, without a range.
+         `printed: false` marks a node whose connective the print does not show (`y ∉ s` is
+         `¬ (y ∈ s)`; a `∀`/`∃` the printer folded into other notation): that node keeps the
+         round 7 reading, has a range only if the subterm has one, and its leaves' texts are
+         printed on their own. The extractor prints how many nodes are so marked.
+         tools/check_links.py: leaves in order are substrings of `type` at their ranges, and
+         every binder name of a printed node occurs in `type` (unless `nameShown: false`).
   { k: "forall",  binders: [ { name, type, binder, prop, bound? } ], body }
   { k: "implies", premises: [ Skeleton ], body }     -- non-dependent propositional ∀
   { k: "exists",  binders: [ { name, type, prop, bound? } ], body }   -- nested ∃ merged
@@ -246,7 +269,19 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
   id, parentId, parentTacticId, depth, range, original, kind, elaborator
   goalsBefore[], goalsAfter[]   goal keys
   assigned[]      goalsBefore mvar ids assigned in the after-state (worked on)
-  dropped[]       goalsBefore ids missing from goalsAfter but still unassigned (focusing)
+  dropped[]       goalsBefore ids missing from goalsAfter but still unassigned (focusing:
+                  `case`, `·`, `on_goal`, … set goals aside; it is about goals, not hypotheses)
+  removed?[]      per goal after: { goal, from, fvars } -- the hypotheses (by id) the goal it
+                  comes from had and it no longer has. `from`: the same goal, or the goal before
+                  whose assignment contains it (`getMVars`). Implementation details left out;
+                  a hypothesis that `replaces` says was replaced by a new one is left out too
+  substituted?[]  { goal, fvar, by } | { goal, fvar, byWithheld } -- a variable the step's
+                  proof term substitutes away (`subst`, `rfl` patterns, `cases` on an equation):
+                  from every `Eq.rec` / `Eq.ndrec` (printed `h ▸ e`) whose equation has the
+                  variable alone on one side. `by` is the other side printed (with terms) in the
+                  goal after's context. Locals that `revert`/`intro` inside the step remade are
+                  traced back through the delayed assignments that link them. Withheld when the
+                  term still mentions a local that goal does not have
   produced[]      goalsAfter ids not in goalsBefore
   anatomy[]       one anatomy index per assigned goal
   replaces[]      [ { newFVar, oldFVar, basis, heuristic } ]   see below
@@ -413,7 +448,11 @@ Elim -- an eliminator applied, read from the proof term Lean built (the eliminat
   using          a `using` clause is written (outside the alternatives)
   recursive      some case grants an induction hypothesis
   targets[]      per target, in the eliminator's order: { fvar? (a variable: into hyps), text,
-                 isProof }
+                 isProof, terms?, equation? }. `cases h : e`: Lean generalizes `e` to a new
+                 variable `x` with `h : e = x` and takes `x` apart; the target is then `e`
+                 (text and terms, printed in the goal before) with `equation: "h"`, read from
+                 the hypothesis `h : e = x` of a goal in the step's context. No slots anywhere
+                 in such an elim (slotsFrom `none`): the claim does not mention `x`
   generalizing[] the arguments past the eliminator's own (Lean reverts them into the motive and
                  re-introduces them in each case) that are variables: written `generalizing`
                  and those Lean added (hypotheses depending on a target)
@@ -452,12 +491,20 @@ Elim -- an eliminator applied, read from the proof term Lean built (the eliminat
                  not the motive's body at the case's values (Lean cleaned it up in the step).
                  slotsFrom `target`: present only when the case goal is exactly the claim before
                  with the variable replaced by the case's value (instantiated, metadata
-                 dropped, compared as expressions), at the same positions. Hypotheses that
-                 mention the variable are rewritten by `cases` too; their places are not marked
+                 dropped, compared as expressions), at the same positions
+    rewritten?[] slotsFrom `target` only: the hypotheses `cases` rewrote. For each hypothesis
+                 of the goal before that mentions the variable: { fvar (its id in the case),
+                 from (its id before), slots, slotsHidden }, the case's hypothesis of the same
+                 name whose type is exactly the type before with the variable replaced by the
+                 case's value (same comparison as for the goal); slots into its printed type
+                 (the hyps table's `type`) by the same rule
+    rewrittenWithheld?  how many such hypotheses failed the rule (or have no namesake in the
+                 case); nothing is given for them
     replacedInStep?  how many of the case's variables Lean replaced in the step itself (they
                  are left out of fields and hypotheses)
   No `elim`: an `rcases` on a proof or a single-constructor value; a target that is a variable
-  the step introduces itself (`cases h : e`); no eliminator found in the term.
+  the step introduces itself with no equation `h : e = x` to read it from; no eliminator found
+  in the term.
 
 Diff = { before: [GoalDiff], after: [GoalDiff] }   -- the infoview's own goal diff
 GoalDiff = { mvarId, inserted?, removed?, type, spans: [{s, e, tag}],
@@ -563,6 +610,141 @@ Ids: `mvarId` and `fvarId` are Lean's internal unique names (`_uniq.N`). They ar
 deterministic for a given file and toolchain (two runs give byte-identical JSON), not stable
 across edits or Lean versions.
 
+## Declarations that are not proofs (round 8)
+
+`Bench/Kinds.lean` (original, MIT) has one of each kind: a structural function by cases, one
+with `termination_by` / `decreasing_by`, a one-expression `def`, an `abbrev`, an inductive with
+a recursive argument, one with its own notation, a structure with data, a law, a default and
+`extends`, a class with an instance by fields, an instance by a term, a `deriving` clause, a
+`mutual` pair, a `where` helper, theorems by `rw` with equations and by equations, two
+`example`s, a `notation` line and a `macro`. tools/check_links.py has named cases for each.
+
+What was there already (round 7):
+
+- a definition by cases is a `match` term step (Lean elaborates `| 0 => … | n + 1 => …` as
+  `fun x => match x with …`): `destructure.alternatives` in order, each with its pattern
+  ranges, the variables it introduces (`introduced`, ids into `hyps`), its right side's
+  range and step;
+- `declarations[].kind` (`def`, `structure`, `instance`, `inductive`, `constructor`,
+  `recursor`, …; an `abbrev` is a `def`, a class a `structure`), `type`, `isProof`;
+- the constructors, recursors and projections as declarations of their own;
+- the opening goal's hypotheses carry `isAuxDecl` (the recursive self-reference).
+
+Added, under `declarations[].info` (absent when there is nothing to say):
+
+```text
+equations[]       a definition by cases: { range, patterns: [range], rhs: range } in order
+                  (from the syntax; the `match` term step has the rest)
+recursion?        { kind: structural | wellFounded, block: [names] } from Lean's equation info
+                  (`Structural.eqnInfoExt`, `WF.eqnInfoExt`); block: the mutual block or the
+                  function alone. Absent: not recursive (a `def` by one expression)
+recursiveCalls[]  { range, callee, args: [printed, with terms] }: every application, written in
+                  the source, whose head is the auxiliary local standing for a function of the
+                  block (`isAuxDecl`): `sumTo n`, `isOdd n`, `go k (acc + (k + 1) ^ 2)`
+terminationBy?, decreasingBy?   ranges of those clauses
+abbrev?           true for `abbrev`
+syntaxCommand?    the parser of a `notation`, `infix` (`mixfix`), `macro`, `syntax` command is a
+                  definition; this names the command kind
+inductive?        { constructors: [ { name, args: [ { name? (only where the source writes
+                  one: Lean's names for unnamed arguments carry macro scopes), type (printed,
+                  terms), binder, recursive (its type ends in a type of the block) } ],
+                  applied: the constructor applied to its parameters and arguments, as Lean
+                  prints it (`left.node value right`, `{ x := x, y := y }`, `Le3.step a✝`) } ],
+                  numParams, numIndices, recursive, mutual, isStructure, isClass }
+structure?        { fields: [ { name, type (at a variable `self`), law (a proposition),
+                  default? (the default's value, printed: Lean stores it as `id v`, shown `v`;
+                  inherited from a parent without parameters), from? (the parent it comes from) } ],
+                  parents: [ { structure, projection, subobject } ] }
+instance?         { class, for: the class applied, printed (`Size ℕ`), fields?: [ { name,
+                  value (printed, terms, isProof) } ] when the value is the class's constructor
+                  applied }
+instanceGiven?    fields (`where`), term (`:= ⟨…⟩`), tactic (`:= by …`), deriving (made by a
+                  `deriving` clause)
+generated?        on an inductive type: { count, names } -- the local constants Lean made at its
+                  command (auxiliary ones included: `rec`, `casesOn`, `below`, `brecOn`,
+                  `noConfusion`, `injEq`, `sizeOf_spec`, the projections, the derived
+                  instances). declarations[].generatedBy names the type on every one of them
+                  listed in `declarations`
+parameters?       { goal, parameters: [fvar], inScopeOnly: [fvar] }: in the opening goal (the
+                  first `by` block inside the declaration), the hypotheses that are the
+                  constant's leading binders, in order (matched by name), and the others: the
+                  auxiliary self-reference of a recursive theorem, the pattern variables of an
+                  alternative. Not for generated declarations
+```
+
+`match` term steps add `printedPatterns` per alternative: each pattern as Lean elaborated it,
+printed in its own context with terms (`0`, `n.succ` for `n + 1`), or null where no term
+node covers it (a variable pattern: see `introduced`).
+
+A rewrite rule naming a definition (`rw [sumTo]`) adds `rule.equations`: the equation lemmas
+its proof term uses (`Kinds.sumTo.eq_2`). Lean's records tell this exactly: `rw` with a
+definition name rewrites with the definition's equation lemmas, and the one that applied is
+in the term.
+
+What Lean does not tell, or we did not take: the pattern of an alternative as a formula
+when it is a bare variable (it is a binder); default values of a parent with parameters;
+`partial`/`unsafe` definitions as such (no equation info; `recursion` is absent);
+which equation an `unfold` or `simp [f]` used is not read (only `rw` rules).
+
+## Shapes (round 8)
+
+For the reader's runs ("188 claims of one shape"): whether two steps are of one shape is
+read from Lean's syntax and Lean's resolution of names, not from the text.
+
+```text
+TacticStep.shape?          sequence items (isSeqItem): a 12-hex-digit key of the step's syntax
+                           tree as written, with holes
+TacticStep.alternatives?   [ { group, range, shape } ]  sibling alternatives inside the step's
+                           own syntax (nested tactic blocks left out). group:
+                           inductionAlt  `| succ n ih => …` of induction / cases / induction'
+                           matchAlt      `| p => …` of match (tactic or term inside the step)
+                           rcasesAlt     `p | q` of an rcases / obtain / rintro pattern
+holes: [ { s, e, k, fvar? } ]   once per file, sorted by position; [s, e) UTF-8 bytes of
+                           `source`; k: number | local | new; fvar: the local's id (for
+                           local and new, as the info tree gives it). A step's holes are the
+                           holes inside its range, in order.
+```
+
+The tree is serialised with node kinds and atoms (keywords, punctuation, `←`, `⊢`) verbatim,
+whitespace and comments left out, and:
+
+- a number literal (`num`) or decimal literal (`scientific`) is a hole `number`;
+- an identifier the elaborator read as a local in scope (a `TermInfo` whose expression is that
+  local, not a binder) is a hole `local`, with the local's id;
+- an identifier the elaborator read as a binder it made (`TermInfo.isBinder`: `intro x`,
+  `obtain ⟨x, hx⟩`, `have h : …`, `fun x =>`, `| succ n ih`) is a hole `new`, with its id;
+- an identifier read as a constant is that constant's full name (`Nat.succ_le_of_lt` for
+  `succ_le_of_lt` under `open Nat`); two steps naming different lemmas differ;
+- any other identifier stays as written.
+
+Where one range is read several times (a step under `<;>` runs on several goals), the first
+reading in the info tree is used. Two consecutive siblings with equal keys have the same holes
+in the same order, since the kind of every hole is part of the key (tools/check_links.py
+tests it for every pair of neighbours).
+
+Edge cases, as decided:
+
+- `this`: an identifier like any other. Where it is read as a local it is a `local` hole;
+  `have : p` writes no name, so it has no hole.
+- `h.1`, `h.symm`: `h` is the hole (Lean reads the prefix `h` as the local; the info tree has
+  a node for it); `.symm` stays as written, and so does `.1` (a field index, not a number).
+  A dotted name whose first part is a constant (`Nat.succ_le.mpr`) is the constant's full
+  name followed by the rest as written.
+- `at h ⊢`: `h` is a `local` hole, `⊢` an atom.
+- `simp [foo, h]`: `foo` is its full name, `h` a `local` hole.
+- `‹p›`: the brackets are atoms; the type inside is serialised like any term (its locals and
+  numbers are holes). The hypothesis it finds is not written, so it is not a hole.
+- anonymous-constructor patterns `⟨x, hx⟩`: each name is a `new` hole where the info tree
+  records it as a binder; `_` and `-` are atoms; `rfl` in a pattern is as written.
+- negative and decimal numbers: `-3` is the atom `-` and a number hole `3`; `2.5` is one
+  number hole; `(2 : ℝ)` is a number hole inside a type ascription.
+- a local that shadows a constant: what Lean read wins, so it is a `local` hole.
+- an identifier resolved to nothing (a case tag in `case succ`, an option or attribute
+  name): as written. The alternative's name in `| succ n ih` is never a hole (it is the
+  constant if the info tree resolves it, else as written); `n` and `ih` are `new` holes.
+- universe names (`Sort u`, `.{u}`) are level syntax, as written. Auto-bound implicits occur
+  in signatures, not in steps; where the elaborator reads one as a local it is a hole.
+
 ## Measurements (this container: 4 cores, 15 GB RAM)
 
 Setup, tested with an empty `HOME` (no elan, no toolchain, no Mathlib cache) on a copy of
@@ -612,8 +794,8 @@ distinct key: the instantiated expressions with binder names compared exactly, t
 names in the context, the types of the locals mentioned, the open metavariables with their
 names and whether those names are still theirs, and the options. Bertrand now spends 5.8 s
 in the walk. `VLEAN_NOCACHE=1` turns the caches off; the output is byte-identical with and
-without them on Euclid, TacticHeavy, AIGenerated, Bertrand and Sensitivity. Not on Vitali
-(found in round 7): see the local instances below.
+without them on the gallery, the book and the three benchmarks (round 8; Vitali differed in
+round 7, see "One printer" below).
 
 One meaning change came with the caches: anatomy `size` used to count heap objects
 (`numObjs`), which depends on how a term happens to be shared in memory, so a cached term
@@ -639,23 +821,54 @@ from 578 s to 233 s:
   names, types and values of the locals the printer can reach from them (transitively, since
   the tagged printer prints inferred types); the types of their open metavariables; the
   local instances in scope; and the context's other names only when a binder could clash
-  with one (`binderClash`: the printer renames a binder only then). The first cache still
-  decides which rendering a hypothesis gets, so the output is what it was (`termsMismatched`
-  counts a reused rendering as the printing it replaces).
+  with one (`binderClash`: the printer renames a binder only then). Since round 8 it is the
+  only hypothesis cache.
 - Lean's diff rendered every hypothesis of every goal interactively. `goalToInteractiveCached`
   is `Widget.goalToInteractive` line for line, with each hypothesis bundle printed once per
   exact key (96 s to 10 s).
 
-`VLEAN_KEY=old` turns the second cache and the bundle cache off (to compare). What remains on
-the machine proof: Lean's elaboration (90 s), goal keys (24 s), anatomy (33 s), printing
-(33 s). Peak memory of our own (anonymous pages, `VLEAN_PROFILE`) went from 2.3 GB to 1.5 GB.
+Round 8 (one printer, exact keys, shapes, the new declaration data): the machine proof takes
+200 to 228 s (wall, `VLEAN_PROFILE`), the gallery 168 to 205 s, the book 183 s, on a machine
+shared with other work. What remains on the machine proof: Lean's elaboration (90 s), goal keys (24 s), anatomy
+(33 s), printing (33 s). Peak memory of our own (anonymous pages, `VLEAN_PROFILE`) went from
+2.3 GB to 1.5 GB.
 
-The first cache is not exact: it leaves out the local instances, and a term step's context
-has none (`TermInfo` keeps only the `LocalContext`; Lean's own term goal view prints without
-them), while a goal's has its own. A hypothesis printed first in a term step and then shown in
-a goal keeps the term step's rendering, and the other way round. Only the tagged printer reads
-local instances (the plain `ppExpr` never does), so this shows only in `typeTerms` and in
-`termsMismatched`: Mathlib's `IsClosed[t]` annotations on Vitali. Kept as it was in round 7.
+### One printer (round 8)
+
+Every printed string in the data is the text of the tagged printer (`Widget.ppExprTagged`,
+what the infoview runs), in the context it belongs to, with that context's local instances.
+The plain `ppExpr` is not used for anything stored. Only the tagged printer reads local
+instances: Mathlib's `IsClosed[t] s` (plain, an instance annotation the plain printer adds
+because it cannot see that `t` is the instance in scope) prints `IsClosed s` now, as in the
+infoview.
+
+Local instances. A goal carries the ones Lean had (`MetavarDecl.localInstances`). A term
+step's context does not: `TermInfo` keeps only the `LocalContext`. Lean itself adds a local
+to the local instances exactly when it is created with a type for which `isClass?` holds
+(`withNewLocalInstances`, `mkFreshExprMVarAt` copy that list); the extractor rebuilds the list
+the same way, in context order (`localInstancesOf`). That is a reconstruction, not a record.
+It is checked where a record exists: with `VLEAN_INFOVIEW_CHECK=1` every goal's recorded
+local instances are compared with the reconstruction from its own context. Vitali, Bertrand
+and Sensitivity: no goal differs (counts in the round 8 report). A term step whose real
+instances differ from that rule (a local added with `withLCtx` and a hand-made instance list,
+which no elaborator in our corpora does) would not be detected.
+
+Caches. There is one exact key per print (`PPKey`, `HypKey`, the interactive bundle key):
+the expression; the displayed names, types and values of the locals the printer can reach
+from it (with whether a later local of the context has the same name: the printer then shows
+`m✝`, as under a `fun m =>` an anatomy entered; before round 8 that was missing, and four
+files differed with caches off: four-squares, IMO 1988 Q6 and both MIL primes files); the types of its open metavariables and their names; the local instances in scope
+(`instsKey`); the options, the current namespace and the open namespaces (`printOptsKey`:
+whether a constant prints `instPreorder` or `Real.instPreorder` depends on them; before round 8
+a print made under one `open` was reused under another); the context's other names only when
+a binder could clash (`binderClash`). The old cache keyed by the whole context's names and not the local
+instances is gone. `VLEAN_NOCACHE=1` switches all caches off; the output is byte-identical
+with caches on and off on the gallery, the book and the three benchmarks (round 8).
+
+`VLEAN_INFOVIEW_CHECK=1`: for every goal, the stored target text and every stored hypothesis
+type and value equal `Widget.goalToInteractive` with tags stripped. The one difference
+expected: the infoview hides a long let-value as `⋯` (`ppGoal.shouldShowLetValue`), the data
+keeps the value; those are counted apart. A summary line goes to stderr.
 
 ## What the InfoTree looks like (short version)
 

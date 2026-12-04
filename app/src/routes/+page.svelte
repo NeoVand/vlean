@@ -670,7 +670,8 @@ lake exe extract Path/To/File.lean out/File.json</code
 	}
 	.drop code {
 		font-family: var(--mono);
-		font-size: 0.85em;
+		/* at least 11px (was 0.85em alone, 10.9px): nothing drawn smaller (defect 50) */
+		font-size: max(0.85em, 11px);
 	}
 
 	.benchmarks {

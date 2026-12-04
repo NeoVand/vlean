@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hangOf, rootHang } from './hang';
+import { hangOf, rootHang } from './hang.svelte';
 
 describe('hang (rule 8: one step per level, at most three)', () => {
 	it('steps a relation and what is inside its right side', () => {
@@ -29,5 +29,19 @@ describe('hang (rule 8: one step per level, at most three)', () => {
 		// `h : …` beside its name: the statement's own `= …` one step in from its start
 		const body = hangOf(rootHang(true), false);
 		expect(body.hang).toEqual([1, 1]);
+	});
+	it('keeps a chain of one sign at one level', () => {
+		// ((a + b) + c) + d broken: every `+ …` at the same step
+		const root = rootHang(false);
+		const outer = hangOf(root, true, Infinity, '+');
+		const inner = hangOf(outer.at, true, Infinity, '+');
+		expect(inner.at.cont).toEqual(outer.at.cont);
+		const other = hangOf(outer.at, true, Infinity, '*');
+		expect(other.at.cont[1]).toBe(outer.at.cont[1] + 1);
+	});
+	it('gives a formula no step when its first part fills it', () => {
+		// `0 ≤ log 4 / 3`: the unit after `0 ` is nearly all of it; a step would squeeze it onto two lines
+		expect(rootHang(false, 0.75).base).toEqual([0, 0]);
+		expect(rootHang(false, 2.4).base).toEqual([0, 1]);
 	});
 });

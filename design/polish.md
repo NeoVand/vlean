@@ -432,3 +432,50 @@ The centring was tuned by hand against one engine's rounding of each face's
 measures. For 60 and 61 it has to stop depending on that: where the engine
 can trim a line of text to its capitals and its baseline, the padding alone
 centres it; today's offsets stay as the fallback. Then measure in all three.
+
+### Round 2, accepted (2026-12-04)
+
+Defects 22 to 35 and 42 to 53 are closed, except 46 (with 37: a typeset
+formula breaks by none of the rules). At 1440 px the measurement finds
+nothing in the plain faces. The browser suite stands at 78 of 84: the six
+that fail are the measurement itself, with the rules this round added, at
+390 px (eleven findings) and under Typeset (one at 1440, three at 390).
+They are listed here and are round 3's first work.
+
+Seen on the accepted build:
+
+62. The stage's gold label for a long expression is cut with a fade and
+    then wraps in ragged pieces (the machine proof, at the step chosen on
+    arrival: "(∑ x ∈ Finset.range", then "n,", then "x"). A label on the
+    stage is one line. Too long, it keeps its head and its end with an
+    ellipsis between, and the whole on pointing.
+63. A fact that breaks after its binder's head loses its hang when the
+    body nearly fills the line (the prime lemma of four squares, the row
+    "Obtain m a b c d": "¬(m_1 < p ∧ …" starts under "hmin" and reads as a
+    new fact; the same fact in the case below hangs as it should). Further
+    lines always hang from the formula's start. When room is short the
+    step shrinks or the body breaks inside; the hang is never dropped.
+64. A chain of one sign that Lean nests to the right and prints without
+    brackets ("A ∧ B ∧ C") steps down a level at every sign. It is one
+    chain and one level. Rule 8 counts levels on the printed form: what is
+    printed without brackets at one sign is one level.
+65. On a phone "⊢" stands alone on its line although the first line of the
+    formula fits beside it (the prime lemma, the row "Choose k").
+66. On a phone every level of nesting costs 22 px. A row six levels down
+    is 60 to 90 px wide and its formulas are towers one word wide. Under
+    600 px a level costs 12 px and the rails carry the depth. (What a
+    phone does with a proof twelve levels deep is a design still to make:
+    the ancestors as a strip, the subtree moved to the margin.)
+67. Under Typeset the highlight of a changed part lies on scattered
+    letters (the machine proof, "to show"). One region, as in plain.
+68. A move got slower: 36 to 50 ms on the Bertrand proof at the default
+    fold, 29 to 36 ms on the machine proof; the first drawing 20 % slower.
+    The widths that the hang needs are measured once for a formula at a
+    width, never on a move.
+69. Open, not decided: the author's words with TeX between dollar signs are
+    shown raw ("$\sum_{k=0}^{n-1}k^3 = …$" above the machine proof).
+
+The measurement as a gate: it fails on any finding that is not in a list
+of known ones kept beside it, and on any known one that is no longer found,
+so the list can only shrink. Each line of the list names its defect here.
+The reader is finished when the list is empty.

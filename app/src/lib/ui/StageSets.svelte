@@ -19,6 +19,7 @@
 	import { tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import Formula from './Formula.svelte';
+	import { emWidth } from './hang.svelte';
 	import { getReader } from './context';
 	import { lens } from './lens.svelte.js';
 
@@ -52,7 +53,14 @@
 	/** The gap the arrows run through: narrower on a phone. */
 	const GAP = $derived(Math.max(48, Math.min(96, room * 0.14)));
 	// two pixels short of the room: the strokes and rounding do not tip it into a scroll
-	const W = $derived(Math.max(W_MIN, Math.min(W_MAX, (room - 2 - (n - 1) * GAP) / n)));
+	const roomW = $derived((room - 2 - (n - 1) * GAP) / n);
+	/**
+	 * The width a shape needs for its regions' labels on one line each (measured
+	 * once drawn): a region is as wide as its label needs, up to the stage's
+	 * width; only then is the label shortened or broken (defect 49).
+	 */
+	let need = $state(0);
+	const W = $derived(Math.max(W_MIN, Math.min(roomW, Math.max(Math.min(W_MAX, roomW), need))));
 	const aboveArrows = $derived(sets.arrows.filter((a) => a.above));
 	const belowArrows = $derived(sets.arrows.filter((a) => !a.above));
 	const top = $derived(aboveArrows.length * LANE + (aboveArrows.length ? 10 : 4));
@@ -98,6 +106,7 @@
 			if (!live) return;
 			let tall = 0;
 			let changed = false;
+			let wants = 0;
 			for (const reg of node.querySelectorAll<HTMLElement>('.region')) {
 				const box = reg.getBoundingClientRect();
 				const cs = getComputedStyle(reg);
@@ -114,11 +123,27 @@
 				}
 				if (reg.classList.contains('half') || reg.classList.contains('whole')) {
 					const names = reg.querySelector<HTMLElement>('.names');
+					if (names) {
+						// each label on its own line, whole: its text, the label's box, the region's inset
+						const ns = getComputedStyle(names);
+						const size = parseFloat(ns.fontSize);
+						const box =
+							parseFloat(ns.paddingLeft) +
+							parseFloat(ns.paddingRight) +
+							parseFloat(ns.borderLeftWidth) +
+							parseFloat(ns.borderRightWidth);
+						let text = 0;
+						for (const nm of names.querySelectorAll<HTMLElement>('[data-fit]'))
+							text = Math.max(text, emWidth((nm.dataset.text ?? '') + ' = ') * size);
+						const one = text + box + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2;
+						wants = Math.max(wants, reg.classList.contains('half') ? 2 * one : one);
+					}
 					// the labels, the region's inset above and below, and a row for the dots under them
 					if (names) tall = Math.max(tall, names.offsetHeight + 16 + 30);
 				}
 			}
 			if (tall !== tallest) tallest = tall;
+			if (Math.ceil(wants) !== need) need = Math.ceil(wants);
 			let foot = FOOT;
 			for (const f of node.querySelectorAll<HTMLElement>('.foot'))
 				foot = Math.max(foot, f.offsetHeight + 2);

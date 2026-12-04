@@ -82,6 +82,23 @@ export interface PageMeasure {
 		/** Formulas drawn with no ranges from the data (the text-level fallback), by place. */
 		noRanges: Record<string, number>;
 	};
+	/** What round 2's build still got wrong (design/polish.md, defects 42 to 51). */
+	lines: {
+		/** Rule 10, defect 42: an empty line inside a formula. */
+		emptyLine: string[];
+		/** Rule 10, defect 43: a closing bracket alone on a line. */
+		bracketAlone: string[];
+		/** Rule 8, defect 44: a formula standing as a block, broken, every line at one place. */
+		noIndent: string[];
+		/** Rule 9, defect 45: a label (`⊢`, `h :`, a case's name) alone on its line. */
+		labelAlone: string[];
+		/** Rule 11, defect 47: the tick alone on its line. */
+		tickAlone: string[];
+		/** Defect 50: text drawn smaller than the smallest text (11 px). */
+		tooSmall: string[];
+		/** Defect 51: a mark on a box's border. */
+		markOnBorder: string[];
+	};
 }
 
 export function measurePage(): PageMeasure {
@@ -431,7 +448,12 @@ export function measurePage(): PageMeasure {
 	for (const u of document.querySelectorAll<HTMLElement>('.formula .u')) {
 		if (u.parentElement?.closest('.u') && lineCount(u.parentElement.closest('.u')!) < 2) continue;
 		if (lineCount(u) < 2) continue;
-		if (nowrapWidth(u) <= lineWidth(u))
+		// a statement beside its `h :` has the line less the name (rule 9)
+		const hd = u.parentElement?.matches('.headed')
+			? u.parentElement.querySelector(':scope > .hd')
+			: null;
+		const room = lineWidth(u) - (hd ? hd.getBoundingClientRect().width + 4 : 0);
+		if (nowrapWidth(u) <= room)
 			(lineWidth(u) < NARROW ? narrow : splitUnits).push(
 				`${(u.textContent ?? '').replace(/\s+/gu, ' ').trim().slice(0, 60)} @${Math.round(lineWidth(u))}px`
 			);
@@ -498,12 +520,133 @@ export function measurePage(): PageMeasure {
 		noRanges[place] = (noRanges[place] ?? 0) + 1;
 	}
 
+	// the lines of a block of text, from its words: top, bottom, left edge and text of each
+	type Band = { top: number; bottom: number; left: number; text: string };
+	const bandsOf = (el: Element): Band[] => {
+		const words: { t: string; r: DOMRect }[] = [];
+		const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+			if (n.parentElement?.closest('[role=tooltip]')) continue;
+			for (const m of (n.textContent ?? '').matchAll(/[^\s\u2060]+/gu)) {
+				const r = document.createRange();
+				r.setStart(n, m.index);
+				r.setEnd(n, m.index + m[0].length);
+				for (const x of r.getClientRects()) if (x.width > 0.5) words.push({ t: m[0], r: x });
+			}
+		}
+		words.sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left);
+		const out: Band[] = [];
+		for (const w of words) {
+			const b = out[out.length - 1];
+			const mid = (w.r.top + w.r.bottom) / 2;
+			if (b && mid > b.top && mid < b.bottom) {
+				b.left = Math.min(b.left, w.r.left);
+				b.text += ' ' + w.t;
+				b.bottom = Math.max(b.bottom, w.r.bottom);
+			} else out.push({ top: w.r.top, bottom: w.r.bottom, left: w.r.left, text: w.t });
+		}
+		return out;
+	};
+	const said = (el: Element, at = 50) =>
+		`${(el.textContent ?? '').replace(/\s+/gu, ' ').trim().slice(0, at)} @${Math.round(window.innerWidth)}`;
+	const emptyLine: string[] = [];
+	const bracketAlone: string[] = [];
+	const noIndent: string[] = [];
+	for (const f of document.querySelectorAll<HTMLElement>('.formula:not(.typeset, .clip)')) {
+		if (f.parentElement?.closest('.formula, .card, [role=tooltip]')) continue;
+		const bs = bandsOf(f);
+		if (bs.length < 2) continue;
+		const lh = parseFloat(getComputedStyle(f).lineHeight) || bs[0].bottom - bs[0].top;
+		for (let i = 0; i + 1 < bs.length; i++)
+			if (bs[i + 1].top - bs[i].bottom > 0.8 * lh) {
+				emptyLine.push(said(f));
+				break;
+			}
+		if (bs.some((b, i) => i > 0 && /^[)\]}⟩⌋⌉,;]+$/u.test(b.text.replace(/\s/gu, ''))))
+			bracketAlone.push(said(f));
+		if (
+			f.hasAttribute('data-block') &&
+			bs.length >= 3 &&
+			bs.every((b) => Math.abs(b.left - bs[0].left) < 1)
+		)
+			noIndent.push(said(f));
+	}
+	// a label and what it labels share their first line
+	const labelAlone: string[] = [];
+	for (const lab of document.querySelectorAll<HTMLElement>(
+		'.labelled > .turnstile, .formula .hd, .case-line > .case, .line.tagged > .case'
+	)) {
+		const box = lab.closest('.labelled, .headed, .case-line, .line')!;
+		const r = lab.getBoundingClientRect();
+		if (!r.width) continue;
+		const mid = (r.top + r.bottom) / 2;
+		const own = bandsOf(lab)
+			.map((b) => b.text)
+			.join(' ');
+		const band = bandsOf(box).find((b) => mid > b.top - 2 && mid < b.bottom + 2);
+		if (!band || band.text.trim() === own.trim())
+			(box.getBoundingClientRect().width < NARROW ? narrow : labelAlone).push(
+				`${own} | ${said(box, 40)}`
+			);
+	}
+	// the tick shares its line with words
+	const tickAlone: string[] = [];
+	for (const t of document.querySelectorAll<HTMLElement>('.line .closed')) {
+		const r = t.getBoundingClientRect();
+		if (!r.width) continue;
+		const mid = (r.top + r.bottom) / 2;
+		const line = t.closest('.line')!;
+		if (!bandsOf(line).some((b) => mid > b.top - 2 && mid < b.bottom + 2))
+			(line.getBoundingClientRect().width < NARROW ? narrow : tickAlone).push(said(line));
+	}
+	// nothing drawn smaller than 11 px (a script inside typeset mathematics is the type's own)
+	const tooSmall: string[] = [];
+	const seen = new Set<string>();
+	for (const el of document.querySelectorAll<Element>('body *')) {
+		if (el.closest('math, .sr-only, [hidden], .card, [role=tooltip]')) continue;
+		if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())) continue;
+		const cs = getComputedStyle(el);
+		const size = parseFloat(cs.fontSize);
+		if (size >= 10.95 || cs.visibility === 'hidden' || cs.display === 'none') continue;
+		const r = el.getBoundingClientRect();
+		if (!r.width || !r.height) continue;
+		const key = `${el.tagName.toLowerCase()}.${[...el.classList].filter((c) => !c.startsWith('svelte')).join('.')} ${size}px`;
+		if (!seen.has(key)) {
+			seen.add(key);
+			tooSmall.push(`${key} "${(el.textContent ?? '').trim().slice(0, 20)}"`);
+		}
+	}
+	// a mark (a fold triangle) beside a box or inside it, never on its border
+	const markOnBorder: string[] = [];
+	const bordered = out.filter((b) => b.border);
+	for (const fold of document.querySelectorAll<HTMLElement>('.fold')) {
+		const r = fold.querySelector('svg')?.getBoundingClientRect() ?? fold.getBoundingClientRect();
+		if (!r.width) continue;
+		// a fold partly under a panel that stays in view (the stage, sticky) is covered by it, not drawn on its border
+		const covered = [r.top + 1, r.bottom - 1].some((y) => {
+			if (y < 0 || y >= innerHeight) return false;
+			const hit = document.elementFromPoint((r.left + r.right) / 2, y);
+			return !!hit && !fold.contains(hit);
+		});
+		if (covered) continue;
+		const [left, right] = [r.left + scrollX, r.right + scrollX];
+		const [top, bottom] = [r.top + scrollY, r.bottom + scrollY];
+		for (const b of bordered) {
+			const x = b;
+			const overlaps = right > x.x && left < x.x + x.w && bottom > x.y && top < x.y + x.h;
+			const inside =
+				left >= x.x + 2 && right <= x.x + x.w - 2 && top >= x.y + 2 && bottom <= x.y + x.h - 2;
+			if (overlaps && !inside) markOnBorder.push(`fold on ${b.sig} "${b.text.slice(0, 30)}"`);
+		}
+	}
+
 	nowrapStyle.remove();
 	return {
 		boxes: out,
 		adjacent,
 		highlightReach,
 		brokenNames,
-		breaks: { splitUnits, signEnds, connectEnds, narrow, noRanges }
+		breaks: { splitUnits, signEnds, connectEnds, narrow, noRanges },
+		lines: { emptyLine, bracketAlone, noIndent, labelAlone, tickAlone, tooSmall, markOnBorder }
 	};
 }

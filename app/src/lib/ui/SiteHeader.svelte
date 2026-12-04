@@ -17,14 +17,17 @@
 
 <header class="site">
 	<a class="name" href={resolve('/')}>vlean</a>
+	<!-- each crumb with the slash before it: a line never ends with the slash (defect 52) -->
 	{#each crumbs as c, i (i)}
-		<span class="sep" aria-hidden="true">/</span>
-		{#if c.href}
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- callers pass hrefs built with resolve() -->
-			<a class={['crumb', c.mono && 'mono']} href={c.href}>{c.label}</a>
-		{:else}
-			<span class={['crumb', 'here', c.mono && 'mono']}>{c.label}</span>
-		{/if}
+		<span class="step">
+			<span class="sep" aria-hidden="true">/</span>
+			{#if c.href}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- callers pass hrefs built with resolve() -->
+				<a class={['crumb', c.mono && 'mono']} href={c.href}>{c.label}</a>
+			{:else}
+				<span class={['crumb', 'here', c.mono && 'mono']}>{c.label}</span>
+			{/if}
+		</span>
 	{/each}
 	<span class="acts">
 		{@render actions?.()}
@@ -53,6 +56,12 @@
 		text-decoration: none;
 		color: var(--ink);
 		letter-spacing: 0.01em;
+	}
+	.step {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-width: 0;
 	}
 	.sep {
 		color: var(--hairline-strong);

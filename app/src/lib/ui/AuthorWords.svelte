@@ -11,6 +11,7 @@
 	import Name from './Name.svelte';
 	import { getNames } from './context';
 	import { breakable } from './format';
+	import { WORDS } from '#lib/derive/index.js';
 
 	interface Props {
 		text: string;
@@ -24,6 +25,11 @@
 		namespaces?: string[];
 		/** Only the headings (the file's page in outline). */
 		headingsOnly?: boolean;
+		/**
+		 * A comment in a proof: the author's line breaks and indentation kept (it
+		 * may hold Lean); folded after four lines, with a way to see all of it.
+		 */
+		comment?: boolean;
 	}
 
 	let {
@@ -32,8 +38,18 @@
 		compact = false,
 		heading = false,
 		namespaces,
-		headingsOnly = false
+		headingsOnly = false,
+		comment = false
 	}: Props = $props();
+
+	/** Folded after four lines: whether there is more, and whether all of it is shown. */
+	let long = $state(false);
+	let all = $state(false);
+	function measure(node: HTMLElement) {
+		void text;
+		const lh = parseFloat(getComputedStyle(node).lineHeight);
+		long = node.scrollHeight > 4 * lh + 2;
+	}
 
 	const names = getNames();
 	const blocks = $derived(
@@ -68,8 +84,23 @@
 				{@render inl(x.kids)}
 			</strong>{/if}{/each}{/snippet}
 
-<div class={['words', compact && 'compact', heading && 'heading']}>
+<div class={['words', compact && 'compact', heading && 'heading', comment && 'comment']}>
 	{#if label && !compact}<div class="label">{label}</div>{/if}
+	{#if comment}
+		<div class={['body', long && !all && 'folded']} {@attach measure}>
+			{@render content()}
+		</div>
+		{#if long}
+			<button class="whole" aria-expanded={all} onclick={() => (all = !all)}>
+				{all ? WORDS.shortComment : WORDS.wholeComment}
+			</button>
+		{/if}
+	{:else}
+		{@render content()}
+	{/if}
+</div>
+
+{#snippet content()}
 	{#each blocks as b, i (i)}
 		{#if b.t === 'h'}
 			<div class="h h{Math.min(b.level, 3)}" role="heading" aria-level={Math.min(b.level + 2, 6)}>
@@ -91,7 +122,7 @@
 			<hr />
 		{/if}
 	{/each}
-</div>
+{/snippet}
 
 <style>
 	.words {
@@ -110,6 +141,32 @@
 		padding-left: 0.6rem;
 		font-size: 0.92rem;
 		line-height: 1.42;
+	}
+	/* a comment keeps its author's lines; past four, folded, its last line fading */
+	.comment p {
+		white-space: pre-wrap;
+	}
+	.body.folded {
+		max-height: 6em;
+		overflow: hidden;
+		mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5em), transparent);
+	}
+	/* a text button (polish.md, not a box) */
+	.whole {
+		margin-top: 0.15rem;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-2);
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+	.whole:hover {
+		color: var(--ink);
+		text-decoration-style: solid;
 	}
 	.label {
 		margin-bottom: 0.15rem;

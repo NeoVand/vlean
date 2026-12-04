@@ -18,7 +18,8 @@ test('Gauss: the calc is a block of rows, open, its signs in one column; a link 
 	await expect(links).toHaveCount(4);
 	// the first line is the first relation's left side, alone: the block's, not link 1's
 	const start = block.locator('.link-start');
-	await expect(start).toHaveText(/\(∑ i ∈ range n, i\) \* 2/);
+	// `∑ i` and `… * 2` are joined by no-break spaces where they may not break (\s matches both)
+	await expect(start).toHaveText(/\(∑\si\s∈\srange\sn,\si\)\s\*\s2/u);
 	await expect(links.first().locator('.link-start')).toHaveCount(0);
 	await links.first().locator('.link-rhs').click();
 	await expect(links.first()).toHaveAttribute('aria-selected', 'true');
@@ -78,18 +79,20 @@ test('Cantor reads as a proof: Suppose, Obtain, and the chain from the inside ou
 	await expect(rows.nth(1).locator('.code .handle')).toHaveText('hf');
 	// folded: the outermost lemma, then what is fed to it, then the disclosure
 	await expect(rows.nth(2).locator('.body > .line')).toHaveText(
-		/^\s*Contradiction\s+by\s+iff_not_self\s+from\s+a ∈ f a ↔ ¬a ∈ f a\s+3 lemmas\s*$/
+		// a word joiner keeps the tick with what comes last (rule 11); no-break spaces in the formula
+		/^\s*Contradiction\s+by\s+iff_not_self\s+from\s+a\s∈\sf\sa\s↔\s¬a\s∈\sf\sa\s+3\slemmas\u2060?\s*$/u
 	);
 	const toggle = rows.nth(2).locator('.chain-toggle');
 	await expect(toggle).toHaveText(/3 lemmas/);
 	await toggle.click();
 	const chain = rows.nth(2).locator('.nested');
 	await expect(chain).toContainText('written inline; read here from the inside out');
+	// no-break spaces where the formula may not break: \s matches them
 	await expect(chain.locator('.line')).toHaveText([
-		/^\s*ha\s+f a = \{a \| ¬a ∈ f a\}\s*$/,
-		/^\s*\(a ∈ f a\) = \(a ∈ \{a \| ¬a ∈ f a\}\)\s*$/,
-		/^\s*\(a ∈ f a\) = ¬a ∈ f a\s*$/,
-		/^\s*a ∈ f a ↔ ¬a ∈ f a\s*$/,
+		/^\s*ha\s+f\sa\s=\s\{a\s\|\s¬a\s∈\sf\sa\}\s*$/u,
+		/^\s*\(a\s∈\sf\sa\)\s=\s\(a\s∈\s\{a\s\|\s¬a\s∈\sf\sa\}\)\s*$/u,
+		/^\s*\(a\s∈\sf\sa\)\s=\s¬a\s∈\sf\sa\s*$/u,
+		/^\s*a\s∈\sf\sa\s↔\s¬a\s∈\sf\sa\s*$/u,
 		/^\s*False\s*$/
 	]);
 	// "accepted by Lean as" is the reason between two lines of the same size, not a note

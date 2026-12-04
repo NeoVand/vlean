@@ -264,6 +264,8 @@ test('a region’s label sits inside its region, the caption’s patch is the co
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/read/cantor/Function.cantor_surjective#L375.2');
 		await page.reload();
+		// the band drawn first (on a phone it opens folded): asked at once, the fold could be missed
+		await expect(page.locator('.stage-band .counts')).toBeVisible();
 		const u = page.getByRole('button', { name: 'Unfold the stage' });
 		if (await u.count()) await u.click();
 		const band = page.locator('.stage-band');

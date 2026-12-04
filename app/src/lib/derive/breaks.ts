@@ -24,10 +24,8 @@ export type BItem =
 	| { k: 'node'; n: PNode; kids: BItem[] }
 	/**
 	 * `head`: a name and its colon (`h :`), which what follows hangs from (rule 9).
-	 * `room`: characters of closing text written against the unit's end (`)`),
-	 * which must still fit on its last line (rule 10).
 	 */
-	| { k: 'unit'; items: BItem[]; head?: boolean; room?: number }
+	| { k: 'unit'; items: BItem[]; head?: boolean }
 	/** A sign and what it leads, up to its first word: no break between them. */
 	| { k: 'glue'; items: BItem[] };
 
@@ -276,6 +274,11 @@ function glued(g: El[], itemOf: (e: El) => BItem): BItem[] {
 	const out: BItem[] = [];
 	for (let j = 0; j < g.length; j++) {
 		const e = g[j];
+		// a power holds its base: no break before `^`
+		if (e.k === 'space' && g[j + 1]?.k === 'tok' && (g[j + 1] as { t: PText }).t.text === '^') {
+			out.push(item(e));
+			continue;
+		}
 		// not before a long name: `∈ Finset.range` wider than a narrow line would stick out of it
 		const next = g[j + 2];
 		const first = next ? (next.k === 'node' ? next.n.text : next.t.text).split(/\s/u)[0] : '';
@@ -310,23 +313,35 @@ function glued(g: El[], itemOf: (e: El) => BItem): BItem[] {
 			// them, though a unit inside the piece gives one
 			const items: BItem[] = [itemOf(e)];
 			while (g[j + 1] && g[j + 1].k !== 'space') items.push(itemOf(g[++j]));
-			// closing text after a piece ends the piece's last line: its last unit leaves room for it
-			let close = 0;
-			for (let i = items.length - 1; i > 0; i--) {
-				const it = items[i];
-				if (it.k !== 'text' || !CLOSING.test(it.t.text)) break;
-				close += Array.from(it.t.text).length;
-				const before = items[i - 1];
-				if (before.k === 'node') {
-					const last = lastUnit(before.kids);
-					if (last) last.room = (last.room ?? 0) + close;
-					break;
-				}
-			}
+			closeInside(items);
 			out.push({ k: 'glue', items });
 		} else out.push(itemOf(e));
 	}
+	closeInside(out);
 	return out;
+}
+
+/**
+ * Closing text written against what is before it (`…)`) is drawn at the end
+ * of that piece's innermost last unit, so it ends the last line of what it
+ * closes and never stands alone on a line (rule 10). The text keeps its
+ * order: it comes right after that unit in the formula's text.
+ */
+function closeInside(items: BItem[]) {
+	for (let i = items.length - 1; i > 0; i--) {
+		const it = items[i];
+		if (it.k !== 'text' || !CLOSING.test(it.t.text)) continue;
+		let k = i - 1;
+		while (k > 0 && items[k].k === 'text' && CLOSING.test((items[k] as { t: PText }).t.text)) k--;
+		const before = items[k];
+		if (before.k === 'text') continue;
+		let last =
+			before.k === 'unit' ? before : lastUnit(before.k === 'node' ? before.kids : before.items);
+		for (let inner = last && lastUnit(last.items); inner; inner = lastUnit(inner.items))
+			last = inner;
+		if (last) last.items.push(...items.splice(k + 1, i - k));
+		i = k + 1;
+	}
 }
 
 function nest(groups: El[][], between: (El | null)[], item: (e: El) => BItem): BItem[] {
