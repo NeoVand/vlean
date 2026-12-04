@@ -95,11 +95,12 @@ describe('calc: a block of rows in the chain’s alignment', () => {
 		expect(lineTexts(body)).toEqual(['x✝ < n', 'x✝ ≤ n - 1', 'x✝ + (n - 1 - x✝) = n - 1']);
 		// a node Lean's text does not name is a first line, from its printed term
 		expect(body.lines[0].from).toMatchObject({ text: 'mem_range.mp hi', code: true });
-		// what Lean accepted it as is a line of its own, after the fixed words
-		expect(fun.reasons[0]).toMatchObject({ accepted: true, text: 'accepted by Lean as' });
-		expect(fun.lines[1].f.text).toBe(
-			'∀ x ∈ range n, (fun i => i + (n - 1 - i)) x = (fun x => n - 1) x'
-		);
+		// round 5 data: `expected` is beta-reduced before it is compared with `prop`; it now
+		// equals it, so there is no "accepted by Lean as" line (it read
+		// `∀ x ∈ range n, (fun i => i + (n - 1 - i)) x = (fun x => n - 1) x` before)
+		expect(lineTexts(fun)).toEqual(['∀ x ∈ range n, x + (n - 1 - x) = n - 1']);
+		expect(fun.reasons).toEqual([]);
+		expect(l3.from?.map((x) => x.text)).toEqual(['∀ x ∈ range n, x + (n - 1 - x) = n - 1']);
 	});
 
 	const sens = at('gallery/sensitivity', 428);
