@@ -9,8 +9,15 @@
  * another block already holds is read in that block (one block, two readings).
  * Blank lines belong to the block before them.
  */
-import type { Comment, Declaration, LeanFile } from './schema';
+import { tokenize } from '../reading/lean-tokens';
+import type { Declaration, LeanFile } from './schema';
 import type { ProofModel, Row } from './types';
+
+/** A comment as written: its kind by its opening (`/-!`, `/--`, `--` or `/-`) and its text. */
+export interface BlockComment {
+	kind: 'moduleDoc' | 'doc' | 'line' | 'block';
+	text: string;
+}
 
 export type BlockKind =
 	/** The file's own prose: `/-! … -/`. */
@@ -42,7 +49,7 @@ export interface Block {
 	/** How deep in its proof: 0 for a statement, 1 for a proof's own steps. */
 	depth: number;
 	/** The comment the block is, for comment kinds. */
-	comment?: Comment;
+	comment?: BlockComment;
 	/** A statement whose declaration has no steps in the data: its body has no reading. */
 	bodyUnread?: boolean;
 	/** For `command` and `other`: the first word of its first line. */
@@ -55,7 +62,7 @@ interface Cut {
 	decl?: string;
 	row?: Row;
 	depth: number;
-	comment?: Comment;
+	comment?: BlockComment;
 	bodyUnread?: boolean;
 	word?: string;
 }
@@ -90,16 +97,51 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 	/** Readings that start mid-line: the line they start on. */
 	const extra: { line: number; row: Row }[] = [];
 
-	const comments = [...(data.comments ?? [])].sort((a, b) => a.range[2] - b.range[2]);
 	const declOf = new Map<Declaration, ProofModel>(models.map((m) => [m.decl, m]));
 
-	// comments that start a line: a block each
-	for (const c of comments) {
-		const [l0, c0, , l1] = c.range;
-		if (lines[l0 - 1].slice(0, c0).trim() !== '') continue; // a comment after code stays with it
-		const kind: BlockKind =
-			c.kind === 'moduleDoc' ? 'moduleDoc' : c.kind === 'doc' ? 'doc' : 'comment';
-		cut({ line: l0, kind, depth: 0, comment: c });
+	// comments that start a line: a block each. Read from the text itself: the
+	// data records only some (not a file's licence header, not the docstrings
+	// of declarations it did not read).
+	const lineAt: number[] = [];
+	let off = 0;
+	for (const t of lines) {
+		lineAt.push(off);
+		off += t.length + 1;
+	}
+	const lineOf = (u: number) => {
+		let lo = 0;
+		let hi = lineAt.length - 1;
+		while (lo < hi) {
+			const mid = (lo + hi + 1) >> 1;
+			if (lineAt[mid] <= u) lo = mid;
+			else hi = mid - 1;
+		}
+		return lo + 1;
+	};
+	let run: { cut: Cut; line: number } | null = null;
+	for (const t of tokenize(data.source)) {
+		if (t.kind !== 'comment' && t.kind !== 'doc') continue;
+		const l0 = lineOf(t.start);
+		if (data.source.slice(lineAt[l0 - 1], t.start).trim() !== '') continue; // after code: stays with it
+		const l1 = lineOf(t.start + t.text.length - 1);
+		const kind: BlockComment['kind'] = t.text.startsWith('/-!')
+			? 'moduleDoc'
+			: t.text.startsWith('/--')
+				? 'doc'
+				: t.text.startsWith('--')
+					? 'line'
+					: 'block';
+		// a run of `--` lines is one comment
+		if (kind === 'line' && run && run.line === l0 - 1) {
+			run.cut.comment!.text += '\n' + t.text;
+			run.line = l0;
+			owner[l0] = 'comment';
+			continue;
+		}
+		const bk: BlockKind = kind === 'moduleDoc' ? 'moduleDoc' : kind === 'doc' ? 'doc' : 'comment';
+		const c: Cut = { line: l0, kind: bk, depth: 0, comment: { kind, text: t.text } };
+		cut(c);
+		run = kind === 'line' ? { cut: c, line: l0 } : null;
 		for (let l = l0; l <= l1; l++) owner[l] = 'comment';
 	}
 
@@ -129,7 +171,11 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 		const t = lines[l - 1];
 		if (!t.trim() || /^\s/u.test(t)) continue;
 		const word = /^\S+/u.exec(t)![0];
-		cut({ line: l, kind: DECL_WORD.test(t) ? 'other' : 'command', depth: 0, word });
+		const kind: BlockKind = DECL_WORD.test(t) ? 'other' : 'command';
+		// lines of the same command in a row (`import`s, `open`s) are one block
+		const prev = cuts.get(l - 1);
+		if (kind === 'command' && prev?.kind === 'command' && prev.word === word) continue;
+		cut({ line: l, kind, depth: 0, word });
 	}
 	// the file's first line always starts a block
 	const sorted = [...cuts.keys()].sort((a, b) => a - b);
