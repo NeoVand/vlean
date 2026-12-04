@@ -389,7 +389,7 @@ test('a formula that fits a line of its own is not cut into slivers beside its w
 	for (const tail of await page.locator('.spine .glue.phrase > .tail').all()) {
 		const bad = await tail.evaluate((t) => {
 			const glue = t.parentElement!;
-			const f = t.querySelector('.formula') as HTMLElement | null;
+			const f = t.querySelector<HTMLElement>('.formula');
 			if (!f) return false;
 			const lines = new Set(
 				[...f.querySelectorAll('math')].map((m) => Math.round(m.getBoundingClientRect().top))

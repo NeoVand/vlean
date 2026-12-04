@@ -10,13 +10,11 @@ light plain 1440 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
 light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @479px" #0
 light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #0
 light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #0
-light plain 390 | ai | broken name | name "Finset.range" #66
 light plain 390 | ai | mark on border | line "fold on div.stage-band  <  main.page-col "STAGE drawn 0·tagged 1·listed "" #51
 light plain 390 | bertrand | split unit | unit "log x + √(2 * x) * log (2 * x) @191px" #66
 light plain 390 | bertrand | split unit | unit "< x * (2 * x) ^ √(2 * x) @161px" #66
-light plain 390 | bertrand | split unit | unit "* (2 * x) ^ √(2 * x) @134px" #66
 light plain 390 | bertrand | split unit | unit "+ √(2 * x) * log (2 * x) @160px" #66
-light plain 390 | bertrand | split unit | unit "∧ 0 ≤ f x1 ∧ f x2 ≤ 0 @142px" #66
+light plain 390 | bertrand | split unit | unit "* (2 * x) ^ √(2 * x) @124px" #66
 light plain 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
 light plain 390 | foursq | split unit | unit "a ^ 2 + b ^ 2 + c ^ 2 @135px" #66
 light plain 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
@@ -43,7 +41,7 @@ light plain 390 | vitali | split unit | unit "⊆ closedBall x K @127px" #66
 light plain 390 | vitali | split unit | unit "⊆ closedBall x K @130px" #66
 light plain 390 | vitali | split unit | unit "⊆ closedBall x K @143px" #66
 light plain 390 | vitali | split unit | unit "⊆ closedBall x (8 * R0) @182px" #66
-light plain 390 | vitali | split unit | unit "closedBall (c ↑↑a) (3 * r ↑↑a) @193px" #66
+light plain 390 | vitali | split unit | unit "(B a ∩ B b).Nonempty @170px" #66
 light plain 390 | wilson | label alone | line "refine_1.left | refine_1.left 1 ≤ (↑a).val @390" #65
 light plain 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val < p @390" #65
 light plain 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b ≠ 0 @390" #65
@@ -68,9 +66,9 @@ light typeset 390 | vitali | broken name | name "Set.mem_of_mem_inter_right" #66
 light typeset 390 | vitali | connecting word ends line | line "pos Filter. Eventually. and .exists_ gt @208px" #66
 light typeset 390 | vitali | connecting word ends line | line "SetCoe. exists not_ and exists_ and_ @204px" #66
 light typeset 390 | vitali | label alone | line "inr.refine_2 | inr.refine_2 ∀a∈u, (Ba∩ballx(R x)).Nonem @390" #65
-light typeset 390 | vitali | split unit | unit "(Ba∩Bb).Nonempty @180px" #66
 light typeset 390 | vitali | split unit | unit "∩ballx(R x)) @127px" #66
 light typeset 390 | vitali | split unit | unit "⊆closedBallx(8·R0) @182px" #66
+light typeset 390 | vitali | split unit | unit "(Ba∩Bb).Nonempty @170px" #66
 light typeset 390 | wilson | label alone | line "refine_1.left | refine_1.left 1≤(↑a).val @390" #65
 light typeset 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val<p @390" #65
 light typeset 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b≠0 @390" #65
@@ -79,13 +77,11 @@ dark plain 1440 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
 dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @479px" #0
 dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #0
 dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #0
-dark plain 390 | ai | broken name | name "Finset.range" #66
 dark plain 390 | ai | mark on border | line "fold on div.stage-band  <  main.page-col "STAGE drawn 0·tagged 1·listed "" #51
 dark plain 390 | bertrand | split unit | unit "log x + √(2 * x) * log (2 * x) @191px" #66
 dark plain 390 | bertrand | split unit | unit "< x * (2 * x) ^ √(2 * x) @161px" #66
-dark plain 390 | bertrand | split unit | unit "* (2 * x) ^ √(2 * x) @134px" #66
 dark plain 390 | bertrand | split unit | unit "+ √(2 * x) * log (2 * x) @160px" #66
-dark plain 390 | bertrand | split unit | unit "∧ 0 ≤ f x1 ∧ f x2 ≤ 0 @142px" #66
+dark plain 390 | bertrand | split unit | unit "* (2 * x) ^ √(2 * x) @124px" #66
 dark plain 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #0
 dark plain 390 | foursq | split unit | unit "a ^ 2 + b ^ 2 + c ^ 2 @135px" #66
 dark plain 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
@@ -112,7 +108,7 @@ dark plain 390 | vitali | split unit | unit "⊆ closedBall x K @127px" #66
 dark plain 390 | vitali | split unit | unit "⊆ closedBall x K @130px" #66
 dark plain 390 | vitali | split unit | unit "⊆ closedBall x K @143px" #66
 dark plain 390 | vitali | split unit | unit "⊆ closedBall x (8 * R0) @182px" #66
-dark plain 390 | vitali | split unit | unit "closedBall (c ↑↑a) (3 * r ↑↑a) @193px" #66
+dark plain 390 | vitali | split unit | unit "(B a ∩ B b).Nonempty @170px" #66
 dark plain 390 | wilson | label alone | line "refine_1.left | refine_1.left 1 ≤ (↑a).val @390" #65
 dark plain 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val < p @390" #65
 dark plain 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b ≠ 0 @390" #65
@@ -137,9 +133,9 @@ dark typeset 390 | vitali | broken name | name "Set.mem_of_mem_inter_right" #66
 dark typeset 390 | vitali | connecting word ends line | line "pos Filter. Eventually. and .exists_ gt @208px" #66
 dark typeset 390 | vitali | connecting word ends line | line "SetCoe. exists not_ and exists_ and_ @204px" #66
 dark typeset 390 | vitali | label alone | line "inr.refine_2 | inr.refine_2 ∀a∈u, (Ba∩ballx(R x)).Nonem @390" #65
-dark typeset 390 | vitali | split unit | unit "(Ba∩Bb).Nonempty @180px" #66
 dark typeset 390 | vitali | split unit | unit "∩ballx(R x)) @127px" #66
 dark typeset 390 | vitali | split unit | unit "⊆closedBallx(8·R0) @182px" #66
+dark typeset 390 | vitali | split unit | unit "(Ba∩Bb).Nonempty @170px" #66
 dark typeset 390 | wilson | label alone | line "refine_1.left | refine_1.left 1≤(↑a).val @390" #65
 dark typeset 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val<p @390" #65
 dark typeset 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b≠0 @390" #65
