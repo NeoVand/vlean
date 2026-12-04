@@ -1,0 +1,21 @@
+SCREEN: a whole Lean file shown as a chapter of a beautifully typeset mathematics book, not as a chart. One wide reading column centred on the paper, with a narrow margin on the left and a very narrow overview strip at the far right.
+
+Header: breadcrumb "Mathlib › NumberTheory › Bertrand.lean" and at the right a small outlined button with the text "Lean" and the summary "8 declarations · 146 steps".
+Chapter title in large serif: "Bertrand's Postulate".
+Under it, in grey italic serif, the file's own description: "This file contains a proof of Bertrand's postulate: That between any positive number and its double there is a prime."
+
+Then seven entries in reading order. Each entry has: in the LEFT MARGIN a small-caps label "theorem" and under it a tiny grey note such as "used by 1"; in the main column the name in bold serif, then the statement in serif mathematics on its own line, then a quiet folded proof line starting with a small triangle. Between some entries there is a small section heading with a hairline.
+
+Section heading: "Real"
+1. name "Bertrand.real_main_inequality" — statement "x * (2 * x) ^ √(2 * x) / 4 ^ (x / 3) ≤ 1" with the hypothesis line "(x_large : 512 ≤ x)" in grey before it — proof line "▸ Proof · 71 steps · 22 by arithmetic"
+Section heading: "Nat"
+2. name "bertrand_main_inequality" — statement "n * (2 * n) ^ sqrt (2 * n) * 4 ^ (2 * n / 3) ≤ 4 ^ n" — proof line "▸ Proof · 15 steps"
+3. name "centralBinom_factorization_small" — statement shown as two lines of serif mathematics — proof line "▸ Proof · 13 steps"
+4. name "centralBinom_le_of_no_bertrand_prime" — statement "n.centralBinom ≤ (2 * n) ^ sqrt (2 * n) * 4 ^ (2 * n / 3)" — proof line "▸ Proof · 31 steps"
+5. name "Nat.exists_prime_lt_and_le_two_mul_eventually" — statement "∃ p, Nat.Prime p ∧ n < p ∧ p ≤ 2 * n" with the hypothesis line "(n_large : 512 ≤ n)" in grey — proof line "▸ Proof · 6 steps"
+6. name "Nat.exists_prime_lt_and_le_two_mul_succ" — proof line "▸ Proof · 1 step, by the machine"
+7. name "Nat.exists_prime_lt_and_le_two_mul" with a small gold star before it — statement "∃ p, Nat.Prime p ∧ n < p ∧ p ≤ 2 * n" with the hypothesis line "(hn0 : n ≠ 0)" in grey — proof line "▸ Proof · 9 steps"
+
+Entry 5 is being hovered: it has a faint gold background, and in the left margin thin curved gold lines connect it upward to entries 2 and 4 (the results it uses) and downward to entry 7 (the result that uses it). A small caption near the lines reads "uses 2 · used by 1".
+
+The overview strip at the far right shows the same seven entries as seven plain rounded blocks stacked vertically, their heights proportional to 71, 15, 13, 31, 6, 1 and 9, in pale ink, the fifth outlined in gold. No bars, no chart axes.

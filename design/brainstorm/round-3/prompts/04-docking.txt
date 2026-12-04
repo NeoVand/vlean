@@ -1,0 +1,9 @@
+SCREEN: a three-frame motion study titled "Use a known fact", explaining one kind of proof step. Three wide frames stacked vertically, numbered 1, 2, 3 at the left, with a thin downward arrow between frames. Each frame shows a board divided by a thin vertical line into a left zone labelled "Granted" and a right zone labelled "To show". Formulas are serif text on small rounded cards.
+
+Frame 1. Granted holds one card: "f1 : n ! + 1 ≠ 1". To show holds one card: "Nat.Prime (minFac (n ! + 1))". Above the board, floating, a teal card shaped like a machine part: it has one rounded SOCKET on its left side and one rounded PLUG on its right side. On the card, in monospace, the name "Nat.minFac_prime". Inside the socket is written in small serif "n ≠ 1" and on the plug "Nat.Prime (minFac n)". A caption beside it: "a fact from the library: give it the left, get the right".
+
+Frame 2. The teal machine card has moved down onto the board. Its right-hand plug now sits exactly on top of the To-show card, the two outlines matching, and both read "Nat.Prime (minFac (n ! + 1))"; a small gold spark marks the join. Inside the left-hand socket the text has become "n ! + 1 ≠ 1" and the socket is empty and glowing softly. A thin dashed line shows that every "n" in the machine has become "n ! + 1".
+
+Frame 3. The To-show card is now the small card "n ! + 1 ≠ 1", sitting where the socket was. The machine card remains as a faint teal outline behind it with its name "Nat.minFac_prime". Then the Granted card "f1 : n ! + 1 ≠ 1" slides across the dividing line toward it, the two overlap exactly, and a green check mark appears. Caption under the frame: "what was left to show is exactly what we were granted".
+
+Under the three frames, one line in small serif: "The fact's conclusion meets the claim. Its unfilled inputs become the new claims."

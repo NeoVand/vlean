@@ -1,0 +1,20 @@
+SCREEN: a close-up of the reading page showing how each row of the proof is tied to the Lean code that produced it, so that reading the proof teaches Lean. Large, calm, lots of whitespace. One centred column.
+
+At the top right of the column, a small two-part switch with the options "Words" (selected) and "Symbols", and next to it an outlined button "Lean".
+
+Five rows hang from a thin vertical rule. Each row has a small coloured mark at the left, a sentence in serif with mathematics, and at the far right a small quiet monospace tag in a rounded outline.
+Row 1: mark, "Let p := minFac (n ! + 1)" with a small gold diamond — tag "let"
+Row 2: mark, "pp : Nat.Prime p" then in grey "by Nat.minFac_prime, using f1" — tag "have"
+Row 3 (a block header with a down-pointing triangle): "Claim np : n ≤ p" then in grey "by le_of_not_ge" — tag "have"
+  Inside the block, indented:
+  Row 4, which is SELECTED and has a pale gold background: coral mark, "Suppose h : p ≤ n" — its tag "fun" is filled gold. Directly under this row an attached panel has slid open, with a hairline border and a slightly darker paper tone, labelled in tiny sans "Lean, lines 9–10". It shows two lines of monospace code where only part is at full contrast and the rest is pale grey:
+      "le_of_not_ge fun h =>"   (the words "fun h =>" are full contrast and underlined in gold; "le_of_not_ge" is pale)
+      "  have h₁ : p ∣ n ! := dvd_factorial (minFac_pos _) h"   (entirely pale)
+  Under the code, one line in small serif: "fun h => … assumes h and continues. Here h : p ≤ n."
+  Row 5: mark, "h₁ : p ∣ n !" then in grey "by Nat.dvd_factorial, using h" — tag "have"
+
+To the right of row 2, a hover card is open, pointing at the words "Nat.Prime" in that row, which are underlined. The card has a hairline border and contains:
+  title in monospace: "Nat.Prime (p : ℕ) : Prop"
+  one paragraph in serif: "Nat.Prime p means that p is a prime number, that is, a natural number at least 2 whose only divisors are p and 1."
+  a thin divider, then a small label "Checked by Lean" and a row of four small chips: "Nat.Prime 2 ✓", "Nat.Prime 7 ✓", "Nat.Prime 8 ✗", "Nat.Prime 121 ✗"
+  a quiet link at the bottom: "Open definition"

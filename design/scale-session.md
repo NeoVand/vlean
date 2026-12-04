@@ -104,6 +104,26 @@ what became what.
 | `10-tower` | Real numbers, strong. Depth and library area are drawn as the same axis, which is not true in general; the real picture must be plotted from data. |
 | `11-portrait` | A good first screen: statement, source line, five instruments, three doors. |
 
+## Round 3, after the user's reaction (2026-12-04)
+
+The user: all of round 2 looks good except the thumbnails made of little bars
+("that is not what a proof should look like"); the Lean code must always be
+one button away but not side by side; the welcome page shows famous proofs
+from small to large; two readers, the mathematician and the newcomer for whom
+this is the gateway into Lean.
+
+| Image | What it settles |
+|---|---|
+| `01-welcome` | Size shown as the thickness of a book. No chart, read at a glance. On a phone the books lie flat in a stack. |
+| `02-chapter` | A file is a chapter: kind, name, statement, a folded proof with its step count. The overview is a table of contents whose entries have height. Replaces the tile view of `round-2/04-file`. |
+| `03-bridge` | Every row carries the Lean keyword that produced it; opening it shows the exact source with that part lit, and one fixed line saying what the construct does. This is how reading teaches Lean. A name such as `Nat.Prime` opens its docstring and a few instances Lean itself decided. |
+| `04-docking` | A library fact is a piece with inputs and a conclusion. The conclusion meets the claim; the unfilled inputs become the new claims. |
+| `05-flat` | A flat machine proof has no nesting to fold, but it has a usage graph. Show which claims feed which in a gutter, hide claims nothing uses, use the file's own comments as headings, and say the counts ("31 of 84 claims lead to the conclusion"). All of it is computable from `usedFVars`. |
+
+New fixed-text source, to add to "where the words come from": a small
+glossary with one line per Lean construct (`intro`, `fun`, `obtain`, `rw`
+...), shown only inside the opened Lean panel.
+
 ## Open
 
 - Does "zoom keeps the choices" pick the right steps on the tactic-heavy and
