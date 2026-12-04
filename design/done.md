@@ -159,7 +159,10 @@ run.*
 
 The README says what this is, how to run it, and how to read a file of your
 own. The licence and the credit for every proof and book on the shelf are on
-the page. *Mostly holds; a pass is open.*
+the page. *The README is written (it was two lines), with both steps tried
+on a fresh file. The credits on the pages themselves still need a pass:
+the book's shelf carries its licence; whether every Mathlib page names its
+file and licence is to be checked.*
 
 ## Not in stage 1
 
