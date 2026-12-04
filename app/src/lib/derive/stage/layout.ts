@@ -23,6 +23,7 @@ export interface Source {
 	name: string;
 	text: string;
 	added: boolean;
+	used?: boolean;
 	claim: boolean;
 }
 
@@ -41,6 +42,10 @@ export interface LineMark {
 	literal: boolean;
 	/** Placed in this step: a new context variable, or every fact placing it is new. */
 	added: boolean;
+	/** In what the selected step used or added, or in the claim (everything at the start). */
+	touched: boolean;
+	/** Off the main rail and not touched: drawn only when the reader asks for more numbers. */
+	hidden: boolean;
 	sources: Source[];
 	tags: Source[];
 }
@@ -56,9 +61,25 @@ export interface LineSign {
 	sources: Source[];
 }
 
-export interface LineLink extends LineSign {
-	fromRail: number;
-	toRail: number;
+/** One end of a bar: the main-rail mark it is bounded by, and the sign between them (if a fact or a value gives it directly). */
+export interface BarEnd {
+	mark: string;
+	sign: LineSign | null;
+}
+
+/**
+ * A number of unknown order: a bar below the axis from the column of its
+ * lower bound on the main rail to that of its upper bound; a missing bound
+ * fades out. Marks ordered among themselves share a bar, in order. A free
+ * bar holds marks with no known order to the main rail at all.
+ */
+export interface LineBar {
+	rail: number;
+	free: boolean;
+	hidden: boolean;
+	marks: string[];
+	lo?: BarEnd;
+	hi?: BarEnd;
 }
 
 export interface LineSpan {
@@ -83,15 +104,15 @@ export interface Axis {
 	type: string;
 	marks: LineMark[];
 	signs: LineSign[];
-	links: LineLink[];
+	bars: LineBar[];
 	spans: LineSpan[];
 	bands: LineBand[];
-	/** Lower-rail marks and the main-rail marks whose order against them is not known. */
-	unknown: { mark: string; against: string[] }[];
 	rails: number;
 	/** Width in columns. */
 	width: number;
 	literal: boolean;
+	/** Something on this line comes from the claim. */
+	claim: boolean;
 }
 
 /** Rails seen on the way to a step, per type, per mark: preferred on the next step. */
@@ -110,6 +131,7 @@ function src(f: StageFact): Source {
 		name: f.name,
 		text: f.formula.text,
 		added: f.added,
+		used: f.used,
 		claim: false
 	};
 }
@@ -284,8 +306,11 @@ export interface LayoutInput {
 	tagged: { fact: StageFact; host: string }[];
 	claim: Formula | null;
 	lt: LocalType;
-	/** Context variables the selected step added. */
+	/** Context variables the selected step added, and those it used. */
 	addedObjects: Set<string>;
+	usedObjects?: Set<string>;
+	/** The start of the proof: the statement is the focus, everything counts as touched. */
+	start?: boolean;
 	memory?: Memory;
 }
 
@@ -485,21 +510,65 @@ function place(b: Building, input: LayoutInput, mem: Map<string, number> | undef
 	const rail = new Map<string, number>();
 	for (let r: string | null = end; r; r = best.get(r)!.prev) rail.set(r, 0);
 
-	// lower rails: a mark joins a rail only if it is ordered against every mark on it
-	const onRail = (n: number) => reps.filter((r) => rail.get(r) === n);
-	for (const r of sortedReps) {
-		if (rail.has(r)) continue;
+	// off the main rail: the main-rail marks just below and just above (either may be missing)
+	const main0 = reps.filter((r) => rail.get(r) === 0);
+	const boundsOf = (r: string) => {
+		let lo: string | undefined;
+		let hi: string | undefined;
+		for (const m of main0) {
+			if (reachOf(m).has(r) && (!lo || colOf(m) > colOf(lo))) lo = m;
+			if (reachOf(r).has(m) && (!hi || colOf(m) < colOf(hi))) hi = m;
+		}
+		return { lo, hi };
+	};
+
+	// the focus: what the selected step used or added, and the claim (everything at the start)
+	const sourcesOf = (r: string) =>
+		b.order.filter((k) => uf.find(k) === r).flatMap((k) => b.sources.get(k) ?? []);
+	const fvarOf = (r: string) =>
+		b.order.map((k) => b.sides.get(k)!).find((s) => uf.find(s.key) === r && s.fvar)?.fvar;
+	const touched = (r: string) => {
+		if (input.start) return true;
+		const f = fvarOf(r);
+		if (f && (input.addedObjects.has(f) || input.usedObjects?.has(f))) return true;
+		return sourcesOf(r).some((s) => s.claim || s.added || s.used);
+	};
+
+	// bars: marks with a bound on the main rail, one bar per row, the marks on a bar ordered
+	// among themselves; then rails for marks with no known order to the main rail at all.
+	// Marks the step touches come first, so that hiding the others leaves no gap.
+	const rest = sortedReps.filter((r) => !rail.has(r));
+	const bounded = (r: string) => {
+		const { lo, hi } = boundsOf(r);
+		return !!(lo || hi);
+	};
+	const order = [
+		...rest.filter((r) => touched(r) && bounded(r)),
+		...rest.filter((r) => !touched(r) && bounded(r)),
+		...rest.filter((r) => touched(r) && !bounded(r)),
+		...rest.filter((r) => !touched(r) && !bounded(r))
+	];
+	const rows: { free: boolean; marks: string[] }[] = [];
+	for (const r of order) {
+		const free = !bounded(r);
 		const prefer = b.order
 			.filter((k) => uf.find(k) === r)
 			.map((k) => mem?.get(k))
 			.find((x) => x !== undefined && x > 0);
-		const fits = (n: number) => onRail(n).every((o) => ordered(o, r));
-		let n = prefer !== undefined && fits(prefer) ? prefer : 1;
-		while (!fits(n)) n++;
-		rail.set(r, n);
+		const fits = (i: number) =>
+			rows[i].free === free &&
+			touched(rows[i].marks[0]) === touched(r) &&
+			rows[i].marks.every((o) => ordered(o, r));
+		let at = prefer !== undefined && prefer - 1 < rows.length && fits(prefer - 1) ? prefer - 1 : -1;
+		if (at < 0) at = rows.findIndex((_, i) => fits(i));
+		if (at < 0) {
+			rows.push({ free, marks: [] });
+			at = rows.length - 1;
+		}
+		rows[at].marks.push(r);
+		rail.set(r, at + 1);
 	}
-	const rails = Math.max(...rail.values()) + 1;
-	const x = (r: string) => colOf(r) + (rail.get(r)! > 0 ? 0.5 : 0);
+	const rails = rows.length + 1;
 
 	const labels = new Map<string, Side[]>();
 	for (const k of b.order) {
@@ -508,21 +577,24 @@ function place(b: Building, input: LayoutInput, mem: Map<string, number> | undef
 	}
 	const marks: LineMark[] = reps.map((r) => {
 		const ls = labels.get(r)!;
-		const sources = b.order.filter((k) => uf.find(k) === r).flatMap((k) => b.sources.get(k) ?? []);
+		const sources = sourcesOf(r);
 		const fvar = ls.find((s) => s.fvar)?.fvar;
 		const granted = sources.filter((s) => !s.claim);
+		const on = rail.get(r)!;
 		return {
 			key: r,
 			labels: ls,
-			x: x(r),
+			x: colOf(r),
 			col: colOf(r),
-			rail: rail.get(r)!,
+			rail: on,
 			fvar,
 			witness: ls.every((s) => b.witness.has(s.key)),
 			literal: ls.some((s) => s.value !== null),
 			added:
 				(!!fvar && input.addedObjects.has(fvar)) ||
 				(granted.length > 0 && granted.every((s) => s.added)),
+			touched: touched(r),
+			hidden: on > 0 && !touched(r),
 			sources,
 			tags: b.order.filter((k) => uf.find(k) === r).flatMap((k) => b.tags.get(k) ?? [])
 		};
@@ -558,15 +630,27 @@ function place(b: Building, input: LayoutInput, mem: Map<string, number> | undef
 			if (s) signs.push(s);
 		}
 	}
-	const links: LineLink[] = [];
-	const seen = new Set<string>();
-	for (const e of all) {
-		if (e.source === 'value' || rail.get(e.from) === rail.get(e.to)) continue;
-		if (seen.has(pair(e))) continue;
-		seen.add(pair(e));
-		const s = signOf(e.from, e.to)!;
-		links.push({ ...s, fromRail: rail.get(e.from)!, toRail: rail.get(e.to)! });
-	}
+
+	const bars: LineBar[] = rows.map((row, i) => {
+		const ms = [...row.marks].sort((a, c) => colOf(a) - colOf(c));
+		const first = ms[0];
+		const last = ms[ms.length - 1];
+		const lo = row.free ? undefined : boundsOf(first).lo;
+		const hi = row.free ? undefined : boundsOf(last).hi;
+		const end = (from: string | undefined, to: string | undefined): BarEnd | undefined => {
+			if (!from || !to) return undefined;
+			const s = signOf(from, to);
+			return { mark: from === first ? to : from, sign: s };
+		};
+		return {
+			rail: i + 1,
+			free: row.free,
+			hidden: !touched(first),
+			marks: ms,
+			lo: end(lo, first),
+			hi: end(last, hi)
+		};
+	});
 
 	const spans: LineSpan[] = b.spans.map((s) => ({
 		text: s.shape.text,
@@ -582,26 +666,18 @@ function place(b: Building, input: LayoutInput, mem: Map<string, number> | undef
 		.map((band) => ({ ...band, dots: band.dots.map((d) => ({ ...d, at: uf.find(d.at) })) }))
 		.sort((a, c) => Number(c.above) - Number(a.above));
 
-	const main = marks.filter((m) => m.rail === 0);
-	const unknown = marks
-		.filter((m) => m.rail > 0)
-		.map((m) => ({
-			mark: m.key,
-			against: main.filter((o) => !ordered(o.key, m.key)).map((o) => o.key)
-		}))
-		.filter((u) => u.against.length);
 	const width = Math.max(...marks.map((m) => m.x)) + 1;
 	return {
 		type: b.type,
 		marks,
 		signs,
-		links,
+		bars,
 		spans,
 		bands,
-		unknown,
 		rails,
 		width,
-		literal: marks.some((m) => m.literal)
+		literal: marks.some((m) => m.literal),
+		claim: marks.some((m) => m.sources.some((s) => s.claim))
 	};
 }
 

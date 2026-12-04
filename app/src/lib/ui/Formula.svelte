@@ -231,6 +231,12 @@
 				{@render kids(k.kids)}
 			</span>{/if}{/each}{/snippet}
 
+<!-- Lean's text in the card: a generated name's mark drawn as the dagger here too (the mono cross reads as a plus) -->
+{#snippet plainText(s: string)}{#each inaccParts(s) as q, j (j)}{#if q.inacc}<Inacc
+				mark={q.s}
+				card={false}
+			/>{:else}{q.s}{/if}{/each}{/snippet}
+
 {#snippet card(p: PNode)}
 	{@const head = headOf(p)}
 	{@const info = head ? names?.current[head] : undefined}
@@ -244,9 +250,10 @@
 		style:top="{at?.y ?? 0}px"
 	>
 		<span class="lean-text">
-			<code>{p.text}</code>{#if hyp}<code class="ty">
-					{` : ${hyp.type}`}
-				</code>{:else if p.term.type}<code class="ty">{` : ${p.term.type}`}</code>{/if}
+			<code>{@render plainText(p.text)}</code>{#if hyp}<code class="ty">
+					{@render plainText(` : ${hyp.type}`)}
+				</code>{:else if p.term.type}<code class="ty">{@render plainText(` : ${p.term.type}`)}</code
+				>{/if}
 		</span>
 		{#if mark}<span class="gloss">{GLOSSARY[mark]}</span>{/if}
 		{#if head && info}

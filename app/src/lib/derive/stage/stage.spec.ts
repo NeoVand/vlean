@@ -37,6 +37,24 @@ function names(g: BoardGoal, s: Stage, k: 'drawn' | 'tagged' | 'listed'): string
 	return s.counts[k].map((id) => all.find((l) => l.fvarId === id)!.name);
 }
 
+/** The bars of a line: their marks, and each end's main-rail mark, sign and fact. */
+function bars(a: Axis) {
+	const end = (e: Axis['bars'][number]['lo']) =>
+		e
+			? [
+					text(e.mark),
+					e.sign ? (e.sign.strict ? '<' : '≤') : null,
+					e.sign ? (e.sign.byValue ? 'value' : e.sign.sources.map((x) => x.name).join()) : null
+				]
+			: null;
+	return a.bars.map((b) => ({
+		marks: b.marks.map(text),
+		lo: end(b.lo),
+		hi: end(b.hi),
+		free: b.free
+	}));
+}
+
 function markOf(a: Axis, label: string) {
 	const m = a.marks.find((x) => x.labels.some((l) => l.text === label));
 	if (!m) throw new Error(`no mark ${label}`);
@@ -54,14 +72,17 @@ describe('the line: Bertrand.real_main_inequality', () => {
 		expect(a.type).toBe('ℝ');
 		expect(rail(a, 0)).toEqual(['0', '0.5', 'x1', 'x2', 'x']);
 		expect(rail(a, 1)).toEqual(['512']);
-		// 512 is right of 0.5 by value, and linked to x by x_large
+		// 512 sits on a bar from 0.5 (by value) to x (x_large), in its own column, right of 0.5
 		expect(markOf(a, '512').x).toBeGreaterThan(markOf(a, '0.5').x);
-		expect(a.links.map((l) => [text(l.from), text(l.to), l.sources.map((x) => x.name)])).toEqual([
-			['512', 'x', ['x_large']]
+		expect(bars(a)).toEqual([
+			{ marks: ['512'], lo: ['0.5', '<', 'value'], hi: ['x', '≤', 'x_large'], free: false }
 		]);
-		expect(a.unknown.map((u) => [text(u.mark), u.against.map(text)])).toEqual([
-			['512', ['x1', 'x2']]
-		]);
+		// the step neither used nor added x_large, and the claim does not mention 512:
+		// out of focus, behind "1 more number"
+		expect(markOf(a, '512')).toMatchObject({ touched: false, hidden: true });
+		expect(markOf(a, 'x1')).toMatchObject({ touched: true, hidden: false });
+		expect(markOf(a, '0')).toMatchObject({ touched: false, hidden: false });
+		expect(a.claim).toBe(true);
 		// the signs: by value, h1, h2, h0
 		expect(
 			a.signs.map((x) => [
@@ -121,9 +142,10 @@ describe('the line: the main theorem', () => {
 
 	it('at its start: n, a dashed gold p, 2 * n; Prime p on p, n ≠ 0 on n', () => {
 		const [g] = goalsAt(m, null);
-		const s = stageOf(g);
+		const s = stageOf(g, undefined, true);
 		const [a] = s.axes;
 		expect(a.type).toBe('ℕ');
+		expect(a.marks.every((x) => x.touched)).toBe(true);
 		expect(rail(a, 0)).toEqual(['n', 'p', '2 * n']);
 		expect(markOf(a, 'p').witness).toBe(true);
 		expect(markOf(a, 'n').witness).toBe(false);
@@ -143,9 +165,10 @@ describe('the line: the main theorem', () => {
 		expect(a.signs[0].sources.map((x) => x.name)).toEqual(['h']);
 		const b = stageOf(inr).axes[0];
 		expect(rail(b, 0)).toEqual(['n', 'p', '2 * n']);
-		// 511 is not ordered against p or 2 * n: a lower rail, linked to n by h
+		// 511 is not ordered against p or 2 * n: a bar that starts at n (h) and fades to the right
 		expect(rail(b, 1)).toEqual(['511']);
-		expect(b.links.map((l) => [text(l.from), l.strict, text(l.to)])).toEqual([['n', false, '511']]);
+		expect(bars(b)).toEqual([{ marks: ['511'], lo: ['n', '≤', 'h'], hi: null, free: false }]);
+		expect(markOf(b, '511')).toMatchObject({ touched: true, hidden: false });
 	});
 });
 
