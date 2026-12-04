@@ -79,7 +79,10 @@ refer to it by id. One table entry or array element per line.
                 given as targetTermsText / typeTermsText / valueTermsText. Seen only in Vitali:
                 96 cases, `IsClosed[inst] s` in plain printing, `IsClosed s` in the infoview)
   declarations: [ { name, kind, range, type, valueConstants[], typeConstants[],
-                    doc?, skeleton?, tower? } ]
+                    doc?, skeleton?, tower?, namedConstants[] } ]
+                namedConstants: every constant an identifier inside the declaration's text
+                (statement and body) resolves to, the declaration itself left out; see
+                TacticStep.namedConstants
   messages:     [ { severity, pos: [line, col], text } ]     -- errors, warnings, linter output
   comments:     [ { range, kind, text } ]   kind: line (--), block (/- -/), doc (/-- -/),
                 moduleDoc (/-! -/); text without delimiters. Read from the syntax: whitespace
@@ -96,7 +99,23 @@ refer to it by id. One table entry or array element per line.
                 -- kind: theorem / definition / axiom / opaque / quot / inductive / structure /
                 --   class / constructor / recursor / projection / instance
                 -- module absent: declared in this file
-  constantNames:[ name ]            -- anatomy `constants` are indices into this list
+  constantNames:[ name ]            -- anatomy `constants` are indices into this list; also
+                                    -- holds every namedConstants entry
+
+Auxiliary constants. The elaborator makes constants of its own: `foo._simp_1` (a simp lemma
+restated), `foo._proof_1` (an abstracted proof), `foo.match_1` (a compiled match), `foo.eq_1`,
+`_abel_N`, `omega_N`, … A term that came from `simp [bar]` mentions `foo._simp_1`, not `bar`.
+Wherever constants are collected (valueConstants, typeConstants, anatomy constants and heads,
+term-step headConst, the constants table, towers, namedConstants) an auxiliary constant is
+replaced by the non-auxiliary constants its own type and value mention, transitively (its value
+read from the full import when the file's view hides it). The test is Lean's own:
+`(privateToUserName n).isInternalDetail`: a name component starting with `_`, a numeric one,
+or a last component `eq_N`, `match_N`, `proof_N`, `omega_N`. An anatomy head that is
+auxiliary has headKind `aux` and no head; in towers auxiliary constants are not counted (what
+they stand on is). Private declarations of the file (`_private.<module>.0.foo` inside Lean)
+are written as `foo`. Not touched: `elaborator` names of steps, which are names of Lean's
+own tactic code (`Lean.Parser.Tactic._aux_Init_Tactics___macroRules_…`,
+`_private.Lean.Elab.Tactic.Induction.0.…evalInduction`), not constants of the proof
   anatomies:    [ Anatomy ]
   diffs:        [ Diff ]
   fvarAliases:  [ { id, baseId, userName } ]   -- Lean's FVarAliasInfo nodes, as recorded
@@ -171,6 +190,16 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
   produced[]      goalsAfter ids not in goalsBefore
   anatomy[]       one anatomy index per assigned goal
   replaces[]      [ { newFVar, oldFVar, basis, heuristic } ]   see below
+  namedConstants[] constants the step's own syntax names: identifiers (original syntax, not
+                  binders) that the elaborator resolved to a constant according to the info
+                  tree: `exact foo`, `apply foo`, `simp [foo, ← bar, ↓baz]`, `rw [← foo]`,
+                  `h.trans` (resolved to `Eq.trans`), a `with | zero =>` alternative (resolved
+                  to `Nat.zero`). Whether or not they end up in the term (`simp only [f_zero]`
+                  may leave no trace when the lemma holds by rfl). Innermost step only: an
+                  identifier inside a nested `by` or a structural term step belongs to that
+                  step. Names the info tree does not resolve are not listed: anything a tactic
+                  reads as raw syntax rather than elaborating as a term (see the report for
+                  which were checked)
   discarded?      true: an attempt Lean backtracked out of (a failed `first` alternative,
                   a `try` that failed, …). The info tree keeps such attempts, but their work
                   was undone: the outermost tactic node's final metavariable context has lost
@@ -255,6 +284,7 @@ TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffic
   expectedType, type, headConst
   ctx[], ctxOverrides?    local context (fvar ids into `hyps`)
   anatomy                 index; `?_` and `by` holes in the source stay holes
+  namedConstants[]        as for tactic steps
 ```
 
 Index (`tools/gallery.py`, `app/static/data/gallery/index.json`): one entry per gallery
@@ -294,6 +324,14 @@ and prints each distinct goal, hypothesis and term once (see "Where the time goe
 \* measured while three other extractions ran on the same 4 cores; Bertrand took 136 s that
 way and 43 s alone. Peak RSS was not re-measured for schema 3 (`/usr/bin/time` is absent).
 `--tower` loads the imports a second time in full (about 4 s and some memory more).
+
+Second round of schema 3 (direct uses, eliminator links, `discarded`, every used constant in
+the table with docstrings, `impl`, tower profiles; all additive): Euclid 0.09 MB, 2.4 s;
+TacticHeavy 0.65 MB, 4.5 s; AIGenerated 1.04 MB, 13.3 s. Gallery (with `--tower` and
+`--decl`): Bertrand 2.51 MB in 17.4 s, Vitali 2.58 MB in 37.8 s, Sensitivity 4.24 MB in
+26.3 s; the 16 entries 17.0 MB in all (15.2 MB before), 209 s one after another.
+Most of the growth is the constants table (now every constant a step's term uses, with its
+docstring: Bertrand 199 → 517 entries).
 
 ### Where the time goes (`VLEAN_PROFILE=1`)
 

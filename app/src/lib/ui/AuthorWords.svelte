@@ -43,7 +43,12 @@
 					<code class="name"><Name name={x.s} /></code>
 				</NameCard>{:else}<code>{x.s}</code>{/if}{:else if x.t === 'em'}<em>
 				{@render inl(x.kids)}
-			</em>{:else}<strong>{@render inl(x.kids)}</strong>{/if}{/each}{/snippet}
+			</em>{:else if x.t === 'cite'}<span class="cite" title={x.key}>
+				{@render inl(x.kids)}
+			</span>{:else if x.t === 'link'}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an author's external link, http(s) only -->
+			<a href={x.href} rel="noopener noreferrer">{@render inl(x.kids)}</a>{:else}<strong>
+				{@render inl(x.kids)}
+			</strong>{/if}{/each}{/snippet}
 
 <div class={['words', compact && 'compact', heading && 'heading']}>
 	{#if label && !compact}<div class="label">{label}</div>{/if}
@@ -125,6 +130,11 @@
 	em {
 		/* the author's emphasis, kept: the words around it are upright */
 		font-style: italic;
+	}
+	a {
+		color: inherit;
+		text-decoration-color: var(--hairline-strong);
+		text-underline-offset: 3px;
 	}
 	strong {
 		font-weight: 600;

@@ -109,7 +109,8 @@ export const WORDS = {
 export const GLOSSARY = {
 	natDiv: 'Division of natural numbers rounds down.',
 	natSub: 'Subtraction of natural numbers stops at 0.',
-	intDiv: 'Division of integers gives an integer; the remainder is dropped.'
+	intDiv: 'Division of integers gives an integer; the remainder is dropped.',
+	inaccessible: 'The proof text cannot refer to this by name: Lean named it, or its name was reused.'
 } as const;
 
 /** Human names of the moves, for legends and counts. */

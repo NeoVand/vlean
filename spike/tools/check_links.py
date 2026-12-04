@@ -156,9 +156,26 @@ def heads_of(a):
     if "body" in a: yield from heads_of(a["body"])
 for a in A: names |= set(heads_of(a))
 names |= {t["headConst"] for t in d["termSteps"] if t.get("headConst")}
+named = {n for x in steps + d["termSteps"] + d["declarations"] for n in x.get("namedConstants", [])}
+names |= named
 cmiss = sorted(names - set(C))
 print(f"constants named in anatomies, not in the table: {len(cmiss)} {cmiss[:5]}")
 problems += len(cmiss)
+
+# 9c. No auxiliary constant (Lean's `Name.isInternalDetail`: a component starting with `_`,
+#     or eq_N / match_N / proof_N / omega_N, or numeric) and no `_private.` prefix where
+#     constants are listed.
+import re
+def internal(n):
+    comps = n.split(".")
+    if any(c.startswith("_") or c.isdigit() for c in comps): return True
+    return re.fullmatch(r"(eq|match|proof|omega)_[0-9_]+", comps[-1]) is not None
+listed = set(C) | set(d["constantNames"]) | names
+for x in d["declarations"]:
+    listed |= set(x["valueConstants"]) | set(x["typeConstants"])
+aux = sorted(n for n in listed if internal(n))
+print(f"named constants: {len(named)}; auxiliary or private names listed: {len(aux)} {aux[:4]}")
+problems += len(aux)
 
 # 10. Constants have a kind; comments slice the source with the right delimiters.
 nokind = sum(1 for c in C.values() if not c.get("kind"))

@@ -260,7 +260,7 @@
 				<span class="using">
 					<span class="word">{WORDS.using}</span>
 					{#each row.using as u, i (i)}<span class="uname">
-							<FactHandle thread={factOf(u)}>{u}</FactHandle>
+							<FactHandle thread={factOf(u)}><Name name={u} /></FactHandle>
 						</span>{#if i < row.using.length - 1}<span class="sep">,</span>{/if}{/each}
 				</span>
 			{/if}

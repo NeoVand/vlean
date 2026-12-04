@@ -50,6 +50,43 @@
 		}, 180);
 	}
 
+	/**
+	 * Fit a spine title before cutting it: shrink it down to 12 px, then let it
+	 * take two lines where the book is thick enough, and cut it with an ellipsis
+	 * only as a last resort (the full title is on the card).
+	 */
+	function fitTitle(node: HTMLElement) {
+		const book = node.parentElement as HTMLElement;
+		const FLOOR = 12;
+		const run = () => {
+			node.style.fontSize = '';
+			node.classList.remove('two');
+			const base = parseFloat(getComputedStyle(node).fontSize);
+			const vertical = getComputedStyle(node).writingMode.startsWith('vertical');
+			const inlineFits = () =>
+				vertical
+					? node.scrollHeight <= node.clientHeight + 0.5
+					: node.scrollWidth <= node.clientWidth + 0.5;
+			const across = () => (vertical ? node.offsetWidth : node.offsetHeight);
+			const room = (vertical ? book.clientWidth : book.clientHeight) - 4;
+			for (let size = base; size >= FLOOR; size -= 0.5) {
+				node.style.fontSize = `${size}px`;
+				if (inlineFits()) return;
+			}
+			node.classList.add('two');
+			for (let size = base; size >= FLOOR; size -= 0.5) {
+				node.style.fontSize = `${size}px`;
+				if (inlineFits() && across() <= room && across() < 2.6 * size * 1.1) return;
+			}
+			node.classList.remove('two');
+			node.style.fontSize = `${FLOOR}px`;
+		};
+		run();
+		const ro = new ResizeObserver(run);
+		ro.observe(book);
+		return () => ro.disconnect();
+	}
+
 	let dragging = $state(false);
 </script>
 
@@ -111,7 +148,7 @@
 							}
 						}}
 					>
-						<span class="title">{b.title}</span>
+						<span class="title" {@attach fitTitle}>{b.title}</span>
 					</a>
 					<span class="count" title={WORDS.stepDef}>{WORDS.steps(b.steps)}</span>
 					{#if pulled}
@@ -297,6 +334,11 @@ lake exe extract Path/To/File.lean out/File.json</code
 		font-family: var(--serif);
 		font-size: 0.98rem;
 		letter-spacing: 0.01em;
+	}
+	.title:global(.two) {
+		white-space: normal;
+		line-height: 1.1;
+		text-align: center;
 	}
 	.count {
 		position: absolute;
