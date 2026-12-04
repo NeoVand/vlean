@@ -139,6 +139,35 @@ split into `s` and `sᶜ`, `β` into `f '' s` and `(f '' s)ᶜ`, `f` runs from `
 to `f '' s` and `g` from `(f '' s)ᶜ` to `sᶜ`. At the row
 `intro x hx y hy hxy` two dots `x`, `y` appear in `sᶜ`.
 
+## Measured on the gallery (2026-12-04)
+
+Counted from the typed term trees of every hypothesis in the 16 gallery
+proofs: 627 facts.
+
+| Kind of fact | Count | What the stage does |
+|---|---|---|
+| Equation or `≠` | 231 (37%) | 25 are between two plain marks; 150 are between two compound expressions (`a ^ 2 + b ^ 2 + 1 = k * p`) and are listed |
+| Order (`<`, `≤`, `≥`) | 139 (22%) | the line. 61 between two plain marks, 41 with one compound side, 37 with two |
+| Quantified or implication | 78 (12%) | listed |
+| Membership | 58 (9%) | spans on the line, regions in part 3 |
+| Everything else | 121 | `¬`, `∣` (17), `∧`, `∨`, `Set.Nonempty`, `Injective`, `Prime` and others; tagged or listed |
+
+Objects: 154 numbers, 27 functions, 24 sets, 7 types, 133 of other types
+(`ZMod p`, `Fin n`, measures, vectors).
+
+What this says:
+
+- Numbers are most of the cast and order facts are a fifth of all facts. The
+  line is the right first picture.
+- More than half of the order facts have a compound side
+  (`n.centralBinom ≤ (2 * n) ^ (2 * n).sqrt * 4 ^ (2 * n / 3)`). A mark's
+  label is a typeset formula with a width limit; past it the label is cut in
+  the middle and shown whole on pointing.
+- The stage is strong where a proof is about order and sets (Bertrand, Vitali,
+  Schröder–Bernstein) and nearly silent where it is about equations (the IMO
+  problem: 88 of 206 facts; Sensitivity: 70 of 111). There the cast with its
+  tags is all it shows, and it must look complete, not broken.
+
 ## Engineering
 
 - The sorting (drawn, tagged, listed) and the layout are pure functions in
@@ -151,6 +180,13 @@ to `f '' s` and `g` from `(f '' s)ᶜ` to `sᶜ`. At the row
   list it replaces would.
 
 ## Open
+
+- **What is the picture of an equation?** The largest kind of fact has no
+  drawing. In these proofs a compound equation is mostly used as a rewrite
+  rule or is the thing a `calc` chain proves, so its picture may belong to the
+  moves (what is replaced by what, where) and not to the stage. Not designed.
+- Divisibility (`a ∣ b`, 17 facts, in the number-theory proofs) is an order
+  too and could have a drawing of its own. Not designed.
 
 - A drawing table keyed on more Mathlib names (`Monotone`, `ConcaveOn`,
   `Set.piecewise`, `Finset`) is tempting and can sprawl. Each addition must
