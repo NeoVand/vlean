@@ -146,7 +146,7 @@ function contrast(a: string, b: string): number {
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-	test(`a pointed block keeps its reading readable, and its cards stand out (${scheme})`, async ({
+	test(`a pointed block keeps its reading and its Lean readable, and its cards stand out (${scheme})`, async ({
 		page
 	}) => {
 		await page.emulateMedia({ colorScheme: scheme });
@@ -193,6 +193,24 @@ for (const scheme of ['light', 'dark'] as const) {
 		const opened = pair.locator('.opened');
 		await expect(opened).toContainText('Nat.factorial_pos');
 		expect(await opened.evaluate((n) => getComputedStyle(n).borderTopWidth)).toBe('1px');
+		// the card's "From Mathlib." holds 7 to 1 on the card
+		const [from, cardBg] = await opened.evaluate((n) => [
+			getComputedStyle(n.querySelector('.from')!).color,
+			getComputedStyle(n).backgroundColor
+		]);
+		expect(contrast(from, cardBg), `${from} on ${cardBg}`).toBeGreaterThanOrEqual(7);
+		// the Lean's comments hold 7 to 1 on the pointed block and on the page
+		const doc = page.locator('section.pair', {
+			has: page.locator('.lean-cell .p-doc', { hasText: "Euclid's theorem" })
+		});
+		await doc.hover();
+		await page.waitForTimeout(250);
+		const [docInk, docBg] = await doc.evaluate((n) => [
+			getComputedStyle(n.querySelector('.p-doc')!).color,
+			getComputedStyle(n).backgroundColor
+		]);
+		expect(contrast(docInk, docBg), `${docInk} on ${docBg}`).toBeGreaterThanOrEqual(7);
+		expect(contrast(docInk, paper), `${docInk} on ${paper}`).toBeGreaterThanOrEqual(7);
 	});
 }
 
@@ -279,6 +297,18 @@ test('the welcome page: what this is, a small proof side by side, two ways in, t
 	await expect(example.locator('.reading .step-head')).toHaveCount(5);
 	await expect(example.locator('.reading .note')).toHaveCount(1); // Even's description; no Lean-word notes
 	await expect(example.locator('[data-moves]')).toHaveCount(1);
+	// an example, not a file: no line numbers
+	await expect(example.locator('.lean-cell .no')).toHaveCount(0);
+	// what is left to prove, in the theorem's words
+	await expect(example.locator('.reading').nth(1)).toContainText(
+		/Left to prove: a ?\+ ?b is even\./u
+	);
+	// the caption says the picture is there, and the Lean is beside the reading
+	expect(
+		await page.locator('.example > .caption').evaluate((n) => (n as HTMLElement).innerText)
+	).toBe(
+		'A small proof, as this site shows it. On the left, Lean. On the right, its reading. Under it, a picture of how the proof moves.'
+	);
 	await expect(page.getByRole('link', { name: /^Learn to read Lean/u })).toHaveAttribute(
 		'href',
 		/\/learn$/u
@@ -303,6 +333,49 @@ test('the welcome page: what this is, a small proof side by side, two ways in, t
 		/\/old$/u
 	);
 	expect(errors).toEqual([]);
+});
+
+test('the welcome example is drawn when the site is built, and works once the page wakes', async ({
+	page
+}) => {
+	// in the page as sent, before any script runs
+	const html = await (await page.request.get('/')).text();
+	expect(html).toContain('even_add_even');
+	expect(html).toContain('data-moves="Learn.even_add_even"');
+	await page.setViewportSize({ width: 390, height: 844 });
+	const errors = await open(page, '/');
+	const example = page.locator('.example');
+	// at 390 the reading is under each line, and the caption says so
+	expect(await example.locator('> .caption').evaluate((n) => (n as HTMLElement).innerText)).toBe(
+		'A small proof, as this site shows it: each line of Lean, and under it, its reading. Under it, a picture of how the proof moves.'
+	);
+	const pair = example.locator('section.pair', {
+		has: page.locator('.lean-cell', { hasText: 'use k + m' })
+	});
+	await page.waitForLoadState('networkidle');
+	await pair.getByRole('button', { name: 'Known here' }).click();
+	await expect(pair.locator('.known').first()).toContainText('hk: ');
+	expect(errors).toEqual([]);
+});
+
+test('at 390 px a sentence’s full stop and “Known here” stay on its last formula’s line', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, '/side/sqrt-two-irrational');
+	const heads = page
+		.locator('section.pair', { has: page.locator('.lean-cell', { hasText: 'rintro ⟨y, hy⟩' }) })
+		.locator('.step-head');
+	expect(await heads.count()).toBeGreaterThanOrEqual(2);
+	for (const head of await heads.all()) {
+		const tail = head.locator('.formula .tail');
+		await expect(tail).toHaveCount(1);
+		await expect(tail).toContainText('.');
+		await expect(tail.locator('.known-toggle')).toHaveCount(1);
+		// the full stop does not begin a line of its own
+		const [t, s] = await Promise.all([tail.boundingBox(), head.boundingBox()]);
+		expect(t!.x).toBeGreaterThan(s!.x + 40);
+	}
 });
 
 test('the earlier site is at /old and says so', async ({ page }) => {
