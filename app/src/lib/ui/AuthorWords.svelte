@@ -21,12 +21,23 @@
 		heading?: boolean;
 		/** Namespaces to resolve names in, when they differ from the page's. */
 		namespaces?: string[];
+		/** Only the headings (the file's page in outline). */
+		headingsOnly?: boolean;
 	}
 
-	let { text, label, compact = false, heading = false, namespaces }: Props = $props();
+	let {
+		text,
+		label,
+		compact = false,
+		heading = false,
+		namespaces,
+		headingsOnly = false
+	}: Props = $props();
 
 	const names = getNames();
-	const blocks = $derived(parseMarkdown(text));
+	const blocks = $derived(
+		headingsOnly ? parseMarkdown(text).filter((b) => b.t === 'h') : parseMarkdown(text)
+	);
 
 	function constant(code: string): string | null {
 		if (compact || !names) return null;
@@ -46,7 +57,9 @@
 			</em>{:else if x.t === 'cite'}<span class="cite" title={x.key}>
 				{@render inl(x.kids)}
 			</span>{:else if x.t === 'link'}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an author's external link, http(s) only -->
-			<a href={x.href} rel="noopener noreferrer">{@render inl(x.kids)}</a>{:else}<strong>
+			<a href={x.href} target="_blank" rel="noopener noreferrer">
+				{@render inl(x.kids)}
+			</a>{:else}<strong>
 				{@render inl(x.kids)}
 			</strong>{/if}{/each}{/snippet}
 

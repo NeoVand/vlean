@@ -1,8 +1,9 @@
 /**
  * A small Markdown reader for the authors' own words: docstrings, module docs
  * and comments. It knows headings, paragraphs, lists, emphasis, code and the
- * thematic break, and nothing else: any other syntax (links, HTML, `$…$`) is
- * kept as the literal text the author wrote. The result is a tree that the
+ * thematic break, links (`[text](url)` and bare `http(s)://` addresses), and
+ * nothing else: any other syntax (HTML, `$…$`) is kept as the literal text the
+ * author wrote. The result is a tree that the
  * page renders as text nodes; no HTML is ever produced from it.
  */
 
@@ -12,7 +13,7 @@ export type Inline =
 	| { t: 'em' | 'strong'; kids: Inline[] }
 	/** `[text][key]`: a citation; the text alone is shown, the key kept for its title. */
 	| { t: 'cite'; key: string; kids: Inline[] }
-	/** `[text](url)` with an http or https address. */
+	/** `[text](url)` with an http or https address, or a bare address (its text is the address). */
 	| { t: 'link'; href: string; kids: Inline[] };
 
 export type Block =
@@ -137,11 +138,40 @@ function links(text: string): Inline[] {
 	const re = /\[([^[\]]+)\]\[([^[\]]*)\]|\[([^[\]]+)\]\(([^()\s]+)\)/g;
 	let last = 0;
 	for (let m = re.exec(text); m; m = re.exec(text)) {
-		if (m.index > last) out.push(...emphasis(text.slice(last, m.index)));
+		if (m.index > last) out.push(...bare(text.slice(last, m.index)));
 		if (m[1] !== undefined) out.push({ t: 'cite', key: m[2] || m[1], kids: emphasis(m[1]) });
 		else if (/^https?:\/\//i.test(m[4])) out.push({ t: 'link', href: m[4], kids: emphasis(m[3]) });
 		else out.push(...emphasis(m[3]));
 		last = m.index + m[0].length;
+	}
+	if (last < text.length) out.push(...bare(text.slice(last)));
+	return out;
+}
+
+/**
+ * Bare `http(s)://` addresses become links whose text is the address, as
+ * written. Read before emphasis, so an underscore in an address stays. A
+ * closing punctuation mark after an address (`.`, `,`, `)` with no `(` in the
+ * address) is the sentence's, not the address's.
+ */
+function bare(text: string): Inline[] {
+	const out: Inline[] = [];
+	const re = /\bhttps?:\/\/[^\s<>"'`]+/gi;
+	let last = 0;
+	for (let m = re.exec(text); m; m = re.exec(text)) {
+		let url = m[0];
+		for (;;) {
+			const end = url[url.length - 1];
+			if (/[.,;:!?*_]/.test(end)) url = url.slice(0, -1);
+			else if (end === ')' && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0))
+				url = url.slice(0, -1);
+			else break;
+		}
+		if (url.length <= url.indexOf('//') + 2) continue;
+		if (m.index > last) out.push(...emphasis(text.slice(last, m.index)));
+		out.push({ t: 'link', href: url, kids: [{ t: 'text', s: url }] });
+		last = m.index + url.length;
+		re.lastIndex = last;
 	}
 	if (last < text.length) out.push(...emphasis(text.slice(last)));
 	return out;

@@ -12,11 +12,11 @@
  */
 export const BENCHMARKS = ['Euclid', 'TacticHeavy', 'AIGenerated'] as const;
 
-/** What each benchmark file is: the roles `CLAUDE.md` gives the benchmark proofs. */
+/** What each benchmark file is, in a reader's terms (its role in `CLAUDE.md` follows the comma). */
 export const BENCHMARK_LABELS: Record<(typeof BENCHMARKS)[number], string> = {
-	Euclid: 'an elegant proof, written as a term and as tactics',
-	TacticHeavy: 'a tactic-heavy proof',
-	AIGenerated: 'an AI-generated proof'
+	Euclid: 'Euclid’s theorem written two ways, as a term and as tactics',
+	TacticHeavy: 'Schröder–Bernstein, a tactic-heavy proof',
+	AIGenerated: 'the sum of cubes, a proof written by a machine'
 };
 
 /** The books whose files the reader holds, by the prefix of their file ids. */

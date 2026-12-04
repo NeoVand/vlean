@@ -1,17 +1,32 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { WORDS, namespacesOf } from '#lib/derive/index.js';
+	import {
+		RESULT_KINDS,
+		WORDS,
+		fileStrands,
+		namespacesOf,
+		type Ring,
+		type StrandBase
+	} from '#lib/derive/index.js';
 	import { exerciseOf } from '#lib/data/book.js';
 	import AuthorWords from '#lib/ui/AuthorWords.svelte';
+	import FileStrip from '#lib/ui/FileStrip.svelte';
 	import Name from '#lib/ui/Name.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
+	import Formula from '#lib/ui/Formula.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
+	import ThreadGutter from '#lib/ui/ThreadGutter.svelte';
+	import UseBar from '#lib/ui/UseBar.svelte';
+	import type { UseGroup } from '#lib/ui/uses.js';
 	import { setNames } from '#lib/ui/context.js';
+	import { FileView } from '#lib/ui/fileview.svelte.js';
 	import { declLabel, splitName } from '#lib/ui/format.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const s = $derived(data.summary);
+	const w = $derived(s.weave);
 	const heading = $derived(data.title ?? s.file);
 	const book = $derived(data.book);
 	/** A book's text file: its declarations with `sorry` are the exercises. */
@@ -22,107 +37,428 @@
 			return data.names;
 		}
 	});
+
+	const view = $derived(new FileView(s.decls.length));
+	$effect(() => {
+		view.load();
+	});
+
+	/** Below 900 px the gutter shows only the selected thread, as a proof's does. */
+	const roomy = new MediaQuery('min-width: 900px');
+	/** Phones: the strip is a sliver, without threads. */
+	const phone = new MediaQuery('max-width: 600px');
+
+	const ids = $derived(s.decls.map((_, i) => ({ id: `d${i}` })));
+	const gutter = $derived.by(() => {
+		if (roomy.current) return fileStrands(w);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const only = new Set<string>();
+		if (view.fact) only.add(view.fact);
+		return fileStrands(w, only);
+	});
+	const far = $derived(fileStrands(w));
+	const gutterW = $derived(gutter.lanes ? gutter.lanes * (gutter.lanes > 16 ? 5 : 7) + 36 : 0);
+
+	const resultAt = $derived(new Map(w.results.map((r) => [r.name, r])));
+	const castAt = $derived(new Map(w.cast.map((c) => [c.name, c])));
+
+	const declHref = (i: number) =>
+		resolve('/read/[file]/[decl]', { file: s.file, decl: s.decls[i].name });
+	/** A use of a result: the using proof, opened at the first step that uses it, its uses lit. */
+	function useHref(result: number, user: number): string {
+		const link = s.links[`${result}:${user}`];
+		const q = `?uses=${encodeURIComponent(s.decls[result].name)}`;
+		return `${declHref(user)}${q}${link ? `#${link.address}` : ''}`;
+	}
+	const ringHref = (st: StrandBase, g: Ring) => {
+		const r = resultAt.get(st.thread.id);
+		return r ? useHref(r.at, g.at) : null;
+	};
+	const dotTitle = (st: StrandBase) => (st.thread.uses.length ? null : WORDS.notUsedInFile);
+
+	/** The declarations a lit cast member's mentions reach: about it, or only its proof. */
+	const castGlow = $derived.by(() => {
+		const c = view.cast ? castAt.get(view.cast) : undefined;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const out = new Map<number, 'about' | 'proof' | 'self'>();
+		if (!c) return out;
+		out.set(c.at, 'self');
+		for (const m of c.mentions) out.set(m.at, m.about ? 'about' : 'proof');
+		return out;
+	});
+	/** The declarations a lit result's uses reach. */
+	const useGlow = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const out = new Set<number>();
+		for (const id of view.lit) for (const u of resultAt.get(id)?.uses ?? []) out.add(u.at);
+		return out;
+	});
+
+	const short = (name: string) => splitName(name).last;
+	const place = (at: number) => ({ label: short(s.decls[at].name), title: s.decls[at].name });
+
+	const bar = $derived.by((): { name: string; groups: UseGroup[] } | null => {
+		const r = view.fact ? resultAt.get(view.fact) : undefined;
+		if (r) {
+			const named = r.uses.filter((u) => u.inTerm && u.named);
+			const silent = r.uses.filter((u) => u.inTerm && !u.named);
+			const nameOnly = r.uses.filter((u) => !u.inTerm);
+			const go = (u: { at: number }, kind?: 'silent' | 'name-only') => ({
+				...place(u.at),
+				href: useHref(r.at, u.at),
+				kind
+			});
+			const groups: UseGroup[] = [
+				{
+					word: WORDS.statedAtLine,
+					places: [{ label: String(s.decls[r.at].firstLine), onclick: () => jump(r.at) }]
+				}
+			];
+			if (!r.uses.length) groups.push({ word: WORDS.notUsedInFile });
+			if (named.length) groups.push({ word: WORDS.usedIn, places: named.map((u) => go(u)) });
+			if (silent.length)
+				groups.push({
+					word: WORDS.silentIn(silent.length),
+					places: silent.map((u) => go(u, 'silent'))
+				});
+			if (nameOnly.length)
+				groups.push({
+					word: WORDS.namedNotInTermIn,
+					places: nameOnly.map((u) => go(u, 'name-only'))
+				});
+			return { name: r.name, groups };
+		}
+		const c = view.castSel ? castAt.get(view.castSel) : undefined;
+		if (c) {
+			const about = c.mentions.filter((m) => m.about);
+			const proof = c.mentions.filter((m) => !m.about);
+			const go = (m: { at: number }) => ({ ...place(m.at), onclick: () => jump(m.at) });
+			const groups: UseGroup[] = [];
+			if (about.length) groups.push({ word: WORDS.castAbout, places: about.map(go) });
+			if (proof.length) groups.push({ word: WORDS.castProofOnly, places: proof.map(go) });
+			if (!groups.length) groups.push({ word: WORDS.notMentioned });
+			return { name: c.name, groups };
+		}
+		return null;
+	});
+
+	function rowEl(i: number) {
+		return document.querySelector<HTMLElement>(`[data-row="d${i}"]`);
+	}
+	function jump(i: number) {
+		const el = rowEl(i);
+		el?.scrollIntoView({ block: 'center' });
+		el?.querySelector<HTMLElement>('a.name')?.focus({ preventScroll: true });
+		track();
+	}
+
+	let frame = 0;
+	function track() {
+		if (frame) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			let first = -1;
+			let last = -1;
+			for (const el of document.querySelectorAll<HTMLElement>('[data-row]')) {
+				const b = el.getBoundingClientRect();
+				if (b.bottom > 64 && b.top < window.innerHeight) {
+					const i = Number(el.dataset.row?.slice(1));
+					if (first < 0) first = i;
+					last = i;
+				}
+			}
+			view.window = first >= 0 ? [first, last] : null;
+		});
+	}
+	$effect(() => {
+		void view.density;
+		track();
+	});
+
+	function onKey(e: KeyboardEvent) {
+		if (e.key === 'Escape') view.letGo();
+	}
+
+	const blocks = $derived(
+		s.decls.map((d) => ({
+			name: d.name,
+			label: declLabel(d.name),
+			lines: d.sourceLines,
+			role: RESULT_KINDS.has(d.kind)
+				? ('result' as const)
+				: castAt.has(d.name)
+					? ('cast' as const)
+					: ('other' as const)
+		}))
+	);
+	const stripGlow = $derived(new Set([...castGlow.keys(), ...useGlow]));
 </script>
 
 <svelte:head>
 	<title>{heading} · vlean</title>
 </svelte:head>
 
+<svelte:window onscroll={track} onresize={track} onkeydown={onKey} />
+
 <SiteHeader crumbs={[{ label: heading }]} />
 
-<main>
-	<header>
-		<h1>{heading}</h1>
-		{#if book}
-			<p class="book">
-				<a href="{resolve('/')}#book-{book.book}">{book.bookTitle}</a>, {WORDS.book.by(
-					book.authors
-				)}
-				{#if book.other}
-					<span class="dot">·</span>
-					<a href={resolve('/read/[file]', { file: book.other })}>
-						{book.part === 'text' ? WORDS.book.solutionsFile : WORDS.book.textOf}
-					</a>
-				{/if}
-			</p>
-		{/if}
-		<p class="path">
-			<code>{data.path}</code> <span class="dot">·</span> Lean {s.leanVersion}
-			{#if exercises}<span class="dot">·</span>
-				<span class="exercises">{WORDS.exercises(exercises)}</span>{/if}
-		</p>
-	</header>
-
-	{#if s.moduleDoc}
-		<div class="opening">
-			<AuthorWords text={s.moduleDoc} label={WORDS.moduleDoc} />
+{#if bar}
+	<div class="sticky">
+		<div class="layout bar-row" style:--gutter-w={`${gutterW}px`}>
+			<div class="page-col">
+				<UseBar label={declLabel(bar.name)} groups={bar.groups} onClose={() => view.letGo()}>
+					{#snippet head()}<Name name={declLabel(bar.name)} />{/snippet}
+				</UseBar>
+			</div>
 		</div>
-	{/if}
+	</div>
+{/if}
 
-	<ol class="decls">
-		{#each s.decls as d (d.name)}
-			{@const n = splitName(d.name)}
-			{@const href = resolve('/read/[file]/[decl]', { file: s.file, decl: d.name })}
-			{@const ex = exerciseOf(book, d.name, d.sorry)}
-			{#each d.sections as sec, i (i)}
-				<li class="section">
-					<AuthorWords text={sec} label={WORDS.moduleDoc} namespaces={namespacesOf(d.name)} />
-				</li>
-			{/each}
-			<li class="decl">
-				<span class="head">
-					<span class="kind">{d.kind}</span>
-					{#if ex.exercise}<span class="exercise">{WORDS.exercise}</span>{/if}
-					<a class="name" {href}>
-						<span class="ns"><Name name={n.ns} /></span><Name name={n.last} />
-					</a>
-					<span class="line">line {d.firstLine}</span>
-				</span>
-				{#if d.docstring}
-					<AuthorWords
-						text={d.docstring}
-						label={WORDS.fromSource}
-						namespaces={namespacesOf(d.name)}
-					/>
-				{/if}
-				<div class="stmt"><Shape statement={d.statement} skeleton={d.skeleton} /></div>
-				<a class="proof" {href}>
-					{#if d.mode === 'none'}
-						no proof steps recorded
-					{:else}
-						proof, <span title={WORDS.stepDef}>{WORDS.steps(d.steps)}</span>
-					{/if}
-				</a>
-				{#if ex.solution}
-					<a
-						class="pair"
-						href={resolve('/read/[file]/[decl]', {
-							file: ex.solution.file,
-							decl: ex.solution.decl
-						})}
-					>
-						{WORDS.solutionFromBook}
-					</a>
-				{/if}
-				{#each ex.solves as x (x.decl)}
-					<span class="pair">
-						{WORDS.solves}
-						<a href={resolve('/read/[file]/[decl]', { file: x.file, decl: x.decl })}>
-							<Name name={declLabel(x.decl)} />
+<div
+	class="layout"
+	style:--gutter-w={`${gutterW}px`}
+	style:--far-w={!phone.current && far.lanes ? `${far.lanes * 2 + 4}px` : '0px'}
+>
+	<main class="page-col">
+		<header>
+			<h1>{heading}</h1>
+			{#if book}
+				<p class="book">
+					<a href="{resolve('/')}#book-{book.book}">{book.bookTitle}</a>, {WORDS.book.by(
+						book.authors
+					)}
+					{#if book.other}
+						<span class="dot">·</span>
+						<a href={resolve('/read/[file]', { file: book.other })}>
+							{book.part === 'text' ? WORDS.book.solutionsFile : WORDS.book.textOf}
 						</a>
-						{WORDS.solvesIn}
-					</span>
+					{/if}
+				</p>
+			{/if}
+			<p class="path">
+				<code>{data.path}</code> <span class="dot">·</span> Lean {s.leanVersion}
+				{#if exercises}<span class="dot">·</span>
+					<span class="exercises">{WORDS.exercises(exercises)}</span>{/if}
+			</p>
+		</header>
+
+		{#if s.moduleDoc}
+			<div class="opening">
+				<AuthorWords
+					text={s.moduleDoc}
+					label={WORDS.moduleDoc}
+					headingsOnly={view.density === 'outline'}
+				/>
+			</div>
+		{/if}
+
+		{#if w.cast.length}
+			<section class="cast" aria-label={WORDS.castHead}>
+				<p class="cast-head">
+					<span class="cast-title">{WORDS.castHead}</span>
+					<span class="cast-note">{WORDS.castNote}</span>
+				</p>
+				<ul class="chips">
+					{#each w.cast as c (c.name)}
+						<li>
+							<button
+								class={['chip', view.cast === c.name && 'on']}
+								aria-pressed={view.castSel === c.name}
+								title={c.name}
+								onmouseenter={() => (view.castHover = c.name)}
+								onmouseleave={() => {
+									if (view.castHover === c.name) view.castHover = null;
+								}}
+								onfocus={() => (view.castHover = c.name)}
+								onblur={() => {
+									if (view.castHover === c.name) view.castHover = null;
+								}}
+								onclick={() => view.selectCast(c.name)}
+							>
+								<span class="chip-kind">{c.kind}</span>
+								<Name name={short(c.name)} />
+								<span class="chip-count">{c.mentions.length}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		<div class="density" role="radiogroup" aria-label={WORDS.density}>
+			{#each ['outline', 'full'] as const as d (d)}
+				<button
+					role="radio"
+					aria-checked={view.density === d}
+					class={[view.density === d && 'on']}
+					onclick={() => (view.density = d)}
+				>
+					{d === 'full' ? WORDS.full : WORDS.outline}
+				</button>
+			{/each}
+		</div>
+
+		<div class={['spine', view.density]}>
+			{#if gutter.strands.length}
+				<ThreadGutter
+					strands={gutter.strands}
+					lanes={gutter.lanes}
+					visible={ids}
+					host={view}
+					{ringHref}
+					{dotTitle}
+				/>
+			{/if}
+			<ol class="decls">
+				{#each s.decls as d, i (d.name)}
+					{@const n = splitName(d.name)}
+					{@const href = declHref(i)}
+					{@const ex = exerciseOf(book, d.name, d.sorry)}
+					{@const r = resultAt.get(d.name)}
+					{@const glow = castGlow.get(i)}
+					{#each d.sections as sec, k (k)}
+						{#if view.density === 'full' || /^\s*#/m.test(sec)}
+							<li class="section">
+								<AuthorWords
+									text={sec}
+									label={WORDS.moduleDoc}
+									namespaces={namespacesOf(d.name)}
+									headingsOnly={view.density === 'outline'}
+								/>
+							</li>
+						{/if}
+					{/each}
+					<li
+						class={[
+							'decl',
+							glow,
+							useGlow.has(i) && 'used',
+							r && view.lit.has(r.name) && 'lit-source'
+						]}
+						data-row="d{i}"
+					>
+						<span class="node" aria-hidden="true"></span>
+						<span class="head">
+							<span class="kind">{d.kind}</span>
+							{#if ex.exercise}<span class="exercise">{WORDS.exercise}</span>{/if}
+							<a class="name" {href}>
+								<span class="ns"><Name name={n.ns} /></span><Name name={n.last} />
+							</a>
+							{#if view.density === 'outline'}
+								<span class="one-line"><Formula f={{ text: d.statement }} clip /></span>
+							{/if}
+							{#if r}
+								<button
+									class={['uses', !r.uses.length && 'none', view.fact === r.name && 'on']}
+									aria-pressed={view.fact === r.name}
+									onclick={() => view.selectFact(r.name)}
+									onmouseenter={() => (view.hoverFact = r.name)}
+									onmouseleave={() => {
+										if (view.hoverFact === r.name) view.hoverFact = null;
+									}}
+								>
+									{r.uses.length ? `${WORDS.usedIn} ${r.uses.length}` : WORDS.notUsedInFile}
+								</button>
+							{/if}
+							<span class="line">line {d.firstLine}</span>
+						</span>
+						{#if view.density === 'full'}
+							{#if d.docstring}
+								<AuthorWords
+									text={d.docstring}
+									label={WORDS.fromSource}
+									namespaces={namespacesOf(d.name)}
+								/>
+							{/if}
+							<div class="stmt"><Shape statement={d.statement} skeleton={d.skeleton} /></div>
+							<a class="proof" {href}>
+								{#if d.mode === 'none'}
+									no proof steps recorded
+								{:else}
+									{WORDS.bodyOf(d.kind)}, <span title={WORDS.stepDef}>{WORDS.steps(d.steps)}</span>
+								{/if}
+							</a>
+						{/if}
+						{#if ex.solution}
+							<a
+								class="pair"
+								href={resolve('/read/[file]/[decl]', {
+									file: ex.solution.file,
+									decl: ex.solution.decl
+								})}
+							>
+								{WORDS.solutionFromBook}
+							</a>
+						{/if}
+						{#each ex.solves as x (x.decl)}
+							<span class="pair">
+								{WORDS.solves}
+								<a href={resolve('/read/[file]/[decl]', { file: x.file, decl: x.decl })}>
+									<Name name={declLabel(x.decl)} />
+								</a>
+								{WORDS.solvesIn}
+							</span>
+						{/each}
+					</li>
 				{/each}
-			</li>
-		{/each}
-	</ol>
-</main>
+			</ol>
+		</div>
+	</main>
+
+	<div class="strip-col">
+		<div class="strip-box">
+			<FileStrip
+				{blocks}
+				strands={phone.current ? [] : far.strands}
+				lanes={phone.current ? 0 : far.lanes}
+				lit={view.lit}
+				glow={stripGlow}
+				window={view.window}
+				onJump={(i: number) => jump(i)}
+				onFact={(id: string | null, hover: boolean) => {
+					if (hover) view.hoverFact = id;
+					else if (id) view.selectFact(id);
+				}}
+			/>
+		</div>
+	</div>
+</div>
 
 <style>
+	.layout {
+		--strip-w: calc(2.75rem + var(--far-w, 0px));
+		display: grid;
+		grid-template-columns: minmax(0, 50rem) var(--strip-w);
+		column-gap: 2.5rem;
+		justify-content: center;
+		padding: 0 1.5rem 0 max(1.5rem, calc(var(--gutter-w, 0px) + 1.25rem));
+	}
+	.page-col {
+		grid-column: 1;
+		min-width: 0;
+	}
 	main {
-		max-width: 50rem;
-		margin: 0 auto;
-		padding: 3rem 1.5rem 5rem;
+		padding: 3rem 0 5rem;
+	}
+	.sticky {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		background: rgb(251 248 241 / 0.94);
+		backdrop-filter: blur(6px);
+		border-bottom: 1px solid var(--hairline);
+	}
+	.bar-row {
+		padding-top: 0.2rem;
+	}
+	.strip-col {
+		grid-column: 2;
+	}
+	.strip-box {
+		position: sticky;
+		top: 4.25rem;
+		height: calc(100vh - 5.25rem);
+		margin-top: 3rem;
 	}
 	h1 {
 		margin: 0;
@@ -146,8 +482,102 @@
 		margin: 0 0.3rem;
 	}
 	.opening {
-		margin: 0 0 2.25rem;
+		margin: 0 0 2rem;
 		max-width: 40rem;
+	}
+
+	/* the file's cast: definitions, structures, instances */
+	.cast {
+		margin: 0 0 1.5rem;
+	}
+	.cast-head {
+		margin: 0 0 0.5rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.6rem;
+	}
+	.cast-title {
+		font-family: var(--sans);
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+	.cast-note {
+		font-family: var(--serif);
+		font-style: italic;
+		font-size: 0.9rem;
+		color: var(--ink-3);
+	}
+	.chips {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		padding: 0.15rem 0.5rem;
+		border: 1px solid var(--hairline);
+		border-radius: 4px;
+		background: #ece8dc;
+		color: var(--ink);
+		font-family: var(--mono);
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+	.chip:hover,
+	.chip.on {
+		border-color: var(--gold);
+		background: var(--gold-bg);
+	}
+	.chip[aria-pressed='true'] {
+		box-shadow: inset 0 0 0 1px var(--gold);
+	}
+	.chip-kind {
+		font-family: var(--sans);
+		font-size: 0.65rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+	.chip-count {
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		color: var(--ink-2);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.density {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.25rem;
+		margin: 0 0 0.5rem;
+	}
+	.density button {
+		padding: 0.15rem 0.6rem;
+		border: 1px solid var(--hairline);
+		border-radius: 4px;
+		background: none;
+		color: var(--ink-2);
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+	.density button.on {
+		border-color: var(--hairline-strong);
+		background: var(--surface);
+		color: var(--ink);
+	}
+
+	.spine {
+		position: relative;
 	}
 	.decls {
 		list-style: none;
@@ -162,11 +592,44 @@
 		padding: 1.6rem 0 1.2rem;
 		max-width: 40rem;
 	}
+	.outline .section {
+		padding: 0.9rem 0 0.4rem;
+	}
 	.decl {
+		position: relative;
 		display: grid;
 		gap: 0.6rem;
 		padding: 1.2rem 0.25rem 1.25rem;
 		color: var(--ink);
+		transition: background 150ms ease;
+	}
+	.outline .decl {
+		padding: 0.35rem 0.25rem;
+	}
+	/* where the gutter's marks sit: the middle of the head line */
+	.node {
+		position: absolute;
+		left: 0;
+		top: 1.2rem;
+		height: 1.6rem;
+		width: 0;
+	}
+	.outline .node {
+		top: 0.35rem;
+	}
+	.decl.self {
+		background: var(--gold-bg);
+	}
+	.decl.about {
+		box-shadow: inset 3px 0 0 var(--gold);
+		background: rgb(251 235 196 / 0.45);
+	}
+	.decl.proof {
+		box-shadow: inset 3px 0 0 var(--gold);
+	}
+	.decl.used,
+	.decl.lit-source {
+		background: rgb(251 235 196 / 0.35);
 	}
 	.decl > :global(.words) {
 		max-width: 40rem;
@@ -176,6 +639,7 @@
 		align-items: baseline;
 		gap: 0.75rem;
 		min-width: 0;
+		min-height: 1.6rem;
 	}
 	.kind {
 		font-family: var(--sans);
@@ -186,12 +650,21 @@
 		color: var(--ink-3);
 		flex: none;
 	}
+	.outline .kind {
+		width: 5.5rem;
+	}
 	.name {
 		font-family: var(--serif);
 		font-size: 1.2rem;
 		min-width: 0;
 		color: var(--ink);
 		text-decoration: none;
+		flex: none;
+		max-width: 60%;
+		overflow-wrap: anywhere;
+	}
+	.outline .name {
+		font-size: 1.05rem;
 	}
 	.name:hover {
 		text-decoration: underline;
@@ -201,13 +674,53 @@
 	.ns {
 		color: var(--ink-3);
 	}
+	/* the statement on one line, fading where the line ends */
+	.one-line {
+		flex: 1 1 0;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		color: var(--ink-2);
+		mask-image: linear-gradient(to right, black calc(100% - 3rem), transparent);
+	}
+	.one-line :global(.clip) {
+		text-overflow: clip;
+		max-width: none;
+	}
+	.uses {
+		margin-left: auto;
+		flex: none;
+		padding: 0 0.3rem;
+		border: 1px solid transparent;
+		border-radius: 3px;
+		background: none;
+		font-family: var(--sans);
+		font-size: 0.78rem;
+		color: var(--teal);
+		cursor: pointer;
+	}
+	.uses.none {
+		color: var(--ink-3);
+	}
+	.uses:hover,
+	.uses.on {
+		border-color: var(--hairline-strong);
+	}
+	.outline .uses {
+		margin-left: 0;
+	}
 	.line {
 		margin-left: auto;
 		flex: none;
+		min-width: 4.2rem;
+		text-align: right;
 		font-family: var(--sans);
 		font-size: 0.8rem;
 		color: var(--ink-3);
 		font-variant-numeric: tabular-nums;
+	}
+	.uses + .line {
+		margin-left: 0;
 	}
 	.stmt {
 		min-width: 0;
@@ -251,12 +764,48 @@
 		font-size: 0.85rem;
 		color: var(--ink-2);
 	}
-	@media (max-width: 40rem) {
+	@media (max-width: 600px) {
+		.layout {
+			--strip-w: calc(1rem + var(--far-w, 0px));
+			column-gap: 0.6rem;
+			padding: 0 0.5rem 0 max(1rem, calc(var(--gutter-w, 0px) + 0.4rem));
+		}
 		main {
-			padding: 2rem 1rem 4rem;
+			padding-top: 2rem;
+		}
+		h1 {
+			font-size: 1.8rem;
 		}
 		.line {
 			display: none;
+		}
+		.outline .kind {
+			width: auto;
+		}
+		/* the namespace is the file's; on a phone the outline keeps the last part */
+		.outline .ns {
+			display: none;
+		}
+		.name {
+			max-width: none;
+		}
+		.outline .head {
+			flex-wrap: wrap;
+			row-gap: 0;
+		}
+		.outline .one-line {
+			flex-basis: 100%;
+		}
+		.uses {
+			margin-left: auto;
+		}
+		.strip-box {
+			margin-top: 2rem;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.decl {
+			transition: none;
 		}
 	}
 </style>

@@ -157,6 +157,8 @@ export interface Row {
 	stateTerm?: number;
 	/** Locals the row's term read (term rows). */
 	usedFVars?: string[];
+	/** Constants in the row's term (term rows), from its anatomy. */
+	usedConstants?: string[];
 }
 
 export interface ProofModel {

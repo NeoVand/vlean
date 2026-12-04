@@ -9,7 +9,9 @@ import {
 	allDecks,
 	ancestors,
 	boardAfter,
+	constantUses,
 	factAt,
+	foldDecls,
 	initialOpen,
 	nextLevel,
 	threadsOf,
@@ -17,8 +19,15 @@ import {
 	type ProofModel,
 	type Row,
 	type Thread,
+	type ThreadUse,
 	type Threads
 } from '#lib/derive/index.js';
+
+/** A result of the file whose uses in this proof are lit (a ring followed from the file's page). */
+export interface LitUses {
+	name: string;
+	uses: ThreadUse[];
+}
 
 /** A visible row with the rows of its open side proofs, which are drawn inside it. */
 export interface Item {
@@ -78,6 +87,10 @@ export class Reader {
 	fact = $state<string | null>(null);
 	/** Facts kept lit. */
 	pins = new SvelteSet<string>();
+	/** A result of the file whose uses here are lit. */
+	uses = $state.raw<LitUses | null>(null);
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+	usesAt = $derived.by(() => new Map((this.uses?.uses ?? []).map((u) => [u.row, u])));
 	/** A variable piece of a formula under the pointer or keys: its board line is lit. */
 	pointed = $state<{ ref?: string; name: string } | null>(null);
 
@@ -150,6 +163,22 @@ export class Reader {
 		else if (before && this.hoverFact === before.id) this.hoverFact = null;
 	}
 
+	/**
+	 * Light the uses of a declaration of this file (with its parts: a
+	 * generated `ext_iff` is its too), as Lean's record has them. Null: let go.
+	 */
+	showUses(name: string | null) {
+		if (!name) {
+			this.uses = null;
+			return;
+		}
+		const { outer } = foldDecls(this.model.data.declarations);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, never reactive
+		const names = new Set([...outer].filter(([, o]) => o === name).map(([n]) => n));
+		if (!names.size) names.add(name);
+		this.uses = { name, uses: constantUses(this.model, names) };
+	}
+
 	/** The fact a name written on a row refers to. */
 	factAt(row: Row, name: string): Thread | null {
 		return factAt(this.model, this.threads, row, name);
@@ -172,6 +201,10 @@ export class Reader {
 		}
 		if (this.pins.size) {
 			this.pins.clear();
+			return true;
+		}
+		if (this.uses) {
+			this.uses = null;
 			return true;
 		}
 		return false;

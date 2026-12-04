@@ -6,22 +6,45 @@
 	does not hold it (a dotted ring was tried and does not read at 7 px, 1x); a
 	hollow ring in secondary ink for a fact the proof Lean built does not use,
 	its line dashed when some row still names it. Rows are measured from the page, so the gutter folds with it.
+	The file page draws its results with the same gutter: rows are declarations,
+	a ring can be a link into the using proof, and a result nothing uses is its
+	dot alone.
 -->
+<script lang="ts" module>
+	/** What the gutter lights and selects: the reader on a proof's page, the file's own state on a file's. */
+	export interface GutterHost {
+		readonly lit: ReadonlySet<string>;
+		hoverFact: string | null;
+		selectFact(id: string | null): void;
+	}
+</script>
+
 <script lang="ts">
-	import type { Row, Strand } from '#lib/derive/index.js';
-	import { getReader } from './context';
+	import type { Ring, StrandBase } from '#lib/derive/index.js';
+	import { maybeReader } from './context';
+	import ThreadMark from './ThreadMark.svelte';
 
 	interface Props {
-		strands: Strand[];
+		strands: StrandBase[];
 		lanes: number;
-		/** Visible rows, in page order: strand positions index into this list. */
-		visible: Row[];
+		/** Visible rows (`[data-row]` ids), in page order: strand positions index into this list. */
+		visible: { id: string }[];
+		/** Defaults to the reader of the page. */
+		host?: GutterHost;
+		/** Where a ring leads, if anywhere. */
+		ringHref?: (s: StrandBase, g: Ring) => string | null;
+		/** Words on a thread's dot. */
+		dotTitle?: (s: StrandBase) => string | null;
 	}
 
-	let { strands, lanes, visible }: Props = $props();
+	let { strands, lanes, visible, host, ringHref, dotTitle }: Props = $props();
 
-	const box = getReader();
-	const reader = $derived(box.current);
+	const box = maybeReader();
+	const reader = $derived.by((): GutterHost => {
+		if (host) return host;
+		if (!box) throw new Error('A thread gutter needs a host or a reader.');
+		return box.current;
+	});
 
 	/** Lane pitch: about 7 px, 5 px past 16 lanes. */
 	const pitch = $derived(lanes > 16 ? 5 : 7);
@@ -70,6 +93,13 @@
 	}
 </script>
 
+{#snippet ring(g: Ring, x: number, ry: number, lit: boolean)}
+	<ThreadMark kind={g.inTerm ? (g.named ? 'use' : 'silent') : 'mention'} {x} y={ry} {lit} {pitch} />
+	{#if g.count > 1}
+		<text class="count" x={x + 4} y={ry - 3}>{g.count}</text>
+	{/if}
+{/snippet}
+
 <div class="gutter" style:width={`${width}px`} {@attach measure} aria-hidden="true">
 	{#if ys.length === visible.length}
 		<svg {width} {height}>
@@ -91,8 +121,10 @@
 					onmouseleave={() => leave(s.thread.id)}
 					onclick={() => reader.selectFact(s.thread.id)}
 				>
+					<!-- under the marks, so that a ring that is a link takes its own click -->
+					<line class="hit" x1={x} y1={y0 - 4} x2={x} y2={y1 + 4} />
 					{#if s.unused && !s.namedOnly}
-						<circle class="dead" cx={x} cy={y0} r="3" />
+						<ThreadMark kind="dead" {x} y={y0} />
 						<path class="stem" d={`M${x + 3} ${y0} H${width}`} />
 					{:else}
 						<line
@@ -104,30 +136,22 @@
 							stroke-width={lit ? weight(s.thread.uses.length) : restWeight(s.thread.uses.length)}
 						/>
 						{#if s.made >= 0}<path class="stem" d={`M${x} ${y0} H${width}`} />{/if}
-						{#if s.namedOnly}
-							<circle class="dead" cx={x} cy={y0} r="3" />
-						{:else}
-							<circle class="made" cx={x} cy={y0} r={lit ? 3.2 : 2.3} />
-						{/if}
+						{@const words = dotTitle?.(s)}
+						<ThreadMark kind={s.namedOnly ? 'dead' : 'made'} {x} y={y0} {lit} title={words} />
 						{#each s.rings as g (g.at)}
 							{@const ry = y(g.at)}
-							{#if g.inTerm}
-								<circle
-									class={['use', !g.named && 'silent']}
-									cx={x}
-									cy={ry}
-									r={lit ? (g.named ? 2.6 : 1.9) : g.named ? 1.9 : 1.3}
-								/>
+							{@const href = ringHref?.(s, g) ?? null}
+							{#if href}
+								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built with resolve() by the page -->
+								<a {href} tabindex="-1" class="ring-link">
+									<circle class="ring-hit" cx={x} cy={ry} r="5" />
+									{@render ring(g, x, ry, lit)}
+								</a>
 							{:else}
-								{@const half = Math.min(lit ? 4 : 2.8, pitch / 2 - 0.7)}
-								<path class="mention" d={`M${x - half} ${ry} H${x + half}`} />
-							{/if}
-							{#if g.count > 1}
-								<text class="count" x={x + 4} y={ry - 3}>{g.count}</text>
+								{@render ring(g, x, ry, lit)}
 							{/if}
 						{/each}
 					{/if}
-					<line class="hit" x1={x} y1={y0 - 4} x2={x} y2={y1 + 4} />
 				</g>
 			{/each}
 		</svg>
@@ -165,7 +189,7 @@
 	.strand.rest .stem {
 		opacity: 0.3;
 	}
-	.strand.rest .use {
+	.strand.rest :global(.use) {
 		stroke-width: 1;
 	}
 	.strand.rest:hover {
@@ -184,37 +208,18 @@
 		stroke-width: 1;
 		fill: none;
 		opacity: 0.45;
+		/* a stem crosses other lanes at its row: it must not take their rings' clicks */
+		pointer-events: none;
 	}
 	.unused .stem {
 		stroke: var(--ink-3);
 		stroke-dasharray: 1.5 2.5;
 	}
-	.made {
-		fill: currentColor;
-	}
-	.use {
-		fill: var(--paper);
-		stroke: currentColor;
-		stroke-width: 1.4;
-	}
-	.mention {
-		stroke: currentColor;
-		stroke-width: 1.3;
-	}
-	.strand.lit .mention {
+	.strand.lit :global(.mention) {
 		stroke-width: 1.6;
 	}
 	.unused .line {
 		stroke-dasharray: 2 2.5;
-	}
-	.use.silent {
-		stroke-width: 1;
-		opacity: 0.6;
-	}
-	.dead {
-		fill: var(--paper);
-		stroke: var(--ink-2);
-		stroke-width: 1.3;
 	}
 	.count {
 		font-family: var(--sans);
@@ -227,6 +232,13 @@
 	.hit {
 		stroke: transparent;
 		stroke-width: 7;
+	}
+	.ring-hit {
+		fill: transparent;
+	}
+	.ring-link:hover :global(.use),
+	.ring-link:hover :global(.mention) {
+		stroke-width: 2.2;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.strand {
