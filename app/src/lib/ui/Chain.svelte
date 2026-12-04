@@ -12,7 +12,7 @@
 	Lean's recorded diff spans.
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { WORDS, type Chain, type ChainLine } from '#lib/derive/index.js';
 	import { sliceFormula, shownLines } from '#lib/derive/chain.js';
 	import FactHandle from './FactHandle.svelte';
@@ -90,6 +90,12 @@
 			await tick();
 			stacked = node.scrollWidth > node.clientWidth + 1;
 		};
+		// at once, while the lines are still aligned: so that the chain opens at its real
+		// height (the opening slide measures it), and nothing moves after the first frame
+		if (untrack(() => !stacked && node.scrollWidth > node.clientWidth + 1)) {
+			stacked = true;
+			width = box.clientWidth;
+		}
 		const ro = new ResizeObserver(() => {
 			if (box.clientWidth === width) return;
 			width = box.clientWidth;
@@ -104,7 +110,7 @@
 {#snippet reason(k: number)}
 	{@const r = chain.reasons[k]}
 	<!-- a click on the reason (not on its name) selects the state after its rule; the keys reach it as a line -->
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<div
 		class={['reason', hot === k && 'hot', selectable(chain.lines[k + 1]) && 'pickable']}
 		role="group"

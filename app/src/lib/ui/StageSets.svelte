@@ -98,7 +98,8 @@
 	const keepOf = new SvelteMap<string, number>();
 	/** Measured for this width and this face: another starts from the full labels. */
 	const fitAt = $derived(`${Math.round(W)}|${lens.typeset ? 't' : 'p'}`);
-	const MIN_KEEP = 2;
+	/** Shortened no further than this; past it the label is set whole, broken over lines (0). */
+	const MIN_KEEP = 4;
 
 	/**
 	 * Measures what is drawn: a label that runs past its region is shortened;
@@ -113,6 +114,7 @@
 		const run = () => {
 			if (!live) return;
 			let tall = 0;
+			let changed = false;
 			for (const reg of node.querySelectorAll<HTMLElement>('.region')) {
 				const box = reg.getBoundingClientRect();
 				const cs = getComputedStyle(reg);
@@ -123,7 +125,9 @@
 					const text = nm.dataset.text ?? '';
 					const now = keepOf.get(k) ?? Math.ceil(cps(text).length / 2);
 					const next = Math.min(now - 1, Math.floor((cps(text).length - 3) / 2));
-					if (next >= MIN_KEEP) keepOf.set(k, next);
+					if (now === 0) continue;
+					keepOf.set(k, next >= MIN_KEEP ? next : 0);
+					changed = true;
 				}
 				if (reg.classList.contains('half') || reg.classList.contains('whole')) {
 					const names = reg.querySelector<HTMLElement>('.names');
@@ -132,6 +136,8 @@
 				}
 			}
 			if (tall !== tallest) tallest = tall;
+			// shortened: measured again once drawn (each label only shortens, so this ends)
+			if (changed) void tick().then(run);
 		};
 		void tick().then(run);
 		void document.fonts?.ready.then(() => tick()).then(run);
@@ -322,7 +328,7 @@
 			data-lean={f.text}
 			title={f.text}
 		>
-			{cut(f.text, keep)}
+			{keep === 0 ? f.text : cut(f.text, keep)}
 		</span>{:else}<Formula {f} />{/if}
 {/snippet}
 
@@ -353,7 +359,10 @@
 	>
 		<span class={['names', !cls.startsWith('half') && 'inline']}>
 			{#each r.labels.slice(0, 3) as l, i (i)}<span
-					class="name"
+					class={[
+						'name',
+						keepOf.get(`${fitAt}/${cls}/${r.labels[0]?.text}/${i}`) === 0 && 'broken'
+					]}
 					data-fit="{fitAt}/{cls}/{r.labels[0]?.text}/{i}"
 					data-text={l.formula.text}
 				>
@@ -696,6 +705,12 @@
 	}
 	.cut {
 		cursor: help;
+	}
+	/* too wide even shortened: the whole label, broken over lines; its shape grows */
+	.name.broken {
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.foot {
 		position: absolute;

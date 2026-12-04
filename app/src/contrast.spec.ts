@@ -165,7 +165,7 @@ const PAIRS: [string, string[], number, string, Theme[]?][] = [
 		'amber-line',
 		['paper', 'surface'],
 		MARK,
-		'the mark of a split, an inaccessible name'"'"'s underline'
+		"the mark of a split, an inaccessible name's underline"
 	],
 	['thread-rest', ['paper'], MARK, 'a thread at rest'],
 	['teal', ['paper'], MARK, 'a thread pointed at'],

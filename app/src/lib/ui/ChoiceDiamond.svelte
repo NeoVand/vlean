@@ -11,11 +11,11 @@
 </script>
 
 <!-- gold, edged in the gold's ink: the fill alone is too pale on paper to read as a mark -->
-<span class="diamond" {title}
-	><svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"
-		><path d="M5.5 0.7 10.3 5.5 5.5 10.3 0.7 5.5Z" /></svg
-	></span
->
+<span class="diamond" {title}>
+	<svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
+		<path d="M5.5 0.7 10.3 5.5 5.5 10.3 0.7 5.5Z" />
+	</svg>
+</span>
 
 <style>
 	.diamond {
