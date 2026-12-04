@@ -52,6 +52,17 @@
 			stroke-width="1.4"
 		/>
 		<path d="M5 6h4M5 8.2h4" stroke="var(--gold-ink)" stroke-width="1.1" />
+	{:else if move === 'sorry'}
+		<!-- a gap in the proof: an open ring, dashed -->
+		<circle
+			cx="7"
+			cy="7"
+			r="4.4"
+			fill="none"
+			stroke="var(--coral)"
+			stroke-width="1.4"
+			stroke-dasharray="2 1.6"
+		/>
 	{:else if move === 'use'}
 		<path d="M3.2 2.8 L11.2 7 L3.2 11.2 Z" fill="var(--teal)" />
 	{:else if move === 'rewrite'}

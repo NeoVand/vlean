@@ -15,6 +15,7 @@ export type Move =
 	| 'machine'
 	| 'restate'
 	| 'contradiction'
+	| 'sorry'
 	| 'unknown';
 
 export const MOVES: Move[] = [
@@ -30,6 +31,7 @@ export const MOVES: Move[] = [
 	'machine',
 	'restate',
 	'contradiction',
+	'sorry',
 	'unknown'
 ];
 

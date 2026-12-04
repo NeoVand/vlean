@@ -30,7 +30,7 @@ import {
 	WRAPPERS,
 	kindKey
 } from './kinds';
-import { phrase } from './phrasebook';
+import { WORDS, phrase } from './phrasebook';
 import type { Anatomy, AnatomyArg, TacticStep, TermStep } from './schema';
 import type { CaseLine, Choice, FactChip, FactLine, Formula, Move, Row, Seg } from './types';
 
@@ -396,6 +396,16 @@ function classify(
 		row.move = m;
 		row.phrase = ph;
 	};
+
+	// `sorry` proves nothing: its own move, and no check
+	if (key === 'tacticSorry') {
+		move('sorry', [
+			{ k: 'code', s: 'sorry' },
+			{ k: 'word', s: WORDS.notProved }
+		]);
+		row.closes = false;
+		return;
+	}
 
 	if (WRAPPERS.has(key)) {
 		move('unknown', phrase.unknown(oneLine(own)));

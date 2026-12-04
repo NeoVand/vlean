@@ -56,6 +56,7 @@
 		machine: 'url(#hatch)',
 		restate: '#e6dfd0',
 		contradiction: '#f2c5b9',
+		sorry: '#fbe3dc',
 		unknown: '#e6dfd0',
 		header: '#fffdf8',
 		side: 'url(#hatch)'
