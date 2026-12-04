@@ -40,6 +40,18 @@ export const WORDS = {
 	toShow: 'to show',
 	rewriteWith: 'Rewrite with',
 	rewrite: 'Rewrite',
+	// the chain: a rewrite opened into a derivation
+	rewrites: (n: number) => (n === 1 ? '1 rewrite' : `${n} rewrites`),
+	foldChain: 'fold',
+	rightToLeft: 'right to left',
+	bothSame: 'both sides are the same',
+	closedBy: 'closed by',
+	/** In an operator's card, before the function Lean runs for it (`Nat.div`). */
+	runs: 'Lean runs',
+	whichIs: 'which is',
+	inHyp: 'in',
+	theGoal: 'the goal',
+	moreLines: (n: number) => `… ${n} more`,
 	contrapose: 'Contrapose',
 	pushNeg: 'Push negation',
 	cases: (n: number) => `${n} cases`,
@@ -124,6 +136,8 @@ export const WORDS = {
 	fewerNumbers: 'fewer numbers',
 	orderAbove: 'order with the line above not known',
 	relationNotKnown: 'relation not known',
+	/** On a mark with several equal names, after the shortest. */
+	equalNames: (n: number) => `+ ${n} equal`,
 	showSets: (n: number) => (n === 1 ? 'sets and maps: 1 type' : `sets and maps: ${n} types`),
 	hideSets: 'hide sets and maps',
 	foldStage: 'Fold the stage',
@@ -151,6 +165,7 @@ export const GLOSSARY = {
 	natDiv: 'Division of natural numbers rounds down.',
 	natSub: 'Subtraction of natural numbers stops at 0.',
 	intDiv: 'Division of integers gives an integer; the remainder is dropped.',
+	intMod: 'Remainder of integers, as Lean defines it.',
 	inaccessible:
 		'The proof text cannot refer to this by name: Lean named it, or its name was reused.'
 } as const;

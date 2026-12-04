@@ -5,7 +5,8 @@
 	per ordered number type that has something to draw, the sets and maps
 	under them, and the fixed sentence, built from the clauses that are true.
 	With nothing to draw the stage is the cast alone (the board), and the
-	counts say so. In the band over the rows a handle folds it to its counts.
+	counts say so. In the band over the rows a handle folds it to its counts;
+	below 1180 px the band starts folded.
 -->
 <script lang="ts">
 	import { WORDS } from '#lib/derive/index.js';
@@ -20,12 +21,19 @@
 		onglow: (ids: string[] | null) => void;
 		/** In the band over the rows: it can fold to its counts line. */
 		band?: boolean;
+		/** The band on a narrower screen: folded until opened here, whatever the lens says. */
+		narrow?: boolean;
 	}
 
-	let { stage, glow, onglow, band = false }: Props = $props();
+	let { stage, glow, onglow, band = false, narrow = false }: Props = $props();
+	let openNarrow = $state(false);
 
 	const kinds = ['drawn', 'tagged', 'listed'] as const;
-	const folded = $derived(band && lens.stageFolded);
+	const folded = $derived(band && (narrow ? !openNarrow : lens.stageFolded));
+	function toggleFold() {
+		if (narrow) openNarrow = !openNarrow;
+		else lens.toggle('stageFolded');
+	}
 	let setsAsked = $state(false);
 	const pictured = $derived(stage.axes.length > 0 || !!stage.sets);
 	const claimDrawn = $derived(stage.axes.some((a) => a.claim) || !!stage.sets?.claim);
@@ -63,7 +71,7 @@
 				aria-expanded={!folded}
 				aria-label={folded ? WORDS.unfoldStage : WORDS.foldStage}
 				title={folded ? WORDS.unfoldStage : WORDS.foldStage}
-				onclick={() => lens.toggle('stageFolded')}
+				onclick={toggleFold}
 			>
 				<svg
 					width="10"

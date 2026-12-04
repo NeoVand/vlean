@@ -4,8 +4,9 @@
 	complement cut the shape in two with a plain line (one set alone: the cut,
 	its side labelled); a second set sits inside a part, apart, or overlaps
 	dashed with its relation not known; later sets are chips under the shape.
-	Elements are dots in the part a membership puts them in, hollow under the
-	shape when none does. A function is an arrow between its shapes (between
+	Elements are dots in the part a membership puts them in; when none does,
+	hollow and still inside the shape: where nothing divides it, or on the cut
+	(which part is not known). A function is an arrow between its shapes (between
 	regions when an image is drawn), above the row left to right and below it
 	right to left; its ends say injective (a hook at the tail) and surjective
 	(a double head), each a handle on its fact. The claim is dashed gold.
@@ -138,6 +139,17 @@
 			}
 			for (const [g, keys] of groups) {
 				keys.forEach((k, i) => {
+					if (g === 'margin' && !s.parts.length && !s.second) {
+						// an undivided shape: the element is inside it, where nothing divides it
+						const step = W / (keys.length + 1);
+						out.set(k, { x: left + step * (i + 1) - 10, y: top + H / 2 + 6 - (i % 2) * 18 });
+						return;
+					}
+					if (g === 'margin' && s.parts.length && s.second?.relation !== 'unknown') {
+						// a divided shape, and which part is not known: on the cut, inside the shape
+						out.set(k, { x: left + W / 2 - 6, y: top + H - 16 - i * 18 });
+						return;
+					}
 					if (g === 'margin') {
 						// under the shape, after its type and chips: no membership places it
 						const after = 18 + cps(s.label).length * 9 + s.chips.length * 50;
@@ -169,33 +181,78 @@
 		return out;
 	});
 
-	/** An arrow's end points and its lane. */
-	function arrowPath(a: SetArrow, i: number) {
-		const from = regionBox(a.from.shape, a.from.region);
-		const to = regionBox(a.to.shape, a.to.region);
-		const lane = a.above ? top - 10 - i * LANE : belowTop + 8 + i * LANE;
-		const sy = a.above ? from.y : from.y + from.h;
-		const ty = a.above ? to.y : to.y + to.h;
-		// arrows sharing a region's edge are spread a little
-		const sx = from.x + from.w / 2 + (i % 3) * 8 - 8;
-		const tx = to.x + to.w / 2 - (i % 3) * 8 + 8;
-		const r = 6;
-		const dir = tx > sx ? 1 : -1;
-		const up = a.above ? -1 : 1;
-		const d = [
-			`M${sx} ${sy}`,
-			`V${lane - up * r}`,
-			`Q${sx} ${lane} ${sx + dir * r} ${lane}`,
-			`H${tx - dir * r}`,
-			`Q${tx} ${lane} ${tx} ${lane - up * r}`,
-			`V${ty + (a.above ? -2 : 2)}`
-		].join(' ');
-		return { d, sx, sy, tx, ty, lane, mid: (sx + tx) / 2 };
+	/**
+	 * Arrows on one side of the row: one lane each, the shortest nearest the
+	 * shapes; arrows leaving or reaching the same edge are spread apart; each
+	 * label sits on its own lane where no outer arrow's leg crosses it.
+	 */
+	function lay(list: SetArrow[], above: boolean) {
+		const centre = (e: SetArrow['from']) => {
+			const b = regionBox(e.shape, e.region);
+			return b.x + b.w / 2;
+		};
+		const order = list
+			.map((a) => ({ a, span: Math.abs(centre(a.to) - centre(a.from)) }))
+			.sort((p, q) => p.span - q.span);
+		// legs on one edge, spread: key is the region's edge
+		const edge = (e: SetArrow['from']) => `${e.shape}\u0000${e.region ?? ''}`;
+		// plain maps: built and read inside this call only
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const legs = new Map<string, number>();
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const count = new Map<string, number>();
+		for (const { a } of order)
+			for (const e of [a.from, a.to]) count.set(edge(e), (count.get(edge(e)) ?? 0) + 1);
+		const leg = (e: SetArrow['from']) => {
+			const k = edge(e);
+			const i = legs.get(k) ?? 0;
+			legs.set(k, i + 1);
+			const n = count.get(k) ?? 1;
+			return centre(e) + (i - (n - 1) / 2) * 12;
+		};
+		const out = order.map(({ a }, i) => {
+			const from = regionBox(a.from.shape, a.from.region);
+			const to = regionBox(a.to.shape, a.to.region);
+			const lane = above ? top - 10 - i * LANE : belowTop + 8 + i * LANE;
+			const sy = above ? from.y : from.y + from.h;
+			const ty = above ? to.y : to.y + to.h;
+			const sx = leg(a.from);
+			const tx = leg(a.to);
+			const r = 6;
+			const dir = tx > sx ? 1 : -1;
+			const up = above ? -1 : 1;
+			const d = [
+				`M${sx} ${sy}`,
+				`V${lane - up * r}`,
+				`Q${sx} ${lane} ${sx + dir * r} ${lane}`,
+				`H${tx - dir * r}`,
+				`Q${tx} ${lane} ${tx} ${lane - up * r}`,
+				`V${ty + (above ? -2 : 2)}`
+			].join(' ');
+			return { a, p: { d, sx, sy, tx, ty, lane, mid: (sx + tx) / 2 } };
+		});
+		// a label clear of the legs of the arrows on outer lanes
+		out.forEach((o, i) => {
+			const crossing = out.slice(i + 1).flatMap((q) => [q.p.sx, q.p.tx]);
+			const lo = Math.min(o.p.sx, o.p.tx) + 14;
+			const hi = Math.max(o.p.sx, o.p.tx) - 14;
+			if (hi <= lo) return;
+			let best = o.p.mid;
+			let room = -1;
+			for (let k = 0; k <= 16; k++) {
+				const x = lo + ((hi - lo) * k) / 16;
+				const clear = Math.min(Infinity, ...crossing.map((c) => Math.abs(c - x)));
+				const score = Math.min(clear, 40) - Math.abs(x - o.p.mid) / 100;
+				if (score > room) {
+					room = score;
+					best = x;
+				}
+			}
+			o.p.mid = best;
+		});
+		return out;
 	}
-	const placed = $derived([
-		...aboveArrows.map((a, i) => ({ a, p: arrowPath(a, i) })),
-		...belowArrows.map((a, i) => ({ a, p: arrowPath(a, i) }))
-	]);
+	const placed = $derived([...lay(aboveArrows, true), ...lay(belowArrows, false)]);
 	const arrowLit = (a: SetArrow) =>
 		lit(a.sources, a.fvar) ||
 		(!!a.injective && factLit(a.injective.fvarId)) ||
@@ -348,7 +405,8 @@
 			<span class="foot" style:left="{left}px" style:top="{footY}px" style:width="{W}px">
 				<span class="type">{s.label}</span>
 				{#if s.second?.relation === 'unknown'}<span class="note">
-						{s.second.region.labels[0]?.text}: {WORDS.relationNotKnown}
+						{#if s.parts[0]?.labels[0]}{`${s.parts[0].labels[0].text} ${WORDS.and} `}{/if}{s.second
+							.region.labels[0]?.text}: {WORDS.relationNotKnown}
 					</span>{/if}
 				{#each s.chips as c (c.key)}
 					<span
@@ -584,6 +642,12 @@
 		color: var(--ink-2);
 		font-style: italic;
 	}
+	/* an arrow that runs under the shape passes behind the foot's words, not through them */
+	.foot > * {
+		position: relative;
+		background: var(--paper);
+		box-shadow: 0 0 0 2px var(--paper);
+	}
 	.chip {
 		padding: 0 0.3rem;
 		font-size: 0.85rem;
@@ -656,8 +720,9 @@
 	.fn.lit {
 		background: var(--gold-bg);
 	}
+	/* paler by its ink, not by opacity: the label stays opaque over the lines it sits on */
 	.fn.pale {
-		opacity: 0.5;
+		color: var(--ink-3);
 	}
 	.end {
 		position: absolute;

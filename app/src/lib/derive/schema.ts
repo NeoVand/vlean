@@ -23,6 +23,8 @@ export interface Term {
 	ref?: string;
 	head?: string;
 	type?: string;
+	/** For `/`, `-`, `%` on ℕ and ℤ: the function Lean runs (`Nat.div`, `Int.emod`, …). */
+	impl?: string;
 }
 
 /** The logical shape of a proposition, read off the connectives Lean prints (schema 3). */

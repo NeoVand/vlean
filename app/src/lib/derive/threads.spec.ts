@@ -159,3 +159,25 @@ describe('weave', async () => {
 		for (const s of folded.strands) expect(s.from <= s.to).toBe(true);
 	});
 });
+
+describe('marks from Lean’s record', () => {
+	const sens = model('gallery/sensitivity', 'Sensitivity.f_squared');
+	it.skipIf(!sens)('a simp lemma that left no trace is a dotted chip', () => {
+		const m = sens as ProofModel;
+		const row = threadsOf(m).rows.find((r) => r.range?.[0] === 286 && r.move === 'machine');
+		expect(row?.hints).toContain('f_zero');
+		expect(row?.facts.map((c) => [c.full, c.notInTerm])).toEqual([
+			['Sensitivity.f_zero', true],
+			['LinearMap.zero_apply', true]
+		]);
+	});
+	const bd = model('gallery/birthday', 'Theorems100.birthday_measure');
+	it.skipIf(!bd)('a fact named by a row and not in its term is a use of the third kind', () => {
+		const m = bd as ProofModel;
+		const t = threadsOf(m).list.find((x) => x.vars[0].name === 'hfin');
+		const at53 = t?.uses.filter((u) => lineOf(m.byId.get(u.row)) === 53);
+		expect(at53?.map((u) => [u.named, u.inTerm])).toEqual([[true, false]]);
+		// still used elsewhere in the term: not "named, never in the proof Lean built"
+		expect(t?.uses.some((u) => u.inTerm)).toBe(true);
+	});
+});

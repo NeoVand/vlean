@@ -32,7 +32,14 @@
 	const COL_MIN = 58;
 	const COL_MAX = 170;
 	/** Labels shown on a mark (an equation can merge many); the rest on pointing. */
-	const LABELS = 2;
+	/** Names shown on a mark until asked: the shortest; the equal ones open with "+ n equal". */
+	const LABELS = 1;
+	/** Marks whose equal names are all shown. */
+	let opened = $state<ReadonlySet<string>>(new Set());
+	function openNames(key: string, e: Event) {
+		e.stopPropagation();
+		opened = new Set([...opened, key]);
+	}
 	const SPAN = 22;
 	const BAND = 24;
 	const RAIL = 46;
@@ -71,7 +78,7 @@
 			.sort(
 				(a, b) => Number(!!b.fvar) - Number(!!a.fvar) || cps(a.text).length - cps(b.text).length
 			)
-			.slice(0, LABELS);
+			.slice(0, opened.has(m.key) ? m.labels.length : LABELS);
 	/** Even spacing: every column as wide as the widest mark needs (estimated from its text). */
 	const col = $derived.by(() => {
 		let need = 0;
@@ -80,7 +87,7 @@
 			const chars = shown.reduce((n, l) => n + Math.min(LONG, cps(l.text).length), 0);
 			// the text, the `=` between labels and the `= …` of hidden ones, the padding
 			const labels =
-				chars * 9.6 + (shown.length - 1) * 17 + (m.labels.length > LABELS ? 22 : 0) + 12;
+				chars * 9.6 + (shown.length - 1) * 17 + (m.labels.length > shown.length ? 60 : 0) + 12;
 			const tags = Math.max(
 				0,
 				...m.tags.slice(0, 2).map((t) => Math.min(LONG, cps(t.text).length))
@@ -114,10 +121,6 @@
 
 	const cps = (s: string) => Array.from(s);
 	const long = (s: string) => cps(s).length > LONG;
-	const cut = (s: string) => {
-		const c = cps(s);
-		return c.length > LONG ? `${c.slice(0, 7).join('')}…${c.slice(-7).join('')}` : s;
-	};
 
 	/** A fact id lit anywhere: pointed at, its thread lit, or lit from the board. */
 	function factLit(id: string | null): boolean {
@@ -169,10 +172,9 @@
 </script>
 
 {#snippet text(f: FormulaT)}
-	{#if long(f.text)}<span class="cut" data-lean-root data-lean={f.text}>{cut(f.text)}</span><span
-			class="whole"
-			role="tooltip"
-		>
+	{#if long(f.text)}<span class="cut" data-lean-root data-lean={f.text}>
+			<Formula f={label(f)} />
+		</span><span class="whole" role="tooltip">
 			<Formula f={label(f)} />
 		</span>{:else}<Formula f={label(f)} />{/if}
 {/snippet}
@@ -365,7 +367,16 @@
 			<span class="labels">
 				{#each shownLabels(m) as l, i (l.key)}{#if i}<span class="eq">=</span>{/if}{@render text(
 						l.formula
-					)}{/each}{#if m.labels.length > LABELS}<span class="eq">= …</span>{/if}
+					)}{/each}{#if m.labels.length > shownLabels(m).length}<button
+						class="equal"
+						onclick={(e) => openNames(m.key, e)}
+						onkeydown={(e) => e.stopPropagation()}
+						aria-label={WORDS.equalNames(m.labels.length - 1)}
+					>
+						<span class="long">{WORDS.equalNames(m.labels.length - 1)}</span><span class="short">
+							+{m.labels.length - 1}
+						</span>
+					</button>{/if}
 			</span>
 			{#each m.tags.slice(0, 2) as t, i (i)}
 				<span class={['tag', t.claim && 'claim', factLit(t.fvarId) && 'lit']}>
@@ -597,6 +608,7 @@
 	}
 	.labels {
 		display: inline-flex;
+		white-space: nowrap;
 		align-items: baseline;
 		gap: 0.25rem;
 		padding: 0 0.3rem;
@@ -640,8 +652,39 @@
 	.cut + .whole {
 		display: none;
 	}
+	/* a long name is never cut inside: it fades out at the edge, whole on pointing */
 	.cut {
 		position: relative;
+		display: inline-block;
+		max-width: 9.5em;
+		overflow: hidden;
+		vertical-align: bottom;
+		mask-image: linear-gradient(to right, #000 calc(100% - 2em), transparent);
+	}
+	.equal .short {
+		display: none;
+	}
+	/* on a phone the count alone: the names must not push into the neighbours */
+	@media (max-width: 600px) {
+		.equal .long {
+			display: none;
+		}
+		.equal .short {
+			display: inline;
+		}
+	}
+	.equal {
+		border: 0;
+		background: none;
+		padding: 0 0.1rem;
+		font-family: var(--serif);
+		font-style: italic;
+		font-size: 0.8rem;
+		color: var(--ink-2);
+		white-space: nowrap;
+		cursor: pointer;
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
 	}
 	.mark:hover .whole,
 	.mark:focus-visible .whole,

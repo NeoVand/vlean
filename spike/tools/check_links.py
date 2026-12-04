@@ -249,4 +249,86 @@ if tt is not None:
           f"{sum('doc' in e for e in tt.values())}, with name: {sum('name' in e for e in tt.values())}; bad: {tbad}")
     problems += tbad
 
+# 13. Proofs, taking a proof apart, calc.
+#     Anatomy nodes: `isProof` exactly when `prop`. `match` steps (`destructure`): the term steps
+#     named exist, every introduced fvar is in `hyps`. `calc`: the justification named is a step
+#     of the right table whose range is the justification's, and a relation's sides lie in its text.
+def nodes(a):
+    yield a
+    for x in a.get("args", []): yield from nodes(x)
+    if "body" in a: yield from nodes(a["body"])
+nprop = pbad2 = 0
+for a in A:
+    for x in nodes(a):
+        if ("prop" in x) != bool(x.get("isProof")): pbad2 += 1
+        nprop += "prop" in x
+tsid = {t["id"]: t for t in d["termSteps"]}
+dbad = ndes = 0
+for t in d["termSteps"]:
+    if "isProof" not in t: dbad += 1
+    de = t.get("destructure")
+    if not de: continue
+    ndes += 1
+    for x in de["discriminants"]:
+        if "termStep" in x and x["termStep"] not in tsid: dbad += 1
+    for al in de["alternatives"]:
+        if "rhsTermStep" in al and al["rhsTermStep"] not in tsid: dbad += 1
+        dbad += sum(f not in H for f in al["introduced"])
+cbad = ncalc = nrel = 0
+for t in d["termSteps"] + steps:
+    c = t.get("calc")
+    if not c: continue
+    ncalc += 1
+    for st in c["steps"]:
+        pr = st.get("proof")
+        if pr:
+            tab = tsid if pr["table"] == "termSteps" else byid
+            tgt = tab.get(pr["id"])
+            if tgt is None or tgt["range"] != st["proofRange"]: cbad += 1
+        rel = st.get("relation")
+        if rel:
+            nrel += 1
+            cbad += sum(1 for tm in rel.get("terms", []) if tm["k"] == "fvar" and tm["ref"] not in H)
+            for side in ("lhs", "rhs"):
+                if side in rel and not (0 <= rel[side][0] <= rel[side][1] <= len(rel["text"])): cbad += 1
+        elif "proofRange" in st: cbad += 1
+print(f"anatomy nodes with prop: {nprop}, isProof/prop disagree: {pbad2}; term steps that are proofs: "
+      f"{sum(t.get('isProof', False) for t in d['termSteps'])} of {len(d['termSteps'])}; destructuring steps: {ndes}, "
+      f"bad: {dbad}; calc blocks: {ncalc}, relations: {nrel}, bad: {cbad}")
+problems += pbad2 + dbad + cbad
+
+# 14. Named cases (the chain view's acceptance tests), checked when the file holds them.
+def anat_props():
+    out = {}
+    for a in A:
+        for x in nodes(a):
+            if x.get("head") and "prop" in x: out.setdefault(x["head"], set()).add(x["prop"])
+    return out
+names = {x["name"] for x in d["declarations"]}
+named = []
+if "Function.cantor_surjective" in names:
+    P = anat_props()
+    # Mathlib's file prints `¬a ∈ f a` where a standalone file prints `a ∉ f a`
+    named.append(("Cantor: congrArg", bool({"(a ∈ f a) = (a ∈ {a | ¬a ∈ f a})", "(a ∈ f a) = (a ∈ {a | a ∉ f a})"}
+                                           & P.get("congrArg", set()))))
+    named.append(("Cantor: Iff.of_eq", bool({"a ∈ f a ↔ ¬a ∈ f a", "a ∈ f a ↔ a ∉ f a"} & P.get("Iff.of_eq", set()))))
+    named.append(("Cantor: iff_not_self", "False" in P.get("iff_not_self", ())))
+    des = [t for t in d["termSteps"] if t.get("destructure")]
+    named.append(("Cantor: let ⟨a, ha⟩ takes apart hf {a | a ∉ f a}, introduces a, ha",
+                  any([H[f]["userName"] for f in al["introduced"]] == ["a", "ha"]
+                      and any("termStep" in x and tsid[x["termStep"]]["isProof"] for x in t["destructure"]["discriminants"])
+                      for t in des for al in t["destructure"]["alternatives"])))
+if names & {"Nat.vlean_exists_infinite_primes", "Nat.exists_infinite_primes"}:   # Bench/Euclid, gallery
+    P = anat_props()
+    if "Nat.factorial_pos" in P:
+        named.append(("Euclid f1: factorial_pos n proves 0 < n !", "0 < n !" in P["Nat.factorial_pos"]))
+if "Finset.sum_range_id_mul_two" in names:
+    cs = [t["calc"] for t in d["termSteps"] if t.get("calc")]
+    ok = len(cs) == 1 and len(cs[0]["steps"]) == 4 and all(
+        "lhs" in s.get("relation", {}) and "rhs" in s["relation"] and "proof" in s for s in cs[0]["steps"])
+    ok = ok and [s["proofKind"] for s in cs[0]["steps"]] == ["by", "term", "term", "by"] and "proves" in cs[0]
+    named.append(("Gauss: four relations with sides and justifications", ok))
+for n, ok in named: print(f"named case {'ok' if ok else 'FAILED'}: {n}")
+problems += sum(not ok for _, ok in named)
+
 sys.exit(1 if problems else 0)

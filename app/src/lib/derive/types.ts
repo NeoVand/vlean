@@ -1,4 +1,5 @@
 import type { Declaration, LeanFile, Range, Span, Term } from './schema';
+import type { Chain } from './chain';
 
 /** What a step does, read from its measured effect and refined by its syntax kind. */
 export type Move =
@@ -113,6 +114,10 @@ export interface Row {
 	using: string[];
 	/** Hint terms given to automation, or rewrite rules, as written. */
 	hints: string[];
+	/** A rewrite opened into a derivation: one chain per thing it changed (`design/chain.md`). */
+	chains?: Chain[];
+	/** How many rules the rewrite applied, from the per-rule nodes. */
+	rewrites?: number;
 	flags: Choice[];
 	caseTag?: string;
 	/** Case tag of the arm this row alone makes up (an arm of `induction … with`, a goal of `<;>`). */

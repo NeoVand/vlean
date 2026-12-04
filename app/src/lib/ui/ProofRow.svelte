@@ -12,6 +12,7 @@
 	import { WORDS } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
 	import AuthorWords from './AuthorWords.svelte';
+	import Chain from './Chain.svelte';
 	import Formula from './Formula.svelte';
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
@@ -86,6 +87,16 @@
 		row.hints.length > HINT_CAP && !hintsAll ? row.hints.slice(0, 2) : row.hints
 	);
 	const sideCount = $derived(row.side?.length ?? 0);
+	/** A rewrite with more than one rule opens into its chain, in place; folded by default. */
+	const chainable = $derived(!!row.chains?.length && (row.rewrites ?? 0) > 1);
+	let chainOpen = $state(false);
+	/** One rule at a hypothesis: the hypothesis as it now reads, unless a line already shows it. */
+	const lastOnly = $derived.by(() => {
+		const c = row.chains;
+		if (c?.length !== 1 || row.rewrites !== 1 || c[0].what.k !== 'hyp') return false;
+		const name = c[0].what.name;
+		return !row.lines.some((l) => l.name === name);
+	});
 	/** A side proof of one row is named by its Lean text; otherwise counted. */
 	const sideLabel = $derived.by(() => {
 		if (!row.side?.length) return '';
@@ -253,11 +264,11 @@
 						</span>{/if}
 					{#each row.facts as fact (fact.full)}<NameCard full={fact.full}>
 							<code class={['chip', fact.notInTerm && 'name-only']}><Name name={fact.name} /></code>
-						</NameCard>{/each}{#if row.facts.some((c) => c.notInTerm)}<span class="word name-only-words"
-							>{row.facts.every((c) => c.notInTerm)
-								? WORDS.namedHere
-								: `${WORDS.dottedMeans}`}</span
-						>{/if}
+						</NameCard>{/each}{#if row.facts.some((c) => c.notInTerm)}<span
+							class="word name-only-words"
+						>
+							{row.facts.every((c) => c.notInTerm) ? WORDS.namedHere : `${WORDS.dottedMeans}`}
+						</span>{/if}
 				</span>
 			{/if}
 			{#if row.using.length}
@@ -291,6 +302,17 @@
 					<span class="plus" aria-hidden="true">{sideOpen ? '−' : '+'}</span><code>
 						{sideLabel}
 					</code>
+				</button>
+			{/if}
+			{#if chainable}
+				<button
+					class={['chain-toggle', chainOpen && 'on']}
+					aria-expanded={chainOpen}
+					onclick={() => (chainOpen = !chainOpen)}
+				>
+					<svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
+						<path d="M3 1.5 7.5 5 3 8.5Z" fill="currentColor" />
+					</svg>{WORDS.rewrites(row.rewrites ?? 0)}
 				</button>
 			{/if}
 			{#if row.restates}<span class="word note">{WORDS.restates}</span>{/if}
@@ -330,7 +352,16 @@
 			</div>
 		{/if}
 
-		{#if row.after.length}
+		{#if chainable && chainOpen && row.chains}
+			<div class="chains" in:unfold>
+				{#each row.chains as c, i (i)}<Chain
+						chain={c}
+						headed={(row.chains?.length ?? 0) > 1}
+					/>{/each}
+			</div>
+		{:else if lastOnly && row.chains}
+			<Chain chain={row.chains[0]} last />
+		{:else if row.after.length}
 			<div class="after">
 				{#each row.after as a, i (i)}
 					<div class="goal"><span class="turnstile">⊢</span><Formula f={a} /></div>
@@ -547,6 +578,40 @@
 		background: var(--violet-bg);
 		box-shadow: none;
 		color: #4a3d93;
+	}
+	.chain-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		border: 0;
+		background: none;
+		padding: 0 0.2rem;
+		font-family: var(--serif);
+		font-style: italic;
+		font-size: 0.9rem;
+		color: var(--violet);
+		cursor: pointer;
+	}
+	.chain-toggle svg {
+		transition: transform 160ms ease;
+	}
+	.chain-toggle.on svg {
+		transform: rotate(90deg);
+	}
+	.chain-toggle:hover {
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
+	}
+	.chains {
+		min-width: 0;
+	}
+	/* On a phone the chain leaves the nesting indent: its lines need the width. */
+	@media (max-width: 600px) {
+		.chains {
+			margin-left: calc(-1 * var(--x) - 2.25rem + 0.25rem);
+			position: relative;
+			background: inherit;
+		}
 	}
 	.more-args {
 		border: 0;

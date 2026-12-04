@@ -47,6 +47,7 @@
 <script lang="ts">
 	import {
 		GLOSSARY,
+		WORDS,
 		layout,
 		pieceTree,
 		wrapPlan,
@@ -270,6 +271,8 @@
 	{@const info = head ? names?.current[head] : undefined}
 	{@const hyp = p.term.k === 'fvar' && p.term.ref ? host?.hyp(p.term.ref) : undefined}
 	{@const mark = onMark ?? ownMark}
+	{@const impl = mark && mark !== 'inaccessible' ? p.term.impl : undefined}
+	{@const implInfo = impl ? names?.current[impl] : undefined}
 	<span
 		class="card"
 		id={cardId}
@@ -285,7 +288,13 @@
 				</code>{/if}
 		</span>
 		{#if mark}<span class="gloss">{GLOSSARY[mark]}</span>{/if}
-		{#if head && info}
+		{#if impl}
+			<span class="head">
+				<span class="kind">{WORDS.runs}</span><code class="full"><Name name={impl} /></code>
+			</span>
+			{#if implInfo?.type}<span class="type"><Self f={{ text: implInfo.type }} /></span>{/if}
+			{#if implInfo?.doc}<span class="doc"><AuthorWords text={implInfo.doc} compact /></span>{/if}
+		{:else if head && info}
 			<span class="head">
 				{#if info.kind}<span class="kind">{info.kind}</span>{/if}<code class="full">
 					<Name name={head} />

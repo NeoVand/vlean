@@ -14,6 +14,7 @@ export {
 	DEFAULT_VISIBLE
 } from './folding';
 export { WORDS, MOVE_NAMES, GLOSSARY } from './phrasebook';
+export type { Chain, ChainLine, ChainReason, ChainEnd, Cut } from './chain';
 export { namespacesOf } from './facts';
 export * from './markdown';
 export * from './pieces';
