@@ -302,6 +302,7 @@ function glued(g: El[], itemOf: (e: El) => BItem): BItem[] {
 				j += 2;
 			}
 			items.push(itemOf(g[j]));
+			openInside(items);
 			out.push({ k: 'glue', items });
 		} else if (
 			e.k !== 'space' &&
@@ -402,6 +403,32 @@ function flat(t: PText): PText {
 }
 
 /** The last unit at the end of a list of items, down through pieces and glue. */
+/**
+ * A sign whose right side opens with a unit is drawn at the start of that
+ * unit's innermost first unit: held to the first word it leads, it never
+ * stands alone at a line's end (a break between a sign and a box is allowed
+ * by some engines whatever the space between them).
+ */
+function openInside(items: BItem[]) {
+	const last = items[items.length - 1];
+	let u = firstUnit([last]);
+	if (!u) return;
+	for (let inner = firstUnit(u.items); inner; inner = firstUnit(u.items)) u = inner;
+	const lead = items.splice(0, items.length - 1);
+	// into the list that holds the unit's first word, through the pieces that wrap it
+	let list = u.items;
+	while (list[0] && list[0].k === 'node') list = list[0].kids;
+	list.unshift(...lead);
+}
+
+/** The unit a list opens with, through the pieces that wrap it (none when a word comes first). */
+function firstUnit(items: BItem[]): (BItem & { k: 'unit' }) | null {
+	const it = items[0];
+	if (!it || it.k === 'text') return null;
+	if (it.k === 'unit') return it;
+	return firstUnit(it.k === 'node' ? it.kids : it.items);
+}
+
 function lastUnit(items: BItem[]): (BItem & { k: 'unit' }) | null {
 	const it = items[items.length - 1];
 	if (!it || it.k === 'text') return null;

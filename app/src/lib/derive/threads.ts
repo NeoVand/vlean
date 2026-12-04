@@ -288,6 +288,16 @@ function buildThreads(model: ProofModel): Threads {
 	else if (start?.term !== undefined)
 		for (const h of f.terms.get(start.term)?.ctx ?? []) meet(h, null, -1);
 
+	// The row each row sits under (a case's header, the step whose block it is in).
+	const parentRow = new Map<string, Row>();
+	for (const r of rows) for (const c of [...(r.side ?? []), ...r.children]) parentRow.set(c.id, r);
+	/**
+	 * The row that opened the context a row works in: its nearest enclosing row
+	 * (a case of an induction or a split, the step whose block it is), or the
+	 * proof's start (null).
+	 */
+	const opener = (r: Row): Row | null => parentRow.get(r.id) ?? null;
+
 	rows.forEach((r, i) => {
 		if (r.role !== 'step' || r.stepId === undefined) return;
 		let before: string[];
@@ -304,6 +314,13 @@ function buildThreads(model: ProofModel): Threads {
 			before = own.ctx;
 			after = st.ctx;
 		}
+		// a variable this row already finds in its context, never met: the row that opened
+		// the context made it (`| succ n ih =>` brings `ih` into its case's rows)
+		for (const h of before)
+			if (!byFVar.has(h) && !byFVar.has(root(h))) {
+				const o = opener(r);
+				meet(h, o, o ? (index.get(o.id) ?? -1) : -1);
+			}
 		const was = new Set(before);
 		for (const h of after) if (!was.has(h)) meet(h, r, i);
 	});

@@ -99,8 +99,9 @@ describe('how a formula breaks: rules 9 and 10', () => {
 	});
 	it('a bracket closing after a sign’s right side goes into the side’s innermost last unit', () => {
 		const t = '¬(a < p ∧ ∃ b, b < q)';
+		// the sign `∧` is drawn in the binder's head unit, held to its first word (was '[¬(a [< p]] [∧ [∃ b,] [b [< q)]]]')
 		expect(marks(breakTree(pieceTree(t, at(t, [['a < p'], ['∃ b, b < q'], ['b < q']]))))).toBe(
-			'[¬(a [< p]] [∧ [∃ b,] [b [< q)]]]'
+			'[¬(a [< p]] [[∧ ∃ b,] [b [< q)]]]'
 		);
 	});
 	it('Lean’s own line break is a space: no empty line after a binder’s head', () => {
@@ -148,5 +149,16 @@ describe('how a formula breaks: rule 8, the indent of its further lines', () => 
 			...[...steps(tree, rootHang(false), true).matchAll(/(\d)\[/gu)].map((m) => +m[1])
 		);
 		expect(deepest).toBe(MAX_STEPS);
+	});
+});
+
+describe('how a formula breaks: a sign is held to its first word', () => {
+	it('a sign whose right side opens with a unit is drawn inside that unit', () => {
+		const t = 'x ↔ y + z = w';
+		const s = show(
+			breakTree(pieceTree(t, at(t, [['y + z = w'], ['y + z'], ['x'], ['y'], ['z'], ['w', 10]])))
+		);
+		// `↔` at the start of `y + z`'s unit: a break after it is impossible in every engine
+		expect(s).toBe('x [[↔ y [+ z]] [= w]]');
 	});
 });
