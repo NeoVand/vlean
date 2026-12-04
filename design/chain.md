@@ -262,3 +262,19 @@ Known and waiting for data: the lines of a nested chain are plain strings
 nodes the structure a goal has; a function proof's binders have names only.
 A relation whose side is printed with binder notation (`∑ p ∈ …`) had a wrong
 side in the data; the app sets such a record aside until it is fixed.
+
+## After the third reading (2026-12-04)
+
+- **"From" lists what built proofs prove; "using" names hypotheses fed
+  directly.** Euclid's `h₁` said both for `h`.
+- **A proof handed to a tactic is a fact.** `irrational_sqrt_two` is
+  `simpa using Nat.prime_two.irrational_sqrt`, shown as a box of raw text: the
+  whole proof of a famous theorem, and none of it on the page. A proof term
+  in a tactic's arguments reads as any other: chips in source order, and
+  "from" with what it proves.
+- **A chip for a lemma proved in this file leads to its proof.** On √2 the
+  argument is one declaration up.
+- **Crumbs that print the same are one**, with three known losses: an inner
+  claim with the same statement and another name, shadowed variables, and
+  goals that differ only in hidden arguments (none found in the data).
+
