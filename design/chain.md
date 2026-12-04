@@ -141,6 +141,26 @@ proves (at every depth); whether a term step is a proof; the destructuring
 `let` as a step with the term taken apart and what it introduces. The
 application under Cantor's `let` is missing from the data altogether.
 
+## After the first build (2026-12-04)
+
+Built for `rw` and its family (`rw`, `rwa`, `rewrite`, `simp_rw`, with
+`at h`, `at h ⊢`, `at *`). On the machine-written proof, line 36, the three
+names in the source open into the four expressions, aligned on `=`. On
+Gauss's sum the second rewrite shows a sum of a constant become a count
+times it, then `n` times it. Two squares ends "which is hp".
+
+- When any line is too wide to align, the whole chain stacks. In plain text
+  that is most chains at this column width; typeset, most align.
+- The end is said only when the data shows it. In 6 chains it does not (the
+  closing step of `rwa … at h` records no goals) and the check stands alone.
+- A single rule at a hypothesis is not a chain: the row shows "in h" and h's
+  new statement with its marks.
+- **Not built: `calc`.** The data has no relation per step. Being added.
+- **Not built: selecting a line of the chain** to put the board and the stage
+  at that intermediate state. A line is the state after a rule, which is a
+  step and not a row; it needs selection by step. Wanted, and it is the same
+  change the nested-lemma chain needs, so it is done with that.
+
 ## With the other layers
 
 - **Threads.** A hypothesis used as a rule gets its ring at the chain's row,
