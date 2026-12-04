@@ -365,6 +365,34 @@ What it needs from Lean: which message answers which command, and the
 names in the command as names. Asked of the extractor (round 9b). Nothing
 is built before that data is in.
 
+## Decided on seeing round 9b on the page (2026-12-04, evening)
+
+The pages now read the new data: a form's card comes from the pattern's own
+term, "whose name" is Lean's flag, "written" appears only where the two
+printings differ, and Le3's page says "also written with ≼, from line 35
+on". Three things showed on the first pictures.
+
+**A place is not said twice.** The card for `conj A B` read "the form
+`PropForm.conj`: A A, B B", and for `n + 1` "`Nat.succ`: n n": the place's
+name, then the value in it, which are the same word. When the author's name
+for a place and the value in it are the same text, it stands once. When
+they differ, both stand. When the name is Lean's, only the value.
+
+**A card lists what its own pattern brings.** The card of `conj A B` also
+listed `v`, which the second argument's pattern brings. Under "new here" a
+pattern's card names what is bound inside that pattern and nothing else.
+
+**A notation for a declaration is said once.** On Le3 the notation stood
+under the name and again under "Also used in". Where a notation is for the
+declaration itself, the line under the name is its place. Tree's notation
+is for one of its forms, so there the column is the only place and it
+stays.
+
+Seen and left for the next reading test: a record's "written
+{ x := x, y := y }" is Lean's own printing and true, but a newcomer may
+read `x := x` as saying nothing. A literal pattern (`0`) has no card,
+because the data gives it no form.
+
 ## Not in this
 
 - Running a function on values ("try it": `reverse [1, 2, 3]` step by
