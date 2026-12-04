@@ -61,6 +61,15 @@ export const WORDS = {
 	/** In an operator's card, before the function Lean runs for it (`Nat.div`). */
 	runs: 'Lean runs',
 	whichIs: 'which is',
+	// a `calc` block: a chain of relations, one row per link
+	chainOf: 'Chain',
+	links: (n: number) => (n === 1 ? '1 link' : `${n} links`),
+	acceptedAs: 'accepted by Lean as',
+	// a lemma applied to a lemma, read from the inside out
+	lemmas: (n: number) => (n === 1 ? '1 lemma' : `${n} lemmas`),
+	insideOut: 'written inline; read here from the inside out',
+	from: 'from',
+	whichProves: 'which proves',
 	inHyp: 'in',
 	theGoal: 'the goal',
 	moreLines: (n: number) => `… ${n} more`,
@@ -237,6 +246,15 @@ export const WORDS = {
 	noSolution: 'the book’s solutions file has none paired with it',
 	solves: 'solves the exercise',
 	solvesIn: 'from the text file',
+	// Lean's own words: the card on a row's Lean tag (design/lean-words.md)
+	tacticKind: 'tactic',
+	leansDoc: 'Lean’s documentation',
+	noDoc: 'Lean has no documentation for this',
+	variantOf: 'a variant of',
+	itsDoc: 'whose documentation this is',
+	restOfDoc: 'the rest',
+	howRead: 'how this page reads it',
+	inThisProof: 'in this proof',
 	// the author's words
 	fromSource: 'from the source',
 	moduleDoc: 'module documentation, from the source',
@@ -305,6 +323,7 @@ export const MOVE_NAMES: Record<Move, string> = {
 	define: 'define',
 	use: 'use',
 	rewrite: 'rewrite',
+	chain: 'chain of relations',
 	split: 'split',
 	machine: 'automation',
 	restate: 'restate',

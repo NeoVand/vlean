@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const AI = '/read/AIGenerated/induction_sumkexp3eqsumksq';
-/** The chain's opening slide has finished: until then its lines are clipped and the rows under it move. */
+/** The chain has finished opening: until then its lines are clipped and the rows under it move. */
 async function opened(page: Page) {
 	await page.waitForFunction(() => {
 		const c = document.querySelector('.chains');
@@ -54,7 +54,8 @@ test('a line picked with the pointer; down from the last line goes to the next r
 	await page.goto(`${AI}#L35.10`);
 	const row = page.locator('[role=treeitem][aria-selected=true]');
 	await row.locator('.chain-toggle').click();
-	// the chain opens with a slide: its lines take the pointer once it has finished
+	// the chain opens by growing: its lines take the pointer once it has finished (still
+	// needed in phase J: without it, 1 run in 45 clicked a line still clipped)
 	await opened(page);
 	await page.locator('[data-chain-line="3"]').click();
 	await expect(page.locator('[data-chain-line="3"]')).toHaveAttribute('aria-current', 'step');

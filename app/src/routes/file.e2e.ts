@@ -52,5 +52,15 @@ test('the keys panel lists the marks the welcome page lists', async ({ page }) =
 	await page.goto('/read/bertrand/Bertrand.real_main_inequality');
 	await page.locator('[role=treeitem]').first().waitFor();
 	await page.keyboard.press('?');
-	await expect(page.locator('.keys .marks li')).toHaveText(welcome);
+	await expect(page.locator('.keys .marks li')).toHaveCount(welcome.length);
+	// the same marks; in a proof's panel a move's mark also lists the tactics read as it (phase J)
+	const keys = await page.locator('.keys .marks li').evaluateAll((els) =>
+		els.map((li) => {
+			const c = li.cloneNode(true) as HTMLElement;
+			c.querySelector('.tactics')?.remove();
+			return c.textContent ?? '';
+		})
+	);
+	expect(keys.map((t) => t.trim())).toEqual(welcome.map((t) => t.trim()));
+	expect(await page.locator('.keys .marks .tactics code').count()).toBeGreaterThan(0);
 });

@@ -15,6 +15,7 @@ import {
 	foldDecls,
 	initialOpen,
 	nextLevel,
+	rowsOfKind,
 	stateOf,
 	stopsOf,
 	threadsOf,
@@ -102,6 +103,16 @@ export class Reader {
 	uses = $state.raw<LitUses | null>(null);
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
 	usesAt = $derived.by(() => new Map((this.uses?.uses ?? []).map((u) => [u.row, u])));
+	/** A tactic kind whose rows are lit (from its card's "in this proof"). */
+	kindLit = $state<string | null>(null);
+	/** The rows of the lit tactic kind, everything unfolded. */
+	kindRows = $derived.by(
+		() =>
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+			new Set(
+				this.kindLit ? rowsOfKind(this.model, this.kindLit).map((r) => r.id) : ([] as string[])
+			)
+	);
 	/** A variable piece of a formula under the pointer or keys: its board line is lit. */
 	pointed = $state<{ ref?: string; name: string } | null>(null);
 
@@ -200,6 +211,11 @@ export class Reader {
 		this.uses = { name, uses: constantUses(this.model, names) };
 	}
 
+	/** Light the rows of one tactic kind; the same kind again lets go. */
+	lightKind(kind: string | null) {
+		this.kindLit = kind !== null && this.kindLit === kind ? null : kind;
+	}
+
 	/** The fact a name written on a row refers to. */
 	factAt(row: Row, name: string): Thread | null {
 		return factAt(this.model, this.threads, row, name);
@@ -226,6 +242,10 @@ export class Reader {
 		}
 		if (this.uses) {
 			this.uses = null;
+			return true;
+		}
+		if (this.kindLit) {
+			this.kindLit = null;
 			return true;
 		}
 		return false;

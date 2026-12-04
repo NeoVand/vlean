@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import {
 		WORDS,
+		tacticsByMove,
 		addressOf,
 		allRows,
 		commentsOf,
@@ -677,6 +678,7 @@
 					onJump={jump}
 					weave={far}
 					lit={reader.lit}
+					marked={reader.kindRows}
 					onFact={(id: string | null, hover: boolean) => {
 						if (hover) reader.hoverFact = id;
 						else if (id) reader.selectFact(id);
@@ -723,7 +725,7 @@
 {/if}
 
 {#if reader.keys}
-	<KeysDialog onClose={() => (reader.keys = false)} />
+	<KeysDialog onClose={() => (reader.keys = false)} tactics={tacticsByMove(model)} />
 {/if}
 
 <style>

@@ -240,7 +240,9 @@ function buildThreads(model: ProofModel): Threads {
 	for (const s of data.tacticSteps) {
 		if (!inDecl(s)) continue;
 		for (const rp of s.replaces ?? []) {
-			if (rp.newFVar !== rp.oldFVar && !alias.has(rp.newFVar))
+			// links matched by name only (`heuristic`) are not followed: two variables Lean's
+			// term does not connect stay two threads
+			if (rp.newFVar !== rp.oldFVar && !rp.heuristic && !alias.has(rp.newFVar))
 				alias.set(rp.newFVar, { old: rp.oldFVar, heuristic: rp.heuristic });
 		}
 	}

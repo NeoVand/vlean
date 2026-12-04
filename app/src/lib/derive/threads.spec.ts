@@ -72,11 +72,13 @@ describe('threads', () => {
 	});
 
 	const vit = model('gallery/vitali', 'Vitali.exists_disjoint_covering_ae');
-	it.skipIf(!vit)('Vitali exists_disjoint_covering_ae: 72 facts, 2 unused', () => {
+	it.skipIf(!vit)('Vitali exists_disjoint_covering_ae: 73 facts, 2 unused', () => {
 		const m = vit as ProofModel;
 		const t = threadsOf(m);
-		// 75 before case-split copies were linked to their originals, as above
-		expect(t.list.length).toBe(72);
+		// 75 before case-split copies were linked to their originals, as above. 72 → 73 in
+		// phase J: links matched by name only (`heuristic`) are no longer followed, and the
+		// `rw … at` of line 321 re-introduces a fact that only such a link tied to its original
+		expect(t.list.length).toBe(73);
 		expect(t.list.filter((x) => !x.uses.length).length).toBe(2);
 		// a fact rewritten in place keeps one thread, with each variable where it took over
 		const multi = t.list.filter((x) => x.vars.length > 1);

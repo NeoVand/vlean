@@ -38,10 +38,14 @@ export function initialOpen(model: ProofModel, max = DEFAULT_VISIBLE): Set<strin
 	let used = model.rows.reduce((n, r) => n + rowLines(r), 0);
 	const queue: Row[] = model.rows.filter(opensByLevel);
 	const cost = (r: Row) => r.children.reduce((n, c) => n + rowLines(c), 0);
+	// a `calc` that is the whole proof is the proof: it opens whatever the budget
+	const whole = model.rows.length === 1 && model.rows[0].calc ? model.rows[0] : null;
 	while (queue.length) {
 		const wrapper = queue.findIndex((r) => r.restates);
 		const r = queue.splice(wrapper >= 0 ? wrapper : 0, 1)[0];
-		if (!r.restates && used + cost(r) > target) continue;
+		// the justification of a link opens on demand: the chain reads first
+		if (r.link) continue;
+		if (r !== whole && !r.restates && used + cost(r) > target) continue;
 		open.add(r.id);
 		used += cost(r);
 		for (const c of r.children) if (opensByLevel(c)) queue.push(c);

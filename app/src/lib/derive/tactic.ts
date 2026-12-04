@@ -2,11 +2,12 @@
  * Rows of a tactic proof. A row is a sequence item (`isSeqItem`); its parent
  * is its nearest sequence-item ancestor through `parentTacticId`.
  */
+import { calcPhrase, linkOf, linkRow, linkSteps, relationFormula, under } from './calc';
 import { rewriteChains, ruleNodes } from './chain';
 import { tacticEffect, ownText, type Effect } from './effect';
 import { bracketArgs, firstToken, recordedFacts, statesType, stepNames } from './facts';
 import type { FileIndex } from './file';
-import { isSort, start } from './file';
+import { goalTerms, isSort, start } from './file';
 import {
 	BULLETS,
 	BY_CASES,
@@ -84,6 +85,11 @@ export interface BuildContext {
 	tree: SeqTree;
 	/** The declaration's type as Lean prints it, for "restates the claim". */
 	declType: string;
+	/**
+	 * The rows of a term inside a tactic step (a `calc` link justified by a
+	 * term), with the tactic steps of the `by` blocks written in it.
+	 */
+	termRowsOf?: (t: TermStep, kids: TacticStep[]) => Row[];
 }
 
 /**
@@ -197,6 +203,12 @@ function tacticRow(
 	row.goalMvar = eff.before?.mvarId;
 	row.producedMvars = eff.produced.map((p) => p.goal.mvarId);
 
+	if (
+		(key === 'calcTactic' || TERM_GIVING.has(key)) &&
+		calcRow(cx, row, s, [...new Set([...kids, ...cut])])
+	)
+		return row;
+
 	// Children, grouped into lanes; several lanes become branches.
 	const ls = lanes(kids);
 	const isCalc = key === 'calcTactic';
@@ -241,6 +253,105 @@ function tacticRow(
 	classify(cx, row, s, key, eff, own, kids.length > 0, ownNamedConstants(f, s, cut));
 	inlineProof(row);
 	return row;
+}
+
+/**
+ * A `calc` written as a tactic, or as the term of `exact`/`refine`: the
+ * block's row says what it closes (the goal; for a term, the block's type and
+ * what Lean accepted it as); its links are its rows.
+ */
+function calcRow(cx: BuildContext, row: Row, s: TacticStep, kids: TacticStep[]): boolean {
+	const { f } = cx;
+	let calc = s.calc;
+	let proves: Formula | null = null;
+	let expected: Formula | undefined;
+	if (calc) {
+		const g = calc.goal ? f.goal(calc.goal) : undefined;
+		if (g) proves = { text: g.type, terms: goalTerms(g) };
+	} else {
+		const t = (f.childrenOf.get(s.id) ?? []).find(
+			(c): c is TermStep =>
+				'expectedType' in c &&
+				kindKey(c.kind) === 'calc' &&
+				!!(c as TermStep).calc &&
+				!!c.range &&
+				!!s.range &&
+				c.range[5] === s.range[5]
+		);
+		calc = t?.calc;
+		if (calc?.proves) {
+			proves = relationFormula(calc.proves);
+			if (calc.expected && calc.expected.text !== calc.proves.text)
+				expected = relationFormula(calc.expected);
+		}
+	}
+	if (!calc || !proves) return false;
+	const steps = linkSteps(calc);
+	const links: Row[] = [];
+	steps.forEach((st, i) => {
+		const p = st.proof;
+		if (!p || !st.relation) return;
+		const link = linkOf(st.relation, i + 1, steps.length);
+		const mine = kids.filter((k) => k.id === p.id || under(f, k, p.id));
+		let rows: Row[] = [];
+		let state: { goal?: string; goalMvar?: string; stateTerm?: number };
+		if (p.table === 'tacticSteps') {
+			rows = tacticRows(cx, mine);
+			const key = f.tactics.get(p.id)?.goalsBefore[0];
+			state = { goal: key, goalMvar: key ? f.goal(key)?.mvarId : undefined };
+		} else {
+			const te = f.terms.get(p.id);
+			if (te && kindKey(te.kind) === 'syntheticHole') rows = [holeRow(cx, te)];
+			else if (te && cx.termRowsOf) rows = cx.termRowsOf(te, mine);
+			state = { stateTerm: p.id };
+		}
+		const r = linkRow(f, `${s.id}`, i, st, link, rows, state);
+		if (r) links.push(r);
+	});
+	if (!links.length) return false;
+	row.move = 'chain';
+	row.role = 'step';
+	row.label = proves;
+	row.target = proves;
+	row.calc = { proves, expected, links: steps.length };
+	row.phrase = calcPhrase(proves, expected, steps.length);
+	row.children = links;
+	row.side = undefined;
+	row.facts = [];
+	row.using = [];
+	row.hints = [];
+	return true;
+}
+
+/** A link left open with `?_`: its goal is proved after the block. */
+function holeRow(cx: BuildContext, t: TermStep): Row {
+	return {
+		id: `e${t.id}`,
+		origin: 'term',
+		// not a step: the link's proof is the goal the rows after the block prove
+		role: 'header',
+		stepId: t.id,
+		kind: t.kind,
+		tag: '?_',
+		range: t.range,
+		lean: cx.f.blockText(t.range),
+		move: null,
+		phrase: [{ k: 'word', s: WORDS.enoughBelow(1) }],
+		lines: [],
+		cases: [],
+		after: [],
+		closes: false,
+		facts: [],
+		using: [],
+		hints: [],
+		flags: [],
+		label: t.expectedType ? { text: t.expectedType } : null,
+		stateTerm: t.id,
+		children: [],
+		parentId: null,
+		depth: 0,
+		weight: 0
+	};
 }
 
 /**

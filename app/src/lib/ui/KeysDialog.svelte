@@ -2,14 +2,16 @@
 	The keys, listed. Opened with `?`.
 -->
 <script lang="ts">
-	import { WORDS } from '#lib/derive/index.js';
+	import { WORDS, type Move } from '#lib/derive/index.js';
 	import MarksList from './MarksList.svelte';
 
 	interface Props {
 		onClose: () => void;
+		/** Per move, the tactics of this proof read as that move. */
+		tactics?: Map<Move, { name: string; count: number }[]>;
 	}
 
-	let { onClose }: Props = $props();
+	let { onClose, tactics }: Props = $props();
 
 	const KEYS: [string[], string][] = [
 		[['↓', 'j'], 'next row'],
@@ -58,7 +60,7 @@
 	</dl>
 	<p class="def">{WORDS.stepDef}</p>
 	<h2 id="marks-title" class="marks-title">{WORDS.marks}</h2>
-	<MarksList compact labelledby="marks-title" />
+	<MarksList compact labelledby="marks-title" {tactics} />
 </div>
 
 <style>

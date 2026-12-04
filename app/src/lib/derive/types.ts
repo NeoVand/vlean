@@ -11,6 +11,7 @@ export type Move =
 	| 'define'
 	| 'use'
 	| 'rewrite'
+	| 'chain'
 	| 'split'
 	| 'machine'
 	| 'restate'
@@ -27,6 +28,7 @@ export const MOVES: Move[] = [
 	'define',
 	'use',
 	'rewrite',
+	'chain',
 	'split',
 	'machine',
 	'restate',
@@ -120,6 +122,14 @@ export interface Row {
 	chains?: Chain[];
 	/** How many rules the rewrite applied, from the per-rule nodes. */
 	rewrites?: number;
+	/** How many lemma applications the row's term nests, one inside another (its chain's reasons). */
+	lemmas?: number;
+	/** A `calc` block: what it proves (and was accepted as), and how many links it has. */
+	calc?: { proves: Formula; expected?: Formula; links: number };
+	/** A link of a `calc` block: this row is the link's justification. */
+	link?: CalcLink;
+	/** What the row has to show, typed, when the record gives it with its pieces. */
+	target?: Formula;
 	flags: Choice[];
 	caseTag?: string;
 	/** Case tag of the arm this row alone makes up (an arm of `induction … with`, a goal of `<;>`). */
@@ -159,6 +169,19 @@ export interface Row {
 	usedFVars?: string[];
 	/** Constants in the row's term (term rows), from its anatomy. */
 	usedConstants?: string[];
+}
+
+/** A link of a `calc` block, split at its relation's sign (the text between its two sides). */
+export interface CalcLink {
+	/** Its number in the block, from 1, and how many links the block has. */
+	k: number;
+	of: number;
+	relation: Formula;
+	/** The left side: drawn alone above the first link. */
+	lhs: Formula | null;
+	sign: Formula | null;
+	/** The right side; the whole relation when it has no two sides. */
+	rhs: Formula;
 }
 
 export interface ProofModel {
