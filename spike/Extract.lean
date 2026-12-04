@@ -1768,18 +1768,29 @@ own syntax gives its range; the elaborated body (the term node spanning the body
 the statement (its expected type, closed over the example's own binders and the section
 variables it mentions) and the proof term. Name: `example@LINE`, its first line. -/
 
-/-- The outermost non-binder term node whose syntax spans exactly `[sb, eb)`, with its context. -/
-partial def findTermAt (fm : FileMap) (sb eb : Nat) (ctx? : Option ContextInfo) :
-    InfoTree → Option (ContextInfo × TermInfo)
-  | .context pci t => findTermAt fm sb eb (pci.mergeIntoOuter? ctx?) t
+/-- The outermost node whose syntax spans exactly `[sb, eb)` and that elaborated it: a term
+node (not a binder), or for a `by` body the tactic node. Returns the context, the local
+context, the expected type and the value (to instantiate in the context's mctx). -/
+partial def findBodyAt (fm : FileMap) (sb eb : Nat) (ctx? : Option ContextInfo) :
+    InfoTree → Option (ContextInfo × LocalContext × Option Expr × Expr)
+  | .context pci t => findBodyAt fm sb eb (pci.mergeIntoOuter? ctx?) t
   | .hole _ => none
   | .node i cs => Id.run do
-    if let (.ofTermInfo te, some ci) := (i, ctx?) then
-      if !te.isBinder then
-        if let some r := stxRange? fm te.stx then
-          if r.sb == sb && r.eb == eb then return some (ci, te)
+    if let some ci := ctx? then
+      match i with
+      | .ofTermInfo te =>
+        if !te.isBinder then
+          if let some r := stxRange? fm te.stx then
+            if r.sb == sb && r.eb == eb then return some (ci, te.lctx, te.expectedType?, te.expr)
+      | .ofTacticInfo ti =>
+        if let some r := stxRange? fm ti.stx then
+          if r.sb == sb && r.eb == eb then
+            if let some g := ti.goalsBefore.head? then
+              if let some d := ti.mctxBefore.findDecl? g then
+                return some ({ ci with mctx := ti.mctxAfter }, d.lctx, some d.type, mkMVar g)
+      | _ => pure ()
     for c in cs do
-      if let some x := findTermAt fm sb eb ctx? c then return some x
+      if let some x := findBodyAt fm sb eb ctx? c then return some x
     return none
 
 /-- Fvars bound by binder nodes whose syntax lies in `[sb, eb)`. -/
@@ -1808,27 +1819,23 @@ def exampleOf (fm : FileMap) (t : InfoTree) :
   let sig := stx[1][1]; let val := stx[1][2]
   let body := if val.getKind == ``Parser.Command.declValSimple then val[1] else val
   let some br := stxRange? fm body | return none
-  let some (ci, te) := findTermAt fm br.sb br.eb none t
-    | do if (← IO.getEnv "VLEAN_DEBUG_EX").isSome then IO.eprintln s!"no body node at {r.sl} {body.getKind}"
-         return none
+  let some (ci, lctx, ety?, v) := findBodyAt fm br.sb br.eb none t | return none
   let some sr := stxRange? fm sig | return none
   let own := bindersIn fm sr.sb sr.eb t
-  let res ← ci.runMetaM te.lctx do
-    let some ety := te.expectedType?
-      | do if (← IO.getEnv "VLEAN_DEBUG_EX").isSome then IO.eprintln s!"no expected type at {r.sl}"
-           return none
+  let res ← ci.runMetaM lctx do
+    let some ety := ety? | return none
     let ety ← instantiateMVars ety
-    let v ← instantiateMVars te.expr
+    let v ← instantiateMVars v
     -- the example's own binders, and whatever the statement needs from the section variables
     let mut keep : Std.HashSet FVarId := own.foldl (·.insert ·) {}
     let mut todo := collectFVarIds ety ++ own
     while !todo.isEmpty do
       let f := todo.back!; todo := todo.pop
-      let some ld := te.lctx.find? f | continue
+      let some ld := lctx.find? f | continue
       keep := keep.insert f
       for g in collectFVarIds (← instantiateMVars ld.type) do
         unless keep.contains g do todo := todo.push g
-    let xs := te.lctx.foldl (init := #[]) fun acc ld =>
+    let xs := lctx.foldl (init := #[]) fun acc ld =>
       if keep.contains ld.fvarId && !ld.isAuxDecl then acc.push (mkFVar ld.fvarId) else acc
     let stmt ← mkForallFVars xs ety
     let tyStr ← ppE stmt
@@ -1958,7 +1965,9 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     | _ => none
   for ac in ← finalEnv.getLocalConstantInfos do
     let c := ac.toConstantInfo
-    if c.name.isInternalDetail || isAuxRecursor finalEnv c.name || isNoConfusion finalEnv c.name then
+    -- in a `module` file declarations are private unless marked `public`, so their names carry
+    -- the `_private` prefix: test the user-facing name, not the raw one
+    if isAuxConst c.name || isAuxRecursor finalEnv c.name || isNoConfusion finalEnv c.name then
       continue
     let some r ← declRange? finalEnv path fm c.name | continue
     unless selected (some r) do continue

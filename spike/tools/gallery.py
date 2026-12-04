@@ -6,7 +6,8 @@ Writes ../app/static/data/gallery/<slug>.json (with --tower and --decl) and inde
 the app reads the gallery from that folder, so it is kept in one place only.
 A JSON over 5 MB is moved to $VLEAN_SCRATCH (if set) instead and marked in the index.
 """
-import json, os, re, subprocess, sys, time
+import json
+import shutil, os, re, subprocess, sys, time
 import yaml
 
 M = ".lake/packages/mathlib/"
@@ -37,9 +38,7 @@ GALLERY = [
     ("two-squares", "Mathlib/NumberTheory/SumTwoSquares.lean",
      ["Nat.Prime.sq_add_sq"],
      "a two-line appeal to GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible, which is in "
-     "another file: see two-squares-gaussian"),
-    ("two-squares-gaussian", "Mathlib/NumberTheory/Zsqrtd/GaussianInt.lean",
-     ["GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible"], "the lemma behind two-squares"),
+     "another file (Mathlib/NumberTheory/Zsqrtd/GaussianInt.lean)"),
     ("four-squares", "Mathlib/NumberTheory/SumFourSquares.lean",
      ["Nat.sum_four_squares", "Nat.Prime.sum_four_squares"],
      "the prime case Nat.Prime.sum_four_squares carries the work, included"),
@@ -53,6 +52,10 @@ GALLERY = [
      ["Vitali.exists_disjoint_covering_ae"], ""),
 ]
 LIMIT = 5_000_000
+# The entry's main declaration: the first of its declarations, or for a whole-file entry this one.
+MAIN = {"bertrand": "Nat.exists_prime_lt_and_le_two_mul", "konigsberg": "Konigsberg.not_isEulerian",
+        "birthday": "Theorems100.birthday", "imo-1988-q6": "imo1988_q6",
+        "sensitivity": "Sensitivity.huang_degree_theorem"}
 
 
 def hundred_list():
@@ -65,20 +68,27 @@ def hundred_list():
     return out
 
 
-def title_of(d, hundred):
-    """(title, source, number): the 100-theorems title of a declaration of the entry; else the
-    first heading of the file's module documentation; else the first declaration's name."""
+def title_of(d, hundred, main=None):
+    """(title, source, number), about the theorem rather than the file: the 100-theorems title
+    of a declaration of the entry; else the bold lead of the main declaration's docstring
+    (`**Fermat's Little Theorem**: ...`, the text between the first pair of `**`); else the
+    first heading of the file's module documentation; else the main declaration's name."""
     for x in d["declarations"]:
         if x["name"] in hundred:
             num, t = hundred[x["name"]]
             return t, "100", num
+    mains = [x for x in d["declarations"] if x["name"] == main] or d["declarations"][:1]
+    for x in mains:
+        m = re.search(r"\*\*(.+?)\*\*", x.get("doc") or "", re.S)
+        if m:
+            return " ".join(m.group(1).split()), "docstring", None
     for c in d["comments"]:
         if c["kind"] == "moduleDoc":
             for line in c["text"].splitlines():
                 m = re.match(r"\s*#+\s+(.*\S)", line)
                 if m:
                     return m.group(1), "moduleDoc", None
-    return d["declarations"][0]["name"], "name", None
+    return (mains[0]["name"] if mains else "?"), "name", None
 
 
 def summary(d):
@@ -108,6 +118,11 @@ def main():
     index = {e["slug"]: e for e in json.load(open(idx_path))} if os.path.exists(idx_path) else {}
     want = sys.argv[1:]
     hundred = hundred_list()
+    # entries no longer in the list leave the index and the folder
+    for slug in [k for k in index if k not in {g[0] for g in GALLERY}]:
+        del index[slug]
+        if os.path.exists(f"{OUT}/{slug}.json"):
+            os.remove(f"{OUT}/{slug}.json")
     for slug, path, decls, note in GALLERY:
         if want and slug not in want:
             continue
@@ -126,7 +141,7 @@ def main():
         size = os.path.getsize(out)
         d = json.load(open(out))
         s = summary(d)
-        title, source, num = title_of(d, hundred)
+        title, source, num = title_of(d, hundred, MAIN.get(slug, decls[0] if decls else None))
         e = {"slug": slug, "title": title, "titleSource": source, **({"hundred": num} if num else {}),
              "names": decls or s["declarations"],
              "file": path, "lineRange": s["lines"], "seqItems": s["seqItems"],
@@ -145,5 +160,153 @@ def main():
                   open(idx_path, "w"), ensure_ascii=False, indent=1)
 
 
+# ---------------------------------------------------------------------------------------------
+# Second shelf: Mathematics in Lean (Avigad, Massot), code under Apache 2.0, text CC BY 4.0.
+# Usage:  VLEAN_MIL_REPO=/path/to/mathematics_in_lean python3 tools/gallery.py --mil
+# The repository is a plain clone (no script of it is run); MIL/Common.lean, which every
+# section imports, is compiled with our toolchain into $VLEAN_MIL_BUILD.
+MIL_OUT = os.environ.get("VLEAN_MIL_OUT", "../app/static/data/books/mil")
+MIL_URL = "https://github.com/leanprover-community/mathematics_in_lean"
+# slug, chapter directory, section file stem (MIL/<chapter>/<stem>.lean and
+# MIL/<chapter>/solutions/Solutions_<stem>.lean), small to large
+MIL = [
+    ("sets-and-functions-schroeder-bernstein", "C04_Sets_and_Functions", "S03_The_Schroeder_Bernstein_Theorem"),
+    ("logic-sequences-and-convergence", "C03_Logic", "S06_Sequences_and_Convergence"),
+    ("number-theory-irrational-roots", "C05_Elementary_Number_Theory", "S01_Irrational_Roots"),
+    ("basics-using-theorems-and-lemmas", "C02_Basics", "S03_Using_Theorems_and_Lemmas"),
+    ("discrete-inductive-types", "C06_Discrete_Mathematics", "S03_Inductive_Structures"),
+    ("logic-implication-and-universal-quantifier", "C03_Logic", "S01_Implication_and_the_Universal_Quantifier"),
+    ("sets-and-functions-functions", "C04_Sets_and_Functions", "S02_Functions"),
+    ("number-theory-infinitely-many-primes", "C05_Elementary_Number_Theory", "S03_Infinitely_Many_Primes"),
+    ("sets-and-functions-sets", "C04_Sets_and_Functions", "S01_Sets"),
+]
+
+
+def mil_titles(repo):
+    """{"3.6": (chapter title, section title)} from the book's HTML headings."""
+    import html as H
+    out = {}
+    for f in sorted(os.listdir(f"{repo}/html")):
+        if not re.match(r"C\d\d_.*\.html$", f):
+            continue
+        s = open(f"{repo}/html/{f}", encoding="utf-8").read()
+        chap = None
+        for m in re.finditer(r'<h([12])><span class="section-number">([0-9.]+) </span>(.*?)<a', s):
+            t = " ".join(H.unescape(re.sub("<[^>]+>", "", m.group(3))).split())
+            num = m.group(2).rstrip(".")
+            if m.group(1) == "1":
+                chap = t
+            else:
+                out[num] = (chap, t)
+    return out
+
+
+def match_solutions(main, sol):
+    """Exercise (a declaration of the main file that uses sorry) -> its solution: the declaration
+    of the solutions file with the same name, else the next unused one with the same statement."""
+    used, out = set(), {}
+    sd = sol["declarations"]
+    for x in main["declarations"]:
+        if not x.get("sorry"):
+            continue
+        cand = [y for y in sd if y["name"] == x["name"] and x["kind"] != "example"]
+        cand = cand or [y for y in sd if y["type"] == x["type"] and y["name"] not in used]
+        if cand:
+            used.add(cand[0]["name"]); out[x["name"]] = cand[0]["name"]
+    return out
+
+
+def main_mil():
+    repo = os.environ["VLEAN_MIL_REPO"]
+    build = os.environ.get("VLEAN_MIL_BUILD", repo.rstrip("/") + "-build")
+    global MIL_OUT
+    MIL_OUT = os.path.abspath(MIL_OUT)
+    os.makedirs(MIL_OUT, exist_ok=True)
+    commit = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    toolchain = open(f"{repo}/lean-toolchain").read().strip()
+    lp = subprocess.run(["lake", "env", "printenv", "LEAN_PATH"], capture_output=True, text=True).stdout.strip()
+    env = dict(os.environ, LEAN_PATH=build + ":" + lp)
+    lean = subprocess.run(["elan", "which", "lean"], capture_output=True, text=True).stdout.strip()
+    common = f"{build}/MIL/Common.olean"
+    if not os.path.exists(common):
+        os.makedirs(os.path.dirname(common), exist_ok=True)
+        subprocess.run([lean, "-R", repo, "-o", common, f"{repo}/MIL/Common.lean"], env=env, check=True)
+    titles = mil_titles(repo)
+    entries = []
+    for slug, chap, stem in MIL:
+        num = f"{int(chap[1:3])}.{int(stem[1:3])}"
+        chapter, section = titles.get(num, (None, None))
+        files = {"text": f"MIL/{chap}/{stem}.lean", "solutions": f"MIL/{chap}/solutions/Solutions_{stem}.lean"}
+        parts, e = {}, {"slug": slug, "chapter": num.split(".")[0], "chapterTitle": chapter,
+                        "section": num, "title": section, "titleSource": "bookHtml"}
+        for role, rel in files.items():
+            out = f"{MIL_OUT}/{slug}{'' if role == 'text' else '.solutions'}.json"
+            t0 = time.time()
+            # run from the clone, so that `file` in the JSON is the path inside the book
+            r = subprocess.run([os.path.abspath(".lake/build/bin/extract"), rel, os.path.abspath(out),
+                                "--tower"], cwd=repo, env=env, capture_output=True, text=True)
+            secs = round(time.time() - t0, 1)
+            print(slug, role, secs, "s", r.stderr.strip().splitlines()[-1:] if r.stderr else "", flush=True)
+            if r.returncode not in (0, 2) or not os.path.exists(out):
+                e.setdefault("failed", {})[role] = r.stderr[-2000:]
+                continue
+            d = json.load(open(out))
+            parts[role] = d
+            s = summary(d)
+            ds = d["declarations"]
+            e.setdefault("files", {})[role] = {
+                "file": rel, "json": os.path.basename(out),
+                "declarations": len(ds), "examples": sum(x["kind"] == "example" for x in ds),
+                "withSorry": sum(bool(x.get("sorry")) for x in ds),
+                "lines": len(d["source"].splitlines()), "seqItems": s["seqItems"],
+                "tacticNodes": s["tacticNodes"], "termSteps": s["termSteps"],
+                "maxHyps": s["maxHyps"], "errors": s["errors"], "seconds": secs,
+                "bytes": os.path.getsize(out)}
+        if "text" in parts and "solutions" in parts:
+            e["exerciseSolutions"] = match_solutions(parts["text"], parts["solutions"])
+        entries.append(e)
+    index = {"book": "Mathematics in Lean", "authors": ["Jeremy Avigad", "Patrick Massot"],
+             "codeLicense": "Apache-2.0", "textLicense": "CC-BY-4.0",
+             "repository": MIL_URL, "commit": commit, "leanToolchain": toolchain,
+             "extractedWith": "Lean v4.36.0, Mathlib v4.36.0 (vlean spike/)",
+             "entries": entries}
+    json.dump(index, open(f"{MIL_OUT}/index.json", "w"), ensure_ascii=False, indent=1)
+    # Apache 2.0, section 4: a copy of the licence, attribution, and a statement of what was
+    # changed. The upstream repository has no NOTICE file of its own.
+    shutil.copyfile(f"{repo}/LICENSE", f"{MIL_OUT}/LICENSE")
+    open(f"{MIL_OUT}/NOTICE", "w").write(MIL_NOTICE.format(url=MIL_URL, commit=commit, toolchain=toolchain))
+
+
+MIL_NOTICE = """Mathematics in Lean
+Jeremy Avigad, Patrick Massot
+Copyright 2020-2025 Jeremy Avigad, Patrick Massot
+
+This folder contains data derived from the Lean source files of "Mathematics in Lean",
+{url}
+at commit {commit} ({toolchain}).
+
+The Lean code of Mathematics in Lean is licensed under the Apache License, Version 2.0.
+A copy of the licence is in the file LICENSE in this folder, copied unchanged from the
+repository above; it is also at http://www.apache.org/licenses/LICENSE-2.0.
+The book's text is licensed separately, under CC BY 4.0; it is not included here.
+
+What is here, and what was changed. Each <slug>.json and <slug>.solutions.json holds the
+complete, unmodified text of one Lean source file of the book (MIL/<chapter>/<section>.lean,
+or its file in MIL/<chapter>/solutions/), in the field "source", together with data that
+vlean computed from it: the goals, hypotheses, steps and terms that Lean reports when it
+elaborates the file. The files were elaborated with Lean v4.36.0 and Mathlib v4.36.0, not
+the versions the book states; no source file was edited. index.json lists the files, with
+section titles taken from the book's HTML pages. The derived data and index.json were made by
+vlean (https://github.com/NeoVand/vlean, spike/tools/gallery.py); they are not part of
+Mathematics in Lean and are not endorsed by its authors.
+
+The copyright line above is the one the book's HTML pages carry ("© Copyright 2020-2025,
+Jeremy Avigad, Patrick Massot"). The repository has no NOTICE file of its own.
+"""
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--mil"]:
+        main_mil()
+    else:
+        main()

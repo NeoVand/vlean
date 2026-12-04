@@ -79,7 +79,16 @@ refer to it by id. One table entry or array element per line.
                 given as targetTermsText / typeTermsText / valueTermsText. Seen only in Vitali:
                 96 cases, `IsClosed[inst] s` in plain printing, `IsClosed s` in the infoview)
   declarations: [ { name, kind, range, type, valueConstants[], typeConstants[],
-                    doc?, skeleton?, tower?, namedConstants[] } ]
+                    doc?, skeleton?, tower?, namedConstants[], sorry? } ]
+                kind: theorem / def / … / example. An `example` has no name in Lean; it is
+                listed as name "example@LINE" (its first line), kind "example", with its range,
+                its statement as `type` (its own binders and the `variable`s it uses, as a ∀),
+                valueConstants / typeConstants / skeleton / namedConstants as for the others;
+                no doc, no tower
+                sorry: true when the value contains `sorry` (`sorryAx`), absent otherwise; the
+                "declaration uses `sorry`" warning is in `messages` as usual, and the step that
+                wrote `sorry` is an ordinary tactic step (kind Lean.Parser.Tactic.tacticSorry) or
+                term step whose anatomy head is `sorryAx`
                 namedConstants: every constant an identifier inside the declaration's text
                 (statement and body) resolves to, the declaration itself left out; see
                 TacticStep.namedConstants
@@ -289,10 +298,37 @@ TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffic
 ```
 
 Index (`tools/gallery.py`, `app/static/data/gallery/index.json`): one entry per gallery
-proof, with `title` from the sources: the title of Mathlib's `docs/100.yaml` (Freek
-Wiedijk's 100 theorems) if one of the entry's declarations is listed there, with its number as
-`hundred` (titleSource "100"); else the first `#` heading of the file's module doc
-(titleSource "moduleDoc"); else the first declaration's name (titleSource "name").
+proof. Its `title` is about the theorem, taken from, in order: the title in Mathlib's
+`docs/100.yaml` (Freek Wiedijk's 100 theorems) if one of the entry's declarations is listed
+there, with its number as `hundred` (titleSource "100"); else the bold lead of the main
+declaration's docstring, the text between its first pair of `**` (titleSource "docstring";
+the main declaration is the first `--decl`, or the one named in `MAIN` for whole-file
+entries); else the first `#` heading of the file's module doc (titleSource "moduleDoc"); else
+the first declaration's name (titleSource "name").
+
+Second shelf, Mathematics in Lean (`python3 tools/gallery.py --mil`, into
+`app/static/data/books/mil/`). The book's code is Apache 2.0, see `NOTICE` there. To
+reproduce: clone https://github.com/leanprover-community/mathematics_in_lean at the commit
+named in the index (it states Lean v4.34.0; every selected section compiles unchanged on our
+v4.36.0), then
+
+```sh
+VLEAN_MIL_REPO=/path/to/clone VLEAN_MIL_BUILD=/path/to/build python3 tools/gallery.py --mil
+```
+
+It compiles `MIL/Common.lean` (which every section imports) into `$VLEAN_MIL_BUILD` with our
+toolchain, runs nothing else from the clone, and extracts each selected section twice: the
+section file (`<slug>.json`: worked examples, and exercises left as `sorry`) and its solutions
+file (`<slug>.solutions.json`: the exercises only, solved). Section titles are read from the
+book's HTML (`html/C0N_*.html`, the `<h2>` of the section; titleSource "bookHtml"). Index:
+`{ book, authors, codeLicense, textLicense, repository, commit, leanToolchain, extractedWith,
+entries: [ { slug, chapter, chapterTitle, section, title, titleSource, files: { text,
+solutions }, exerciseSolutions } ] }`; each file entry has `file` (path in the book), `json`,
+counts (`declarations`, `examples`, `withSorry`, `lines`, `seqItems`, `tacticNodes`,
+`termSteps`, `maxHyps`, `errors`), `seconds` and `bytes`. `exerciseSolutions` maps each
+declaration of the text file that has `sorry` to the solutions file's declaration that solves
+it: same name for named declarations; for `example`s, the solutions-file example with the same
+statement (`type`), taken in order.
 
 Ids: `mvarId` and `fvarId` are Lean's internal unique names (`_uniq.N`). They are
 deterministic for a given file and toolchain (two runs give byte-identical JSON), not stable
