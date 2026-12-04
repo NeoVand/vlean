@@ -1,0 +1,149 @@
+# When the reader is finished
+
+Design note, 2026-12-04. The user set stage 1 as: finish the reader, "deeply
+polished with every bit beautifully designed and perfected and tested". This
+note says what that means as things that can be checked, and where each one
+stands today. It is a list to work down, not a promise of order.
+
+"Checked" below means a test that runs with the others and fails when the
+thing breaks, unless it says "by eye" or "by a person".
+
+## What is being finished
+
+Three kinds of page: the welcome page (the shelf of famous proofs), a file's
+page, a theorem's page. On a theorem's page: the statement in its shape, the
+author's words, the rows of the proof, the board, the stage, the strip of
+what is still to show, the threads, the map at the edge, the tower, the name
+cards, find, the keys, four lenses (Threads, Typeset, Stage, Lean), two
+themes.
+
+Every item is checked on the four benchmark kinds of the charter (an elegant
+proof, a tactic-heavy one, a machine-written one, a large development), in
+both themes, at 390, 768 and 1440 px, with each lens off and on.
+
+## The list
+
+### 1. True
+
+- Everything drawn comes from the data, and the data from Lean. The
+  extractor's own checker passes on every file shipped. *Holds; checked.*
+- What Lean did not prove is never drawn as proved: a `sorry`, an error, a
+  step Lean skipped. *Holds for the exercises of the one book on the shelf.
+  The survey in `unfinished-survey.md` lists what the data cannot yet say;
+  a file with errors must at least say so at its top. Open.*
+- Where the reader falls back to plain text because the data has no tree for
+  a formula, it is counted, and the count is known. *Open: counted in polish
+  round 2.*
+
+### 2. Readable, by the charter's two tests
+
+- **The newcomer.** After five minutes with one page, can they say what the
+  theorem claims, how the proof goes, and which Lean does each part?
+- **The mathematician.** Do they reach a step's exact state, where a fact is
+  used, and the Lean text faster than in the source?
+
+Three ways to run them, in rising worth:
+
+1. Counted actions. For the mathematician's three tasks, the number of
+   presses or clicks from a cold page, on each benchmark. Target: two or
+   fewer. *Not yet counted.*
+2. A stand-in we can run today: a reader that has never seen the proof (a
+   fresh model, given only pictures of the page, no Lean) answers the
+   newcomer's three questions; a second one gets only the Lean text. The two
+   sets of answers are compared with the proof. It is a stand-in and is
+   reported as one. *Not yet run.*
+3. People. A written protocol of one page that the user or anyone can run
+   with a friend in ten minutes. *Not yet written.*
+
+### 3. Beautiful
+
+`polish.md` is the method and the rules. *Round 1 done: the measurement
+shows no breach in eight faces. Round 2 running: fourteen defects found by
+eye, and the breaking of formulas by Lean's own term tree.* It is finished
+when a round by eye at both widths, both themes and both lenses finds
+nothing, twice running.
+
+Pictures still to build, already designed: the induction picture
+(`induction.md`), and what the newer data allows (typeset chain lines, cards
+on term rows, the Typeset lens reaching every formula).
+
+### 4. Large things fit and make sense
+
+- The Bertrand file and the 2,107-line machine proof open and read.
+  *Hold.*
+- Zooming out shows the pattern. *Fails on the machine proof: 188 claims of
+  one shape are 188 rows. Direction written in `large-proof.md` (a run).
+  Open.*
+- A move is answered within 50 ms on every benchmark with everything
+  unfolded. *Fails: 60 to 90 ms at the default fold of the large proof, 190
+  to 300 ms unfolded. Rows built only near the eye. Open.*
+
+### 5. Light and fast
+
+Measured today, compressed for transfer:
+
+| A theorem's page loads | Today | Target |
+|---|---|---|
+| Program | 137 KB | 150 KB |
+| Styles | 36 KB | 40 KB |
+| Type faces | 630 KB | 250 KB |
+| The proof's data | 13 to 406 KB | 450 KB for a shelf proof |
+
+- The faces are the heaviest thing on every page: the whole mathematical
+  face (403 KB) and two faces carried for a handful of signs (143 KB each).
+  Cut each to the signs Lean and Mathlib use. *Open.*
+- The page is usable within a second on a laptop and three seconds on a
+  slowed phone. *Not yet measured on the slowed phone.*
+- No file above 25 MB, so that any static host takes it. *Holds for the
+  shelf (largest 4.9 MB). The large proof's 35 MB must arrive in parts
+  before it can be shipped.*
+
+### 6. For every hand and eye
+
+- Everything can be done from the keyboard, the focus is always visible, and
+  the order follows the page. *Rows, find and the keys are done; a full pass
+  is open.*
+- A screen reader hears a tree of steps with their sentences, formulas as
+  their Lean text, and a name for every control. *Open: an automatic checker
+  in the test suite, then a pass by ear.*
+- Text has a contrast of at least 4.5 to 1 in both themes; colour is never
+  the only carrier of a meaning (gold is also dashed, used is also dark).
+  *Open: measured by the same checker.*
+- Nothing moves for a reader who asked for no motion. *Partly: nine files
+  honour it; a pass over every moving thing is open.*
+- At twice the text size nothing is lost or cut. *Open.*
+- On a phone every control can be pressed in a 44 px area. *Open.*
+
+### 7. When something goes wrong
+
+A designed page or line, not a blank: a file or theorem that does not
+exist; a link to a step that is no longer there; data that fails to load,
+with a way to try again; a theorem with no steps; a file whose Lean has
+errors. *Open: one error page exists and serves the first two; the
+rest are not designed.*
+
+### 8. In every browser
+
+The tests run in one browser engine here. The other two (Firefox's and
+Safari's) cannot be installed in this workshop. They can run on the
+repository's own automation at GitHub on every change, which also guards
+the main branch. *Open.*
+
+### 9. The house in order
+
+The README says what this is, how to run it, and how to read a file of your
+own. The licence and the credit for every proof and book on the shelf are on
+the page. *Mostly holds; a pass is open.*
+
+## Not in stage 1
+
+Running Lean for a visitor, accounts, keeping files, the lens for unfinished
+work, anything with AI. The user chooses the route first (`platform-options.md`).
+
+## Order of work
+
+1. Polish round 2 (running).
+2. The newer data in the app, and the induction picture.
+3. Runs, the function's known points, rows near the eye.
+4. The finishing pass: sections 5 to 9, then the reading tests of section 2.
+5. A last round by eye.
