@@ -40,8 +40,8 @@
    }
   },
   "errors": 0,
-  "seconds": 7.8,
-  "bytes": 98386,
+  "seconds": 5.6,
+  "bytes": 99527,
   "note": ""
  },
  {
@@ -89,8 +89,8 @@
    }
   },
   "errors": 0,
-  "seconds": 6.5,
-  "bytes": 68032,
+  "seconds": 4.7,
+  "bytes": 68852,
   "note": ""
  },
  {
@@ -216,7 +216,7 @@
   },
   "errors": 0,
   "seconds": 10.5,
-  "bytes": 262911,
+  "bytes": 268187,
   "note": "irrational_sqrt_two is one line (simpa using Nat.prime_two.irrational_sqrt), which is one line (irrational_sqrt_natCast_iff.mpr ...), which rewrites to irrational_sqrt_ratCast_iff_of_nonneg: the chain down to the first real proof is included"
  },
  {
@@ -287,8 +287,8 @@
    }
   },
   "errors": 0,
-  "seconds": 8.8,
-  "bytes": 279480,
+  "seconds": 7.8,
+  "bytes": 281876,
   "note": "Finset.sum_range_id (the 100-theorems entry) is one line from sum_range_id_mul_two, included"
  },
  {
@@ -359,8 +359,8 @@
    }
   },
   "errors": 0,
-  "seconds": 9.5,
-  "bytes": 829642,
+  "seconds": 7.5,
+  "bytes": 850977,
   "note": "schroeder_bernstein is a two-line appeal to schroeder_bernstein_of_rel, included"
  },
  {
@@ -430,8 +430,8 @@
    }
   },
   "errors": 0,
-  "seconds": 16.1,
-  "bytes": 246062,
+  "seconds": 14.1,
+  "bytes": 249986,
   "note": "the ZMod version is a two-line appeal to FiniteField.pow_card_sub_one_eq_one, included"
  },
  {
@@ -479,8 +479,8 @@
    }
   },
   "errors": 0,
-  "seconds": 11.4,
-  "bytes": 510616,
+  "seconds": 7.5,
+  "bytes": 520765,
   "note": ""
  },
  {
@@ -528,8 +528,8 @@
    }
   },
   "errors": 0,
-  "seconds": 12.2,
-  "bytes": 97627,
+  "seconds": 9.3,
+  "bytes": 99866,
   "note": "a two-line appeal to GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible, which is in another file (Mathlib/NumberTheory/Zsqrtd/GaussianInt.lean)"
  },
  {
@@ -600,8 +600,8 @@
    }
   },
   "errors": 0,
-  "seconds": 21.9,
-  "bytes": 1721203,
+  "seconds": 16.8,
+  "bytes": 1760108,
   "note": "the prime case Nat.Prime.sum_four_squares carries the work, included"
  },
  {
@@ -814,8 +814,8 @@
    }
   },
   "errors": 0,
-  "seconds": 23.6,
-  "bytes": 3019133,
+  "seconds": 26.0,
+  "bytes": 3059722,
   "note": "whole file: Nat.exists_prime_lt_and_le_two_mul and the other results of the file"
  },
  {
@@ -1380,8 +1380,8 @@
    }
   },
   "errors": 0,
-  "seconds": 11.1,
-  "bytes": 704211,
+  "seconds": 9.8,
+  "bytes": 737919,
   "note": "whole file"
  },
  {
@@ -1546,8 +1546,8 @@
    }
   },
   "errors": 0,
-  "seconds": 13.5,
-  "bytes": 665563,
+  "seconds": 12.1,
+  "bytes": 673481,
   "note": "whole file"
  },
  {
@@ -1618,8 +1618,8 @@
    }
   },
   "errors": 0,
-  "seconds": 20.0,
-  "bytes": 3283673,
+  "seconds": 13.0,
+  "bytes": 3366165,
   "note": "whole file"
  },
  {
@@ -2642,8 +2642,8 @@
    }
   },
   "errors": 0,
-  "seconds": 33.5,
-  "bytes": 4906455,
+  "seconds": 27.1,
+  "bytes": 5000729,
   "note": "whole file"
  },
  {
@@ -2692,8 +2692,8 @@
    }
   },
   "errors": 0,
-  "seconds": 34.7,
-  "bytes": 3072156,
+  "seconds": 23.2,
+  "bytes": 3035052,
   "note": ""
  }
 ]
