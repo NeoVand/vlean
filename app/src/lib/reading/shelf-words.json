@@ -13,7 +13,7 @@
 		"birthday": "Among 23 people it is more likely than not that two share a birthday, and among 22 it is not.",
 		"konigsberg": "No walk through Königsberg crosses each of its seven bridges exactly once.",
 		"bertrand": "For every natural number n other than 0, there is a prime number p with n < p ≤ 2n.",
-		"imo-1988-q6": "If a and b are positive whole numbers and ab + 1 divides a² + b², then the quotient is a perfect square.",
+		"imo-1988-q6": "If a and b are natural numbers and ab + 1 divides a² + b², then the quotient is a perfect square.",
 		"vitali": "From a family of balls that covers a set finely, one can choose balls that do not overlap and still cover almost all of the set.",
 		"sensitivity": "Take more than half of the corners of an n-dimensional cube. Then one of them has at least √n neighbouring corners that were also taken."
 	}
