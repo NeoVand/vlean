@@ -154,10 +154,11 @@ for (const typeset of [true, false]) {
 		);
 		await page.goto('/read/AIGenerated/induction_sumkexp3eqsumksq#L35.10');
 		await page.locator('[role=treeitem][aria-selected=true] .chain-toggle').click();
-		// the line is `display: contents`, with no box to scroll to: its first cell has one (the
-		// click passed only while the line happened to be in view)
-		await page.locator('[data-chain-line="3"] > *').first().scrollIntoViewIfNeeded();
-		await page.locator('[data-chain-line="3"]').click();
+		// press what a reader presses, a cell of the line: the line itself is `display: contents`
+		// and has no box to scroll to. With Typeset on, the lines above it are taller (a sum's
+		// range under its sign) and its first cell starts at 809 px, below a 720 px window; plain,
+		// at 711 px, inside it, so the click on the line passed only there (was a click on the line)
+		await page.locator('[data-chain-line="3"] > .cell').first().click();
 		await expect(page.locator('[data-chain-line="3"]')).toHaveAttribute('aria-current', 'step');
 		const band = page.locator('.stage-band');
 		await expect(band.locator('.line .mark').first()).toBeVisible();
