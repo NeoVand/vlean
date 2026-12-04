@@ -130,7 +130,9 @@
 		<span class="why">
 			{#if r.rtl}<span class="word">{WORDS.rightToLeft}</span>{/if}
 			{#if r.lemma}
-				<NameCard full={r.lemma.full}><code class="rule">{unrootName(r.text, known)}</code></NameCard>
+				<NameCard full={r.lemma.full}>
+					<code class="rule">{unrootName(r.text, known)}</code>
+				</NameCard>
 			{:else if r.fact}
 				{@const fact = r.fact}
 				<FactHandle thread={reader.threads.byFVar.get(fact.fvarId) ?? null}>

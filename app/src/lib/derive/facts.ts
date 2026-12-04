@@ -77,7 +77,10 @@ export function fieldUse(
 
 /** A written argument without its direction or `using`: `← foo` and `using foo` are `foo`. */
 export function writtenName(arg: string): string {
-	return arg.replace(/^using\s+/u, '').replace(/^←\s*/u, '').trim();
+	return arg
+		.replace(/^using\s+/u, '')
+		.replace(/^←\s*/u, '')
+		.trim();
 }
 
 const NAME_ONLY = /^[\p{L}_][\p{L}\p{N}_'!?₀-₉ₐ-ₜ.]*$/u;
@@ -115,8 +118,9 @@ export function drawnAsChip(arg: string, chips: FactChip[]): boolean {
 			t === written ||
 			t === c.full ||
 			c.full.endsWith(`.${t}`) ||
-			(!!c.suffix && (c.full.endsWith(`.${t.slice(0, t.length - c.suffix.text.length)}`) ||
-				t.endsWith(`${c.name}${c.suffix.text}`)))
+			(!!c.suffix &&
+				(c.full.endsWith(`.${t.slice(0, t.length - c.suffix.text.length)}`) ||
+					t.endsWith(`${c.name}${c.suffix.text}`)))
 		);
 	});
 }
