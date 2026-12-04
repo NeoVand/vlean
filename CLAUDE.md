@@ -24,16 +24,33 @@ prior art, generated images, or tool output changes them.
 
 ## Scope right now
 
-The lean version: a read-only visual representation of Lean code, as a web
-application.
+Three stages, in this order (user, 2026-12-04).
+
+**1. Finish the reader.** The read-only visual representation of Lean code,
+as a web application, "deeply polished with every bit beautifully designed
+and perfected and tested".
 
 - The actual Lean code is always one action away (a button). It is not a
   permanent side-by-side column.
 - The welcome page shows a few really famous proofs, from small to large.
+- Visual polish is climbed step by step "towards absolute perfection". The
+  user sees graphical issues in screenshots: where boxes are drawn around
+  things the spacing is not clean.
 
-Not yet, and only when the user asks: AI narration, editing, accounts,
-anything else. The user has named two possible futures, neither in scope now:
-doing proofs inside the tool as a shell over the Lean compiler, and AI agents.
+**2. A place to work.** Hosted. People "use it as their own Lean system and
+keep their files". Free: reading proofs, learning, and having Lean run for
+you. Saving files or using AI needs a sign-in and may cost money. We prepare
+options for hosting; the user chooses. Research on it runs now. Nothing of it
+is built before the user chooses.
+
+**3. An agent harness on top.** AI that helps with creating proofs and
+learning Lean. How people get model access is open: bring your own key, a
+subscription, or signing in with an existing account (ChatGPT, Claude, Grok,
+Gemini, Ollama, OpenRouter). Not started. "We will figure it out."
+
+Money (user, 2026-12-04): this is done "for the love of mathematics and
+understanding". If it hits scaling problems, investment or grants are
+considered then, by the user.
 
 Delight is not a later layer. It is part of the design from the start (user,
 2026-12-03).
