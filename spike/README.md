@@ -316,6 +316,9 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
                   of that name); goal: `⊢` written; `at *`: wildcard true, goal true, hyps
                   empty. No clause: absent (the goal is meant)
   calc?           on a tactic `calc` (see TermStep.calc)
+  elim?           on an original `induction`, `induction'`, `cases`, `cases'`, and an `rcases`
+                  / `obtain` that splits a value into two or more cases: the eliminator
+                  applied (see Elim below)
   isSeqItem       original node whose parent tactic node is tacticSeq1Indented/Bracketed
   isContainer     has a seq item among its descendants
 
@@ -326,7 +329,8 @@ Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfte
   headKind       const / fvar / mvar / lambda / let / proj / lit / sort / forall / other
   head?          constant name, fvar id, or (mvar) the goal it stands for;
                  headKind `bound` (inside a breakdown): a variable bound in the term, by name
-  lambdaBinders?
+  lambdaBinders? on a root that is a function applied (`(fun h => …) p`, what `have` and `show`
+                 leave): [{ name, type, isProof }] per binder, as on a lambda argument
   args[]         { idx, binder (explicit/implicit/instImplicit/strictImplicit/unknown),
                    kind: newGoal | hole | hyp | bound | term, ref? (mvar or fvar id),
                    text? (pretty-printed if size ≤ 400, truncated), size,
@@ -397,6 +401,51 @@ replaces.basis   proofTerm   new hypothesis's value built from the vanished one 
                  rule node replaces h exactly): binding when every link of the chain is one,
                  proofTerm otherwise.
                  The infoview's own diff (`diffHypothesesBundle`) works by name only
+
+Elim -- an eliminator applied, read from the proof term Lean built (the eliminator application
+     -- found in the main goal's assignment, through the delayed assignments `intro` and
+     -- `generalize` make; its motive; its minor premises) and the goals, never the syntax
+     -- (except `using`)
+  eliminator     index into constantNames (Nat.rec, Nat.recAux, Nat.casesAuxOn, Nat.recOnMul,
+                 Nat.strong_induction_on, Finset.induction_on, List.rec, T.casesOn, …)
+  using          a `using` clause is written (outside the alternatives)
+  recursive      some case grants an induction hypothesis
+  targets[]      per target, in the eliminator's order: { fvar? (a variable: into hyps), text,
+                 isProof }
+  generalizing[] the arguments past the eliminator's own (Lean reverts them into the motive and
+                 re-introduces them in each case) that are variables: written `generalizing`
+                 and those Lean added (hypotheses depending on a target)
+  slots?         per target, the places the motive abstracts in the goal before, as [s, e]
+                 ranges into its printed type (the tagged text, which targetTerms index; each
+                 range is one targetTerms entry): the positions (SubExpr.Pos) of the motive's
+                 bound variable in its body, printed as the widest span with that position.
+                 Absent when the goal is not the motive's body at the targets
+  slotsHidden    places with no printed piece (inside an implicit or instance argument: the
+                 `n` of `V n` in the type of a hidden argument)
+  cases[]        in the eliminator's order:
+    name         the alternative's name (Lean's case tag)
+    goal?        the goal the case's proof starts from (key into goals): the first goal, among
+                 the step's goals after and those its own alternatives start from, that the
+                 goal Lean left after introducing the case's variables leads to
+    alternative? the alternative's own tactic step (`| succ n ih => …`)
+    values?      per target, what stands in the slot in this case: { text, spans, terms,
+                 isProof }, printed in the context right after the case's variables were
+                 introduced (`0`, `n + 1`, `a :: as`, `m * n`, `Or.inl h`)
+    fields[]     the new variables and proofs the case introduces, in order, without the
+                 induction hypotheses (a field that is a proof is a condition: `Nat.Prime p`,
+                 `a ∉ s`); hypothesis ids in the case goal's context
+    hypotheses[] the induction hypotheses: { fvar, at: [per target: { text, spans, terms,
+                 isProof }], binders: the ∀-prefix printed in front of the claim (the
+                 eliminator's, `∀ m < n,`, and the generalized hypotheses', `∀ (bs : List ℕ),`)
+                 or null, slots?, slotsHidden? (into the hypothesis's printed type, under that
+                 prefix) }
+    slots?, slotsHidden?  as above, into the case goal's printed type; absent when the goal is
+                 not the motive's body at the case's values (Lean cleaned it up in the step:
+                 `cases n` adds an equation and substitutes it)
+    replacedInStep?  how many of the case's variables Lean replaced in the step itself (they
+                 are left out of fields and hypotheses)
+  No `elim`: an `rcases` on a proof or a single-constructor value; a target that is a variable
+  the step introduces itself (`cases h : e`); no eliminator found in the term.
 
 Diff = { before: [GoalDiff], after: [GoalDiff] }   -- the infoview's own goal diff
 GoalDiff = { mvarId, inserted?, removed?, type, spans: [{s, e, tag}],
