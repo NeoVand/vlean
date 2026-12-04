@@ -1444,7 +1444,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         reps := reps.push { newFVar := nfs, oldFVar := os, basis, heuristic := false }
       -- a same-name guess that the term confirms is replaced by the exact link
       reps := reps.filter fun r => r.basis != "sameName" ||
-        !reps.any (fun q => q.basis != "sameName" && q.newFVar == r.newFVar && q.oldFVar == r.oldFVar)
+        !reps.any (fun q => q.basis != "sameName" && q.basis != "field" && q.newFVar == r.newFVar && q.oldFVar == r.oldFVar)
       -- the infoview's goal diff, deduplicated across nodes with the same goal lists
       let changed := ti.goalsBefore != ti.goalsAfter
       let diff? ← if !changed then pure none else do
@@ -1804,6 +1804,11 @@ def overlaps (a : Range) (b : Range) : Bool := a.sb < b.eb && b.sb < a.eb
 
 def mainModuleName : Name := `VLeanExtractTarget
 
+def dedupReplaces (rs : Array Replace) : Array Replace :=
+  rs.foldl (init := #[]) fun acc r =>
+    if acc.any (fun q => q.newFVar == r.newFVar && q.oldFVar == r.oldFVar && q.basis == r.basis) then acc
+    else acc.push r
+
 def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let cfg ← configRef.get
   let input ← IO.FS.readFile path
@@ -1844,6 +1849,14 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let shown : Std.HashSet String := st.goals.fold (init := {}) fun acc _ g => g.hyps.foldl (·.insert ·) acc
   let tactics := tactics.map fun t =>
     { t with replaces := t.replaces.filter fun r => shown.contains r.newFVar && shown.contains r.oldFVar }
+  -- a `field` link (the new hypothesis is a constructor field of the old one) is a different
+  -- fact, not a copy: it is kept only where it confirms a same-name guess (`obtain h | h := h`)
+  let samePairs : Std.HashSet (String × String) := tactics.foldl (init := {}) fun m t =>
+    t.replaces.foldl (init := m) fun m (r : Replace) =>
+      if r.basis == "sameName" then m.insert (r.newFVar, r.oldFVar) else m
+  let tactics := tactics.map fun t =>
+    { t with replaces := t.replaces.filter fun (r : Replace) =>
+        r.basis != "field" || samePairs.contains (r.newFVar, r.oldFVar) }
   -- a same-name guess confirmed by an exact link at another step (an inner one) takes its basis
   let exactPairs : Std.HashMap (String × String) String := tactics.foldl (init := {}) fun m t =>
     t.replaces.foldl (init := m) fun m r =>
@@ -1852,6 +1865,8 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     match r.basis, exactPairs[(r.newFVar, r.oldFVar)]? with
     | "sameName", some b => { r with basis := b, heuristic := false }
     | _, _ => r }
+  -- an upgraded guess may now repeat a link of the same step
+  let tactics := tactics.map fun t => { t with replaces := dedupReplaces t.replaces }
   let tactics := tactics.map fun t => { t with namedConstants := st.named.getD t.id #[] }
   let terms := st.terms.map fun t => { t with namedConstants := st.named.getD t.id #[] }
   let nOverrides := st.goals.fold (init := 0) (fun n _ g => n + (g.hypOverrides?.map (·.size) |>.getD 0))

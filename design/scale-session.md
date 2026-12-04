@@ -140,6 +140,10 @@ glossary with one line per Lean construct (`intro`, `fun`, `obtain`, `rw`
 - Extraction speed. Solved for ordinary files on 2026-12-04: each goal and term
   is printed once, the Bertrand file takes 13 s (43 s before, run alone; the
   136 s and 411 s first written here were taken with four extractions running
-  at once). Still slow on the 2,108-line machine-written proof: 440 s and a
-  31.7 MB file.
+  at once). Still slow on the 2,108-line machine-written proof: 487 s and a
+  33.2 MB file after the second round. Measured there: the hypothesis lists
+  of its 5,351 goals hold 544,234 ids but only 954 distinct prefixes, since a
+  context only grows. Storing each list as a pointer into a table of prefixes
+  would take 8.3 MB down to 0.05 MB; repeated tactic-kind strings are another
+  3 MB. A change of file format, not done yet.
 - `run_tac` loops produce steps that the extractor shows as one node.
