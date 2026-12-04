@@ -513,3 +513,15 @@ each engine, so they can be looked at. Chromium on GitHub's machine: 76 of
 
 58, 60 and 61 stand as they were. 58's cause is found: the skyline's
 drawing is 720 px wide and Firefox does not clip it to its strip.
+
+## Seen while reading the newer data (2026-12-04)
+
+73. A file's page with one declaration (Wilson's lemma, Fermat's little
+    theorem): the map at the edge is one empty block of pale teal from the
+    top of the window to the bottom. It shows nothing and looks broken. The
+    map draws the shape of a file; under three declarations a file has no
+    shape to draw, and the map is not drawn. Where it is drawn it is never
+    taller than what it maps.
+74. A statement's shape counts an instance argument that is a proposition
+    among "instances", which hides a condition of the theorem
+    (`reading-test-results.md`, finding 24). In hand.
