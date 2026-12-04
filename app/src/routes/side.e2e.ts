@@ -65,3 +65,69 @@ test('a reading to read alone is closed, opens on a press, and the Lean beside i
 	await expect(pair.locator('.reading')).toHaveCount(1);
 	expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(height);
 });
+
+/** Where each shown Lean line of the page starts, in the page, with its number. */
+async function leanLines(page: Page) {
+	return page.evaluate(() =>
+		[...document.querySelectorAll<HTMLElement>('.lean-cell .line')]
+			.filter((l) => !l.hidden)
+			.map((l) => ({
+				n: Number(l.querySelector('.no')!.textContent),
+				y: l.getBoundingClientRect().top + window.scrollY,
+				bottom: l.getBoundingClientRect().bottom + window.scrollY,
+				text: l.textContent ?? '',
+				guide: !!l.closest('section.pair')?.querySelector('[data-guide]')
+			}))
+	);
+}
+
+test('Euclid opens on the theorem, and its proof fits in two windows', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/infinitely-many-primes');
+	const fold = page.locator('[data-fold="header"]');
+	await expect(fold).toContainText('Lines 1 to 32');
+	await expect(fold.getByRole('button')).toHaveText('Show these 32 lines');
+	const lines = await leanLines(page);
+	const first = lines.find((l) => l.n === 33)!;
+	const last = lines.find((l) => l.text.includes('⟨p, np, pp⟩'))!;
+	expect(last.bottom - first.y).toBeLessThanOrEqual(1800);
+	// no line starts more than 110 px below the one before, unless a guide's note stands between
+	for (let i = 1; i < lines.length; i++) {
+		const [a, b] = [lines[i - 1], lines[i]];
+		if (a.n < 33 || a.guide) continue;
+		expect(b.y - a.y, `line ${a.n} to line ${b.n}`).toBeLessThanOrEqual(110);
+	}
+});
+
+test("Why names every library fact of Euclid's steps", async ({ page }) => {
+	await open(page, '/side/infinitely-many-primes');
+	const why = (h: string) =>
+		page
+			.locator('section.pair', { has: page.locator('.lean-cell', { hasText: `have ${h}` }) })
+			.locator('.why code.name');
+	await expect(why('f1')).toHaveText(['ne_of_gt', 'succ_lt_succ', 'factorial_pos']);
+	await expect(why('h₁')).toHaveText(['dvd_factorial', 'minFac_pos']);
+	await expect(why('h₂')).toHaveText(['Nat.dvd_add_iff_right', 'minFac_dvd']);
+});
+
+test('in the tutorial a step without a guide’s note reads in at most three lines more than its Lean', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	for (const c of ['a-first-theorem', 'known-and-left-to-prove']) {
+		await open(page, `/learn/${c}`);
+		const over = await page.evaluate(() => {
+			const lh = document.querySelector('.lean-cell .line')!.getBoundingClientRect().height;
+			return [...document.querySelectorAll('section.pair')]
+				.filter((s) => !s.querySelector('[data-guide]') && s.querySelector('.reading'))
+				.map((s) => [
+					s.querySelector('.line:not([hidden]) .no')?.textContent,
+					(s.querySelector('.reading')!.getBoundingClientRect().height -
+						s.querySelector('.lean-cell')!.getBoundingClientRect().height) /
+						lh
+				])
+				.filter(([, d]) => Number(d) > 3);
+		});
+		expect(over, c).toEqual([]);
+	}
+});
