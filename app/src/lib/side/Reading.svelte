@@ -45,8 +45,8 @@
 	function lastWord(say: SayT): [SayT, SayT] {
 		for (let i = say.length - 1; i >= 0; i--) {
 			const p = say[i];
-			// a formula breaks by its own rules: what follows it (its full stop) keeps the control company
-			if (p.t !== 'text') return [say.slice(0, i + 1), say.slice(i + 1)];
+			// a formula takes its full stop and the control inside its last piece (Say's tail)
+			if (p.t !== 'text') return [say.slice(0, i), say.slice(i)];
 			const at = p.s.trimEnd().lastIndexOf(' ');
 			if (at >= 0)
 				return [
@@ -139,22 +139,23 @@
 
 	{#each r.steps as s (s.row.id)}
 		{@const [said, last] = lastWord(s.say)}
+		{#snippet toggle()}<button
+				type="button"
+				class="quiet known-toggle"
+				aria-expanded={shown.has(`known:${s.row.id}`)}
+				onclick={() => flip(`known:${s.row.id}`)}
+			>
+				{#if shown.has(`known:${s.row.id}`)}<ChevronDown
+						size={13}
+						aria-hidden="true"
+					/>{:else}<ChevronRight size={13} aria-hidden="true" />{/if}{S.known}
+			</button>{/snippet}
 		<div class="step">
 			<p class="head step-head">
 				<span class="sentence">
 					{@render icon(s.kind)}<strong><Say say={s.lead} /></strong><Say say={said} />
 				</span><span class="keep">
-					<span class="sentence"><Say say={last} /></span>{#if r.model}<button
-							type="button"
-							class="quiet known-toggle"
-							aria-expanded={shown.has(`known:${s.row.id}`)}
-							onclick={() => flip(`known:${s.row.id}`)}
-						>
-							{#if shown.has(`known:${s.row.id}`)}<ChevronDown
-									size={13}
-									aria-hidden="true"
-								/>{:else}<ChevronRight size={13} aria-hidden="true" />{/if}{S.known}
-						</button>{/if}
+					<span class="sentence"><Say say={last} tail={r.model ? toggle : undefined} /></span>
 				</span>
 			</p>
 			{@render why(s.why, `why:${s.row.id}`)}

@@ -95,7 +95,7 @@
 		type PText,
 		type OpMark
 	} from '#lib/derive/index.js';
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import { mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
 	import Self from './Formula.svelte';
@@ -112,9 +112,31 @@
 		tint?: 'rewrite' | 'none';
 		/** Single line, cut with an ellipsis (the full text is in the title). */
 		clip?: boolean;
+		/**
+		 * What follows the formula in its sentence and must not part from it (a full
+		 * stop, a control): set inside the formula's last unbreakable piece.
+		 */
+		tail?: Snippet;
 	}
 
-	let { f, tint = 'rewrite', clip = false }: Props = $props();
+	let { f, tint = 'rewrite', clip = false, tail }: Props = $props();
+
+	/**
+	 * The tail goes at the end of the formula's last piece that does not break (its
+	 * last unit), so that no line can end between the formula and it; again whenever
+	 * the formula's markup is drawn anew.
+	 */
+	const tailRoot = new WeakMap<HTMLElement, HTMLElement>();
+	function tailInside(node: HTMLElement) {
+		void treeHtml;
+		void fallbackHtml;
+		if (!tailRoot.has(node) && node.parentElement) tailRoot.set(node, node.parentElement);
+		const root = tailRoot.get(node);
+		if (!root) return;
+		const units = root.querySelectorAll(':scope .u');
+		const last = units[units.length - 1];
+		if (last && last !== node && !node.contains(last)) last.append(node);
+	}
 
 	const host = getPieces();
 	const names = getNames();
@@ -946,7 +968,9 @@
 	>
 		<!-- every text in it is escaped (esc); the rest is our own markup -->
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-		{@html treeHtml}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
+		{@html treeHtml}{#if shown && piece && hasCard(piece)}{@render card(
+				piece
+			)}{/if}{#if tail}{@render tailSpan()}{/if}
 	</span>
 {:else}
 	<!-- data-ranges="none": the data brought no sub-term ranges for a text of three words or more (the audit counts them) -->
@@ -975,12 +999,20 @@
 							</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
 			</span>{:else if fallback || plainMath}{@html fallbackHtml}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
-					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
+					</mark>{:else}{@render text(
+						part.pieces
+					)}{/if}{/each}{/if}{#if tail}{@render tailSpan()}{/if}
 		<!-- eslint-enable svelte/no-at-html-tags -->
 	</span>
 {/if}
 
+{#snippet tailSpan()}<span class="tail" {@attach tailInside}>{@render tail?.()}</span>{/snippet}
+
 <style>
+	.tail {
+		font-family: var(--sans);
+		white-space: nowrap;
+	}
 	.formula {
 		font-family: var(--math);
 		font-style: normal;

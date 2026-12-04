@@ -4,15 +4,42 @@
 	import type { Say } from '#lib/reading/sentences.js';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 
-	let { say }: { say: Say } = $props();
+	import type { Snippet } from 'svelte';
+
+	/**
+	 * `tail`: what must not part from the sentence's end (a control). When the
+	 * sentence ends in a formula and words without a space (its full stop), those
+	 * words and the tail are set inside the formula's last piece: no line ends between.
+	 */
+	let { say, tail }: { say: Say; tail?: Snippet } = $props();
+	/** Where the formula that takes the tail stands: the last formula, followed only by unspaced words. */
+	const holder = $derived.by(() => {
+		if (!tail) return -1;
+		for (let i = say.length - 1; i >= 0; i--) {
+			const p = say[i];
+			if (p.t === 'math') return i;
+			if (p.t !== 'text' || /\s/u.test(p.s)) return -1;
+		}
+		return -1;
+	});
 	/** Lean's marks for a changed part mean nothing in a reading: the formula is drawn without them. */
 	const plain = (f: FormulaT): FormulaT =>
 		f.spans || f.was ? { text: f.text, terms: f.terms } : f;
 </script>
 
-{#each say as p, i (i)}{#if p.t === 'text'}{p.s}{:else if p.t === 'code'}<code class="code">
+{#snippet after()}{#each say.slice(holder + 1) as p, i (i)}{p.t === 'text'
+			? p.s
+			: ''}{/each}{@render tail?.()}{/snippet}
+
+{#each holder >= 0 ? say.slice(0, holder + 1) : say as p, i (i)}{#if p.t === 'text'}{p.s}{:else if p.t === 'code'}<code
+			class="code"
+		>
 			{p.s}
-		</code>{:else}<span class="math"><Formula f={plain(p.f)} /></span>{/if}{/each}
+		</code>{:else if i === holder}<span class="math">
+			<Formula f={plain(p.f)} tail={after} />
+		</span>{:else}<span class="math">
+			<Formula f={plain(p.f)} />
+		</span>{/if}{/each}{#if holder < 0}{@render tail?.()}{/if}
 
 <style>
 	.code {
