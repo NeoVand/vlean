@@ -81,6 +81,29 @@ export interface BuildContext {
 	f: FileIndex;
 	namespaces: string[];
 	tree: SeqTree;
+	/** The declaration's type as Lean prints it, for "restates the claim". */
+	declType: string;
+}
+
+/**
+ * The `by` that a child sequence item sits in, when that `by` is written inside
+ * a term argument of the parent step rather than being the step's whole value
+ * (`lt_of_lt_of_le (by norm_num1) x_large`, `rw [(by norm_num1 : a = b)]`).
+ * Such a block is a side proof of the parent row.
+ */
+function sideBy(f: FileIndex, parent: TacticStep, kid: TacticStep): TacticStep | null {
+	if (kindKey(parent.kind) === 'calcTactic' || !parent.range) return null;
+	let p = kid.parentTacticId;
+	let found: TacticStep | null = null;
+	while (p !== null && p !== parent.id) {
+		const n = f.tactics.get(p);
+		if (!n) return null;
+		if (kindKey(n.kind) === 'byTactic') found = n;
+		p = n.parentTacticId;
+	}
+	if (!found || !found.range) return null;
+	// A `by` in tail position (the value, or the body of the value's `fun`) is the proof itself.
+	return found.range[5] === parent.range[5] ? null : found;
 }
 
 /** Rows for a list of sibling sequence items. Wrappers (`classical`) are flattened. */
@@ -153,6 +176,26 @@ function tacticRow(
 		weight: 0
 	};
 
+	// Side proofs: `by` blocks inside the step's term arguments.
+	const sideBys = new Map<number, { by: TacticStep; kids: TacticStep[] }>();
+	const main: TacticStep[] = [];
+	for (const k of kids) {
+		const by = sideBy(f, s, k);
+		if (!by) {
+			main.push(k);
+			continue;
+		}
+		const g = sideBys.get(by.id) ?? { by, kids: [] };
+		g.kids.push(k);
+		sideBys.set(by.id, g);
+	}
+	if (sideBys.size) {
+		row.side = [...sideBys.values()].map((g, i) => sideRow(cx, s, g.by, g.kids, i));
+		kids = main;
+	}
+	row.goalMvar = eff.before?.mvarId;
+	row.producedMvars = eff.produced.map((p) => p.goal.mvarId);
+
 	// Children, grouped into lanes; several lanes become branches.
 	const ls = lanes(kids);
 	const isCalc = key === 'calcTactic';
@@ -195,7 +238,56 @@ function tacticRow(
 	}
 
 	classify(cx, row, s, key, eff, own, kids.length > 0);
+	inlineProof(row);
 	return row;
+}
+
+/** Moves whose single row can stand for a claim's whole proof. */
+const INLINE_MOVES = new Set(['machine', 'use', 'rewrite']);
+
+/** A claim proved by one leaf row that closes it reads as one row, expandable. */
+export function inlineProof(row: Row) {
+	if (row.move !== 'claim' || row.children.length !== 1) return;
+	const c = row.children[0];
+	if (c.children.length || !c.closes || !INLINE_MOVES.has(c.move ?? '')) return;
+	row.inline = true;
+}
+
+function sideRow(
+	cx: BuildContext,
+	parent: TacticStep,
+	by: TacticStep,
+	kids: TacticStep[],
+	i: number
+): Row {
+	const { f } = cx;
+	const e = tacticEffect(f, kids[0]);
+	return {
+		id: `s${parent.id}-${i}`,
+		origin: 'branch',
+		role: 'side',
+		kind: 'side',
+		tag: 'by',
+		range: by.range,
+		lean: f.blockText(by.range),
+		move: null,
+		phrase: phrase.header(undefined, { text: e.before?.type ?? '' }),
+		lines: [],
+		cases: [],
+		after: [],
+		closes: false,
+		facts: [],
+		using: [],
+		hints: [],
+		flags: [],
+		label: e.before ? { text: e.before.type } : null,
+		goal: e.beforeKey,
+		goalMvar: e.before?.mvarId,
+		children: tacticRows(cx, kids),
+		parentId: null,
+		depth: 0,
+		weight: 0
+	};
 }
 
 function branchRow(
@@ -231,6 +323,7 @@ function branchRow(
 		caseTag: e.before?.caseTag,
 		label: e.before ? { text: e.before.type } : null,
 		goal: e.beforeKey,
+		goalMvar: e.before?.mvarId,
 		children: rows,
 		parentId: null,
 		depth: 0,
@@ -346,6 +439,7 @@ function classify(
 			);
 			row.label = { text: h.type.text };
 			if (h.replaces) row.lines = [h];
+			if (hasChildren && restates(cx, h.type.text, eff)) row.restates = true;
 		} else {
 			move(hasChildren ? 'claim' : 'known', phrase.obtain([]));
 			row.lines = added;
@@ -500,6 +594,11 @@ function classify(
 	row.lines = added;
 	row.after = afterTargets();
 	if (eff.produced.length >= 2) setCases();
+}
+
+/** Exact string equality with the claim being worked on or with the declaration's type. */
+function restates(cx: BuildContext, type: string, eff: Effect): boolean {
+	return type === eff.before?.type || type === cx.declType;
 }
 
 function introLike(row: Row, objects: FactLine[], props: FactLine[], contra: boolean) {

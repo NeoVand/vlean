@@ -1,0 +1,136 @@
+<!--
+	The keys, listed. Opened with `?`.
+-->
+<script lang="ts">
+	import { WORDS } from '#lib/derive/index.js';
+
+	interface Props {
+		onClose: () => void;
+	}
+
+	let { onClose }: Props = $props();
+
+	const KEYS: [string[], string][] = [
+		[['↓', 'j'], 'next row'],
+		[['↑', 'k'], 'previous row'],
+		[['→'], 'unfold, or go into the block'],
+		[['←'], 'fold, or go to the block around'],
+		[['Enter'], 'fold or unfold the selected block'],
+		[['l'], 'show or hide the Lean source'],
+		[['?'], 'show or hide these keys'],
+		[['Esc'], 'close, or clear the selection']
+	];
+
+	function focusFirst(node: HTMLElement) {
+		node.focus();
+	}
+</script>
+
+<div
+	class="keys"
+	role="dialog"
+	aria-modal="false"
+	aria-labelledby="keys-title"
+	tabindex="-1"
+	{@attach focusFirst}
+>
+	<header>
+		<h2 id="keys-title">Keys</h2>
+		<button class="close" onclick={onClose} aria-label="Close the list of keys">
+			<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+				<path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" />
+			</svg>
+		</button>
+	</header>
+	<dl>
+		{#each KEYS as [keys, what] (what)}
+			<dt>
+				{#each keys as k, i (k)}{#if i}<span class="or">or</span>{/if}<kbd>{k}</kbd>{/each}
+			</dt>
+			<dd>{what}</dd>
+		{/each}
+	</dl>
+	<p class="def">{WORDS.stepDef}</p>
+</div>
+
+<style>
+	.keys {
+		position: fixed;
+		right: 1.25rem;
+		top: 3.5rem;
+		z-index: 40;
+		width: min(22rem, calc(100vw - 2rem));
+		padding: 0.9rem 1.1rem 1rem;
+		background: var(--surface);
+		border: 1px solid var(--hairline-strong);
+		border-radius: 8px;
+		box-shadow: 0 10px 30px rgb(20 49 47 / 0.12);
+		font-family: var(--sans);
+		font-size: 0.9rem;
+		color: var(--ink);
+	}
+	.keys:focus-visible {
+		outline-offset: 0;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		margin-bottom: 0.6rem;
+	}
+	h2 {
+		margin: 0;
+		font-size: 0.75rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+	.close {
+		margin-left: auto;
+		display: grid;
+		place-items: center;
+		width: 1.6rem;
+		height: 1.6rem;
+		border: 0;
+		background: none;
+		color: var(--ink-2);
+		border-radius: 4px;
+		cursor: pointer;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.35rem 1rem;
+		margin: 0;
+	}
+	dt {
+		display: flex;
+		align-items: baseline;
+		gap: 0.3rem;
+	}
+	dd {
+		margin: 0;
+		color: var(--ink-2);
+	}
+	kbd {
+		font-family: var(--mono);
+		font-size: 0.75rem;
+		padding: 0 0.35rem;
+		border: 1px solid var(--hairline-strong);
+		border-bottom-width: 2px;
+		border-radius: 4px;
+		background: var(--paper);
+	}
+	.or {
+		font-size: 0.75rem;
+		color: var(--ink-3);
+		font-style: italic;
+	}
+	.def {
+		margin: 0.9rem 0 0;
+		padding-top: 0.7rem;
+		border-top: 1px solid var(--hairline);
+		color: var(--ink-2);
+		line-height: 1.45;
+	}
+</style>

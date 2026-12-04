@@ -77,6 +77,8 @@
 
 	--column: 46rem;
 	--indent: 1.375rem;
+	/* Past six levels, nesting indents by a smaller step. */
+	--indent-deep: 0.75rem;
 	--radius: 6px;
 
 	color-scheme: light;

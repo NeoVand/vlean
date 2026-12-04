@@ -1,36 +1,89 @@
 /**
  * Folding: which blocks are open, and which rows that makes visible.
  * Folded blocks never visit their children, so the cost is the visible size.
+ *
+ * Three things fold: blocks (a row's `children`), side proofs (`side` rows,
+ * opened by their own id) and decks (sibling blocks with identical bodies,
+ * shown as one card until the deck's lead id is in `decks`).
  */
 import type { ProofModel, Row } from './types';
 
 export const DEFAULT_VISIBLE = 24;
 
+const NONE: ReadonlySet<string> = new Set();
+
+/** Blocks the default folding and "one more level" open: not one-row proofs, not side proofs. */
+function opensByLevel(r: Row): boolean {
+	return r.children.length > 0 && !r.inline;
+}
+
 /**
- * Open blocks outermost first while the page stays at about `target` visible
- * rows, and always below the number of source lines (the compress rule).
+ * Lines a row takes on the page, roughly: its own line, a line of new facts,
+ * one per goal it prints. The budget counts these, so that a page of tall
+ * rows opens fewer of them.
+ */
+export function rowLines(r: Row): number {
+	return r.restates ? 0 : 1 + (r.lines.length ? 1 : 0) + r.after.length + r.cases.length;
+}
+
+/**
+ * Open blocks outermost first while the page stays at about `target` lines,
+ * and always below the number of source lines (the compress rule). A block
+ * whose claim restates the enclosing claim is a wrapper: it opens first and
+ * its own row does not count against the budget.
  */
 export function initialOpen(model: ProofModel, max = DEFAULT_VISIBLE): Set<string> {
 	const target = Math.min(max, model.sourceLines - 1);
 	const open = new Set<string>();
-	let visible = model.rows.length;
-	const queue: Row[] = model.rows.filter((r) => r.children.length);
+	let used = model.rows.reduce((n, r) => n + rowLines(r), 0);
+	const queue: Row[] = model.rows.filter(opensByLevel);
+	const cost = (r: Row) => r.children.reduce((n, c) => n + rowLines(c), 0);
 	while (queue.length) {
-		const r = queue.shift() as Row;
-		if (visible + r.children.length > target) continue;
+		const wrapper = queue.findIndex((r) => r.restates);
+		const r = queue.splice(wrapper >= 0 ? wrapper : 0, 1)[0];
+		if (!r.restates && used + cost(r) > target) continue;
 		open.add(r.id);
-		visible += r.children.length;
-		for (const c of r.children) if (c.children.length) queue.push(c);
+		used += cost(r);
+		for (const c of r.children) if (opensByLevel(c)) queue.push(c);
 	}
 	return open;
 }
 
-export function visibleRows(model: ProofModel, open: ReadonlySet<string>): Row[] {
+export function visibleRows(
+	model: ProofModel,
+	open: ReadonlySet<string>,
+	decks: ReadonlySet<string> = NONE
+): Row[] {
+	const out: Row[] = [];
+	const walk = (list: Row[]) => {
+		for (const r of list) {
+			const deck = r.same && !decks.has(r.same.lead);
+			if (deck && r.same?.index !== 0) continue;
+			out.push(r);
+			if (deck) continue;
+			for (const sd of r.side ?? []) {
+				if (!open.has(sd.id)) continue;
+				out.push(sd);
+				walk(sd.children);
+			}
+			if (r.children.length && open.has(r.id)) walk(r.children);
+		}
+	};
+	walk(model.rows);
+	return out;
+}
+
+/** Every row in page order, everything unfolded: what the strip draws. */
+export function allRows(model: ProofModel): Row[] {
 	const out: Row[] = [];
 	const walk = (list: Row[]) => {
 		for (const r of list) {
 			out.push(r);
-			if (r.children.length && open.has(r.id)) walk(r.children);
+			for (const sd of r.side ?? []) {
+				out.push(sd);
+				walk(sd.children);
+			}
+			walk(r.children);
 		}
 	};
 	walk(model.rows);
@@ -49,12 +102,24 @@ export function ancestors(model: ProofModel, row: Row): Row[] {
 }
 
 /** Blocks that are visible but folded: what "unfold one more level" opens. */
-export function nextLevel(model: ProofModel, open: ReadonlySet<string>): string[] {
-	return visibleRows(model, open)
-		.filter((r) => r.children.length && !open.has(r.id))
+export function nextLevel(
+	model: ProofModel,
+	open: ReadonlySet<string>,
+	decks: ReadonlySet<string> = NONE
+): string[] {
+	return visibleRows(model, open, decks)
+		.filter((r) => opensByLevel(r) && !open.has(r.id))
 		.map((r) => r.id);
 }
 
+/** Every block and side proof. */
 export function allBlocks(model: ProofModel): string[] {
-	return [...model.byId.values()].filter((r) => r.children.length).map((r) => r.id);
+	return [...model.byId.values()]
+		.filter((r) => r.children.length || r.role === 'side')
+		.map((r) => r.id);
+}
+
+/** Every deck lead. */
+export function allDecks(model: ProofModel): string[] {
+	return [...model.byId.values()].filter((r) => r.same?.index === 0).map((r) => r.id);
 }

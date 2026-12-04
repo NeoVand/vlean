@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { WORDS } from '#lib/derive/index.js';
-	import Formula from '#lib/ui/Formula.svelte';
+	import Name from '#lib/ui/Name.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
+	import StatementSummary from '#lib/ui/StatementSummary.svelte';
 	import { splitName } from '#lib/ui/format.js';
 	import type { PageProps } from './$types';
 
@@ -29,15 +30,17 @@
 				<a href={resolve('/read/[file]/[decl]', { file: s.file, decl: d.name })}>
 					<span class="head">
 						<span class="kind">{d.kind}</span>
-						<span class="name"><span class="ns">{n.ns}</span>{n.last}</span>
+						<span class="name">
+							<span class="ns"><Name name={n.ns} /></span><Name name={n.last} />
+						</span>
 						<span class="line">line {d.firstLine}</span>
 					</span>
-					<span class="stmt"><Formula f={{ text: d.statement }} /></span>
+					<span class="stmt"><StatementSummary decl={d} /></span>
 					<span class="proof">
 						{#if d.mode === 'none'}
 							no proof steps recorded
 						{:else}
-							proof, {WORDS.steps(d.steps)}
+							proof, <span title={WORDS.stepDef}>{WORDS.steps(d.steps)}</span>
 						{/if}
 					</span>
 				</a>
@@ -110,9 +113,7 @@
 	}
 	.name {
 		font-family: var(--serif);
-		font-style: italic;
 		font-size: 1.2rem;
-		overflow-wrap: anywhere;
 		min-width: 0;
 	}
 	.ns {

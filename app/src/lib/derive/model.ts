@@ -5,6 +5,7 @@
 import { namespacesOf } from './facts';
 import { FileIndex } from './file';
 import { kindKey } from './kinds';
+import { WORDS } from './phrasebook';
 import type { Declaration, LeanFile, TacticStep, TermStep } from './schema';
 import { seqTree, tacticRows, type BuildContext } from './tactic';
 import { byRootsOf, termRows, type TermContext } from './term';
@@ -40,7 +41,7 @@ export function buildProof(data: LeanFile, decl: Declaration): ProofModel {
 	const f = indexOf(data);
 	const tree = seqTree(f);
 	const namespaces = namespacesOf(decl.name);
-	const cx: BuildContext = { f, namespaces, tree };
+	const cx: BuildContext = { f, namespaces, tree, declType: decl.type };
 	const { byte: startByte, line: firstLine } = declStart(f, decl);
 	const source = f.text([firstLine, 0, startByte, decl.range[3], decl.range[4], decl.range[5]]);
 
@@ -63,6 +64,8 @@ export function buildProof(data: LeanFile, decl: Declaration): ProofModel {
 	let rows: Row[] = [];
 	let given: GivenRow | null = null;
 	let bodyByte = decl.range[5];
+	let conclusion: string | null = null;
+	let startAt: ProofModel['start'] = null;
 
 	if (bodyTerm) {
 		mode = 'term';
@@ -70,6 +73,8 @@ export function buildProof(data: LeanFile, decl: Declaration): ProofModel {
 		rows = termRows(tcx, bodyTerm);
 		given = givenOf(f.termLocals(bodyTerm));
 		bodyByte = bodyTerm.range?.[2] ?? bodyByte;
+		conclusion = bodyTerm.expectedType ?? null;
+		startAt = { term: bodyTerm.id };
 	} else if (rootTactics.length) {
 		mode = 'tactic';
 		rows = tacticRows(cx, rootTactics);
@@ -78,6 +83,8 @@ export function buildProof(data: LeanFile, decl: Declaration): ProofModel {
 		const g = key ? f.goal(key) : undefined;
 		given = g ? givenOf(f.goalLocals(g)) : null;
 		bodyByte = first.range?.[2] ?? bodyByte;
+		conclusion = g?.type ?? null;
+		startAt = key ? { goal: key } : null;
 	}
 
 	if (given) {
@@ -96,7 +103,15 @@ export function buildProof(data: LeanFile, decl: Declaration): ProofModel {
 			r.depth = depth;
 			byId.set(r.id, r);
 			total++;
-			const inner = walk(r.children, r, depth + 1);
+			let inner = walk(r.children, r, depth + 1);
+			for (const sd of r.side ?? []) {
+				sd.parentId = r.id;
+				sd.depth = depth + 1;
+				byId.set(sd.id, sd);
+				total++;
+				sd.weight = walk(sd.children, sd, depth + 2);
+				inner += sd.weight;
+			}
 			r.weight = inner;
 			if (r.role === 'step') {
 				steps++;
@@ -104,15 +119,19 @@ export function buildProof(data: LeanFile, decl: Declaration): ProofModel {
 			}
 			weight += inner;
 		}
+		carryGoals(list);
 		markSame(list);
 		return weight;
 	};
 	walk(rows, null, 0);
 
 	return {
+		data,
 		decl,
 		mode,
 		statement: decl.type,
+		conclusion,
+		start: startAt,
 		given,
 		rows,
 		byId,
@@ -146,22 +165,62 @@ export function shapeOf(r: Row): string {
 	return r.children.length ? `${own}(${r.children.map(shapeOf).join(',')})` : own;
 }
 
-/** Sibling branches with the same shape form a group. */
+/** The Lean text of a block's body: what must be identical for two blocks to share a deck. */
+function bodyText(r: Row): string {
+	return r.children.map((c) => c.lean.trim()).join('\n');
+}
+
+/**
+ * Sibling branch blocks whose bodies have the same shape and exactly the same
+ * Lean text form one deck. Blocks of the same shape whose text differs are not
+ * merged: nothing here can show what differs yet.
+ */
 function markSame(list: Row[]) {
 	const groups = new Map<string, Row[]>();
 	for (const r of list) {
 		if (r.role !== 'header' || !r.children.length) continue;
-		const key = r.children.map(shapeOf).join(',');
+		const key = `${r.children.map(shapeOf).join(',')}\u0000${bodyText(r)}`;
 		const g = groups.get(key) ?? [];
 		g.push(r);
 		groups.set(key, g);
 	}
-	let gi = 0;
 	for (const g of groups.values()) {
 		if (g.length < 2) continue;
-		g.forEach((r, index) => (r.same = { group: gi, size: g.length, index }));
-		gi++;
+		const members = g.map((r) => r.id);
+		g.forEach((r, index) => (r.same = { lead: g[0].id, size: g.length, index, members }));
 	}
+}
+
+/**
+ * When the goals a step produced are each taken up by a branch block right
+ * after it (bullets, `case`, arms), the blocks carry the goals: the step says
+ * only how many, and each case's new facts move to its block's header.
+ */
+function carryGoals(list: Row[]) {
+	list.forEach((r, i) => {
+		const produced = r.producedMvars ?? [];
+		if (!produced.length || (!r.after.length && !r.cases.length)) return;
+		const takers = new Map<string, Row>();
+		for (const c of r.children) if (c.role === 'header' && c.goalMvar) takers.set(c.goalMvar, c);
+		for (let j = i + 1; j < list.length && list[j].role === 'header'; j++) {
+			const h = list[j];
+			if (h.goalMvar && !takers.has(h.goalMvar)) takers.set(h.goalMvar, h);
+		}
+		if (!produced.every((m) => takers.has(m))) return;
+		for (const c of r.cases) {
+			const m = produced[r.cases.indexOf(c)];
+			const h = m ? takers.get(m) : undefined;
+			if (h && c.added.length) h.lines = [...c.added, ...h.lines];
+		}
+		r.cases = [];
+		r.after = [];
+		r.below = produced.length;
+		if (r.move === 'split') return;
+		const last = r.phrase[r.phrase.length - 1];
+		const below = { k: 'word' as const, s: WORDS.enoughBelow(produced.length) };
+		if (last?.k === 'word' && last.s === WORDS.enoughAfter) r.phrase[r.phrase.length - 1] = below;
+		else r.phrase.push({ k: 'word', s: ',' }, below);
+	});
 }
 
 /** All declarations of a file with their models (cheap enough to do on load). */

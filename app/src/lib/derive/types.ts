@@ -1,4 +1,4 @@
-import type { Declaration, Range, Span } from './schema';
+import type { Declaration, LeanFile, Range, Span } from './schema';
 
 /** What a step does, read from its measured effect and refined by its syntax kind. */
 export type Move =
@@ -73,7 +73,8 @@ export interface FactChip {
 	full: string;
 }
 
-export type RowRole = 'step' | 'header';
+/** A step the author wrote; the header of a branch block; the header of a side proof. */
+export type RowRole = 'step' | 'header' | 'side';
 export type RowOrigin = 'tactic' | 'term' | 'branch';
 
 export interface Row {
@@ -119,15 +120,41 @@ export interface Row {
 	weight: number;
 	/** Steps folded into this row: nested `a <;> b <;> c` operators read as one. */
 	merged?: number[];
-	/** Sibling blocks with the same shape: [position in group, group size]. */
-	same?: { group: number; size: number; index: number };
+	/** Sibling blocks whose bodies have the same Lean text: one deck. */
+	same?: { lead: string; size: number; index: number; members: string[] };
+	/**
+	 * Side proofs: `by` blocks written inside a term argument of this step
+	 * (`lt_of_lt_of_le (by norm_num1) x_large`). Each is a `side` header row
+	 * whose children are the side proof's rows. They are not `children`.
+	 */
+	side?: Row[];
+	/** The block's whole proof is its one child (one automation step or one fact): read as one row. */
+	inline?: boolean;
+	/** The stated type is exactly the enclosing claim or the declaration's type. */
+	restates?: boolean;
+	/** Mvar ids of the goals this step produced (tactic rows). */
+	producedMvars?: string[];
+	/** Mvar id of the goal this row works on. */
+	goalMvar?: string;
+	/** Produced goals that the branch blocks after this row take up, one each. */
+	below?: number;
+	/** Term step whose context and expected type are the state after this row. */
+	stateTerm?: number;
+	/** Locals the row's term read (term rows). */
+	usedFVars?: string[];
 }
 
 export interface ProofModel {
+	/** The extractor file the model was built from. */
+	data: LeanFile;
 	decl: Declaration;
 	mode: 'tactic' | 'term' | 'none';
 	/** The statement exactly as Lean prints it. */
 	statement: string;
+	/** The target of the proof's initial goal: what is to show once the givens are granted. */
+	conclusion: string | null;
+	/** Where the proof starts: the initial goal (tactic proofs) or the body term (term proofs). */
+	start: { goal?: string; term?: number } | null;
 	/** Signature binders, as Lean displays the initial context. */
 	given: GivenRow | null;
 	rows: Row[];

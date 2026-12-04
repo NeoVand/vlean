@@ -1,30 +1,74 @@
 <!--
-	One row of the page: a step the author wrote, or the header of a block.
-	Every word comes from the phrasebook, Lean's printed text, or a count.
+	One row of the page: a step the author wrote, the header of a block, or the
+	header of a side proof. Every word comes from the phrasebook, Lean's printed
+	text, or a count. Our words are italic in secondary ink; Lean's text is
+	upright in full ink.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { slide } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Choice, FactLine, Row } from '#lib/derive/index.js';
 	import { WORDS } from '#lib/derive/index.js';
 	import Formula from './Formula.svelte';
 	import Mark from './Mark.svelte';
+	import Name from './Name.svelte';
+	import { indentOf } from './format';
 
 	interface Props {
 		row: Row;
 		open: boolean;
 		selected: boolean;
 		leanShown: boolean;
+		/** Whether this row's side proofs are shown. */
+		sideOpen?: boolean;
+		/** Depth of the level this row is drawn from (side proofs restart inside their row). */
+		base?: number;
+		/** Animate the row's arrival (a block unfolding). */
+		animate?: boolean;
 		onToggle: (id: string) => void;
 		onSelect: (id: string) => void;
 		onLean: (id: string) => void;
+		onSide?: (row: Row) => void;
+		/** The rows of this row's open side proofs. */
+		side?: Snippet;
 	}
 
-	let { row, open, selected, leanShown, onToggle, onSelect, onLean }: Props = $props();
+	let {
+		row,
+		open,
+		selected,
+		leanShown,
+		sideOpen = false,
+		base = 0,
+		animate = false,
+		onToggle,
+		onSelect,
+		onLean,
+		onSide,
+		side
+	}: Props = $props();
 
+	const depth = $derived(row.depth - base);
 	const isBlock = $derived(row.children.length > 0);
 	const choice = $derived(row.flags.find((f) => f !== 'claim'));
-	const claimFlag = $derived(row.flags.includes('claim'));
 	const leanStart = $derived(row.range?.[0] ?? 1);
 	const leanLines = $derived(row.lean.split('\n'));
+	const inlineChild = $derived(row.inline && !open ? row.children[0] : undefined);
+	/** Rewrite and automation rows with many arguments show the first two. */
+	const HINT_CAP = 3;
+	let hintsAll = $state(false);
+	const hints = $derived(
+		row.hints.length > HINT_CAP && !hintsAll ? row.hints.slice(0, 2) : row.hints
+	);
+	const sideCount = $derived(row.side?.length ?? 0);
+	/** A side proof of one row is named by its Lean text; otherwise counted. */
+	const sideLabel = $derived.by(() => {
+		if (!row.side?.length) return '';
+		const only = row.side.length === 1 && row.side[0].children.length === 1;
+		const text = only ? firstLine(row.side[0].children[0].lean) : '';
+		return text && text.length <= 32 ? text : WORDS.sideProofs(row.side.length);
+	});
 
 	const CHOICE_TITLES: Record<Choice, string> = {
 		witness: 'choice: a witness',
@@ -32,13 +76,23 @@
 		splitOn: 'choice: what to split on',
 		induction: 'choice: induction',
 		reduction: 'choice: a reduction',
-		claim: 'choice: a stated claim'
+		claim: 'a stated claim'
 	};
+
+	function firstLine(s: string): string {
+		const line = s.split('\n')[0].trim();
+		return s.includes('\n') ? `${line} …` : line;
+	}
+
+	/** Rails: one hairline per enclosing level, the nearest clear and the outer ones faint. */
+	const rails = $derived(Array.from({ length: depth + 1 }, (_, k) => k));
 
 	function onRowClick(e: MouseEvent) {
 		const sel = window.getSelection();
 		if (sel && !sel.isCollapsed) return;
-		if ((e.target as HTMLElement).closest('button')) return;
+		const t = e.target as HTMLElement;
+		// Rows of side proofs sit inside this row; they select themselves.
+		if (t.closest('button') || t.closest('[data-row]') !== e.currentTarget) return;
 		onSelect(row.id);
 	}
 
@@ -48,6 +102,10 @@
 			e.preventDefault();
 			onToggle(row.id);
 		}
+	}
+
+	function unfold(node: Element) {
+		return slide(node, { duration: animate && !prefersReducedMotion.current ? 180 : 0 });
 	}
 </script>
 
@@ -64,9 +122,24 @@
 	</div>
 {/snippet}
 
+{#snippet check()}
+	<span class="closed" title={WORDS.closed}>
+		<svg width="13" height="13" viewBox="0 0 13 13" aria-label={WORDS.closed}>
+			<path
+				d="M2.5 7 5.3 9.6 10.6 3.6"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.8"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			/>
+		</svg>
+	</span>
+{/snippet}
+
 <div
 	class={['row', row.role, row.move, { selected, block: isBlock, folded: isBlock && !open }]}
-	style:--depth={row.depth}
+	style:--x={indentOf(depth)}
 	data-row={row.id}
 	role="treeitem"
 	aria-level={row.depth + 1}
@@ -75,15 +148,18 @@
 	tabindex={selected ? 0 : -1}
 	onclick={onRowClick}
 	onkeydown={onKey}
+	in:unfold
 >
-	<span class="gutter" aria-hidden={!choice && !claimFlag}>
+	<span class="gutter" aria-hidden={!choice}>
 		{#if choice}
 			<span class="diamond" title={CHOICE_TITLES[choice]}>◆</span>
-		{:else if claimFlag}
-			<span class="diamond hollow" title={CHOICE_TITLES.claim}>◇</span>
 		{/if}
 	</span>
-	<span class="rails" aria-hidden="true"></span>
+	<span class="rails" aria-hidden="true">
+		{#each rails as k (k)}
+			<span class={['rail', k === depth && 'near']} style:--at={indentOf(k)}></span>
+		{/each}
+	</span>
 	<span class="node">
 		{#if isBlock}
 			<button
@@ -105,57 +181,86 @@
 			{#if (row.role === 'header' && row.caseTag) || row.arm}
 				<span class="case">{row.arm ?? row.caseTag}</span>
 			{/if}
+			{#if row.role === 'side'}<span class="word">{WORDS.sideProof}</span>{/if}
 			{#each row.phrase as seg, i (i)}
 				{#if seg.k === 'word'}
 					<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
 				{:else if seg.k === 'expr'}
-					<span class="expr"><Formula f={seg.f} /></span>
+					<span class={['expr', row.restates && 'restated']}>
+						<Formula f={seg.f} clip={row.restates} />
+					</span>
 				{:else if seg.k === 'name'}
-					<span class="lead">{seg.s}</span>
+					<span class="lead"><Name name={seg.s} /></span>
 				{:else}
 					<code class="code">{seg.s}</code>
 				{/if}
 			{/each}
 			{#if row.hints.length}
 				<span class="chips">
-					{#each row.hints as h, i (i)}<code class="chip hint">{h}</code>{/each}
+					{#each hints as h, i (i)}<code class="chip hint">{h}</code>{/each}
+					{#if row.hints.length > HINT_CAP}
+						<button class="more-args" onclick={() => (hintsAll = !hintsAll)}>
+							{hintsAll ? 'fewer' : WORDS.moreArgs(row.hints.length - 2)}
+						</button>
+					{/if}
 				</span>
 			{/if}
 			{#if row.facts.length}
 				<span class="chips">
 					{#if row.move === 'known' || row.move === 'claim' || row.move === 'contradiction'}<span
-							class="word small"
+							class="word"
 						>
 							{WORDS.by}
 						</span>{/if}
 					{#each row.facts as fact (fact.full)}<code class="chip" title={fact.full}>
-							{fact.name}
+							<Name name={fact.name} />
 						</code>{/each}
 				</span>
 			{/if}
 			{#if row.using.length}
 				<span class="using">
-					<span class="word small">{WORDS.using}</span>
+					<span class="word">{WORDS.using}</span>
 					{#each row.using as u, i (i)}<span class="uname">
 							{u}
 						</span>{#if i < row.using.length - 1}<span class="sep">,</span>{/if}{/each}
 				</span>
 			{/if}
-			{#if row.closes && row.role === 'step' && !isBlock}
-				<span class="closed" title={WORDS.closed}>
-					<svg width="13" height="13" viewBox="0 0 13 13" aria-label={WORDS.closed}>
-						<path
-							d="M2.5 7 5.3 9.6 10.6 3.6"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.8"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
+			{#if inlineChild}
+				<span class="inline">
+					{#if !row.facts.length}<span class="word">{WORDS.by}</span>{/if}
+					<button
+						class={['proof', inlineChild.move === 'machine' && 'hatched']}
+						title="Show this proof"
+						onclick={() => onToggle(row.id)}
+					>
+						<code>{firstLine(inlineChild.lean)}</code>
+					</button>
+					{@render check()}
 				</span>
 			{/if}
+			{#if sideCount}
+				<button
+					class={['proof', 'side-chip', sideOpen && 'on']}
+					aria-expanded={sideOpen}
+					title={WORDS.sideProofs(sideCount)}
+					onclick={() => onSide?.(row)}
+				>
+					<span class="plus" aria-hidden="true">{sideOpen ? '−' : '+'}</span><code>
+						{sideLabel}
+					</code>
+				</button>
+			{/if}
+			{#if row.restates}<span class="word note">{WORDS.restates}</span>{/if}
+			{#if row.closes && row.role === 'step' && !isBlock}
+				{@render check()}
+			{/if}
 		</div>
+
+		{#if side && sideOpen}
+			<div class="side-rows" role="group">
+				{@render side()}
+			</div>
+		{/if}
 
 		{#if row.lines.length}
 			<div class="facts">
@@ -190,8 +295,8 @@
 	</div>
 
 	<div class="meta">
-		{#if isBlock}
-			<span class="weight">{WORDS.steps(row.weight)}</span>
+		{#if isBlock && !row.inline}
+			<span class="weight" title={WORDS.stepDef}>{WORDS.steps(row.weight)}</span>
 		{/if}
 		<button
 			class={['tag', leanShown && 'on']}
@@ -205,7 +310,7 @@
 </div>
 
 {#if leanShown}
-	<div class="lean" style:--depth={row.depth}>
+	<div class="lean" style:--x={indentOf(depth)}>
 		<pre><code
 				>{#each leanLines as line, i (i)}<span class="ln">{leanStart + i}</span>{line}
 				{/each}</code
@@ -215,7 +320,6 @@
 
 <style>
 	.row {
-		--x: calc(var(--depth) * var(--indent));
 		position: relative;
 		display: grid;
 		grid-template-columns: var(--x) 2.25rem minmax(0, 1fr) auto;
@@ -228,24 +332,28 @@
 		outline-offset: -2px;
 	}
 	.row.selected {
-		background: rgb(20 49 47 / 0.045);
+		background: rgb(20 49 47 / 0.055);
+		box-shadow: inset 2px 0 0 var(--ink);
 	}
 
 	/* The spine: one hairline per level, through the marks of that level. */
 	.rails {
-		grid-column: 1 / 3;
-		grid-row: 1;
 		position: absolute;
 		inset: 0 auto 0 0;
-		width: calc(var(--x) + var(--indent));
-		--at: calc(1.75rem - 7px);
-		background: repeating-linear-gradient(
-			to right,
-			transparent 0 calc(var(--at) - 0.5px),
-			var(--hairline-strong) calc(var(--at) - 0.5px) calc(var(--at) + 0.5px),
-			transparent calc(var(--at) + 0.5px) var(--indent)
-		);
 		pointer-events: none;
+	}
+	.rail {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: calc(var(--at) + 1.75rem - 7px);
+		width: 1px;
+		background: var(--hairline);
+		opacity: 0.55;
+	}
+	.rail.near {
+		background: var(--hairline-strong);
+		opacity: 1;
 	}
 
 	.gutter {
@@ -263,10 +371,6 @@
 		font-family: var(--math);
 		font-size: 0.95rem;
 		line-height: 1;
-	}
-	.diamond.hollow {
-		color: var(--gold);
-		opacity: 0.85;
 	}
 
 	.node {
@@ -302,9 +406,6 @@
 	.block:not(.folded) .fold svg {
 		transform: rotate(90deg);
 	}
-	.header .node {
-		justify-content: flex-end;
-	}
 
 	.body {
 		grid-column: 3;
@@ -313,13 +414,20 @@
 		font-size: 1.0625rem;
 		line-height: 1.6rem;
 	}
-	.line {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		column-gap: 0.4rem;
-		row-gap: 0.1rem;
+	/* The row's line flows like a sentence: Lean's text wraps where it must. */
+	.line > :global(*) {
+		margin-right: 0.4rem;
 	}
+	.line > :global(*:last-child) {
+		margin-right: 0;
+	}
+	.chips {
+		display: inline;
+	}
+	.chips > :global(*) {
+		margin-right: 0.25rem;
+	}
+	/* Our words: italic, secondary ink. */
 	.word {
 		font-style: italic;
 		color: var(--ink-2);
@@ -327,18 +435,21 @@
 	.word.comma {
 		margin-left: -0.4rem;
 	}
-	.word.small {
-		font-size: 0.95rem;
+	.restated {
+		color: var(--ink-2);
 	}
+	.note {
+		font-size: 0.9rem;
+		color: var(--ink-3);
+	}
+	/* Lean's text: upright, full ink. */
 	.expr {
-		min-width: 0;
 		color: var(--ink);
 	}
 	.lead {
 		font-family: var(--mono);
 		font-size: 0.8125rem;
 		color: var(--teal);
-		overflow-wrap: anywhere;
 	}
 	.code {
 		font-family: var(--mono);
@@ -347,33 +458,40 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	.chips {
-		display: inline-flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.25rem;
-		min-width: 0;
-	}
 	.chip {
 		font-family: var(--mono);
 		font-size: 0.75rem;
 		line-height: 1.25rem;
-		padding: 0 0.375rem;
+		padding: 0.05rem 0.375rem;
 		border-radius: 4px;
 		background: var(--teal-bg);
 		color: var(--teal);
-		overflow-wrap: anywhere;
 		white-space: normal;
+		display: inline-block;
+		max-width: 100%;
 	}
 	.chip.hint {
 		background: var(--surface);
 		color: var(--ink);
 		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		overflow-wrap: anywhere;
 	}
 	.rewrite .chip.hint {
 		background: var(--violet-bg);
 		box-shadow: none;
 		color: #4a3d93;
+	}
+	.more-args {
+		border: 0;
+		background: none;
+		padding: 0 0.2rem;
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-2);
+		text-decoration: underline;
+		text-decoration-color: var(--hairline-strong);
+		text-underline-offset: 3px;
+		cursor: pointer;
 	}
 	.using {
 		color: var(--ink);
@@ -387,8 +505,82 @@
 	}
 	.closed {
 		color: var(--green);
-		display: inline-flex;
-		align-self: center;
+		display: inline-block;
+		vertical-align: -1px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.closed path {
+			stroke-dasharray: 12;
+			animation: draw 220ms ease-out both;
+		}
+	}
+	@keyframes draw {
+		from {
+			stroke-dashoffset: 12;
+		}
+		to {
+			stroke-dashoffset: 0;
+		}
+	}
+
+	/* A proof folded into its row: a one-row proof, or side proofs. */
+	.inline > :global(*) {
+		margin-right: 0.4rem;
+	}
+	.inline > :global(*:last-child) {
+		margin-right: 0;
+	}
+	.proof {
+		display: inline-block;
+		max-width: 100%;
+		border: 0;
+		border-radius: 4px;
+		padding: 0 0.4rem;
+		font-family: var(--mono);
+		font-size: 0.75rem;
+		line-height: 1.25rem;
+		color: var(--ink);
+		background: var(--surface);
+		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		cursor: pointer;
+		text-align: left;
+	}
+	.proof code {
+		overflow-wrap: anywhere;
+	}
+	.proof.hatched {
+		color: var(--ink-2);
+		background: repeating-linear-gradient(
+			-45deg,
+			rgb(138 143 140 / 0.16) 0 1px,
+			var(--surface) 1px 5px
+		);
+	}
+	.proof:hover {
+		box-shadow: inset 0 0 0 1px var(--ink-3);
+		color: var(--ink);
+	}
+	.side-chip {
+		color: var(--ink-2);
+		border-left: 3px double var(--hairline-strong);
+	}
+	.side-chip.on {
+		box-shadow: inset 0 0 0 1px var(--ink-3);
+	}
+	.plus {
+		color: var(--ink-3);
+		margin-right: 0.3rem;
+	}
+	.side-rows {
+		margin: 0.3rem 0 0.2rem -0.4rem;
+		padding: 0.1rem 0 0.1rem 0;
+		border-left: 2px solid var(--hairline-strong);
+		background: repeating-linear-gradient(
+			-45deg,
+			rgb(138 143 140 / 0.06) 0 1px,
+			transparent 1px 7px
+		);
+		border-radius: 0 4px 4px 0;
 	}
 
 	.facts,
@@ -403,8 +595,11 @@
 	.case-line {
 		padding-left: 0.1rem;
 	}
-	.fact :global(.formula:first-of-type) {
-		color: var(--ink);
+	/* New facts flow side by side; a long one takes its own line. */
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 1.5rem;
 	}
 	.replaced {
 		color: var(--violet);
@@ -441,9 +636,9 @@
 		grid-column: 4;
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
 		justify-content: flex-end;
-		min-width: 8.5rem;
+		min-width: 7.5rem;
+		gap: 0.6rem;
 		height: 1.6rem;
 		padding-left: 0.75rem;
 	}
@@ -505,8 +700,9 @@
 		padding: 0 0.5rem;
 		margin-left: -0.5rem;
 	}
-	.row.header .line {
-		column-gap: 0.5rem;
+
+	.row.side .body {
+		font-size: 0.95rem;
 	}
 
 	.unknown .code {
@@ -514,7 +710,6 @@
 	}
 
 	.lean {
-		--x: calc(var(--depth) * var(--indent));
 		margin: 0.15rem 0.5rem 0.5rem calc(var(--x) + 2.25rem);
 	}
 	.lean pre {
@@ -539,9 +734,12 @@
 		padding-right: 0.9rem;
 	}
 
-	@media (max-width: 40rem) {
+	@media (max-width: 600px) {
 		.row {
 			grid-template-columns: var(--x) 2rem minmax(0, 1fr) auto;
+		}
+		.rail {
+			left: calc(var(--at) + 1.5rem - 7px);
 		}
 		.body {
 			font-size: 1rem;
