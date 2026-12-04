@@ -209,11 +209,16 @@ shown only when the author wrote one. (On a theorem's statement such an
 argument is a condition when it is a proposition, and counted otherwise;
 whether the count should become the same list is open.)
 
-**Given, and taken.** A type's parameters are "given": `List α` is given
-`α`. Its indices are not; they are what each form or rule fixes for
-itself. `Le3 : ℕ → ℕ → Prop` is given nothing and takes two numbers. The
-page says "takes `ℕ`, `ℕ`", each index in Lean's text and order, with no
-name invented.
+**Given, and taken.** What a type is given has a name its forms speak of:
+`Tree α` is given `α`. Its other arguments are places each form or rule
+fills in its own way. `Le3 : ℕ → ℕ → Prop` is given nothing and takes two
+numbers: the page says "takes `ℕ`, `ℕ`", each in Lean's text and order,
+with no name invented. Which is which is told by the name. An argument the
+author named is given; one Lean had to name is taken. Lean's own count of
+parameters is not what decides: for `Le3` Lean finds that every rule
+leaves the first number alone and quietly makes it a parameter, and a page
+saying "given `ℕ`, takes `ℕ`" would report that, not the declaration. The
+words parameter and index are not on the page.
 
 **A statement and its rules.** An inductive whose values are proofs
 (its sort is `Prop`) is not "a type and its forms". `Le3 n m` is a
