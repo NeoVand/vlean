@@ -20,6 +20,7 @@ export { namespacesOf } from './facts';
 export { tacticWords, rowsOfKind, tacticsByMove, firstParagraph, type TacticWords } from './words';
 export * from './markdown';
 export * from './pieces';
+export * from './breaks';
 export { FileIndex } from './file';
 export {
 	boardAfter,

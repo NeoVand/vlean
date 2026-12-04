@@ -415,10 +415,17 @@ Elim -- an eliminator applied, read from the proof term Lean built (the eliminat
   generalizing[] the arguments past the eliminator's own (Lean reverts them into the motive and
                  re-introduces them in each case) that are variables: written `generalizing`
                  and those Lean added (hypotheses depending on a target)
+  slotsFrom      how the slots were found: `motive` (the motive's bound variables) or `target`
+                 (`cases x` / `cases' x` on a variable of the context: Lean's motive is then
+                 `fun a => x = a → claim` and abstracts nothing; the slots are the positions of
+                 the variable itself, by its fvar, in the claim). `target` is used only when
+                 every target is a variable of the context, the motive gives no place, and the
+                 claim mentions the variable; `rcases` never (its motive has the places)
   slots?         per target, the places the motive abstracts in the goal before, as [s, e]
                  ranges into its printed type (the tagged text, which targetTerms index; each
                  range is one targetTerms entry): the positions (SubExpr.Pos) of the motive's
-                 bound variable in its body, printed as the widest span with that position.
+                 bound variable in its body (slotsFrom `target`: of the variable in the claim),
+                 printed as the widest span with that position.
                  Absent when the goal is not the motive's body at the targets
   slotsHidden    places with no printed piece (inside an implicit or instance argument: the
                  `n` of `V n` in the type of a hidden argument)
@@ -440,8 +447,11 @@ Elim -- an eliminator applied, read from the proof term Lean built (the eliminat
                  or null, slots?, slotsHidden? (into the hypothesis's printed type, under that
                  prefix) }
     slots?, slotsHidden?  as above, into the case goal's printed type; absent when the goal is
-                 not the motive's body at the case's values (Lean cleaned it up in the step:
-                 `cases n` adds an equation and substitutes it)
+                 not the motive's body at the case's values (Lean cleaned it up in the step).
+                 slotsFrom `target`: present only when the case goal is exactly the claim before
+                 with the variable replaced by the case's value (instantiated, metadata
+                 dropped, compared as expressions), at the same positions. Hypotheses that
+                 mention the variable are rewritten by `cases` too; their places are not marked
     replacedInStep?  how many of the case's variables Lean replaced in the step itself (they
                  are left out of fields and hypotheses)
   No `elim`: an `rcases` on a proof or a single-constructor value; a target that is a variable

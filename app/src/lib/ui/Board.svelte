@@ -242,7 +242,7 @@
 		<section class={['show', board.closed && 'done']} aria-label={WORDS.toShow}>
 			<h3>{board.closed ? WORDS.closedGoal : 'To show'}</h3>
 			{#key `${key}:${goal.key}`}
-				<div class="target" data-box="formula" data-groups in:change>
+				<div class="target" data-box="formula" in:change>
 					{#if board.closed}
 						<svg class="tick" width="16" height="16" viewBox="0 0 13 13" aria-hidden="true">
 							<path

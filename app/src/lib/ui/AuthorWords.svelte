@@ -10,6 +10,7 @@
 	import NameCard from './NameCard.svelte';
 	import Name from './Name.svelte';
 	import { getNames } from './context';
+	import { breakable } from './format';
 
 	interface Props {
 		text: string;
@@ -52,7 +53,9 @@
 				x.s
 			)}{#if full}<NameCard {full}>
 					<code class="name" data-box="chip"><Name name={x.s} /></code>
-				</NameCard>{:else}<code data-box="chip">{x.s}</code>{/if}{:else if x.t === 'em'}<em>
+				</NameCard>{:else}<code data-box="chip"
+					>{#each breakable(x.s) as p, i (i)}{#if i}<wbr />{/if}{p}{/each}</code
+				>{/if}{:else if x.t === 'em'}<em>
 				{@render inl(x.kids)}
 			</em>{:else if x.t === 'cite'}<span class="cite" title={x.key}>
 				{@render inl(x.kids)}
@@ -159,11 +162,8 @@
 		background: var(--code-bg);
 		color: var(--ink);
 	}
-	/* the one place a name may break: Lean quoted in prose, longer than a phone's
-	   line, breaks rather than push the page sideways */
-	.words code {
-		overflow-wrap: anywhere;
-	}
+	/* Lean quoted in prose moves down whole; wider than its line, it breaks after a
+	   dot or an underscore only (polish.md, how a formula breaks, 5) */
 	code.name {
 		border-bottom-color: var(--hairline-strong);
 	}

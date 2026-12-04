@@ -342,17 +342,6 @@ button {
 	overflow: hidden;
 	gap: 0;
 }
-/*
- * Breaking a formula at the shallowest place first: each sub-term is one piece
- * that moves to the next line whole when it fits there, and breaks inside only
- * when it is wider than the line (polish.md, breaking a formula). Typeset
- * mathematics breaks by its own plan (Formula's wrapPlan): its pieces are MathML.
- */
-[data-groups] .pieces:not(.typeset) .pc {
-	display: inline-block;
-	max-width: 100%;
-	vertical-align: baseline;
-}
 /* The board, the stage, a card. */
 [data-box='panel'] {
 	padding: var(--s-16);

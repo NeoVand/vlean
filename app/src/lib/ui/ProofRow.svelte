@@ -111,6 +111,8 @@
 	const choice = $derived(row.flags.find((f) => f !== 'claim'));
 	const leanStart = $derived(row.range?.[0] ?? 1);
 	const leanLines = $derived(row.lean.split('\n'));
+	/** A line's own indentation, in characters: where its continuation hangs on a phone. */
+	const indentWidth = (line: string) => line.length - line.trimStart().length;
 	const inlineChild = $derived(row.inline && !open ? row.children[0] : undefined);
 	/** Rewrite and automation rows with many arguments show the first two. */
 	const HINT_CAP = 3;
@@ -464,7 +466,7 @@
 		{#if row.cases.length && !(isBlock && open)}
 			<div class="cases">
 				{#each row.cases as c, i (i)}
-					<div class="case-line" data-groups>
+					<div class="case-line">
 						{#if c.tag}<span class="case" data-box="chip">{c.tag}</span>{/if}
 						{#if c.added.length}
 							{#each c.added as l, j (j)}<span class="case-fact">
@@ -498,7 +500,7 @@
 		{:else if row.after.length}
 			<div class="after">
 				{#each row.after as a, i (i)}
-					<div class="goal" data-groups><span class="turnstile">⊢</span><Formula f={a} /></div>
+					<div class="goal"><span class="turnstile">⊢</span><Formula f={a} /></div>
 				{/each}
 			</div>
 		{/if}
@@ -534,9 +536,11 @@
 
 {#if leanShown}
 	<div class="lean" style:--x={indentOf(depth)}>
+		<!-- nothing between the tags inside the pre: its whitespace is printed -->
 		<pre data-box="formula"><code
-				>{#each leanLines as line, i (i)}<span class="ln">{leanStart + i}</span>{line}
-				{/each}</code
+				>{#each leanLines as line, i (i)}<span class="l" style:--ind={indentWidth(line)}
+						><span class="ln">{leanStart + i}</span><span class="t">{line}</span></span
+					>{/each}</code
 			></pre>
 	</div>
 {/if}
@@ -1049,6 +1053,10 @@
 		overflow-x: auto;
 		white-space: pre;
 	}
+	/* one line of Lean: its number in a column of its own, then its text */
+	.l {
+		display: block;
+	}
 	.ln {
 		display: inline-block;
 		width: 2.5rem;
@@ -1056,6 +1064,27 @@
 		user-select: none;
 		text-align: right;
 		padding-right: 0.9rem;
+	}
+	/* on a phone a long line wraps: the continuation hangs two characters past the
+	   line's own start, under no number */
+	@media (max-width: 600px) {
+		.lean pre {
+			overflow-x: visible;
+			white-space: pre-wrap;
+		}
+		.l {
+			display: grid;
+			grid-template-columns: 2.5rem minmax(0, 1fr);
+		}
+		.ln {
+			display: block;
+			width: auto;
+		}
+		.t {
+			padding-left: calc((var(--ind) + 2) * 1ch);
+			text-indent: calc((var(--ind) + 2) * -1ch);
+			overflow-wrap: break-word;
+		}
 	}
 
 	@media (max-width: 600px) {

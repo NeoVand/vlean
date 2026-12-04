@@ -7,6 +7,7 @@
 <script lang="ts">
 	import {
 		WORDS,
+		pieceOf,
 		type Formula as FormulaT,
 		type Skeleton,
 		type SkeletonBinder
@@ -74,7 +75,9 @@
 		</span>{/each}{/snippet}
 
 {#snippet fact(b: SkeletonBinder)}<Formula
-		f={{ text: b.name && !b.name.includes('✝') ? `${b.name} : ${b.type}` : b.type }}
+		f={b.name && !b.name.includes('✝')
+			? pieceOf(formula, `${b.name} : ${b.type}`)
+			: pieceOf(formula, b.type)}
 	/>{/snippet}
 
 {#snippet item(word: string, s: Skeleton)}
@@ -86,7 +89,7 @@
 
 {#snippet node(s: Skeleton)}
 	{#if s.k === 'leaf'}
-		<div class="leaf"><Formula f={{ text: s.text }} /></div>
+		<div class="leaf"><Formula f={pieceOf(formula, s.text)} /></div>
 	{:else if s.k === 'forall'}
 		{@const b = sorted(s.binders)}
 		{#if b.objects.length || b.instances}
@@ -233,8 +236,6 @@
 	}
 	.leaf :global(.formula) {
 		white-space: pre-wrap;
-		/* a name longer than a phone is wide (`PseudoMetricSpace.toUniformSpace…`) breaks rather than scrolls */
-		overflow-wrap: anywhere;
 	}
 	.switch {
 		display: flex;

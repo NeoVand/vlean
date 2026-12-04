@@ -158,7 +158,6 @@
 				lit(i) && 'lit',
 				on && 'sel'
 			]}
-			data-groups
 		>
 			<Formula f={sliceFormula(l.f, l.rel.lhs, sp)} />
 		</span>
@@ -171,12 +170,11 @@
 				lit(i) && 'lit',
 				on && 'sel'
 			]}
-			data-groups
 		>
 			<Formula f={sliceFormula(l.f, l.rel.rhs, sp)} />
 		</span>
 	{:else}
-		<span class={['cell', 'whole', lit(i) && 'lit', on && 'sel']} data-groups>
+		<span class={['cell', 'whole', lit(i) && 'lit', on && 'sel']}>
 			<Formula f={{ ...l.f, spans: sp }} />
 		</span>
 	{/if}

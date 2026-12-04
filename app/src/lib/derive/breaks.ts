@@ -1,0 +1,256 @@
+/**
+ * How a formula breaks (design/polish.md, "How a formula breaks"): the pieces
+ * of Lean's term tree, grouped into units that move to the next line whole.
+ *
+ * - Every sub-term is a unit: it breaks inside only when it is wider than
+ *   its line, so the shallowest break comes first.
+ * - Text between two sub-terms goes with the one after it when it is a sign
+ *   that joins them (`= …`, `+ …`, `∧ …`): the sign leads the new line. It
+ *   stays with the one before when it closes something (`)`, `,`, `=>`).
+ * - A binder keeps its head: `∑ i ∈ range n,` is one unit, its body apart.
+ * - A name is one piece: it may break after a dot or an underscore only when
+ *   it is wider than its whole line (the renderer puts the break inside the
+ *   name's own unit).
+ *
+ * Where a formula carries no ranges, `bracketTerms` gives the fallback: the
+ * ranges its brackets enclose, so that a bracketed part still moves whole.
+ */
+import type { PNode, PRoot, PText } from './pieces';
+import type { Term } from './schema';
+import type { Formula } from './types';
+
+export type BItem =
+	| { k: 'text'; t: PText }
+	| { k: 'node'; n: PNode; kids: BItem[] }
+	| { k: 'unit'; items: BItem[] };
+
+/** Signs that join two sides: at a break they lead the next line. */
+const JOINING = new Set([
+	'=',
+	'≠',
+	'≤',
+	'<',
+	'≥',
+	'>',
+	'+',
+	'-',
+	'*',
+	'/',
+	'%',
+	'^',
+	'•',
+	'∘',
+	'∧',
+	'∨',
+	'→',
+	'↔',
+	'∣',
+	'∈',
+	'∉',
+	'⊆',
+	'⊂',
+	'⊇',
+	'⊃',
+	'∪',
+	'∩',
+	'\\',
+	'×',
+	'≡',
+	'⊔',
+	'⊓',
+	'∆',
+	'⁻¹',
+	'≃',
+	'≅',
+	'↪',
+	'⟶',
+	'++',
+	'::',
+	'∣ₘ',
+	'≈',
+	'⊢',
+	'|'
+]);
+
+/** Text that closes what comes before it: it stays at the end of its line. */
+const CLOSING = /^(?:[)\]}⟩⌋⌉,;:!]+|=>|↦|:=)$/u;
+
+/** Words that introduce what follows them. */
+const KEYWORDS = new Set(['fun', 'λ', 'if', 'then', 'else', 'let', 'have', 'show', 'match', 'with']);
+
+/** Text that leads what comes after it: a sign or bracket (no letter, no digit), or a keyword. */
+function leads(word: string): boolean {
+	if (CLOSING.test(word)) return false;
+	return KEYWORDS.has(word) || !/[\p{L}\p{N}]/u.test(word);
+}
+
+/** Symbols that open a binder: a node starting with one keeps its head (up to its comma) whole. */
+const BINDERS = /^(?:[∑∏∀∃⋃⋂⨆⨅∫λΣΠ]|∃!|fun\b)/u;
+
+type El = { k: 'node'; n: PNode } | { k: 'tok'; t: PText } | { k: 'space'; t: PText };
+
+function piece(t: PText, from: number, to: number): PText {
+	const text = t.text.slice(from, to);
+	const s = t.s + Array.from(t.text.slice(0, from)).length;
+	return { ...t, s, e: s + Array.from(text).length, text };
+}
+
+function elements(kids: (PNode | PText)[]): El[] {
+	const out: El[] = [];
+	for (const k of kids) {
+		if (k.kind === 'node') {
+			out.push({ k: 'node', n: k });
+			continue;
+		}
+		const re = /\s+/gu;
+		let at = 0;
+		for (const m of k.text.matchAll(re)) {
+			if (m.index > at) out.push({ k: 'tok', t: piece(k, at, m.index) });
+			out.push({ k: 'space', t: piece(k, m.index, m.index + m[0].length) });
+			at = m.index + m[0].length;
+		}
+		if (at < k.text.length) out.push({ k: 'tok', t: piece(k, at, k.text.length) });
+	}
+	return out;
+}
+
+const textOnly = (w: El[]) => w.every((e) => e.k === 'tok');
+const wordText = (w: El[]) => w.map((e) => (e.k === 'tok' ? e.t.text : '')).join('');
+
+/** The break structure of a list of pieces (a node's kids, or the root's). */
+export function breakItems(kids: (PNode | PText)[]): BItem[] {
+	const els = elements(kids);
+	// words: runs with no space in them; the spaces between them are where lines may break
+	const lead: El[] = [];
+	const words: El[][] = [];
+	const gaps: El[] = [];
+	let cur: El[] = [];
+	for (const e of els) {
+		if (e.k === 'space') {
+			if (cur.length) {
+				words.push(cur);
+				cur = [];
+				gaps.push(e);
+			} else if (words.length) gaps[gaps.length - 1] = merge(gaps[gaps.length - 1], e);
+			else lead.push(e);
+		} else cur.push(e);
+	}
+	if (cur.length) words.push(cur);
+	const tail = gaps.length >= words.length ? gaps.splice(words.length - 1) : [];
+
+	// groups of words, with the spaces inside them
+	type Group = El[];
+	let groups: Group[] = words.map((w) => [...w]);
+	let between: (El | null)[] = gaps.slice(0, Math.max(0, groups.length - 1));
+	// closing text stays with what is before it
+	for (let i = 1; i < groups.length; i++) {
+		if (textOnly(groups[i]) && CLOSING.test(wordText(groups[i]))) {
+			groups[i - 1] = [...groups[i - 1], between[i - 1]!, ...groups[i]];
+			groups.splice(i, 1);
+			between.splice(i - 1, 1);
+			i--;
+		}
+	}
+	// a sign, a binder's symbol or a keyword goes with what comes after it
+	for (let i = groups.length - 2; i >= 0; i--) {
+		if (textOnly(groups[i]) && leads(wordText(groups[i]))) {
+			groups[i + 1] = [...groups[i], between[i]!, ...groups[i + 1]];
+			groups.splice(i, 1);
+			between.splice(i, 1);
+		}
+	}
+	// a power holds its base: `b ^ 2` never breaks before `^`
+	for (let i = 1; i < groups.length; i++) {
+		const g = groups[i][0];
+		if (g.k === 'tok' && g.t.text === '^') {
+			groups[i - 1] = [...groups[i - 1], between[i - 1]!, ...groups[i]];
+			groups.splice(i, 1);
+			between.splice(i - 1, 1);
+			i--;
+		}
+	}
+	// a binder keeps its head: everything up to its comma is one unit
+	const first = groups[0]?.[0];
+	if (first && first.k === 'tok' && BINDERS.test(first.t.text)) {
+		const at = groups.findIndex((g) => {
+			const last = g[g.length - 1];
+			return last.k === 'tok' && last.t.text.endsWith(',');
+		});
+		if (at > 0 && at < groups.length - 1) {
+			const head: El[] = [];
+			for (let i = 0; i <= at; i++) {
+				head.push(...groups[i]);
+				if (i < at) head.push(between[i]!);
+			}
+			groups = [head, ...groups.slice(at + 1)];
+			between = between.slice(at);
+		}
+	}
+
+	const item = (e: El): BItem =>
+		e.k === 'node' ? { k: 'node', n: e.n, kids: breakItems(e.n.kids) } : { k: 'text', t: e.t };
+	const out: BItem[] = lead.map(item);
+	// one group alone is its parent's whole content: no unit of its own
+	const alone = groups.length === 1;
+	groups.forEach((g, i) => {
+		if (i) out.push(item(between[i - 1]!));
+		const items = g.map(item);
+		if (alone || (g.length === 1 && g[0].k === 'tok')) out.push(...items);
+		else out.push({ k: 'unit', items });
+	});
+	out.push(...tail.map(item));
+	return out;
+}
+
+function merge(a: El, b: El): El {
+	if (a.k !== 'space' || b.k !== 'space') return a;
+	return { k: 'space', t: { ...a.t, e: b.t.e, text: a.t.text + b.t.text } };
+}
+
+/** The break structure of a whole formula. */
+export function breakTree(root: PRoot): BItem[] {
+	return breakItems(root.kids);
+}
+
+/** Whether a sign joins two sides (for the audit and the tests). */
+export function isJoining(token: string): boolean {
+	return JOINING.has(token);
+}
+
+/**
+ * Fallback ranges for a formula the data gives none: what each pair of
+ * matching brackets encloses, brackets included. Read from the text, so only
+ * used where Lean's own ranges are missing, and never drawn as a piece (kind
+ * `bracket`: no handle, no card).
+ */
+export function bracketTerms(text: string): Term[] {
+	const cps = Array.from(text);
+	const open: Record<string, string> = { '(': ')', '[': ']', '{': '}', '⟨': '⟩' };
+	const stack: { c: string; at: number }[] = [];
+	const out: Term[] = [];
+	cps.forEach((c, i) => {
+		if (open[c]) stack.push({ c, at: i });
+		else if (stack.length && open[stack[stack.length - 1].c] === c) {
+			const o = stack.pop()!;
+			out.push({ s: o.at, e: i + 1, k: 'bracket' });
+		}
+	});
+	return out.sort((a, b) => a.s - b.s || b.e - a.e);
+}
+
+/**
+ * A piece of a formula printed on its own (a leaf of the statement's shape,
+ * a binder's type): the whole formula's ranges, carried to the piece's offset,
+ * when the piece's text is found in the whole exactly once.
+ */
+export function pieceOf(whole: Formula | undefined, text: string): Formula {
+	if (!whole?.terms?.length) return { text };
+	const i = whole.text.indexOf(text);
+	if (i < 0 || whole.text.indexOf(text, i + 1) >= 0) return { text };
+	const s = Array.from(whole.text.slice(0, i)).length;
+	const e = s + Array.from(text).length;
+	const terms = whole.terms
+		.filter((t) => t.s >= s && t.e <= e)
+		.map((t) => ({ ...t, s: t.s - s, e: t.e - s }));
+	return terms.length ? { text, terms } : { text };
+}

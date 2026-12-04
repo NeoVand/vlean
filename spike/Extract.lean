@@ -57,14 +57,14 @@ def isOriginalStx (stx : Syntax) : Bool :=
 
 /-! ## Profiling -/
 
-initialize profRef : IO.Ref (Std.HashMap String (Nat × Nat)) ← IO.mkRef {}
+initialize profRef : IO.Ref (PersistentHashMap String (Nat × Nat)) ← IO.mkRef {}
 
 /-- Accumulate wall time (and call count) of `x` under `k`. -/
 @[inline] def timed {m α} [Monad m] [MonadLiftT BaseIO m] (k : String) (x : m α) : m α := do
   let t0 ← (IO.monoNanosNow : BaseIO Nat)
   let r ← x
   let t1 ← (IO.monoNanosNow : BaseIO Nat)
-  (profRef.modify fun h => h.insert k (match h[k]? with
+  (profRef.modify fun h => h.insert k (match h.find? k with
     | some (t, n) => (t + (t1 - t0), n + 1) | none => (t1 - t0, 1)) : BaseIO Unit)
   return r
 
@@ -82,8 +82,8 @@ structure Config where
 initialize configRef : IO.Ref Config ← IO.mkRef {}
 
 /-- Cache lookup (always a miss when caching is off, to check that caching changes nothing). -/
-def lookup {κ α} [BEq κ] [Hashable κ] (r : IO.Ref (Std.HashMap κ α)) (k : κ) : BaseIO (Option α) := do
-  if (← configRef.get).cache then return (← r.get)[k]? else return none
+def lookup {κ α} [BEq κ] [Hashable κ] (r : IO.Ref (PersistentHashMap κ α)) (k : κ) : BaseIO (Option α) := do
+  if (← configRef.get).cache then return (← r.get).find? k else return none
 
 /-! ## Rendering helpers -/
 
@@ -126,6 +126,30 @@ structure SExpr where
 instance : BEq SExpr := ⟨fun a b => a.e.equal b.e⟩
 instance : Hashable SExpr := ⟨fun a => a.e.hash⟩
 
+/-- `VLEAN_KEY` (development only): `old` keys the caches as before round 7 (no local
+instances), to compare outputs. -/
+initialize keyModeRef : IO.Ref String ← IO.mkRef ""
+
+/-- Ids for interned keys (`instsKey`, `internNames`): unique, not dense. -/
+initialize internCounter : IO.Ref Nat ← IO.mkRef 0
+
+initialize instsIntern : IO.Ref (PersistentHashMap (Array (Name × SExpr)) Nat) ← IO.mkRef {}
+
+/-- A small id for the local instances in scope (their fvars and instantiated types): instance
+arguments are printed (or hidden, `IsClosed[t]`) by what they synthesize to, which these decide. -/
+def instsKey : MetaM Nat := do
+  if (← keyModeRef.get) == "old" then return 0
+  let lis ← getLocalInstances
+  let lctx ← getLCtx
+  let ks ← lis.mapM fun li => do
+    let f := li.fvar.fvarId!
+    return (f.name, SExpr.mk (← match lctx.find? f with
+      | some d => instantiateMVars d.type | none => pure (mkConst .anonymous)))
+  if let some i := (← instsIntern.get).find? ks then return i
+  let i ← internCounter.modifyGet fun n => (n, n + 1)
+  instsIntern.modify (·.insert ks i)
+  return i
+
 /-- What printing a term depends on (as for hypotheses, see `HypKey`). -/
 structure PPKey where
   e : SExpr
@@ -135,7 +159,7 @@ structure PPKey where
   opts : String
   deriving BEq, Hashable
 
-initialize ppCache : IO.Ref (Std.HashMap PPKey String) ← IO.mkRef {}
+initialize ppCache : IO.Ref (PersistentHashMap PPKey String) ← IO.mkRef {}
 
 /-- `ppE`, printed once per term and context. -/
 def ppCached (e : Expr) : MetaM String := do
@@ -360,45 +384,141 @@ structure HypKey where
   mvars : Array (Name × Name)
   opts : String
   tagged : Bool
+  insts : Nat                   -- the local instances in scope, interned (see `instsKey`)
   deriving BEq, Hashable
 
-initialize namesIntern : IO.Ref (Std.HashMap (Array Name) Nat) ← IO.mkRef {}
+initialize namesIntern : IO.Ref (PersistentHashMap (Array Name) Nat) ← IO.mkRef {}
 
 /-- A small id for a list of names: hashed once per context, not once per hypothesis. -/
 def internNames (ns : Array Name) : BaseIO Nat := do
-  let m ← namesIntern.get
-  if let some i := m[ns]? then return i
-  namesIntern.set (m.insert ns m.size)
-  return m.size
+  if let some i := (← namesIntern.get).find? ns then return i
+  let i ← internCounter.modifyGet fun n => (n, n + 1)
+  namesIntern.modify (·.insert ns i)
+  return i
 
-initialize hypCache : IO.Ref (Std.HashMap HypKey (Hyp × Array Name)) ← IO.mkRef {}
+initialize hypCache : IO.Ref (PersistentHashMap HypKey (Hyp × Array Name)) ← IO.mkRef {}
+
+/-- Whether a binder of `e` could be renamed by the printer: its name (`a` for an anonymous
+binder, macro scopes erased; `Delaborator.getUnusedName`) is a name of the context or of an
+enclosing binder. Otherwise the printer keeps every binder's name, whatever the other names of
+the context are. -/
+partial def binderClash (names : Std.HashSet Name) (e : Expr) : Bool :=
+  -- a tree walk; past `limit` nodes it answers `true` (keep the whole context in the key)
+  let limit := 200000
+  let nm (n : Name) : Name := (if n.isAnonymous then `a else n).eraseMacroScopes
+  let rec go (e : Expr) (scope : List Name) : StateM Nat Bool := do
+    modify (· + 1)
+    if (← get) > limit then return true
+    match e with
+    | .lam n t b _ | .forallE n t b _ =>
+      let n := nm n
+      if names.contains n || scope.contains n then return true
+      if ← go t scope then return true
+      go b (n :: scope)
+    | .letE n t v b _ =>
+      let n := nm n
+      if names.contains n || scope.contains n then return true
+      if ← go t scope then return true
+      if ← go v scope then return true
+      go b (n :: scope)
+    | .app f a =>
+      if ← go f scope then return true
+      go a scope
+    | .mdata _ b | .proj _ _ b => go b scope
+    | _ => return false
+  ((go e []).run' 0)
+
+/-- The renderings, keyed exactly: by what printing one hypothesis can read. The printed text
+depends on the hypothesis's own type and value, the displayed names, types and values of the
+locals they mention (and, through the types the tagged printer infers, of the locals those
+mention, transitively), the types of the open metavariables in them, the local instances in
+scope (instance arguments are printed or hidden by what they synthesize to), and the context's
+other names only when a binder could clash with one (see `binderClash`). `mismatched`: how many
+`termsMismatched` the rendering counted. -/
+initialize hypRenderCache : IO.Ref (PersistentHashMap HypKey (Hyp × Array Name × Nat)) ← IO.mkRef {}
+
+/-- The exact key of one hypothesis's rendering (see `hypRenderCache`). -/
+def hypRenderKey (d : LocalDecl) (o : LocalDecl) (ty : Expr) (v : Option Expr) (es : Array Expr)
+    (san : LocalContext) (names : Nat) (nameSet : Std.HashSet Name) (opts : String) (tagged : Bool)
+    (insts : Nat) (mvars : Array (Name × Name)) : MetaM HypKey := do
+  -- the locals the printer can reach: those in `es` and in the types of their open
+  -- metavariables, then those in their types and values, transitively
+  let mut seeds := es
+  for m in (es.foldl (init := ({} : CollectMVars.State)) fun st e => e.collectMVars st).result do
+    if let some md := (← getMCtx).findDecl? m then seeds := seeds.push (← instantiateMVars md.type)
+  let mut todo := (seeds.foldl (init := ({} : CollectFVars.State)) fun st e => collectFVars st e).fvarIds
+  let mut seen : Std.HashSet FVarId := {}
+  let mut refs : Array (Name × SExpr) := #[]
+  while !todo.isEmpty do
+    let f := todo.back!
+    todo := todo.pop
+    if seen.contains f then continue
+    seen := seen.insert f
+    match san.find? f with
+    | some fd =>
+      let t ← instantiateMVars fd.type
+      let fv ← fd.value?.mapM instantiateMVars
+      refs := refs.push (f.name ++ fd.userName, ⟨t⟩)
+      if let some x := fv then refs := refs.push (f.name ++ `value, ⟨x⟩)
+      todo := todo ++ collectFVarIds t ++ (fv.map collectFVarIds |>.getD #[])
+    | none => refs := refs.push (f.name, ⟨mkConst .anonymous⟩)
+  let sorted := refs.qsort (fun a b => a.1.quickLt b.1)
+  let mvTypes ← (seeds.extract es.size seeds.size).mapM fun t => pure (`mvarType, SExpr.mk t)
+  return { fvar := d.fvarId.name, name := d.userName, type := ⟨ty⟩, value := v.map (⟨·⟩)
+           flags := (o.userName.hasMacroScopes, d.binderInfo.isInstImplicit,
+                     d.isImplementationDetail, d.isAuxDecl)
+           ctxNames := if es.any (binderClash nameSet ·) then names + 1 else 0
+           refs := sorted ++ mvTypes, mvars, opts, tagged, insts }
 
 /-- Render a local context (sanitized names), returning (fvarId, Hyp) in order. Must run
-inside `withLCtx` of the sanitized context. -/
+inside `withLCtx` of the sanitized context.
+
+Two caches: `hypCache`, keyed as through round 6 (the whole context's names, no local
+instances), decides which rendering a hypothesis gets, so the output is what it was; on a miss
+the rendering comes from `hypRenderCache` (exact), and only on a miss there is it printed. -/
 def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp) × Array Name) := do
   let mut out := #[]
   let mut consts := #[]
-  let names ← internNames (san.foldl (init := #[]) fun acc d => acc.push d.userName)
-  let opts := toString (← getOptions)
-  let tagged := (← configRef.get).tagged
+  let (names, nameSet, exact, opts, tagged, insts) ← timed "hyp.prep" do
+    let allNames := san.foldl (init := #[]) fun acc d => acc.push d.userName
+    let names ← internNames allNames
+    let nameSet : Std.HashSet Name := allNames.foldl (init := {}) (·.insert ·)
+    let exact := (← keyModeRef.get) != "old"
+    let opts := toString (← getOptions)
+    let tagged := (← configRef.get).tagged
+    let insts ← if exact then instsKey else pure 0
+    pure (names, nameSet, exact, opts, tagged, insts)
   for d? in san.decls do
     let some d := d? | continue
     let some o := orig.find? d.fvarId | continue
-    let ty ← instantiateMVars d.type
+    let ty ← timed "hyp.inst" <| instantiateMVars d.type
     let v ← d.value?.mapM instantiateMVars
     let es := match v with | some v => #[ty, v] | none => #[ty]
-    let refs ← (es.foldl (init := ({} : CollectFVars.State)) fun st e => collectFVars st e).fvarIds.mapM
+    let refs ← timed "hyp.refs" <| (es.foldl (init := ({} : CollectFVars.State)) fun st e => collectFVars st e).fvarIds.mapM
       fun f => do return (f.name, SExpr.mk (← match san.find? f with
         | some fd => instantiateMVars fd.type | none => pure (mkConst .anonymous)))
+    let mvars ← timed "hyp.mvars" <| mvarNamesIn es
     let key : HypKey := { fvar := d.fvarId.name, name := d.userName, type := ⟨ty⟩, value := v.map (⟨·⟩)
                           flags := (o.userName.hasMacroScopes, d.binderInfo.isInstImplicit,
                                     d.isImplementationDetail, d.isAuxDecl)
-                          ctxNames := names, refs, mvars := ← mvarNamesIn es, opts, tagged }
-    let (h, cs) ← match (← lookup hypCache key) with
+                          ctxNames := names, refs, mvars, opts, tagged, insts := 0 }
+    let (h, cs) ← match (← timed "hyp.lookup" <| lookup hypCache key) with
       | some h => pure h
       | none => do
-        let h ← hypOf d o san
-        hypCache.modify (·.insert key h)
+        let h ← if !exact then hypOf d o san else do
+          let rk ← timed "hypRenderKey" <| hypRenderKey d o ty v es san names nameSet opts tagged insts mvars
+          match (← timed "hyp.rlookup" <| lookup hypRenderCache rk) with
+          | some (h, cs, mm) =>
+            -- what printing it again would have counted
+            mismatchRef.modify (· + mm)
+            pure (h, cs)
+          | none =>
+            let m0 ← mismatchRef.get
+            let h ← timed "hypOf" <| hypOf d o san
+            let mm := (← mismatchRef.get) - m0
+            timed "hyp.rinsert" <| hypRenderCache.modify (·.insert rk (h.1, h.2, mm))
+            pure h
+        timed "hyp.insert" <| hypCache.modify (·.insert key h)
         pure h
     out := out.push (toString d.fvarId.name, h)
     consts := consts ++ cs
@@ -543,7 +663,7 @@ structure GoalKey where
   tagged : Bool
   deriving BEq, Hashable
 
-initialize goalCache : IO.Ref (Std.HashMap GoalKey (Goal × Array (String × Hyp) × Array Name)) ←
+initialize goalCache : IO.Ref (PersistentHashMap GoalKey (Goal × Array (String × Hyp) × Array Name)) ←
   IO.mkRef {}
 
 def goalKeyOf (g : MVarId) (decl : MetavarDecl) (san : LocalContext) (tagged : Bool) : MetaM GoalKey := do
@@ -721,7 +841,7 @@ initialize fullEnvRef : IO.Ref (Option Environment) ← IO.mkRef none
 
 def isAuxConst (n : Name) : Bool := (privateToUserName n).isInternalDetail
 
-initialize auxCache : IO.Ref (Std.HashMap Name (Array Name)) ← IO.mkRef {}
+initialize auxCache : IO.Ref (PersistentHashMap Name (Array Name)) ← IO.mkRef {}
 
 /-- `ns` with every auxiliary constant replaced by what it stands on, sorted, without repeats. -/
 partial def expandAuxIn (env : Environment) (ns : Array Name) : IO (Array Name) := do
@@ -729,7 +849,7 @@ partial def expandAuxIn (env : Environment) (ns : Array Name) : IO (Array Name) 
   let env := env.setExporting false
   let rec go (n : Name) (visiting : List Name) : IO (Array Name) := do
     if !isAuxConst n then return #[n]
-    if let some r := (← auxCache.get)[n]? then return r
+    if let some r := (← auxCache.get).find? n then return r
     if visiting.contains n then return #[]
     let ci? := match env.find? n with
       | some ci => if ci.value?.isSome || full?.isNone then some ci else (full?.bind (·.find? n)).orElse fun _ => some ci
@@ -1137,6 +1257,7 @@ structure ElimRaw where
   elimName : Name
   caseGoals : Array (Option MVarId)
   consts : Array Name
+  notes : Array String := #[]   -- for VLEAN_ELIM_LOG only
 
 /-- The claim with the slot: the motive's body, its target binders replaced by `markers`
 (`none`: the motive has binders past the targets, or is not a lambda). -/
@@ -1169,11 +1290,12 @@ def slotsFor (markers : Array FVarId) (pat : Expr) (pfx : SubExpr.Pos) (vals : A
   return some (toJson rs, hidden)
 
 /-- One case's JSON, printed in the case goal's own context. -/
-def elimCaseJson (cs : ElimCase) (body? : Option Expr) (markers : Array FVarId) (nGen : Nat) :
-    MetaM (Json × Array Name × Bool) := do
+def elimCaseJson (cs : ElimCase) (body? : Option Expr) (markers : Array FVarId) (nGen : Nat)
+    (goalPat? : Option Expr := none) :
+    MetaM (Json × Array Name × Bool × Option Bool) := do
   let base := [("name", toJson cs.name)]
-  let some cg := cs.goal? | return (Json.mkObj base, #[], !cs.ihs.isEmpty)
-  let some cdecl := (← getMCtx).findDecl? cg | return (Json.mkObj base, #[], !cs.ihs.isEmpty)
+  let some cg := cs.goal? | return (Json.mkObj base, #[], !cs.ihs.isEmpty, none)
+  let some cdecl := (← getMCtx).findDecl? cg | return (Json.mkObj base, #[], !cs.ihs.isEmpty, none)
   let csan ← sanitized cdecl.lctx
   -- the values print in the context right after the case's hypotheses were introduced (what
   -- Lean did to the goal in the step itself, `subst` of an equation, may have replaced them)
@@ -1227,20 +1349,29 @@ def elimCaseJson (cs : ElimCase) (body? : Option Expr) (markers : Array FVarId) 
         | _, _ => []
       hyps := hyps.push (Json.mkObj ([("fvar", toJson (toString hf.name)), ("at", toJson atJ),
         ("binders", binders)] ++ slotsJ))
-    let slotsJ ← match body?, cs.values?, cs.gens? with
+    -- `slotsFrom: target`: the claim before the step with the target replaced by the case's
+    -- value must be the case goal exactly (`matched` records the check)
+    let (slotsJ, matched) ← match goalPat?, cs.values? with
+      | some pat, some vs =>
+        match ← slotsFor markers pat .root vs cdecl.type csan with
+        | some (rs, h) => pure ([("slots", rs), ("slotsHidden", toJson h)], some true)
+        | none => pure ([], some false)
+      | some _, none => pure ([], some false)
+      | none, _ =>
+      match body?, cs.values?, cs.gens? with
       | some body, some vs, some gs =>
         match stripGen body (gs.map mkFVar) with
         | some pat =>
           match ← slotsFor markers pat .root vs cdecl.type csan with
-          | some (rs, h) => pure [("slots", rs), ("slotsHidden", toJson h)]
-          | none => pure []
-        | none => pure []
-      | _, _, _ => pure []
+          | some (rs, h) => pure ([("slots", rs), ("slotsHidden", toJson h)], none)
+          | none => pure ([], none)
+        | none => pure ([], none)
+      | _, _, _ => pure ([], none)
     return (Json.mkObj (base ++ (match values? with | some v => [("values", toJson v)] | none => []) ++
       [("fields", toJson ((cs.fields.filter csan.contains).map (toString ·.name))), ("hypotheses", toJson hyps)] ++
       (let gone := cs.fields.filter (!csan.contains ·) ++ (cs.ihs.map (·.1)).filter (!csan.contains ·)
        if gone.isEmpty then [] else [("replacedInStep", toJson gone.size)]) ++ slotsJ),
-      consts, !cs.ihs.isEmpty)
+      consts, !cs.ihs.isEmpty, matched)
 
 /-- The cases of an eliminator application, read inside the eliminator's telescope. -/
 def elimCases (fn : Expr) (args : Array Expr) (info : ElimInfo) (after : List MVarId) :
@@ -1322,24 +1453,55 @@ def elimOf (g : MVarId) (after : List MVarId) (usingWritten : Bool) (valuesOnly 
         (match t.consumeMData with | .fvar f => [("fvar", toJson (toString f.name))] | _ => []))
     let gen := extra.filterMap fun e => match e.consumeMData with
       | .fvar f => some (toString f.name) | _ => none
-    let before ← match body? with
-      | some body => match stripGen body extra with
-        | some pat => slotsFor markers pat .root targets gdecl.type gsan
-        | none => pure none
-      | none => pure none
+    let motivePat? := body?.bind (stripGen · extra)
+    -- `cases x` on a variable: Lean's motive is `fun a => x = a → claim`, so the motive has no
+    -- slot; the slot is then the variable itself, at its own positions in the claim
+    let tfv := targets.filterMap fun t => match t.consumeMData with | .fvar f => some f | _ => none
+    let gty ← instantiateMVars gdecl.type
+    let motiveEmpty := match motivePat? with
+      | some pat => (markerPositions markers pat .root (Array.replicate k #[])).all (·.isEmpty)
+      | none => true
+    let targetPat? : Option Expr :=
+      if !valuesOnly && k > 0 && tfv.size == k && motiveEmpty && tfv.any (fun f => gty.containsFVar f) then
+        some (gty.replaceFVars (tfv.map mkFVar) (markers.map mkFVar))
+      else none
+    let before ← match targetPat?, motivePat? with
+      | some pat, _ => slotsFor markers pat .root targets gdecl.type gsan
+      | none, some pat => slotsFor markers pat .root targets gdecl.type gsan
+      | none, none => pure none
     let mut cj := #[]
     let mut consts : Array Name := #[c]
     let mut recursive := false
+    let mut notes : Array String := #[]
+    -- hypotheses of the context before that mention a target variable (Lean rewrites them too)
+    let mut mention : Array LocalDecl := #[]
+    if targetPat?.isSome then
+      for d in gdecl.lctx do
+        if d.isImplementationDetail || tfv.contains d.fvarId then continue
+        let ty ← instantiateMVars d.type
+        if tfv.any (fun f => ty.containsFVar f) then mention := mention.push d
     for cs in cases do
-      let (j, cc, r) ← elimCaseJson cs body? markers extra.size
+      let (j, cc, r, matched) ← elimCaseJson cs body? markers extra.size targetPat?
       cj := cj.push j; consts := consts ++ cc; recursive := recursive || r
+      if let some m := matched then
+        notes := notes.push s!"target-case\t{if m then "matched" else "withheld"}\t{cs.name}"
+        if !mention.isEmpty && cs.goal?.isSome then
+          let d := mention[0]!
+          let ex ← withLCtx gsan gdecl.localInstances do ppE (← instantiateMVars d.type)
+          let inCase ← match cs.goal?.bind ((← getMCtx).findDecl? ·) with
+            | some cd => match cd.lctx.findFromUserName? d.userName with
+              | some d' => withLCtx cd.lctx cd.localInstances do ppE (← instantiateMVars d'.type)
+              | none => pure "(absent)"
+            | none => pure "(no goal)"
+          notes := notes.push s!"target-mention\t{mention.size}\t{cs.name}\t{d.userName} : {ex}\t=> {inCase}"
     let j := Json.mkObj ([("using", toJson usingWritten), ("recursive", toJson recursive),
-        ("targets", toJson tj), ("generalizing", toJson gen)] ++
+        ("targets", toJson tj), ("generalizing", toJson gen),
+        ("slotsFrom", toJson (if targetPat?.isSome then "target" else "motive"))] ++
       (match before with
         | some (rs, h) => [("slots", rs), ("slotsHidden", toJson h)]
         | none => []) ++
       [("cases", toJson cj)])
-    return .ok { json := j, elimName := c, caseGoals := cases.map (·.goal?), consts }
+    return .ok { json := j, elimName := c, caseGoals := cases.map (·.goal?), consts, notes }
 
 /-! ## Copies made by eliminators (`cases`, `induction`, `rcases`, …)
 
@@ -1374,10 +1536,10 @@ def majorIdx? (n : Name) : MetaM (Option Nat) := do
 /-- For a constant whose type ends in an application of one of its own binders (the motive):
 its arity, and for each minor premise (a binder whose type ends in the motive) its index and
 number of fields. -/
-initialize elimCache : IO.Ref (Std.HashMap Name (Option (Nat × Array (Nat × Nat)))) ← IO.mkRef {}
+initialize elimCache : IO.Ref (PersistentHashMap Name (Option (Nat × Array (Nat × Nat)))) ← IO.mkRef {}
 
 def elimInfo? (n : Name) : MetaM (Option (Nat × Array (Nat × Nat))) := do
-  if let some r := (← elimCache.get)[n]? then return r
+  if let some r := (← elimCache.get).find? n then return r
   let r ← try
       let ci ← getConstInfo n
       forallTelescope ci.type fun xs res => do
@@ -1520,7 +1682,7 @@ structure AnatomyKey where
   written : UInt64 := 0
   deriving BEq, Hashable
 
-initialize anatomyCache : IO.Ref (Std.HashMap AnatomyKey (Anatomy × List Name × Array Name)) ←
+initialize anatomyCache : IO.Ref (PersistentHashMap AnatomyKey (Anatomy × List Name × Array Name)) ←
   IO.mkRef {}
 
 /-- What kind of constant this is, read from the environment: theorem, definition, axiom,
@@ -1601,7 +1763,7 @@ def goalDiffOf (ig : Widget.InteractiveGoal) : GoalDiff :=
   { mvarId := toString ig.mvarId.name, inserted? := ig.isInserted?, removed? := ig.isRemoved?
     type := ty, spans := sp, hyps := hs }
 
-initialize interactiveCache : IO.Ref (Std.HashMap GoalKey Widget.InteractiveGoal) ← IO.mkRef {}
+initialize interactiveCache : IO.Ref (PersistentHashMap GoalKey Widget.InteractiveGoal) ← IO.mkRef {}
 
 /-- `Widget.goalToInteractive`, computed once per `GoalKey`. The diff below reads only the
 text and subexpression positions of the result, which the key determines. -/
@@ -2247,6 +2409,11 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
               h.putStrLn s!"{why}\t{k}\t{(r.map (·.sl)).getD 0}\t{txt}"
             pure none
           | .ok raw =>
+            if let some path ← IO.getEnv "VLEAN_ELIM_LOG" then
+              unless raw.notes.isEmpty do
+                let h ← IO.FS.Handle.mk path .append
+                let txt := String.ofList (((ti.stx.reprint.getD "").toList.take 60).map fun c => if c == '\n' then ' ' else c)
+                for n in raw.notes do h.putStrLn s!"note\t{n}\t{txt}"
             registerConsts ci raw.consts.toList
             let idx ← constIndex raw.elimName
             let mut keys := #[]
@@ -3251,14 +3418,33 @@ unsafe def main (args : List String) : IO UInt32 := do
   | [inp] | [inp, _] =>
     initSearchPath (← findSysroot)
     enableInitializersExecution
+    -- with VLEAN_PROFILE: the peak of our own memory (anonymous pages: the heap, not the
+    -- mapped .olean files), sampled every 50 ms
+    let profiling := (← IO.getEnv "VLEAN_PROFILE").isSome
+    VLean.keyModeRef.set ((← IO.getEnv "VLEAN_KEY").getD "")
+    let peakAnon ← IO.mkRef (0 : Nat)
+    let statusKB (s : String) (key : String) : Option Nat :=
+      (s.splitOn "\n").findSome? fun l =>
+        if l.startsWith key then ((l.drop key.length).toString.splitOn " ").findSome? (·.toNat?) else none
+    if profiling then
+      let _ ← IO.asTask (prio := .dedicated) do
+        repeat
+          let s ← IO.FS.readFile "/proc/self/status"
+          if let some k := statusKB s "RssAnon:" then peakAnon.modify (max · k)
+          IO.sleep 50
     let (json, summary) ← VLean.timed "total" <| VLean.run inp cfg.tagged
     if (← IO.getEnv "VLEAN_PROFILE").isSome then
       let h ← VLean.profRef.get
-      for (k, (t, n)) in h.toArray.qsort (fun a b => a.2.1 > b.2.1) do
+      for (k, (t, n)) in h.toList.toArray.qsort (fun a b => a.2.1 > b.2.1) do
         IO.eprintln s!"{k}: {t / 1000000} ms ({n} calls)"
     match pos.toList with
-    | [_, o] => IO.FS.writeFile o json; IO.eprintln s!"wrote {o}: {summary}"
+    | [_, o] => VLean.timed "writeJson" (IO.FS.writeFile o json); IO.eprintln s!"wrote {o}: {summary}"
     | _ => IO.print json
+    if profiling then
+      let h ← VLean.profRef.get
+      if let some (t, _) := h.find? "writeJson" then IO.eprintln s!"writeJson: {t / 1000000} ms (1 calls)"
+      let s ← IO.FS.readFile "/proc/self/status"
+      IO.eprintln s!"memory: peak anonymous {(← peakAnon.get) / 1024} MB, peak total (VmHWM) {(statusKB s "VmHWM:").getD 0 / 1024} MB, file-mapped now {(statusKB s "RssFile:").getD 0 / 1024} MB"
     -- exit at once: freeing the imported environments takes longer than the extraction
     IO.Process.exit (if summary.startsWith "ERRORS" then 2 else 0)
   | _ =>

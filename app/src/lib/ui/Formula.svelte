@@ -50,6 +50,9 @@
 		WORDS,
 		layout,
 		pieceTree,
+		breakTree,
+		bracketTerms,
+		type BItem,
 		wrapPlan,
 		type WrapItem,
 		type Formula as FormulaT,
@@ -112,6 +115,24 @@
 	}
 	const tree = $derived(terms?.length ? pieceTree(drawn.f.text, terms, drawn.f.spans) : null);
 	const math = $derived(tree && lens.typeset ? layout(tree) : null);
+	/** How the plain formula breaks: by Lean's term tree (breaks.ts). */
+	const btree = $derived(tree && !math ? breakTree(tree) : null);
+	/** No ranges in the data: the brackets' ranges, for breaking only. */
+	const fallback = $derived(
+		!tree && !clip
+			? breakTree(pieceTree(drawn.f.text, bracketTerms(drawn.f.text), drawn.f.spans))
+			: null
+	);
+	/** Long names (a dot or an underscore in them) as one piece, with their break points. */
+	function nameRuns(s: string): { name: boolean; text: string; pieces: string[] }[] {
+		const out: { name: boolean; text: string; pieces: string[] }[] = [];
+		for (const part of s.split(/([^\s()[\]{},]{12,})/u)) {
+			if (!part) continue;
+			const name = part.length >= 12 && /[._]/u.test(part) && !/\s/u.test(part);
+			out.push({ name, text: part, pieces: name ? part.split(/(?<=[._])/u) : [part] });
+		}
+		return out;
+	}
 	/** Where the typeset formula may break (nothing to break: one chunk). */
 	const wrap = $derived.by(() => {
 		if (!math) return null;
@@ -287,18 +308,24 @@
 					card={!tree}
 				/>{:else}{q.s}{/if}{/each}{/each}{/snippet}
 
-{#snippet kids(
-	list: (PNode | PText)[]
-)}{#each list as k, i (i)}{#if k.kind === 'text'}{#if k.mark}<span class="mk" data-mark={k.mark}>
-					{k.text}
-				</span>{:else if k.tint && tint !== 'none'}<mark>
-					{@render text([k.text])}
-				</mark>{:else}{@render text([k.text])}{/if}{:else}<span
-				class={['pc', on === k.index && 'on', lit.has(k.index) && 'same']}
-				data-p={k.index}
-			>
-				{@render kids(k.kids)}
-			</span>{/if}{/each}{/snippet}
+<!-- A piece of text: Lean's operation mark, a tint, or plain; a long name is one
+     piece that may break after a dot or an underscore only when wider than its line -->
+{#snippet ptext(k: PText)}{#if k.mark}<span class="mk" data-mark={k.mark}>{k.text}</span
+	>{:else if k.tint && tint !== 'none'}<mark>{@render words(k.text)}</mark
+	>{:else}{@render words(k.text)}{/if}{/snippet}
+
+{#snippet words(s: string)}{#each nameRuns(s) as r, i (i)}{#if r.name}<span class="nm"
+				>{@render text(r.pieces)}</span
+			>{:else}{@render text([r.text])}{/if}{/each}{/snippet}
+
+<!-- The break structure (breaks.ts): units move to the next line whole; pieces are handles -->
+{#snippet bitems(list: BItem[], live: boolean)}{#each list as it, i (i)}{#if it.k === 'text'}{@render ptext(
+				it.t
+			)}{:else if it.k === 'unit'}<span class="u">{@render bitems(it.items, live)}</span
+			>{:else if live && it.n.term.k !== 'bracket'}<span
+				class={['pc', on === it.n.index && 'on', lit.has(it.n.index) && 'same']}
+				data-p={it.n.index}>{@render bitems(it.kids, live)}</span
+			>{:else}{@render bitems(it.kids, live)}{/if}{/each}{/snippet}
 
 <!-- Lean's text in the card: a generated name's mark drawn as the dagger here too (the mono cross reads as a plus) -->
 {#snippet plainText(s: string)}{#each inaccParts(s) as q, j (j)}{#if q.inacc}<Inacc
@@ -393,14 +420,14 @@
 		{:else if math}
 			<math data-lean-root data-lean={f.text}><MathNodes ms={math} {on} /></math>
 		{:else}
-			{@render kids(tree.kids)}
+			{@render bitems(btree ?? [], true)}
 		{/if}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
 	</span>
 {:else}
 	<span class={['formula', clip && 'clip']} title={clip ? f.text : undefined} {@attach joinMarks}>
-		{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
-					{@render text(part.pieces)}
-				</mark>{:else}{@render text(part.pieces)}{/if}{/each}
+		{#if fallback}{@render bitems(fallback, false)}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
+						{@render text(part.pieces)}
+					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
 	</span>
 {/if}
 
@@ -411,6 +438,13 @@
 		font-variant-numeric: lining-nums;
 		white-space: pre-wrap;
 		overflow-wrap: normal;
+	}
+	/* a unit of the break structure, and a long name: each moves to the next line whole,
+	   and breaks inside only when it is wider than its line */
+	.u,
+	.nm {
+		display: inline-block;
+		max-width: 100%;
 	}
 	.clip {
 		white-space: nowrap;

@@ -491,7 +491,7 @@ def hyp_terms(f, gkey):
 def ranges_ok(slots, terms):
     rs = {(t["s"], t["e"]) for t in terms}
     return all((r[0], r[1]) in rs for per in slots for r in per)
-eb = []; nel = ncase = nslot = nhid = nwith = 0
+eb = []; nel = ncase = nslot = nhid = nwith = 0; ntgt = tmatch = twith = 0
 CN = d.get("constantNames", [])
 for s in steps:
     e = s.get("elim")
@@ -524,8 +524,34 @@ for s in steps:
             nwith += 1; nslot += sum(len(x) for x in c["slots"]); nhid += c["slotsHidden"]
             if len(c["slots"]) != len(e["targets"]) or not ranges_ok(c["slots"], G[c["goal"]].get("targetTerms") or []):
                 bad.append(f"case slots {c['name']}")
+    # Round 7: how the slots were found. `target` (`cases x` on a variable): the slots before
+    # are the variable's own printed occurrences, and a case has slots only where its goal is
+    # the claim with the variable replaced by the case's value (Lean checked syntactically).
+    sf = e.get("slotsFrom")
+    if sf not in ("motive", "target"): bad.append(f"slotsFrom {sf}")
+    if sf == "target":
+        ntgt += 1
+        tf = [t.get("fvar") for t in e["targets"]]
+        if None in tf: bad.append("target slots without a variable target")
+        if "slots" in e and gb in G:
+            tt = {(t["s"], t["e"]): t for t in G[gb].get("targetTerms") or []}
+            for i, per in enumerate(e["slots"]):
+                for r in per:
+                    t = tt.get((r[0], r[1]))
+                    if not t or t["k"] != "fvar" or t.get("ref") != tf[i]: bad.append("target slot not the variable")
+        for c in e["cases"]:
+            if "goal" not in c or c["goal"] not in G: continue
+            if "slots" in c:
+                tmatch += 1
+                g = G[c["goal"]]; txt = g.get("targetTermsText") or g["type"]
+                for i, per in enumerate(c["slots"]):
+                    v = c["values"][i]["text"]
+                    for r in per:
+                        if txt[r[0]:r[1]] not in (v, f"({v})"): bad.append(f"target case slot text {c['name']}")
+            else: twith += 1
     if bad: eb.append((s["id"], bad[:3]))
 print(f"elim: {nel} steps, {ncase} cases ({nwith} with slots: {nslot} ranges, {nhid} hidden); bad: {eb[:4]}")
+print(f"elim slotsFrom target: {ntgt} steps; cases whose goal is the claim with the value: {tmatch}, withheld: {twith}")
 problems += len(eb)
 
 # 14. Named cases (the chain view's acceptance tests), checked when the file holds them.

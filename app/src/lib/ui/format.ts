@@ -71,7 +71,8 @@ export function binderText(locals: { name: string; type: { text: string } }[]): 
 
 /**
  * Pieces of a text with a break opportunity after each `.` and `_` that sits
- * inside a name, so that long Lean names wrap only there.
+ * inside a name, so that long Lean names wrap only there (a heading's name,
+ * Lean quoted in prose; in a formula, `nameRuns` in Formula.svelte).
  */
 export function breakable(text: string): string[] {
 	return text.split(/(?<=[\p{L}\p{N}'][._])(?=\p{L})/u);

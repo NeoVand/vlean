@@ -283,7 +283,7 @@
 		onclick={(e) => choose(r.sources, e)}
 		onkeydown={(e) => choose(r.sources, e)}
 	>
-		<span data-box="formula" data-groups class={['names', !cls.startsWith('half') && 'inline']}>
+		<span data-box="formula" class={['names', !cls.startsWith('half') && 'inline']}>
 			{#each r.labels.slice(0, 3) as l, i (i)}<span
 					class={[
 						'name',
@@ -641,7 +641,7 @@
 		cursor: help;
 	}
 	/* too wide even shortened: the whole label, broken over lines; its shape grows */
-	/* broken at its spaces, the shallowest first (data-groups), never inside a name */
+	/* broken where its term tree allows, the shallowest first (breaks.ts), never inside a name */
 	.name.broken {
 		max-width: 100%;
 		white-space: normal;
