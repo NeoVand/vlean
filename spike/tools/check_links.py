@@ -297,6 +297,53 @@ print(f"anatomy nodes with prop: {nprop}, isProof/prop disagree: {pbad2}; term s
       f"bad: {dbad}; calc blocks: {ncalc}, relations: {nrel}, bad: {cbad}")
 problems += pbad2 + dbad + cbad
 
+# 15. Data gaps (round 4).
+#  a. Term steps: directFVars are in the step's context; namedFVars among them.
+tsb = 0
+for t in d["termSteps"]:
+    tsb += sum(1 for f in t.get("directFVars", []) if f not in t["ctx"])
+    tsb += sum(1 for f in t.get("namedFVars", []) if f not in t.get("directFVars", []))
+print(f"term steps: direct uses {sum(len(t.get('directFVars', [])) for t in d['termSteps'])}, "
+      f"named {sum(len(t.get('namedFVars', [])) for t in d['termSteps'])}; bad: {tsb}"); problems += tsb
+#  b. Every rule of a `simp_rw` names its constant or hypothesis.
+src = d["source"].encode()
+txt = lambda s: src[s["range"][2]:s["range"][5]].decode() if s.get("range") else ""
+def under(s, kind):
+    p = s.get("parentTacticId")
+    while p is not None:
+        if byid[p]["kind"] == kind: return True
+        p = byid[p].get("parentTacticId")
+    return False
+SIMPRW = "Mathlib.Tactic.tacticSimp_rw___"
+rules = [s for s in steps if s["kind"] == "null" and s["original"] and under(s, SIMPRW)
+         and txt(s).strip() not in ("", "[", "]")]
+srb = [s["id"] for s in rules if not s["namedConstants"] and not s["namedFVars"]]
+print(f"simp_rw rules: {len(rules)}, naming nothing: {len(srb)} {srb[:5]}"); problems += len(srb)
+#  c. `rwa … at h` that closes its goal says which hypothesis did it, a hypothesis of the table.
+RWAAT = "Lean.Parser.Tactic.rwaAt"
+ra = [s for s in steps if s["kind"] == RWAAT and not s.get("discarded")]
+rab = [s["id"] for s in ra if (not s["goalsAfter"]) != ("closedBy" in s)
+       or ("closedBy" in s and s["closedBy"] not in H)]
+print(f"rwa … at h: {len(ra)}, closed by a named hypothesis: {sum('closedBy' in s for s in ra)}; bad: {rab}")
+problems += len(rab)
+#  d. Every axiom a tower reaches has a constants entry (with its docstring when Lean has one).
+C = d["constants"]
+axs = {a for x in d["declarations"] if "tower" in x for a in x["tower"]["all"]["axioms"]}
+axb = sorted(a for a in axs if a not in C)
+print(f"axioms reached: {len(axs)}, with an entry: {len(axs) - len(axb)}, with a doc: "
+      f"{sum(1 for a in axs if C.get(a, {}).get('doc'))}; missing: {axb}"); problems += len(axb)
+#  e. `sorryAx` is reached only by a declaration that has `sorry` itself or uses (transitively,
+#     within this file) one that has.
+decl = {x["name"]: x for x in d["declarations"]}
+def sorry_dep(n, seen):
+    if n in seen or n not in decl: return False
+    seen.add(n); x = decl[n]
+    return bool(x.get("sorry")) or any(sorry_dep(c, seen) for c in x["valueConstants"] + x["typeConstants"])
+sab = [x["name"] for x in d["declarations"] if "tower" in x and "sorryAx" in x["tower"]["all"]["axioms"]
+       and not sorry_dep(x["name"], set())]
+print(f"declarations reaching sorryAx: {sum('tower' in x and 'sorryAx' in x['tower']['all']['axioms'] for x in d['declarations'])}, "
+      f"without a sorry they depend on: {sab}"); problems += len(sab)
+
 # 14. Named cases (the chain view's acceptance tests), checked when the file holds them.
 def anat_props():
     out = {}
@@ -328,6 +375,17 @@ if "Finset.sum_range_id_mul_two" in names:
         "lhs" in s.get("relation", {}) and "rhs" in s["relation"] and "proof" in s for s in cs[0]["steps"])
     ok = ok and [s["proofKind"] for s in cs[0]["steps"]] == ["by", "term", "term", "by"] and "proves" in cs[0]
     named.append(("Gauss: four relations with sides and justifications", ok))
+#  Generalized field notation names the constant it resolves to (data gap 1).
+FIELD = {"pp.not_dvd_one": "Nat.Prime.not_dvd_one"}
+allnamed = {n for t in steps + d["termSteps"] for n in t["namedConstants"]}
+# only the text of the declarations extracted (a gallery file selects some of a Mathlib file)
+seltext = "\n".join(src[x["range"][2]:x["range"][5]].decode() for x in d["declarations"] if x.get("range"))
+for k, v in FIELD.items():
+    if k in seltext: named.append((f"field notation: {k} names {v}", v in allnamed))
+for k in (".trans_le", ".trans_lt"):
+    import re
+    if re.search(r"[A-Za-z0-9_')]" + re.escape(k) + r"\b", seltext):
+        named.append((f"field notation: {k} names some …{k}", any(n.endswith(k) for n in allnamed)))
 for n, ok in named: print(f"named case {'ok' if ok else 'FAILED'}: {n}")
 problems += sum(not ok for _, ok in named)
 

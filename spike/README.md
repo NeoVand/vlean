@@ -109,6 +109,9 @@ refer to it by id. One table entry or array element per line.
                 -- kind: theorem / definition / axiom / opaque / quot / inductive / structure /
                 --   class / constructor / recursor / projection / instance
                 -- module absent: declared in this file
+                -- also an entry for every axiom a declaration's tower reaches
+                --   (tower.all.axioms: propext, Classical.choice, Quot.sound, sorryAx, …),
+                --   with its docstring
   constantNames:[ name ]            -- anatomy `constants` are indices into this list; also
                                     -- holds every namedConstants entry
 
@@ -195,6 +198,8 @@ Skeleton -- the logical shape of a proposition, read off the connectives Lean pr
 Tower (`--tower`) = { all: T, statement: T }   -- statement: theorems' proofs not followed
   T = { total, theorems, definitions, other, axioms: [name], layers,
         areas: [[area, count]], profile: { areas: [area], rows: [[count]] } }
+        axioms: the axioms reached. `sorryAx` is there only when the declaration has `sorry`
+        or depends on one in its file that has (checked)
         -- everything reachable through types and values (statement: theorems' values not
         followed), the declaration itself included (as in tools/Tower.lean); area = first two
         module components (Mathlib.Topology), Init/Std/Lean = "Lean core", declarations of
@@ -229,8 +234,17 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
   namedConstants[] constants the step's own syntax names: identifiers (original syntax, not
                   binders) that the elaborator resolved to a constant according to the info
                   tree: `exact foo`, `apply foo`, `simp [foo, ← bar, ↓baz]`, `rw [← foo]`,
-                  `h.trans` (resolved to `Eq.trans`), a `with | zero =>` alternative (resolved
-                  to `Nat.zero`). Whether or not they end up in the term (`simp only [f_zero]`
+                  `h.trans` (resolved to `Eq.trans`), generalized field notation on any term
+                  (`pp.not_dvd_one` names `Nat.Prime.not_dvd_one`, `(h x).trans_le` names
+                  `LT.lt.trans_le`; the field's own constant, read from the info node of the
+                  field part, not the head of the application), a `with | zero =>` alternative
+                  (resolved to `Nat.zero`). The rules of `rw`, `simp_rw`, `nth_rewrite`, … are
+                  steps of their own and name their own constants. An identifier inside a term
+                  step that is not original syntax counts for the nearest enclosing original
+                  step as well. In a tactic `calc` (`have I : … := by calc …`), the names in
+                  the written relations land on the `calcSteps` step, the names in a term
+                  justification on that justification's term steps (found through `calc`'s
+                  `proof` ids), and the `have` row names none of them. Whether or not they end up in the term (`simp only [f_zero]`
                   may leave no trace when the lemma holds by rfl). Innermost step only: an
                   identifier inside a nested `by` or a structural term step belongs to that
                   step. Names the info tree does not resolve are not listed: anything a tactic
@@ -259,6 +273,12 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
                   and `assumption`'s picks, `this` left implicit. Approximate in one
                   direction: an identifier that names a different, shadowing binder counts
   diff?           index into `diffs`, for nodes whose goal list changed
+  closedBy?       on `rwa … at h` when it closed the goal with the rewritten hypothesis
+                  itself (Lean's `closeUsingFVar`, which leaves no tactic node): that
+                  hypothesis's fvar id (into `hyps`), read off the goal it assigned. Absent
+                  when `rfl` closed it instead (the `rfl` has its own nodes). `rwa` at the
+                  goal closes with `assumption`, which has its own node
+  calc?           on a tactic `calc` (see TermStep.calc)
   isSeqItem       original node whose parent tactic node is tacticSeq1Indented/Bracketed
   isContainer     has a seq item among its descendants
 
@@ -334,6 +354,9 @@ TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffic
   ctx[], ctxOverrides?    local context (fvar ids into `hyps`)
   anatomy                 index; `?_` and `by` holes in the source stay holes
   namedConstants[]        as for tactic steps
+  directFVars[], namedFVars[]
+                          as for tactic steps: the context fvars the step's term mentions
+                          (its anatomy's used fvars), and those written as identifiers in it
   isProof                 its type is a proposition (`{a | a ∉ f a}`, `(a ∈ ·)`: false)
   destructure?            on a `match` step, including the `match` that `let ⟨a, h⟩ := e`,
                           `have ⟨a, h⟩ := e` and `fun ⟨a, h⟩ ↦ …` expand to:
