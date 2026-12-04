@@ -145,5 +145,10 @@ glossary with one line per Lean construct (`intro`, `fun`, `obtain`, `rw`
   of its 5,351 goals hold 544,234 ids but only 954 distinct prefixes, since a
   context only grows. Storing each list as a pointer into a table of prefixes
   would take 8.3 MB down to 0.05 MB; repeated tactic-kind strings are another
-  3 MB. A change of file format, not done yet.
+  3 MB. Measured further in the third round: every lossless re-encoding
+  together takes the file from 33.2 MB to 11.1 MB, but compressed for
+  transfer it is 1.28 MB as it stands and 0.66 MB re-encoded. So the transfer
+  is solved by serving the file compressed, and no change of format is made
+  for now. What remains to measure is the browser's time and memory to parse
+  33 MB, on the day a view is tried on this proof.
 - `run_tac` loops produce steps that the extractor shows as one node.

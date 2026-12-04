@@ -64,6 +64,7 @@ print caches (same output, slower; used to check that caching changes nothing).
 | `tools/dump.py`, `tools/check_links.py` | reading aids, not part of the extraction |
 | `tools/gallery.py` | extracts the welcome-page gallery into `../app/static/data/gallery/` (`index.json` lists it) |
 | `../app/static/data/gallery/*.json` | famous proofs from Mathlib and its Archive, with `--tower` and `--decl` |
+| `../app/static/data/books/mil/` | second shelf: nine sections of Mathematics in Lean, text and solutions files (`tools/gallery.py --mil`; `NOTICE`, `LICENSE`) |
 
 ## JSON schema (brief): `vlean-spike/3`, compact
 
