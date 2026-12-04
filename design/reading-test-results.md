@@ -187,3 +187,40 @@ met only for opening the Lean.
   lines marked, the chosen step's shading ending where the step ends.
 
 14 goes into the round now running. The rest is the round after it.
+
+## A condition the page hides (2026-12-04)
+
+Found while reading the extractor's round 8 against the pages, not by a
+reader.
+
+24. **The page leaves out a condition of the theorem.** Wilson's lemma is
+    stated in Lean as `∀ (p : ℕ) [Fact (Nat.Prime p)], ↑(p - 1)! = -1`.
+    Its page says "for every `p : ℕ` · 1 instance" and then the equation.
+    That `p` is prime is behind "1 instance", in the statement and on the
+    board alike. Fermat's little theorem the same. A newcomer asked "what
+    does the theorem claim?" would answer with a false statement, and the
+    page told them so. The two squares theorem shows it ("if
+    `Fact (Nat.Prime p)`") only because the older data happened to record
+    that one as a premise.
+
+### Decisions
+
+- An instance argument that is a proposition is a condition of the
+  theorem. It is drawn as one: an "if" in the statement, a granted fact on
+  the board, in Lean's text (`Fact (Nat.Prime p)`), with the card of
+  `Fact` one pointing away. It is never counted among "instances".
+- The count stays for instances that give a type its structure
+  (`[PseudoMetricSpace α]`). Those are the setting, not a condition. How
+  the setting should be drawn is its own question, below.
+- Built with the swap to round 8's data, which records every such argument
+  the same way, as Lean prints it.
+
+### An idea to try, not decided
+
+"2 instances" on Vitali's theorem hides that `α` is a metric space with a
+measure. A structure instance is nearly always about one thing: the class
+applied to a variable. So it can be drawn as a tag on that variable in the
+"for every" line, where the reader meets the variable: `α` with the tags
+`PseudoMetricSpace`, `MeasurableSpace`. An instance that ties several
+variables together (`Module R M`) is listed after them. It needs a coded
+trial on Vitali and Sensitivity before it counts.
