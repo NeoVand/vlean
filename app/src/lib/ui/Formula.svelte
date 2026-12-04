@@ -845,6 +845,10 @@
 		column-gap: 0.25em;
 		max-width: 100%;
 	}
+	/* typeset, the colon's own medium space is the gap */
+	.headed.typeset {
+		column-gap: 0;
+	}
 	.headed > :global(.hd) {
 		flex: none;
 		text-indent: 0;

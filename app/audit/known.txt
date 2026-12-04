@@ -1,0 +1,5 @@
+# The measurement's known findings (src/routes/boxes.e2e.ts, the gate): each line
+# is one finding, `face | page | rule | finding #defect`, the defect its number in
+# design/polish.md. The gate fails on a finding not listed here and on a listed one
+# no longer found, so this list only shrinks. The reader is finished when it is
+# empty. For this machine's Chromium only (the other engines' findings are not here).

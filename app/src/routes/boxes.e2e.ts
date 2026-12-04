@@ -1,8 +1,13 @@
 /**
  * The box system, pinned (design/polish.md, "Tests that pin it"): the audit's
  * measurement on the audit's pages, in both themes, with the Typeset lens off
- * and on, at 1440 and 390 px, fails on any violation of the rules. The kinds'
- * numbers (audit/kinds.ts) must be the design note's table.
+ * and on, at 1440 and 390 px. The kinds' numbers (audit/kinds.ts) must be the
+ * design note's table.
+ *
+ * The measurement is a gate (polish.md, after defect 69): it fails on any
+ * finding that is not in the list of known ones (audit/known.txt), and on any
+ * known one that is no longer found, so the list can only shrink. The list is
+ * this machine's Chromium's.
  */
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
@@ -63,6 +68,22 @@ test('the kinds are the design note’s table', () => {
 	expect(num(fill, /Radius (\d+)/)).toBe(KINDS.row.radius);
 });
 
+/** A face as the known list names it: `light plain 390`, `dark typeset 1440`. */
+const faceKey = (f: Face) => `${f.theme} ${f.typeset ? 'typeset' : 'plain'} ${f.width}`;
+
+/**
+ * The known findings: `face | page | rule | finding #defect`, one per line, as
+ * many lines as times found; `#` lines and empty lines are comments.
+ */
+const KNOWN = readFileSync(new URL('../../audit/known.txt', import.meta.url), 'utf8')
+	.split('\n')
+	.filter((l) => l.trim() && !l.startsWith('#'))
+	.map((l) => {
+		const [face, page, rule, ...rest] = l.split(' | ');
+		const finding = rest.join(' | ').replace(/\s+#\d+\s*$/u, '');
+		return { face, finding: `${page} | ${rule} | ${finding}` };
+	});
+
 const FACES: Face[] = [];
 for (const theme of ['light', 'dark'] as const)
 	for (const typeset of [false, true])
@@ -85,7 +106,17 @@ for (const face of FACES) {
 			for (const v of check(m)) found.push({ ...v, page: p.name });
 			await ctx.close();
 		}
-		const said = found.map((v) => `${v.page}: ${v.rule}: ${v.sig} "${v.text}" (${v.detail})`);
-		expect(said).toEqual([]);
+		const said = found.map((v) => `${v.page} | ${v.rule} | ${v.sig} "${v.text}"`);
+		const known = KNOWN.filter((k) => k.face === faceKey(face)).map((k) => k.finding);
+		// as many times as each is found: the same finding on two lines is two
+		const left = [...known];
+		const unexpected = said.filter((f) => {
+			const i = left.indexOf(f);
+			if (i < 0) return true;
+			left.splice(i, 1);
+			return false;
+		});
+		expect(unexpected, 'findings not in audit/known.txt').toEqual([]);
+		expect(left, 'known findings no longer found: take them out of audit/known.txt').toEqual([]);
 	});
 }
