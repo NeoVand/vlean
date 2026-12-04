@@ -1,7 +1,9 @@
 [
  {
   "slug": "cantor",
-  "title": "Cantor's theorem",
+  "title": "Cantor’s Theorem",
+  "titleSource": "100",
+  "hundred": 63,
   "names": [
    "Function.cantor_surjective"
   ],
@@ -18,9 +20,9 @@
   "tower": {
    "Function.cantor_surjective": {
     "all": {
-     "total": 30,
+     "total": 29,
      "theorems": 8,
-     "definitions": 9,
+     "definitions": 8,
      "other": 13,
      "layers": 6,
      "axioms": []
@@ -36,13 +38,15 @@
    }
   },
   "errors": 0,
-  "seconds": 5.1,
-  "bytes": 73323,
+  "seconds": 5.2,
+  "bytes": 78639,
   "note": ""
  },
  {
   "slug": "infinitely-many-primes",
-  "title": "Infinitely many primes",
+  "title": "The Infinitude of Primes",
+  "titleSource": "100",
+  "hundred": 11,
   "names": [
    "Nat.exists_infinite_primes"
   ],
@@ -59,11 +63,11 @@
   "tower": {
    "Nat.exists_infinite_primes": {
     "all": {
-     "total": 3175,
-     "theorems": 1586,
-     "definitions": 1177,
+     "total": 2439,
+     "theorems": 1319,
+     "definitions": 708,
      "other": 409,
-     "layers": 74,
+     "layers": 66,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -71,23 +75,25 @@
      ]
     },
     "statement": {
-     "total": 123,
-     "theorems": 7,
-     "definitions": 62,
+     "total": 112,
+     "theorems": 6,
+     "definitions": 52,
      "other": 54,
-     "layers": 17,
+     "layers": 15,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 4.2,
-  "bytes": 38224,
+  "seconds": 4.1,
+  "bytes": 45672,
   "note": ""
  },
  {
   "slug": "sqrt-two-irrational",
-  "title": "The square root of 2 is irrational",
+  "title": "The Irrationality of the Square Root of 2",
+  "titleSource": "100",
+  "hundred": 1,
   "names": [
    "irrational_sqrt_two",
    "Nat.Prime.irrational_sqrt",
@@ -107,11 +113,11 @@
   "tower": {
    "irrational_sqrt_ratCast_iff_of_nonneg": {
     "all": {
-     "total": 10972,
-     "theorems": 6893,
-     "definitions": 3091,
+     "total": 7882,
+     "theorems": 4822,
+     "definitions": 2072,
      "other": 985,
-     "layers": 129,
+     "layers": 113,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -119,11 +125,11 @@
      ]
     },
     "statement": {
-     "total": 1188,
-     "theorems": 343,
-     "definitions": 589,
+     "total": 901,
+     "theorems": 135,
+     "definitions": 510,
      "other": 255,
-     "layers": 64,
+     "layers": 50,
      "axioms": [
       "Classical.choice"
      ]
@@ -131,11 +137,11 @@
    },
    "irrational_sqrt_natCast_iff": {
     "all": {
-     "total": 10992,
-     "theorems": 6913,
-     "definitions": 3091,
+     "total": 7897,
+     "theorems": 4837,
+     "definitions": 2072,
      "other": 985,
-     "layers": 130,
+     "layers": 114,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -143,11 +149,11 @@
      ]
     },
     "statement": {
-     "total": 1189,
-     "theorems": 343,
-     "definitions": 590,
+     "total": 902,
+     "theorems": 135,
+     "definitions": 511,
      "other": 255,
-     "layers": 64,
+     "layers": 50,
      "axioms": [
       "Classical.choice"
      ]
@@ -155,11 +161,11 @@
    },
    "Nat.Prime.irrational_sqrt": {
     "all": {
-     "total": 11022,
-     "theorems": 6934,
-     "definitions": 3098,
+     "total": 7918,
+     "theorems": 4852,
+     "definitions": 2076,
      "other": 987,
-     "layers": 131,
+     "layers": 115,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -167,11 +173,11 @@
      ]
     },
     "statement": {
-     "total": 1198,
-     "theorems": 349,
-     "definitions": 592,
+     "total": 910,
+     "theorems": 140,
+     "definitions": 513,
      "other": 256,
-     "layers": 64,
+     "layers": 50,
      "axioms": [
       "Classical.choice"
      ]
@@ -179,11 +185,11 @@
    },
    "irrational_sqrt_two": {
     "all": {
-     "total": 11079,
-     "theorems": 6974,
-     "definitions": 3113,
+     "total": 7960,
+     "theorems": 4885,
+     "definitions": 2083,
      "other": 989,
-     "layers": 132,
+     "layers": 116,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -191,11 +197,11 @@
      ]
     },
     "statement": {
-     "total": 1193,
-     "theorems": 345,
-     "definitions": 590,
+     "total": 906,
+     "theorems": 137,
+     "definitions": 511,
      "other": 257,
-     "layers": 64,
+     "layers": 50,
      "axioms": [
       "Classical.choice"
      ]
@@ -203,34 +209,37 @@
    }
   },
   "errors": 0,
-  "seconds": 7.9,
-  "bytes": 158300,
+  "seconds": 8.0,
+  "bytes": 214221,
   "note": "irrational_sqrt_two is one line (simpa using Nat.prime_two.irrational_sqrt), which is one line (irrational_sqrt_natCast_iff.mpr ...), which rewrites to irrational_sqrt_ratCast_iff_of_nonneg: the chain down to the first real proof is included"
  },
  {
   "slug": "gauss-sum",
-  "title": "Sum of the first n numbers",
+  "title": "Sum of an arithmetic series",
+  "titleSource": "100",
+  "hundred": 68,
   "names": [
+   "Finset.sum_range_id",
    "Finset.sum_range_id_mul_two"
   ],
   "file": "Mathlib/Algebra/BigOperators/Intervals.lean",
   "lineRange": [
    174,
-   182
+   186
   ],
-  "seqItems": 2,
-  "tacticNodes": 61,
-  "termSteps": 33,
+  "seqItems": 3,
+  "tacticNodes": 91,
+  "termSteps": 36,
   "maxHyps": 2,
   "longestGoalChars": 73,
   "tower": {
    "Finset.sum_range_id_mul_two": {
     "all": {
-     "total": 3355,
-     "theorems": 1702,
-     "definitions": 1229,
+     "total": 2556,
+     "theorems": 1400,
+     "definitions": 732,
      "other": 421,
-     "layers": 67,
+     "layers": 59,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -238,23 +247,47 @@
      ]
     },
     "statement": {
-     "total": 181,
-     "theorems": 16,
-     "definitions": 96,
+     "total": 161,
+     "theorems": 12,
+     "definitions": 80,
      "other": 69,
-     "layers": 14,
+     "layers": 13,
+     "axioms": []
+    }
+   },
+   "Finset.sum_range_id": {
+    "all": {
+     "total": 2559,
+     "theorems": 1403,
+     "definitions": 732,
+     "other": 421,
+     "layers": 60,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 210,
+     "theorems": 16,
+     "definitions": 102,
+     "other": 92,
+     "layers": 13,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 6.3,
-  "bytes": 149894,
-  "note": ""
+  "seconds": 6.4,
+  "bytes": 219095,
+  "note": "Finset.sum_range_id (the 100-theorems entry) is one line from sum_range_id_mul_two, included"
  },
  {
   "slug": "schroeder-bernstein",
-  "title": "Schröder–Bernstein",
+  "title": "Schroeder-Bernstein Theorem",
+  "titleSource": "100",
+  "hundred": 25,
   "names": [
    "Function.Embedding.schroeder_bernstein",
    "Function.Embedding.schroeder_bernstein_of_rel"
@@ -272,11 +305,11 @@
   "tower": {
    "Function.Embedding.schroeder_bernstein_of_rel": {
     "all": {
-     "total": 1559,
-     "theorems": 667,
-     "definitions": 613,
+     "total": 1242,
+     "theorems": 528,
+     "definitions": 435,
      "other": 276,
-     "layers": 61,
+     "layers": 50,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -294,11 +327,11 @@
    },
    "Function.Embedding.schroeder_bernstein": {
     "all": {
-     "total": 1561,
-     "theorems": 669,
-     "definitions": 613,
+     "total": 1244,
+     "theorems": 530,
+     "definitions": 435,
      "other": 276,
-     "layers": 62,
+     "layers": 51,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -316,13 +349,14 @@
    }
   },
   "errors": 0,
-  "seconds": 6.4,
-  "bytes": 636227,
+  "seconds": 6.8,
+  "bytes": 709279,
   "note": "schroeder_bernstein is a two-line appeal to schroeder_bernstein_of_rel, included"
  },
  {
   "slug": "fermat-little",
-  "title": "Fermat's little theorem",
+  "title": "Finite fields",
+  "titleSource": "moduleDoc",
   "names": [
    "ZMod.pow_card_sub_one_eq_one",
    "FiniteField.pow_card_sub_one_eq_one"
@@ -340,11 +374,11 @@
   "tower": {
    "FiniteField.pow_card_sub_one_eq_one": {
     "all": {
-     "total": 6829,
-     "theorems": 3872,
-     "definitions": 2223,
+     "total": 4980,
+     "theorems": 2779,
+     "definitions": 1467,
      "other": 731,
-     "layers": 98,
+     "layers": 83,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -352,21 +386,21 @@
      ]
     },
     "statement": {
-     "total": 204,
-     "theorems": 18,
-     "definitions": 106,
+     "total": 187,
+     "theorems": 14,
+     "definitions": 93,
      "other": 80,
-     "layers": 15,
+     "layers": 14,
      "axioms": []
     }
    },
    "ZMod.pow_card_sub_one_eq_one": {
     "all": {
-     "total": 8557,
-     "theorems": 4893,
-     "definitions": 2777,
+     "total": 6213,
+     "theorems": 3489,
+     "definitions": 1837,
      "other": 884,
-     "layers": 99,
+     "layers": 84,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -374,23 +408,25 @@
      ]
     },
     "statement": {
-     "total": 762,
-     "theorems": 205,
-     "definitions": 364,
+     "total": 578,
+     "theorems": 84,
+     "definitions": 301,
      "other": 193,
-     "layers": 35,
+     "layers": 27,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 11.5,
-  "bytes": 175974,
+  "seconds": 12.2,
+  "bytes": 209287,
   "note": "the ZMod version is a two-line appeal to FiniteField.pow_card_sub_one_eq_one, included"
  },
  {
   "slug": "wilson",
-  "title": "Wilson's theorem",
+  "title": "Wilson’s Lemma",
+  "titleSource": "100",
+  "hundred": 51,
   "names": [
    "ZMod.wilsons_lemma"
   ],
@@ -407,11 +443,11 @@
   "tower": {
    "ZMod.wilsons_lemma": {
     "all": {
-     "total": 6996,
-     "theorems": 3963,
-     "definitions": 2260,
+     "total": 5196,
+     "theorems": 2995,
+     "definitions": 1428,
      "other": 770,
-     "layers": 80,
+     "layers": 71,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -419,23 +455,25 @@
      ]
     },
     "statement": {
-     "total": 784,
-     "theorems": 213,
-     "definitions": 372,
+     "total": 597,
+     "theorems": 89,
+     "definitions": 309,
      "other": 199,
-     "layers": 35,
+     "layers": 27,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 6.9,
-  "bytes": 369257,
+  "seconds": 7.6,
+  "bytes": 434773,
   "note": ""
  },
  {
   "slug": "two-squares",
-  "title": "Sum of two squares",
+  "title": "All Primes (1 mod 4) Equal the Sum of Two Squares",
+  "titleSource": "100",
+  "hundred": 20,
   "names": [
    "Nat.Prime.sq_add_sq"
   ],
@@ -452,11 +490,11 @@
   "tower": {
    "Nat.Prime.sq_add_sq": {
     "all": {
-     "total": 18351,
-     "theorems": 12260,
-     "definitions": 4843,
+     "total": 12614,
+     "theorems": 8064,
+     "definitions": 3302,
      "other": 1245,
-     "layers": 136,
+     "layers": 116,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -464,23 +502,24 @@
      ]
     },
     "statement": {
-     "total": 194,
-     "theorems": 12,
-     "definitions": 103,
+     "total": 173,
+     "theorems": 10,
+     "definitions": 84,
      "other": 79,
-     "layers": 17,
+     "layers": 15,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 7.7,
-  "bytes": 55281,
+  "seconds": 8.0,
+  "bytes": 80686,
   "note": "a two-line appeal to GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible, which is in another file: see two-squares-gaussian"
  },
  {
   "slug": "two-squares-gaussian",
-  "title": "Sum of two squares (the Gaussian-integer lemma)",
+  "title": "Gaussian integers",
+  "titleSource": "moduleDoc",
   "names": [
    "GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible"
   ],
@@ -497,11 +536,11 @@
   "tower": {
    "GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible": {
     "all": {
-     "total": 4091,
-     "theorems": 2149,
-     "definitions": 1400,
+     "total": 3179,
+     "theorems": 1745,
+     "definitions": 892,
      "other": 539,
-     "layers": 78,
+     "layers": 70,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -509,23 +548,25 @@
      ]
     },
     "statement": {
-     "total": 300,
-     "theorems": 48,
-     "definitions": 152,
+     "total": 231,
+     "theorems": 7,
+     "definitions": 124,
      "other": 100,
-     "layers": 21,
+     "layers": 17,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 7.0,
-  "bytes": 184101,
+  "seconds": 7.3,
+  "bytes": 227692,
   "note": "the lemma behind two-squares"
  },
  {
   "slug": "four-squares",
-  "title": "Lagrange's four squares",
+  "title": "Four Squares Theorem",
+  "titleSource": "100",
+  "hundred": 19,
   "names": [
    "Nat.sum_four_squares",
    "Nat.Prime.sum_four_squares"
@@ -543,11 +584,11 @@
   "tower": {
    "Nat.Prime.sum_four_squares": {
     "all": {
-     "total": 12886,
-     "theorems": 8206,
-     "definitions": 3636,
+     "total": 9162,
+     "theorems": 5701,
+     "definitions": 2417,
      "other": 1041,
-     "layers": 126,
+     "layers": 107,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -555,21 +596,21 @@
      ]
     },
     "statement": {
-     "total": 118,
-     "theorems": 7,
-     "definitions": 61,
+     "total": 107,
+     "theorems": 6,
+     "definitions": 51,
      "other": 50,
-     "layers": 17,
+     "layers": 15,
      "axioms": []
     }
    },
    "Nat.sum_four_squares": {
     "all": {
-     "total": 13205,
-     "theorems": 8461,
-     "definitions": 3691,
+     "total": 9385,
+     "theorems": 5892,
+     "definitions": 2440,
      "other": 1050,
-     "layers": 127,
+     "layers": 108,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -577,23 +618,25 @@
      ]
     },
     "statement": {
-     "total": 116,
-     "theorems": 7,
-     "definitions": 60,
+     "total": 105,
+     "theorems": 6,
+     "definitions": 50,
      "other": 49,
-     "layers": 16,
+     "layers": 14,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 14.4,
-  "bytes": 1268998,
+  "seconds": 17.1,
+  "bytes": 1453014,
   "note": "the prime case Nat.Prime.sum_four_squares carries the work, included"
  },
  {
   "slug": "bertrand",
-  "title": "Bertrand's postulate",
+  "title": "Bertrand’s Postulate",
+  "titleSource": "100",
+  "hundred": 98,
   "names": [
    "Bertrand.real_main_inequality",
    "bertrand_main_inequality",
@@ -617,11 +660,11 @@
   "tower": {
    "Bertrand.real_main_inequality": {
     "all": {
-     "total": 30480,
-     "theorems": 22056,
-     "definitions": 6748,
+     "total": 20862,
+     "theorems": 14660,
+     "definitions": 4526,
      "other": 1673,
-     "layers": 213,
+     "layers": 183,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -629,11 +672,11 @@
      ]
     },
     "statement": {
-     "total": 1647,
-     "theorems": 528,
-     "definitions": 793,
+     "total": 1235,
+     "theorems": 204,
+     "definitions": 705,
      "other": 325,
-     "layers": 81,
+     "layers": 67,
      "axioms": [
       "Classical.choice"
      ]
@@ -641,11 +684,11 @@
    },
    "bertrand_main_inequality": {
     "all": {
-     "total": 30489,
-     "theorems": 22065,
-     "definitions": 6748,
+     "total": 20870,
+     "theorems": 14668,
+     "definitions": 4526,
      "other": 1673,
-     "layers": 214,
+     "layers": 184,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -653,21 +696,21 @@
      ]
     },
     "statement": {
-     "total": 215,
-     "theorems": 17,
-     "definitions": 118,
+     "total": 187,
+     "theorems": 10,
+     "definitions": 97,
      "other": 80,
-     "layers": 18,
+     "layers": 15,
      "axioms": []
     }
    },
    "centralBinom_factorization_small": {
     "all": {
-     "total": 7065,
-     "theorems": 4153,
-     "definitions": 2180,
+     "total": 5325,
+     "theorems": 3248,
+     "definitions": 1345,
      "other": 729,
-     "layers": 102,
+     "layers": 88,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -675,11 +718,11 @@
      ]
     },
     "statement": {
-     "total": 568,
-     "theorems": 87,
-     "definitions": 314,
+     "total": 465,
+     "theorems": 33,
+     "definitions": 265,
      "other": 166,
-     "layers": 26,
+     "layers": 19,
      "axioms": [
       "Classical.choice"
      ]
@@ -687,11 +730,11 @@
    },
    "centralBinom_le_of_no_bertrand_prime": {
     "all": {
-     "total": 7972,
-     "theorems": 4825,
-     "definitions": 2357,
+     "total": 5995,
+     "theorems": 3741,
+     "definitions": 1464,
      "other": 787,
-     "layers": 103,
+     "layers": 89,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -699,21 +742,21 @@
      ]
     },
     "statement": {
-     "total": 221,
-     "theorems": 17,
-     "definitions": 123,
+     "total": 191,
+     "theorems": 10,
+     "definitions": 100,
      "other": 81,
-     "layers": 18,
+     "layers": 15,
      "axioms": []
     }
    },
    "Nat.exists_prime_lt_and_le_two_mul_eventually": {
     "all": {
-     "total": 31232,
-     "theorems": 22680,
-     "definitions": 6872,
+     "total": 21380,
+     "theorems": 15111,
+     "definitions": 4589,
      "other": 1677,
-     "layers": 215,
+     "layers": 185,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -721,21 +764,21 @@
      ]
     },
     "statement": {
-     "total": 128,
-     "theorems": 7,
-     "definitions": 65,
+     "total": 117,
+     "theorems": 6,
+     "definitions": 55,
      "other": 56,
-     "layers": 17,
+     "layers": 15,
      "axioms": []
     }
    },
    "Nat.exists_prime_lt_and_le_two_mul_succ": {
     "all": {
-     "total": 2745,
-     "theorems": 1288,
-     "definitions": 1104,
+     "total": 2100,
+     "theorems": 1082,
+     "definitions": 665,
      "other": 350,
-     "layers": 68,
+     "layers": 60,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -743,21 +786,21 @@
      ]
     },
     "statement": {
-     "total": 128,
-     "theorems": 7,
-     "definitions": 65,
+     "total": 117,
+     "theorems": 6,
+     "definitions": 55,
      "other": 56,
-     "layers": 17,
+     "layers": 15,
      "axioms": []
     }
    },
    "Nat.exists_prime_lt_and_le_two_mul": {
     "all": {
-     "total": 31283,
-     "theorems": 22724,
-     "definitions": 6879,
+     "total": 21413,
+     "theorems": 15143,
+     "definitions": 4590,
      "other": 1677,
-     "layers": 216,
+     "layers": 186,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -765,21 +808,21 @@
      ]
     },
     "statement": {
-     "total": 131,
-     "theorems": 7,
-     "definitions": 67,
+     "total": 120,
+     "theorems": 6,
+     "definitions": 57,
      "other": 57,
-     "layers": 17,
+     "layers": 15,
      "axioms": []
     }
    },
    "Nat.bertrand": {
     "all": {
-     "total": 31284,
-     "theorems": 22725,
-     "definitions": 6879,
+     "total": 21414,
+     "theorems": 15144,
+     "definitions": 4590,
      "other": 1677,
-     "layers": 217,
+     "layers": 187,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -787,23 +830,25 @@
      ]
     },
     "statement": {
-     "total": 131,
-     "theorems": 7,
-     "definitions": 67,
+     "total": 120,
+     "theorems": 6,
+     "definitions": 57,
      "other": 57,
-     "layers": 17,
+     "layers": 15,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 14.3,
-  "bytes": 2263507,
+  "seconds": 16.2,
+  "bytes": 2564435,
   "note": "whole file: Nat.exists_prime_lt_and_le_two_mul and the other results of the file"
  },
  {
   "slug": "konigsberg",
-  "title": "The bridges of Königsberg",
+  "title": "Königsberg Bridges Problem",
+  "titleSource": "100",
+  "hundred": 54,
   "names": [
    "Konigsberg.Verts",
    "Konigsberg.Verts.rec",
@@ -1079,29 +1124,29 @@
    },
    "Konigsberg.instDecidableEqVerts": {
     "all": {
-     "total": 82,
-     "theorems": 8,
-     "definitions": 42,
+     "total": 68,
+     "theorems": 5,
+     "definitions": 31,
      "other": 32,
-     "layers": 14,
+     "layers": 11,
      "axioms": []
     },
     "statement": {
-     "total": 56,
-     "theorems": 4,
-     "definitions": 23,
+     "total": 50,
+     "theorems": 1,
+     "definitions": 20,
      "other": 29,
-     "layers": 11,
+     "layers": 10,
      "axioms": []
     }
    },
    "Konigsberg.instFintypeVerts": {
     "all": {
-     "total": 1970,
-     "theorems": 959,
-     "definitions": 766,
+     "total": 1444,
+     "theorems": 791,
+     "definitions": 408,
      "other": 242,
-     "layers": 58,
+     "layers": 51,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1109,11 +1154,11 @@
      ]
     },
     "statement": {
-     "total": 66,
-     "theorems": 6,
+     "total": 62,
+     "theorems": 2,
      "definitions": 24,
      "other": 36,
-     "layers": 11,
+     "layers": 10,
      "axioms": []
     }
    },
@@ -1137,30 +1182,184 @@
    },
    "Konigsberg.adj": {
     "all": {
-     "total": 211,
-     "theorems": 55,
-     "definitions": 94,
+     "total": 171,
+     "theorems": 44,
+     "definitions": 65,
      "other": 61,
-     "layers": 17,
+     "layers": 13,
      "axioms": [
       "propext"
      ]
     },
     "statement": {
-     "total": 101,
-     "theorems": 8,
-     "definitions": 50,
+     "total": 86,
+     "theorems": 1,
+     "definitions": 42,
      "other": 43,
-     "layers": 13,
+     "layers": 11,
      "axioms": []
     }
    },
    "Konigsberg.graph": {
     "all": {
-     "total": 2067,
-     "theorems": 1005,
-     "definitions": 810,
+     "total": 1500,
+     "theorems": 810,
+     "definitions": 438,
      "other": 249,
+     "layers": 53,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 116,
+     "theorems": 1,
+     "definitions": 55,
+     "other": 60,
+     "layers": 12,
+     "axioms": []
+    }
+   },
+   "Konigsberg.graph_adj": {
+    "all": {
+     "total": 1502,
+     "theorems": 811,
+     "definitions": 439,
+     "other": 249,
+     "layers": 54,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 118,
+     "theorems": 2,
+     "definitions": 56,
+     "other": 60,
+     "layers": 13,
+     "axioms": []
+    }
+   },
+   "Konigsberg.instDecidableRelVertsAdjGraph": {
+    "all": {
+     "total": 1503,
+     "theorems": 810,
+     "definitions": 441,
+     "other": 249,
+     "layers": 54,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 119,
+     "theorems": 1,
+     "definitions": 58,
+     "other": 60,
+     "layers": 13,
+     "axioms": []
+    }
+   },
+   "Konigsberg.degree": {
+    "all": {
+     "total": 24,
+     "theorems": 0,
+     "definitions": 6,
+     "other": 18,
+     "layers": 5,
+     "axioms": []
+    },
+    "statement": {
+     "total": 24,
+     "theorems": 0,
+     "definitions": 6,
+     "other": 18,
+     "layers": 5,
+     "axioms": []
+    }
+   },
+   "Konigsberg.degree_eq_degree": {
+    "all": {
+     "total": 1603,
+     "theorems": 869,
+     "definitions": 467,
+     "other": 264,
+     "layers": 55,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 223,
+     "theorems": 12,
+     "definitions": 119,
+     "other": 91,
+     "layers": 14,
+     "axioms": [
+      "Quot.sound"
+     ]
+    }
+   },
+   "Konigsberg.not_even_degree_iff": {
+    "all": {
+     "total": 1061,
+     "theorems": 463,
+     "definitions": 377,
+     "other": 218,
+     "layers": 48,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 51,
+     "theorems": 1,
+     "definitions": 18,
+     "other": 32,
+     "layers": 9,
+     "axioms": []
+    }
+   },
+   "Konigsberg.setOfPred_odd_degree_eq": {
+    "all": {
+     "total": 2865,
+     "theorems": 1514,
+     "definitions": 888,
+     "other": 460,
+     "layers": 62,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 432,
+     "theorems": 51,
+     "definitions": 215,
+     "other": 165,
+     "layers": 18,
+     "axioms": [
+      "Quot.sound"
+     ]
+    }
+   },
+   "Konigsberg.setOf_odd_degree_eq": {
+    "all": {
+     "total": 2866,
+     "theorems": 1515,
+     "definitions": 888,
+     "other": 460,
      "layers": 63,
      "axioms": [
       "Classical.choice",
@@ -1169,42 +1368,22 @@
      ]
     },
     "statement": {
-     "total": 137,
-     "theorems": 10,
-     "definitions": 67,
-     "other": 60,
-     "layers": 15,
-     "axioms": []
-    }
-   },
-   "Konigsberg.graph_adj": {
-    "all": {
-     "total": 2069,
-     "theorems": 1006,
-     "definitions": 811,
-     "other": 249,
-     "layers": 64,
+     "total": 432,
+     "theorems": 51,
+     "definitions": 215,
+     "other": 165,
+     "layers": 18,
      "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
+      "Quot.sound"
      ]
-    },
-    "statement": {
-     "total": 139,
-     "theorems": 11,
-     "definitions": 68,
-     "other": 60,
-     "layers": 16,
-     "axioms": []
     }
    },
-   "Konigsberg.instDecidableRelVertsAdjGraph": {
+   "Konigsberg.not_isEulerian": {
     "all": {
-     "total": 2071,
-     "theorems": 1005,
-     "definitions": 814,
-     "other": 249,
+     "total": 3667,
+     "theorems": 1990,
+     "definitions": 1123,
+     "other": 551,
      "layers": 65,
      "axioms": [
       "Classical.choice",
@@ -1213,145 +1392,11 @@
      ]
     },
     "statement": {
-     "total": 141,
-     "theorems": 10,
-     "definitions": 71,
-     "other": 60,
-     "layers": 17,
-     "axioms": []
-    }
-   },
-   "Konigsberg.degree": {
-    "all": {
-     "total": 25,
-     "theorems": 0,
-     "definitions": 7,
-     "other": 18,
-     "layers": 6,
-     "axioms": []
-    },
-    "statement": {
-     "total": 25,
-     "theorems": 0,
-     "definitions": 7,
-     "other": 18,
-     "layers": 6,
-     "axioms": []
-    }
-   },
-   "Konigsberg.degree_eq_degree": {
-    "all": {
-     "total": 2211,
-     "theorems": 1091,
-     "definitions": 853,
-     "other": 264,
-     "layers": 66,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 270,
-     "theorems": 36,
-     "definitions": 142,
-     "other": 91,
-     "layers": 18,
-     "axioms": [
-      "Quot.sound"
-     ]
-    }
-   },
-   "Konigsberg.not_even_degree_iff": {
-    "all": {
-     "total": 1386,
-     "theorems": 539,
-     "definitions": 626,
-     "other": 218,
-     "layers": 56,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 54,
-     "theorems": 1,
-     "definitions": 21,
-     "other": 32,
-     "layers": 9,
-     "axioms": []
-    }
-   },
-   "Konigsberg.setOfPred_odd_degree_eq": {
-    "all": {
-     "total": 3850,
-     "theorems": 1925,
-     "definitions": 1462,
-     "other": 460,
-     "layers": 72,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 504,
-     "theorems": 91,
-     "definitions": 247,
-     "other": 165,
-     "layers": 22,
-     "axioms": [
-      "Quot.sound"
-     ]
-    }
-   },
-   "Konigsberg.setOf_odd_degree_eq": {
-    "all": {
-     "total": 3851,
-     "theorems": 1926,
-     "definitions": 1462,
-     "other": 460,
-     "layers": 73,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 504,
-     "theorems": 91,
-     "definitions": 247,
-     "other": 165,
-     "layers": 22,
-     "axioms": [
-      "Quot.sound"
-     ]
-    }
-   },
-   "Konigsberg.not_isEulerian": {
-    "all": {
-     "total": 4937,
-     "theorems": 2609,
-     "definitions": 1774,
-     "other": 551,
-     "layers": 76,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 482,
-     "theorems": 91,
-     "definitions": 231,
+     "total": 389,
+     "theorems": 24,
+     "definitions": 205,
      "other": 159,
-     "layers": 21,
+     "layers": 16,
      "axioms": [
       "Quot.sound"
      ]
@@ -1359,13 +1404,15 @@
    }
   },
   "errors": 0,
-  "seconds": 6.9,
-  "bytes": 520214,
+  "seconds": 7.0,
+  "bytes": 606815,
   "note": "whole file"
  },
  {
   "slug": "birthday",
-  "title": "The birthday problem",
+  "title": "The Birthday Problem",
+  "titleSource": "100",
+  "hundred": 93,
   "names": [
    "Theorems100.birthday",
    "Theorems100.measureSpace",
@@ -1385,11 +1432,11 @@
   "tower": {
    "Theorems100.birthday": {
     "all": {
-     "total": 5053,
-     "theorems": 2792,
-     "definitions": 1756,
+     "total": 3705,
+     "theorems": 2138,
+     "definitions": 1062,
      "other": 502,
-     "layers": 77,
+     "layers": 68,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1397,11 +1444,11 @@
      ]
     },
     "statement": {
-     "total": 436,
-     "theorems": 77,
-     "definitions": 231,
+     "total": 356,
+     "theorems": 34,
+     "definitions": 194,
      "other": 126,
-     "layers": 24,
+     "layers": 20,
      "axioms": [
       "Classical.choice",
       "Quot.sound"
@@ -1410,11 +1457,11 @@
    },
    "Theorems100.measureSpace": {
     "all": {
-     "total": 17064,
-     "theorems": 11423,
-     "definitions": 4377,
+     "total": 11952,
+     "theorems": 7783,
+     "definitions": 2905,
      "other": 1261,
-     "layers": 192,
+     "layers": 159,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1422,11 +1469,11 @@
      ]
     },
     "statement": {
-     "total": 2187,
-     "theorems": 767,
-     "definitions": 1002,
+     "total": 1538,
+     "theorems": 237,
+     "definitions": 883,
      "other": 417,
-     "layers": 90,
+     "layers": 63,
      "axioms": [
       "Classical.choice"
      ]
@@ -1434,11 +1481,11 @@
    },
    "Theorems100.Fin.measure_apply": {
     "all": {
-     "total": 17214,
-     "theorems": 11546,
-     "definitions": 4402,
+     "total": 12056,
+     "theorems": 7865,
+     "definitions": 2925,
      "other": 1263,
-     "layers": 194,
+     "layers": 161,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1446,11 +1493,11 @@
      ]
     },
     "statement": {
-     "total": 2292,
-     "theorems": 804,
-     "definitions": 1058,
+     "total": 1619,
+     "theorems": 257,
+     "definitions": 932,
      "other": 428,
-     "layers": 91,
+     "layers": 64,
      "axioms": [
       "Classical.choice",
       "Quot.sound"
@@ -1459,11 +1506,11 @@
    },
    "Theorems100.birthday_measure": {
     "all": {
-     "total": 17438,
-     "theorems": 11701,
-     "definitions": 4467,
+     "total": 12196,
+     "theorems": 7959,
+     "definitions": 2967,
      "other": 1267,
-     "layers": 195,
+     "layers": 162,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1471,11 +1518,11 @@
      ]
     },
     "statement": {
-     "total": 2208,
-     "theorems": 776,
-     "definitions": 1010,
+     "total": 1554,
+     "theorems": 242,
+     "definitions": 890,
      "other": 421,
-     "layers": 91,
+     "layers": 64,
      "axioms": [
       "Classical.choice"
      ]
@@ -1483,13 +1530,14 @@
    }
   },
   "errors": 0,
-  "seconds": 8.5,
-  "bytes": 439707,
+  "seconds": 9.1,
+  "bytes": 544486,
   "note": "whole file"
  },
  {
   "slug": "imo-1988-q6",
-  "title": "IMO 1988 question 6",
+  "title": "IMO 1988 Q6 and constant descent Vieta jumping",
+  "titleSource": "moduleDoc",
   "names": [
    "Imo1988Q6.constant_descent_vieta_jumping",
    "imo1988_q6"
@@ -1507,11 +1555,11 @@
   "tower": {
    "Imo1988Q6.constant_descent_vieta_jumping": {
     "all": {
-     "total": 2211,
-     "theorems": 975,
-     "definitions": 825,
+     "total": 1775,
+     "theorems": 793,
+     "definitions": 571,
      "other": 408,
-     "layers": 57,
+     "layers": 48,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1519,21 +1567,21 @@
      ]
     },
     "statement": {
-     "total": 98,
+     "total": 89,
      "theorems": 1,
-     "definitions": 57,
+     "definitions": 48,
      "other": 40,
-     "layers": 17,
+     "layers": 16,
      "axioms": []
     }
    },
    "imo1988_q6": {
     "all": {
-     "total": 3434,
-     "theorems": 1742,
-     "definitions": 1190,
+     "total": 2776,
+     "theorems": 1475,
+     "definitions": 799,
      "other": 499,
-     "layers": 58,
+     "layers": 49,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1541,23 +1589,24 @@
      ]
     },
     "statement": {
-     "total": 190,
-     "theorems": 12,
-     "definitions": 99,
+     "total": 170,
+     "theorems": 10,
+     "definitions": 81,
      "other": 79,
-     "layers": 16,
+     "layers": 14,
      "axioms": []
     }
    }
   },
   "errors": 0,
-  "seconds": 12.4,
-  "bytes": 2699196,
+  "seconds": 15.1,
+  "bytes": 2992307,
   "note": "whole file"
  },
  {
   "slug": "sensitivity",
-  "title": "The sensitivity conjecture",
+  "title": "Huang's sensitivity theorem",
+  "titleSource": "moduleDoc",
   "names": [
    "Sensitivity.Q",
    "Sensitivity.π",
@@ -1631,17 +1680,17 @@
    },
    "Sensitivity.π": {
     "all": {
-     "total": 73,
+     "total": 69,
      "theorems": 5,
-     "definitions": 32,
+     "definitions": 28,
      "other": 36,
      "layers": 12,
      "axioms": []
     },
     "statement": {
-     "total": 45,
+     "total": 42,
      "theorems": 1,
-     "definitions": 23,
+     "definitions": 20,
      "other": 21,
      "layers": 10,
      "axioms": []
@@ -1689,11 +1738,11 @@
    },
    "Sensitivity.Q.instUniqueOfNatNat": {
     "all": {
-     "total": 1940,
-     "theorems": 944,
-     "definitions": 758,
+     "total": 1440,
+     "theorems": 787,
+     "definitions": 415,
      "other": 235,
-     "layers": 59,
+     "layers": 52,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1701,21 +1750,21 @@
      ]
     },
     "statement": {
-     "total": 17,
-     "theorems": 1,
+     "total": 16,
+     "theorems": 0,
      "definitions": 5,
      "other": 11,
-     "layers": 6,
+     "layers": 5,
      "axioms": []
     }
    },
    "Sensitivity.Q.card": {
     "all": {
-     "total": 2617,
-     "theorems": 1342,
-     "definitions": 956,
+     "total": 1937,
+     "theorems": 1080,
+     "definitions": 538,
      "other": 316,
-     "layers": 74,
+     "layers": 62,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1723,11 +1772,11 @@
      ]
     },
     "statement": {
-     "total": 375,
-     "theorems": 51,
-     "definitions": 197,
+     "total": 322,
+     "theorems": 25,
+     "definitions": 170,
      "other": 126,
-     "layers": 23,
+     "layers": 19,
      "axioms": [
       "Quot.sound"
      ]
@@ -1735,22 +1784,22 @@
    },
    "Sensitivity.Q.succ_n_eq": {
     "all": {
-     "total": 339,
-     "theorems": 104,
-     "definitions": 161,
+     "total": 259,
+     "theorems": 95,
+     "definitions": 90,
      "other": 72,
-     "layers": 30,
+     "layers": 24,
      "axioms": [
       "Quot.sound",
       "propext"
      ]
     },
     "statement": {
-     "total": 128,
-     "theorems": 9,
-     "definitions": 68,
+     "total": 112,
+     "theorems": 7,
+     "definitions": 54,
      "other": 51,
-     "layers": 19,
+     "layers": 16,
      "axioms": []
     }
    },
@@ -1774,9 +1823,9 @@
    },
    "Sensitivity.Q.not_adjacent_zero": {
     "all": {
-     "total": 62,
+     "total": 61,
      "theorems": 3,
-     "definitions": 28,
+     "definitions": 27,
      "other": 31,
      "layers": 11,
      "axioms": []
@@ -1792,11 +1841,11 @@
    },
    "Sensitivity.Q.adj_iff_proj_eq": {
     "all": {
-     "total": 404,
-     "theorems": 130,
-     "definitions": 189,
+     "total": 309,
+     "theorems": 115,
+     "definitions": 109,
      "other": 82,
-     "layers": 30,
+     "layers": 24,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1804,41 +1853,41 @@
      ]
     },
     "statement": {
-     "total": 139,
-     "theorems": 9,
-     "definitions": 74,
+     "total": 123,
+     "theorems": 7,
+     "definitions": 60,
      "other": 56,
-     "layers": 19,
+     "layers": 16,
      "axioms": []
     }
    },
    "Sensitivity.Q.adj_iff_proj_adj": {
     "all": {
-     "total": 353,
-     "theorems": 120,
-     "definitions": 159,
+     "total": 273,
+     "theorems": 109,
+     "definitions": 90,
      "other": 73,
-     "layers": 30,
+     "layers": 24,
      "axioms": [
       "propext"
      ]
     },
     "statement": {
-     "total": 139,
-     "theorems": 9,
-     "definitions": 74,
+     "total": 123,
+     "theorems": 7,
+     "definitions": 60,
      "other": 56,
-     "layers": 19,
+     "layers": 16,
      "axioms": []
     }
    },
    "Sensitivity.Q.adjacent.symm": {
     "all": {
-     "total": 47,
-     "theorems": 14,
+     "total": 46,
+     "theorems": 13,
      "definitions": 11,
      "other": 20,
-     "layers": 8,
+     "layers": 7,
      "axioms": [
       "Quot.sound",
       "propext"
@@ -1855,17 +1904,17 @@
    },
    "Sensitivity.V": {
     "all": {
-     "total": 23,
+     "total": 21,
      "theorems": 0,
-     "definitions": 11,
+     "definitions": 9,
      "other": 12,
      "layers": 7,
      "axioms": []
     },
     "statement": {
-     "total": 23,
+     "total": 21,
      "theorems": 0,
-     "definitions": 11,
+     "definitions": 9,
      "other": 12,
      "layers": 7,
      "axioms": []
@@ -1873,10 +1922,46 @@
    },
    "Sensitivity.V_zero": {
     "all": {
-     "total": 27,
+     "total": 25,
      "theorems": 1,
-     "definitions": 12,
+     "definitions": 10,
      "other": 14,
+     "layers": 8,
+     "axioms": []
+    },
+    "statement": {
+     "total": 23,
+     "theorems": 1,
+     "definitions": 9,
+     "other": 13,
+     "layers": 8,
+     "axioms": []
+    }
+   },
+   "Sensitivity.V_succ": {
+    "all": {
+     "total": 35,
+     "theorems": 1,
+     "definitions": 16,
+     "other": 18,
+     "layers": 9,
+     "axioms": []
+    },
+    "statement": {
+     "total": 33,
+     "theorems": 1,
+     "definitions": 15,
+     "other": 17,
+     "layers": 9,
+     "axioms": []
+    }
+   },
+   "Sensitivity.V.ext": {
+    "all": {
+     "total": 37,
+     "theorems": 3,
+     "definitions": 15,
+     "other": 19,
      "layers": 8,
      "axioms": []
     },
@@ -1889,55 +1974,19 @@
      "axioms": []
     }
    },
-   "Sensitivity.V_succ": {
-    "all": {
-     "total": 39,
-     "theorems": 1,
-     "definitions": 20,
-     "other": 18,
-     "layers": 9,
-     "axioms": []
-    },
-    "statement": {
-     "total": 37,
-     "theorems": 1,
-     "definitions": 19,
-     "other": 17,
-     "layers": 9,
-     "axioms": []
-    }
-   },
-   "Sensitivity.V.ext": {
-    "all": {
-     "total": 40,
-     "theorems": 3,
-     "definitions": 18,
-     "other": 19,
-     "layers": 8,
-     "axioms": []
-    },
-    "statement": {
-     "total": 27,
-     "theorems": 1,
-     "definitions": 13,
-     "other": 13,
-     "layers": 8,
-     "axioms": []
-    }
-   },
    "Sensitivity.V.ext_iff": {
     "all": {
-     "total": 46,
+     "total": 43,
      "theorems": 4,
-     "definitions": 19,
+     "definitions": 16,
      "other": 23,
      "layers": 9,
      "axioms": []
     },
     "statement": {
-     "total": 29,
+     "total": 27,
      "theorems": 1,
-     "definitions": 13,
+     "definitions": 11,
      "other": 15,
      "layers": 8,
      "axioms": []
@@ -1945,11 +1994,11 @@
    },
    "Sensitivity.V.instDecidableEq": {
     "all": {
-     "total": 6135,
-     "theorems": 3495,
-     "definitions": 1960,
+     "total": 4554,
+     "theorems": 2595,
+     "definitions": 1279,
      "other": 677,
-     "layers": 104,
+     "layers": 95,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -1957,11 +2006,11 @@
      ]
     },
     "statement": {
-     "total": 853,
-     "theorems": 206,
-     "definitions": 427,
+     "total": 684,
+     "theorems": 97,
+     "definitions": 367,
      "other": 219,
-     "layers": 56,
+     "layers": 46,
      "axioms": [
       "Classical.choice"
      ]
@@ -1969,10 +2018,188 @@
    },
    "Sensitivity.V.instAddCommGroup": {
     "all": {
-     "total": 5310,
-     "theorems": 3071,
-     "definitions": 1614,
+     "total": 3876,
+     "theorems": 2166,
+     "definitions": 1085,
      "other": 622,
+     "layers": 91,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 723,
+     "theorems": 101,
+     "definitions": 400,
+     "other": 222,
+     "layers": 43,
+     "axioms": []
+    }
+   },
+   "Sensitivity.V.instModuleReal": {
+    "all": {
+     "total": 3925,
+     "theorems": 2182,
+     "definitions": 1106,
+     "other": 634,
+     "layers": 92,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 782,
+     "theorems": 105,
+     "definitions": 433,
+     "other": 244,
+     "layers": 44,
+     "axioms": []
+    }
+   },
+   "Sensitivity.e": {
+    "all": {
+     "total": 3884,
+     "theorems": 2167,
+     "definitions": 1092,
+     "other": 622,
+     "layers": 92,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 739,
+     "theorems": 103,
+     "definitions": 410,
+     "other": 226,
+     "layers": 44,
+     "axioms": []
+    }
+   },
+   "Sensitivity.e_zero_apply": {
+    "all": {
+     "total": 3885,
+     "theorems": 2168,
+     "definitions": 1092,
+     "other": 622,
+     "layers": 93,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 740,
+     "theorems": 104,
+     "definitions": 410,
+     "other": 226,
+     "layers": 45,
+     "axioms": []
+    }
+   },
+   "Sensitivity.ε": {
+    "all": {
+     "total": 4027,
+     "theorems": 2215,
+     "definitions": 1145,
+     "other": 664,
+     "layers": 93,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 846,
+     "theorems": 112,
+     "definitions": 467,
+     "other": 267,
+     "layers": 45,
+     "axioms": []
+    }
+   },
+   "Sensitivity.duality": {
+    "all": {
+     "total": 4281,
+     "theorems": 2384,
+     "definitions": 1205,
+     "other": 689,
+     "layers": 94,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 928,
+     "theorems": 127,
+     "definitions": 516,
+     "other": 284,
+     "layers": 46,
+     "axioms": [
+      "Quot.sound"
+     ]
+    }
+   },
+   "Sensitivity.epsilon_total": {
+    "all": {
+     "total": 4045,
+     "theorems": 2229,
+     "definitions": 1149,
+     "other": 664,
+     "layers": 94,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 848,
+     "theorems": 113,
+     "definitions": 468,
+     "other": 267,
+     "layers": 46,
+     "axioms": []
+    }
+   },
+   "Sensitivity.dualBases_e_ε": {
+    "all": {
+     "total": 5672,
+     "theorems": 3226,
+     "definitions": 1610,
+     "other": 833,
+     "layers": 95,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 851,
+     "theorems": 113,
+     "definitions": 470,
+     "other": 268,
+     "layers": 46,
+     "axioms": []
+    }
+   },
+   "Sensitivity.dim_V": {
+    "all": {
+     "total": 11462,
+     "theorems": 7099,
+     "definitions": 3134,
+     "other": 1226,
      "layers": 99,
      "axioms": [
       "Classical.choice",
@@ -1981,20 +2208,46 @@
      ]
     },
     "statement": {
-     "total": 913,
-     "theorems": 227,
-     "definitions": 464,
-     "other": 222,
-     "layers": 51,
-     "axioms": []
+     "total": 1201,
+     "theorems": 175,
+     "definitions": 685,
+     "other": 340,
+     "layers": 45,
+     "axioms": [
+      "Classical.choice"
+     ]
     }
    },
-   "Sensitivity.V.instModuleReal": {
+   "Sensitivity.instFiniteDimensionalRealV": {
     "all": {
-     "total": 5374,
-     "theorems": 3102,
-     "definitions": 1635,
-     "other": 634,
+     "total": 7098,
+     "theorems": 4142,
+     "definitions": 1989,
+     "other": 964,
+     "layers": 96,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 878,
+     "theorems": 135,
+     "definitions": 482,
+     "other": 260,
+     "layers": 47,
+     "axioms": [
+      "Classical.choice"
+     ]
+    }
+   },
+   "Sensitivity.finrank_V": {
+    "all": {
+     "total": 11490,
+     "theorems": 7116,
+     "definitions": 3145,
+     "other": 1226,
      "layers": 100,
      "axioms": [
       "Classical.choice",
@@ -2003,215 +2256,11 @@
      ]
     },
     "statement": {
-     "total": 987,
-     "theorems": 246,
-     "definitions": 497,
-     "other": 244,
-     "layers": 52,
-     "axioms": []
-    }
-   },
-   "Sensitivity.e": {
-    "all": {
-     "total": 5322,
-     "theorems": 3073,
-     "definitions": 1624,
-     "other": 622,
-     "layers": 101,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 933,
-     "theorems": 230,
-     "definitions": 477,
-     "other": 226,
-     "layers": 53,
-     "axioms": []
-    }
-   },
-   "Sensitivity.e_zero_apply": {
-    "all": {
-     "total": 5323,
-     "theorems": 3074,
-     "definitions": 1624,
-     "other": 622,
-     "layers": 102,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 934,
-     "theorems": 231,
-     "definitions": 477,
-     "other": 226,
-     "layers": 54,
-     "axioms": []
-    }
-   },
-   "Sensitivity.ε": {
-    "all": {
-     "total": 5514,
-     "theorems": 3169,
-     "definitions": 1678,
-     "other": 664,
-     "layers": 102,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 1076,
-     "theorems": 274,
-     "definitions": 535,
-     "other": 267,
-     "layers": 54,
-     "axioms": []
-    }
-   },
-   "Sensitivity.duality": {
-    "all": {
-     "total": 5922,
-     "theorems": 3428,
-     "definitions": 1802,
-     "other": 689,
-     "layers": 103,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 1181,
-     "theorems": 302,
-     "definitions": 594,
-     "other": 284,
-     "layers": 55,
-     "axioms": [
-      "Quot.sound"
-     ]
-    }
-   },
-   "Sensitivity.epsilon_total": {
-    "all": {
-     "total": 5546,
-     "theorems": 3190,
-     "definitions": 1689,
-     "other": 664,
-     "layers": 104,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 1078,
-     "theorems": 275,
-     "definitions": 536,
-     "other": 267,
-     "layers": 55,
-     "axioms": []
-    }
-   },
-   "Sensitivity.dualBases_e_ε": {
-    "all": {
-     "total": 7887,
-     "theorems": 4600,
-     "definitions": 2451,
-     "other": 833,
-     "layers": 105,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 1082,
-     "theorems": 275,
-     "definitions": 539,
-     "other": 268,
-     "layers": 55,
-     "axioms": []
-    }
-   },
-   "Sensitivity.dim_V": {
-    "all": {
-     "total": 16530,
-     "theorems": 10792,
-     "definitions": 4509,
-     "other": 1226,
-     "layers": 115,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 1617,
-     "theorems": 514,
-     "definitions": 762,
-     "other": 340,
-     "layers": 53,
-     "axioms": [
-      "Classical.choice"
-     ]
-    }
-   },
-   "Sensitivity.instFiniteDimensionalRealV": {
-    "all": {
-     "total": 9927,
-     "theorems": 5987,
-     "definitions": 2973,
-     "other": 964,
-     "layers": 106,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 1100,
-     "theorems": 292,
-     "definitions": 547,
-     "other": 260,
-     "layers": 57,
-     "axioms": [
-      "Classical.choice"
-     ]
-    }
-   },
-   "Sensitivity.finrank_V": {
-    "all": {
-     "total": 16573,
-     "theorems": 10824,
-     "definitions": 4520,
-     "other": 1226,
-     "layers": 116,
-     "axioms": [
-      "Classical.choice",
-      "Quot.sound",
-      "propext"
-     ]
-    },
-    "statement": {
-     "total": 1777,
-     "theorems": 582,
-     "definitions": 835,
+     "total": 1299,
+     "theorems": 196,
+     "definitions": 743,
      "other": 359,
-     "layers": 53,
+     "layers": 45,
      "axioms": [
       "Classical.choice"
      ]
@@ -2219,11 +2268,11 @@
    },
    "Sensitivity.f": {
     "all": {
-     "total": 5521,
-     "theorems": 3179,
-     "definitions": 1675,
+     "total": 4029,
+     "theorems": 2217,
+     "definitions": 1145,
      "other": 664,
-     "layers": 102,
+     "layers": 93,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2231,21 +2280,21 @@
      ]
     },
     "statement": {
-     "total": 1072,
-     "theorems": 279,
-     "definitions": 530,
+     "total": 837,
+     "theorems": 109,
+     "definitions": 465,
      "other": 263,
-     "layers": 54,
+     "layers": 45,
      "axioms": []
     }
    },
    "Sensitivity.f_zero": {
     "all": {
-     "total": 5522,
-     "theorems": 3180,
-     "definitions": 1675,
+     "total": 4030,
+     "theorems": 2218,
+     "definitions": 1145,
      "other": 664,
-     "layers": 103,
+     "layers": 94,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2253,21 +2302,21 @@
      ]
     },
     "statement": {
-     "total": 1073,
-     "theorems": 280,
-     "definitions": 530,
+     "total": 838,
+     "theorems": 110,
+     "definitions": 465,
      "other": 263,
-     "layers": 55,
+     "layers": 46,
      "axioms": []
     }
    },
    "Sensitivity.f_succ_apply": {
     "all": {
-     "total": 5523,
-     "theorems": 3181,
-     "definitions": 1675,
+     "total": 4030,
+     "theorems": 2218,
+     "definitions": 1145,
      "other": 664,
-     "layers": 104,
+     "layers": 94,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2275,21 +2324,21 @@
      ]
     },
     "statement": {
-     "total": 1073,
-     "theorems": 280,
-     "definitions": 530,
+     "total": 838,
+     "theorems": 110,
+     "definitions": 465,
      "other": 263,
-     "layers": 55,
+     "layers": 46,
      "axioms": []
     }
    },
    "Sensitivity.f_squared": {
     "all": {
-     "total": 5552,
-     "theorems": 3201,
-     "definitions": 1682,
+     "total": 4057,
+     "theorems": 2236,
+     "definitions": 1152,
      "other": 666,
-     "layers": 105,
+     "layers": 95,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2297,21 +2346,21 @@
      ]
     },
     "statement": {
-     "total": 1075,
-     "theorems": 280,
-     "definitions": 532,
+     "total": 840,
+     "theorems": 110,
+     "definitions": 467,
      "other": 263,
-     "layers": 55,
+     "layers": 46,
      "axioms": []
     }
    },
    "Sensitivity.f_matrix": {
     "all": {
-     "total": 7466,
-     "theorems": 4337,
-     "definitions": 2330,
+     "total": 5403,
+     "theorems": 3047,
+     "definitions": 1557,
      "other": 796,
-     "layers": 104,
+     "layers": 95,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2319,11 +2368,11 @@
      ]
     },
     "statement": {
-     "total": 1148,
-     "theorems": 303,
-     "definitions": 572,
+     "total": 890,
+     "theorems": 115,
+     "definitions": 502,
      "other": 272,
-     "layers": 55,
+     "layers": 46,
      "axioms": [
       "Classical.choice"
      ]
@@ -2331,11 +2380,11 @@
    },
    "Sensitivity.g": {
     "all": {
-     "total": 11082,
-     "theorems": 6917,
-     "definitions": 3145,
+     "total": 7942,
+     "theorems": 4794,
+     "definitions": 2128,
      "other": 1017,
-     "layers": 125,
+     "layers": 109,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2343,11 +2392,11 @@
      ]
     },
     "statement": {
-     "total": 1363,
-     "theorems": 407,
-     "definitions": 664,
+     "total": 1014,
+     "theorems": 140,
+     "definitions": 582,
      "other": 291,
-     "layers": 64,
+     "layers": 50,
      "axioms": [
       "Classical.choice"
      ]
@@ -2355,11 +2404,11 @@
    },
    "Sensitivity.g_apply": {
     "all": {
-     "total": 11084,
-     "theorems": 6919,
-     "definitions": 3145,
+     "total": 7944,
+     "theorems": 4796,
+     "definitions": 2128,
      "other": 1017,
-     "layers": 126,
+     "layers": 110,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2367,11 +2416,11 @@
      ]
     },
     "statement": {
-     "total": 1364,
-     "theorems": 408,
-     "definitions": 664,
+     "total": 1015,
+     "theorems": 141,
+     "definitions": 582,
      "other": 291,
-     "layers": 65,
+     "layers": 51,
      "axioms": [
       "Classical.choice"
      ]
@@ -2379,11 +2428,11 @@
    },
    "Sensitivity.g_injective": {
     "all": {
-     "total": 11087,
-     "theorems": 6922,
-     "definitions": 3145,
+     "total": 7945,
+     "theorems": 4797,
+     "definitions": 2128,
      "other": 1017,
-     "layers": 127,
+     "layers": 110,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2391,11 +2440,11 @@
      ]
     },
     "statement": {
-     "total": 1364,
-     "theorems": 408,
-     "definitions": 664,
+     "total": 1015,
+     "theorems": 141,
+     "definitions": 582,
      "other": 291,
-     "layers": 65,
+     "layers": 51,
      "axioms": [
       "Classical.choice"
      ]
@@ -2403,11 +2452,11 @@
    },
    "Sensitivity.f_image_g": {
     "all": {
-     "total": 11117,
-     "theorems": 6949,
-     "definitions": 3146,
+     "total": 7970,
+     "theorems": 4819,
+     "definitions": 2129,
      "other": 1019,
-     "layers": 127,
+     "layers": 111,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2415,11 +2464,11 @@
      ]
     },
     "statement": {
-     "total": 1364,
-     "theorems": 408,
-     "definitions": 664,
+     "total": 1015,
+     "theorems": 141,
+     "definitions": 582,
      "other": 291,
-     "layers": 65,
+     "layers": 51,
      "axioms": [
       "Classical.choice"
      ]
@@ -2427,11 +2476,11 @@
    },
    "Sensitivity.exists_eigenvalue": {
     "all": {
-     "total": 20175,
-     "theorems": 13530,
-     "definitions": 5271,
+     "total": 13859,
+     "theorems": 8840,
+     "definitions": 3645,
      "other": 1371,
-     "layers": 128,
+     "layers": 111,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2439,11 +2488,11 @@
      ]
     },
     "statement": {
-     "total": 1614,
-     "theorems": 490,
-     "definitions": 794,
+     "total": 1194,
+     "theorems": 169,
+     "definitions": 695,
      "other": 328,
-     "layers": 65,
+     "layers": 51,
      "axioms": [
       "Classical.choice",
       "Quot.sound"
@@ -2452,11 +2501,11 @@
    },
    "Sensitivity.huang_degree_theorem": {
     "all": {
-     "total": 21204,
-     "theorems": 14293,
-     "definitions": 5471,
+     "total": 14526,
+     "theorems": 9300,
+     "definitions": 3786,
      "other": 1437,
-     "layers": 158,
+     "layers": 131,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2464,11 +2513,11 @@
      ]
     },
     "statement": {
-     "total": 1364,
-     "theorems": 399,
-     "definitions": 685,
+     "total": 1032,
+     "theorems": 160,
+     "definitions": 592,
      "other": 278,
-     "layers": 64,
+     "layers": 50,
      "axioms": [
       "Classical.choice",
       "Quot.sound"
@@ -2477,13 +2526,14 @@
    }
   },
   "errors": 0,
-  "seconds": 22.5,
-  "bytes": 3766674,
+  "seconds": 26.6,
+  "bytes": 4309488,
   "note": "whole file"
  },
  {
   "slug": "vitali",
-  "title": "Vitali covering theorem",
+  "title": "Vitali covering theorems",
+  "titleSource": "moduleDoc",
   "names": [
    "Vitali.exists_disjoint_covering_ae"
   ],
@@ -2500,11 +2550,11 @@
   "tower": {
    "Vitali.exists_disjoint_covering_ae": {
     "all": {
-     "total": 17509,
-     "theorems": 11823,
-     "definitions": 4404,
+     "total": 12402,
+     "theorems": 8223,
+     "definitions": 2897,
      "other": 1279,
-     "layers": 185,
+     "layers": 153,
      "axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -2512,11 +2562,11 @@
      ]
     },
     "statement": {
-     "total": 1371,
-     "theorems": 387,
-     "definitions": 668,
+     "total": 1034,
+     "theorems": 140,
+     "definitions": 578,
      "other": 315,
-     "layers": 67,
+     "layers": 49,
      "axioms": [
       "Classical.choice"
      ]
@@ -2524,8 +2574,8 @@
    }
   },
   "errors": 0,
-  "seconds": 30.3,
-  "bytes": 2367245,
+  "seconds": 33.8,
+  "bytes": 2605697,
   "note": ""
  }
 ]

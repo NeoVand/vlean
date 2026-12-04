@@ -55,13 +55,16 @@ describe('threads', () => {
 
 	const ai = model('AIGenerated', 'induction_sumkexp3eqsumksq');
 	it.skipIf(!ai)(
-		'the machine-written proof: 23 facts, 6 unused, four of them at lines 49 to 53',
+		'the machine-written proof: 20 facts, 4 unused, at lines 49 to 53',
 		() => {
 			const m = ai as ProofModel;
 			const t = threadsOf(m);
-			expect(t.list.length).toBe(23);
+			// 23 and 6 before the extractor linked the copies `cases n` makes of `h₃` and `ih`
+			// to their originals (`replaces` with basis eliminator); those copies were threads
+			// of their own, two of them unused.
+			expect(t.list.length).toBe(20);
 			const unused = t.list.filter((x) => !x.uses.length).map((x) => lines(m, x).made);
-			expect(unused.length).toBe(6);
+			expect(unused.length).toBe(4);
 			for (const [n, l] of [
 				['h₆', 49],
 				['h₇', 50],
@@ -80,10 +83,11 @@ describe('threads', () => {
 	});
 
 	const vit = model('gallery/vitali', 'Vitali.exists_disjoint_covering_ae');
-	it.skipIf(!vit)('Vitali exists_disjoint_covering_ae: 75 facts, 2 unused', () => {
+	it.skipIf(!vit)('Vitali exists_disjoint_covering_ae: 72 facts, 2 unused', () => {
 		const m = vit as ProofModel;
 		const t = threadsOf(m);
-		expect(t.list.length).toBe(75);
+		// 75 before case-split copies were linked to their originals, as above
+		expect(t.list.length).toBe(72);
 		expect(t.list.filter((x) => !x.uses.length).length).toBe(2);
 		// a fact rewritten in place keeps one thread, with each variable where it took over
 		const multi = t.list.filter((x) => x.vars.length > 1);

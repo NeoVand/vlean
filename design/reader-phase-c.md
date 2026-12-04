@@ -51,6 +51,10 @@ unused, among them `h₆`, `h₇`, `h₈`, `h₁₀` made at lines 49 to 53; Ber
 `exists_disjoint_covering_ae` 75 facts, 2 unused. If the model disagrees with
 these, find out which is right and say so.
 
+(Since the extractor's second round, 2026-12-04, case-split copies are linked
+to their originals: the machine-written proof has 20 facts and 4 unused, all
+four at lines 49 to 53, and Vitali has 72 facts. The tests pin these.)
+
 ### Drawing
 
 - A gutter left of the rows, in the page's left margin. One lane per thread

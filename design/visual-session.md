@@ -39,13 +39,16 @@ This was plotted from the real data before anything else was decided
 |---|---|---|---|---|---|
 | Schröder–Bernstein | 44 | 28 | 4 | 11 | `hβ` 7, `hns` 5, `hxy` 4, `g'g` 3 |
 | Bertrand, main inequality | 65 | 15 | 0 | 9 | `hf` 3 |
-| Machine-written proof | 58 | 23 | 6 | 10 | `h₄` 6, `h₃` 4 |
-| Vitali covering | 111 | 75 | 2 | 23 | `vu` 10, `hB` 9, `ut` 8 |
+| Machine-written proof | 58 | 20 | 4 | 11 | `h₄` 6, `h₆` 6, `h₃` 4 |
+| Vitali covering | 111 | 72 | 2 | 22 | `vu` 10, `hB` 9, `this` 9, `ut` 8 |
 
 Of the unused facts: in Schröder–Bernstein three are parts the author threw
 away with `_` and one comes from a case split; in the machine-written proof
-four are real (lines 49 to 53) and two are copies of earlier facts made by
-`cases n`, which the data does not yet link to their originals.
+all four are real (lines 49 to 53).
+
+(Numbers as of the extractor's second round. Before it linked the copies a
+case split makes to their originals, the machine-written proof showed 23 facts
+and 6 unused, two of them such copies, and Vitali showed 75 facts.)
 
 What it shows that the text does not:
 
@@ -74,7 +77,7 @@ Rules found while plotting:
   continue the old one (`replaces`), or it shows up as a fact nothing uses.
   The first plot did not do this and reported 7, 7 and 10 unused facts where
   the real numbers are 4, 4 and 2. A case split that re-creates hypotheses
-  needs the same link and does not have it yet.
+  needs the same link; it has it since the extractor's second round.
 - "Nothing uses it" means: it does not occur in the proof term Lean built.
   Say it in those words.
 - Uses by name and silent uses (instances, automation picking from the

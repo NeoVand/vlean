@@ -255,8 +255,9 @@ replaces.basis   proofTerm   new hypothesis's value built from the vanished one 
                              hypotheses that depend on `n` and re-introduce them in every
                              branch; the new one is the old one with `n` instantiated
                  field       the new hypothesis is a constructor field of the old one, which
-                             was the major premise of a recursor or `casesOn` (`rcases h with
-                             ⟨x, hx⟩`, `obtain h | h := h`)
+                             was the major premise of a recursor or `casesOn` (`obtain h | h
+                             := h`). A field is a different fact, not a copy, so such a link
+                             is kept only where it confirms a same-name guess
                  binding     the new hypothesis was bound to exactly the old one (revert, then
                              intro)
                  sameName    vanished and new hypothesis share a name (heuristic: true); this
@@ -325,13 +326,14 @@ and prints each distinct goal, hypothesis and term once (see "Where the time goe
 way and 43 s alone. Peak RSS was not re-measured for schema 3 (`/usr/bin/time` is absent).
 `--tower` loads the imports a second time in full (about 4 s and some memory more).
 
-Second round of schema 3 (direct uses, eliminator links, `discarded`, every used constant in
-the table with docstrings, `impl`, tower profiles; all additive): Euclid 0.09 MB, 2.4 s;
-TacticHeavy 0.65 MB, 4.5 s; AIGenerated 1.04 MB, 13.3 s. Gallery (with `--tower` and
-`--decl`): Bertrand 2.51 MB in 17.4 s, Vitali 2.58 MB in 37.8 s, Sensitivity 4.24 MB in
-26.3 s; the 16 entries 17.0 MB in all (15.2 MB before), 209 s one after another.
-Most of the growth is the constants table (now every constant a step's term uses, with its
-docstring: Bertrand 199 → 517 entries).
+Second round of schema 3 (direct uses, named constants, eliminator links, `discarded`,
+auxiliary constants resolved, every used constant in the table with docstrings, `impl`, tower
+profiles; all additive): Euclid 0.09 MB; TacticHeavy 0.66 MB, 4.5 s; AIGenerated 1.10 MB,
+13.3 s. Gallery (with `--tower` and `--decl`): Bertrand 2.56 MB in 16.2 s, Vitali 2.61 MB in
+33.8 s, Sensitivity 4.31 MB in 26.6 s; the 16 entries 17.3 MB in all (15.2 MB before), 191 s
+one after another. Most of the growth is the constants table (now every constant a step's
+term uses or its text names, with its docstring: Bertrand 199 → 593 entries).
+`Bench/Large.lean`: 487 s, 33.2 MB (direct uses 1.4 s and copy links 0.2 s of that).
 
 ### Where the time goes (`VLEAN_PROFILE=1`)
 
