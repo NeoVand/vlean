@@ -27,9 +27,12 @@
 		headed?: boolean;
 		/** One rule: no chain, only the line it made, with its marks. */
 		last?: boolean;
+		/** The row the chain belongs to, and which of its chains it is: its lines are then selectable. */
+		row?: string;
+		index?: number;
 	}
 
-	let { chain, headed = false, last = false }: Props = $props();
+	let { chain, headed = false, last = false, row, index = 0 }: Props = $props();
 
 	const box = getReader();
 	const reader = $derived(box.current);
@@ -40,9 +43,25 @@
 	let stacked = $state(false);
 
 	const aligns = $derived(chain.lines.every((l) => l.rel));
-	const shown = $derived(
-		last ? { at: [chain.lines.length - 1], hidden: 0 } : shownLines(chain.lines.length, all)
+	/** The selected line of this chain: the board, the stage and "still to show" are at its state. */
+	const selLine = $derived(
+		row !== undefined && !last && reader.selected === row && reader.line?.chain === index
+			? reader.line.line
+			: null
 	);
+	const shown = $derived.by(() => {
+		if (last) return { at: [chain.lines.length - 1], hidden: 0 };
+		const s = shownLines(chain.lines.length, all);
+		// a line selected by the keys is never folded away
+		return selLine !== null && !s.at.includes(selLine) ? shownLines(chain.lines.length, true) : s;
+	});
+	const selectable = (l: ChainLine) => row !== undefined && !last && !!l.state;
+	function pick(i: number, l: ChainLine) {
+		if (!selectable(l) || row === undefined) return;
+		const sel = window.getSelection();
+		if (sel && !sel.isCollapsed) return;
+		reader.selectLine(row, selLine === i ? null : { chain: index, line: i });
+	}
 
 	/** The spans one line shows: at rest what made it; around a pointed reason, that rule's. */
 	function spansOf(i: number, l: ChainLine) {
@@ -112,20 +131,35 @@
 {#snippet lineOf(i: number)}
 	{@const l = chain.lines[i]}
 	{@const sp = spansOf(i, l)}
+	{@const on = selLine === i}
 	{#if aligned && l.rel}
 		<span
-			class={['cell', 'lhs', i > 0 && l.pale === 'lhs' && hot === null && 'pale', lit(i) && 'lit']}
+			class={[
+				'cell',
+				'lhs',
+				i > 0 && l.pale === 'lhs' && hot === null && 'pale',
+				lit(i) && 'lit',
+				on && 'sel'
+			]}
 		>
 			<Formula f={sliceFormula(l.f, l.rel.lhs, sp)} />
 		</span>
-		<span class="cell sign"><Formula f={sliceFormula(l.f, l.rel.sign)} /></span>
+		<span class={['cell', 'sign', on && 'sel']}><Formula f={sliceFormula(l.f, l.rel.sign)} /></span>
 		<span
-			class={['cell', 'rhs', i > 0 && l.pale === 'rhs' && hot === null && 'pale', lit(i) && 'lit']}
+			class={[
+				'cell',
+				'rhs',
+				i > 0 && l.pale === 'rhs' && hot === null && 'pale',
+				lit(i) && 'lit',
+				on && 'sel'
+			]}
 		>
 			<Formula f={sliceFormula(l.f, l.rel.rhs, sp)} />
 		</span>
 	{:else}
-		<span class={['cell', 'whole', lit(i) && 'lit']}><Formula f={{ ...l.f, spans: sp }} /></span>
+		<span class={['cell', 'whole', lit(i) && 'lit', on && 'sel']}>
+			<Formula f={{ ...l.f, spans: sp }} />
+		</span>
 	{/if}
 {/snippet}
 
@@ -152,7 +186,17 @@
 			{:else if j > 0}
 				{@render reason(i - 1)}
 			{/if}
-			<div class="line" data-chain-line={i}>{@render lineOf(i)}</div>
+			{@const l = chain.lines[i]}
+			<!-- the keys move among the lines from the page (↑ ↓ with the row selected); a click selects one -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div
+				class={['line', selectable(l) && 'pickable']}
+				data-chain-line={i}
+				aria-current={selLine === i ? 'step' : undefined}
+				onclick={() => pick(i, l)}
+			>
+				{@render lineOf(i)}
+			</div>
 		{/each}
 		{#if chain.end}
 			<div class="end">
@@ -290,6 +334,13 @@
 		transition: opacity 160ms ease;
 	}
 	/* the side the rule above did not touch */
+	.pickable {
+		cursor: pointer;
+	}
+	.cell.sel {
+		background: var(--select-bg);
+		box-shadow: 0 2px 0 var(--ink);
+	}
 	.cell.pale {
 		opacity: 0.5;
 	}
@@ -317,7 +368,7 @@
 		padding: 0 0.375rem;
 		border-radius: 4px;
 		background: var(--violet-bg);
-		color: #4a3d93;
+		color: var(--violet-ink);
 		overflow-wrap: anywhere;
 	}
 	.rule.fact {

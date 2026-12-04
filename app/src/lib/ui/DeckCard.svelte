@@ -69,7 +69,7 @@
 		border-radius: var(--radius);
 	}
 	.deck.selected {
-		background: rgb(20 49 47 / 0.055);
+		background: var(--select-bg);
 		box-shadow: inset 2px 0 0 var(--ink);
 	}
 	.card {
@@ -82,7 +82,7 @@
 			3px 3px 0 -1px var(--surface),
 			3px 3px 0 0 var(--green),
 			6px 6px 0 -1px var(--surface),
-			6px 6px 0 0 rgb(47 143 98 / 0.6);
+			6px 6px 0 0 color-mix(in srgb, var(--green) 60%, transparent);
 	}
 	.head {
 		display: flex;
@@ -122,8 +122,8 @@
 	.case {
 		font-family: var(--mono);
 		font-size: 0.72rem;
-		color: #8a4f12;
-		background: #fbe9d4;
+		color: var(--case-ink);
+		background: var(--case-bg);
 		border-radius: 4px;
 		padding: 0 0.35rem;
 	}
@@ -135,7 +135,7 @@
 		border-radius: 4px;
 		background: repeating-linear-gradient(
 			-45deg,
-			rgb(138 143 140 / 0.13) 0 1px,
+			color-mix(in srgb, var(--grey) 13%, transparent) 0 1px,
 			transparent 1px 6px
 		);
 		box-shadow: inset 0 0 0 1px var(--hairline);

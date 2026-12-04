@@ -6,6 +6,7 @@
 import { tacticEffect } from './effect';
 import { goalTerms, type FileIndex, type Local } from './file';
 import { indexOf } from './model';
+import type { StepState } from './chain';
 import type { Goal } from './schema';
 import type { Formula, ProofModel, Row } from './types';
 
@@ -39,6 +40,11 @@ export interface Board {
 	closed: boolean;
 	/** Other goals still open after the row. */
 	open: { tag?: string; target: string }[];
+	/**
+	 * Set when the board is at a state inside the row (a line of its chain):
+	 * the recorded step, and its source as written (the rule the state follows).
+	 */
+	at?: { state: StepState; text: string };
 }
 
 function goalOf(
@@ -185,5 +191,65 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 		seen.add(g.mvarId);
 		board.open.push({ tag: g.caseTag, target: g.type });
 	}
+	return board;
+}
+
+/**
+ * The board at a state inside a row: before or after one recorded step under
+ * it (a rule of a rewrite, for now). Read from that step's own goals; the
+ * row stays the row the state belongs to.
+ */
+export function boardAtStep(model: ProofModel, row: Row, at: StepState): Board {
+	const f = indexOf(model.data);
+	const text = f
+		.text(f.tactics.get(at.step)?.range ?? f.terms.get(at.step)?.range ?? null)
+		.trim()
+		.replace(/,$/, '')
+		.trim();
+	const board: Board = { row, goals: [], closed: false, open: [], at: { state: at, text } };
+	const s = f.tactics.get(at.step);
+	if (!s) {
+		const t = f.terms.get(at.step);
+		if (t)
+			board.goals.push(
+				goalOf(
+					`e${t.id}`,
+					undefined,
+					{ text: t.expectedType ?? t.type },
+					f.termLocals(t),
+					new Set(),
+					() => false
+				)
+			);
+		return board;
+	}
+	const before = s.goalsBefore.map((k) => [k, f.goal(k)] as const);
+	const keys = at.side === 'before' ? s.goalsBefore : s.goalsAfter;
+	const beforeIds = new Set(before.flatMap(([, g]) => g?.hyps ?? []));
+	const names = new Set((s.namedFVars as string[] | undefined) ?? []);
+	const [first, ...rest] = keys.flatMap((k) => {
+		const g = f.goal(k);
+		return g ? [[k, g] as const] : [];
+	});
+	if (first) {
+		const [k, g] = first;
+		board.goals.push(
+			goalOf(
+				k,
+				g.caseTag,
+				{ text: g.type, terms: goalTerms(g) },
+				f.goalLocals(g),
+				new Set(),
+				(l) => at.side === 'after' && !beforeIds.has(l.fvarId),
+				at.side === 'after' ? names : new Set()
+			)
+		);
+	} else if (at.side === 'after' && before[0]?.[1]) {
+		// the step closed the goal it worked on
+		const [k, g] = before[0];
+		board.goals.push(plainGoal(f, k, g));
+		board.closed = true;
+	}
+	for (const [, g] of rest) board.open.push({ tag: g.caseTag, target: g.type });
 	return board;
 }

@@ -9,13 +9,17 @@ import {
 	allDecks,
 	ancestors,
 	boardAfter,
+	boardAtStep,
 	constantUses,
 	factAt,
 	foldDecls,
 	initialOpen,
 	nextLevel,
+	stateOf,
+	stopsOf,
 	threadsOf,
 	visibleRows,
+	type LineRef,
 	type ProofModel,
 	type Row,
 	type Thread,
@@ -69,6 +73,13 @@ export class Reader {
 	decks = new SvelteSet<string>();
 	leanShown = new SvelteSet<string>();
 	selected = $state<string | null>(null);
+	/**
+	 * A line of the selected row's chain, when the selection is a state inside
+	 * the row; null: the row itself. The row stays `selected` either way.
+	 */
+	line = $state.raw<LineRef | null>(null);
+	/** Rows whose chain is open. */
+	chainsOpen = new SvelteSet<string>();
 	/** The row nearest the top of the viewport, tracked while scrolling. */
 	topmost = $state<string | null>(null);
 	/** Rows on screen, first and last, for the strip's window. */
@@ -129,8 +140,18 @@ export class Reader {
 		return r.children.length && this.open.has(r.id) ? [...up, r] : up;
 	});
 
-	/** Where things stand after the selected row; the start of the proof when nothing is selected. */
-	board = $derived.by(() => boardAfter(this.model, this.selectedRow));
+	/** The recorded state the selected line shows, if a line is selected. */
+	lineState = $derived.by(() => stateOf(this.selectedRow, this.line));
+
+	/**
+	 * Where things stand after the selected row, or at the selected line inside
+	 * it; the start of the proof when nothing is selected.
+	 */
+	board = $derived.by(() => {
+		const r = this.selectedRow;
+		const st = this.lineState;
+		return r && st ? boardAtStep(this.model, r, st) : boardAfter(this.model, r);
+	});
 
 	/** The board's goal tab, for the board it was chosen on (a new board starts at its first goal). */
 	#tab = $state<{ row: string | null; tab: number }>({ row: null, tab: 0 });
@@ -267,10 +288,58 @@ export class Reader {
 
 	select(id: string | null) {
 		this.selected = id;
+		this.line = null;
 	}
 
-	/** Move the selection among visible rows. */
+	/** Select a line of a row's chain (its chain opens). */
+	selectLine(row: string, ref: LineRef | null) {
+		this.selected = row;
+		this.line = ref;
+		if (ref) this.chainsOpen.add(row);
+	}
+
+	toggleChain(row: string) {
+		if (this.chainsOpen.has(row)) {
+			this.chainsOpen.delete(row);
+			if (this.selected === row) this.line = null;
+		} else this.chainsOpen.add(row);
+	}
+
+	/**
+	 * Inside an open chain of the selected row: down enters it, up and down
+	 * move among its lines, up from the first returns to the row. Returns null
+	 * when the move leaves the chain (down from the last line) or does not
+	 * concern it.
+	 */
+	#stepInChain(delta: number): string | null {
+		const r = this.selectedRow;
+		if (!r || !this.chainsOpen.has(r.id)) return null;
+		const stops = stopsOf(r);
+		if (!stops.length) return null;
+		const cur = this.line;
+		if (!cur) {
+			if (delta <= 0) return null;
+			this.line = { chain: stops[0].chain, line: stops[0].line };
+			return r.id;
+		}
+		const at = stops.findIndex((s) => s.chain === cur.chain && s.line === cur.line);
+		const j = at + delta;
+		if (j < 0) {
+			this.line = null;
+			return r.id;
+		}
+		if (j < stops.length) {
+			this.line = { chain: stops[j].chain, line: stops[j].line };
+			return r.id;
+		}
+		this.line = null;
+		return null;
+	}
+
+	/** Move the selection among visible rows, and among the lines of an open chain. */
 	step(delta: number): string | null {
+		const inChain = this.#stepInChain(delta);
+		if (inChain) return inChain;
 		const list = this.visible;
 		if (!list.length) return null;
 		const at = this.selected ? list.findIndex((r) => r.id === this.selected) : -1;
@@ -280,6 +349,7 @@ export class Reader {
 			i = delta > 0 ? Math.max(top, 0) : Math.max(top, 0);
 		} else i = Math.min(list.length - 1, Math.max(0, at + delta));
 		this.selected = list[i].id;
+		this.line = null;
 		return this.selected;
 	}
 
@@ -287,6 +357,7 @@ export class Reader {
 	right(): string | null {
 		const r = this.selectedRow;
 		if (!r) return this.step(1);
+		if (this.line) return r.id;
 		const opens = r.children.length > 0;
 		if (opens && !this.open.has(r.id)) {
 			this.open.add(r.id);
@@ -307,6 +378,10 @@ export class Reader {
 	left(): string | null {
 		const r = this.selectedRow;
 		if (!r) return null;
+		if (this.line) {
+			this.line = null;
+			return r.id;
+		}
 		if (r.children.length && this.open.has(r.id)) {
 			this.open.delete(r.id);
 			return r.id;
@@ -320,9 +395,11 @@ export class Reader {
 			if (p?.role === 'side') {
 				this.open.delete(p.id);
 				this.selected = p.parentId;
+				this.line = null;
 				return this.selected;
 			}
 			this.selected = r.parentId;
+			this.line = null;
 			return r.parentId;
 		}
 		return r.id;

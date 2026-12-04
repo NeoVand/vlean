@@ -10,9 +10,11 @@
 		statement: string;
 		chain: Row[];
 		onJump: (id: string | null) => void;
+		/** At a line inside a row (a chain's): the goal at that state, the last crumb. */
+		now?: string;
 	}
 
-	let { statement, chain, onJump }: Props = $props();
+	let { statement, chain, onJump, now }: Props = $props();
 
 	/** Past two enclosing claims, the middle ones fold into "… n" (named on hover); no crumb collapses. */
 	const KEEP = 2;
@@ -23,7 +25,7 @@
 <nav class="bar" aria-label="Still to show">
 	<span class="label">Still to show</span>
 	<ol>
-		<li class={{ last: chain.length === 0 }}>
+		<li class={{ last: chain.length === 0 && !now }}>
 			<button onclick={() => onJump(null)} title={statement}>
 				<Formula f={{ text: statement }} clip />
 			</button>
@@ -45,7 +47,7 @@
 			</li>
 		{/if}
 		{#each shown as r, i (r.id)}
-			<li class={{ last: i === shown.length - 1 }}>
+			<li class={{ last: i === shown.length - 1 && !now }}>
 				<span class="sep" aria-hidden="true">›</span>
 				<button onclick={() => onJump(r.id)} title={r.label?.text}>
 					{#if r.caseTag && r.role === 'header'}<span class="case">{r.caseTag}</span>{/if}
@@ -53,6 +55,12 @@
 				</button>
 			</li>
 		{/each}
+		{#if now}
+			<li class="last now">
+				<span class="sep" aria-hidden="true">›</span>
+				<span class="here" title={now}><Formula f={{ text: now }} clip /></span>
+			</li>
+		{/if}
 	</ol>
 </nav>
 
@@ -134,6 +142,20 @@
 		color: var(--ink);
 		border-color: var(--hairline-strong);
 	}
+	/* the goal at a line of a chain: not a way back, so not a button; dashed like what is still to show */
+	.here {
+		display: flex;
+		min-width: 0;
+		max-width: 100%;
+		border: 1px dashed var(--gold);
+		background: var(--surface);
+		border-radius: 5px;
+		padding: 0.1rem 0.55rem;
+		font-family: var(--serif);
+		font-size: 0.95rem;
+		line-height: 1.5rem;
+		color: var(--ink);
+	}
 	button:hover {
 		border-color: var(--ink-3);
 		color: var(--ink);
@@ -142,7 +164,7 @@
 		flex: none;
 		font-family: var(--mono);
 		font-size: 0.7rem;
-		color: #8a4f12;
+		color: var(--case-ink);
 	}
 	.narrow,
 	.narrow-only {

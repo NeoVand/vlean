@@ -191,6 +191,20 @@
 					: ('other' as const)
 		}))
 	);
+	/** The parts by kind: constructors (or fields) first, the recursor last, the rest as they come. */
+	function partGroups(
+		parts: { name: string; kind: string }[]
+	): [string, { name: string; kind: string }[]][] {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, never reactive
+		const m = new Map<string, { name: string; kind: string }[]>();
+		for (const p of parts) m.set(p.kind, [...(m.get(p.kind) ?? []), p]);
+		const rank = (k: string) => (k === 'constructor' ? 0 : k === 'recursor' ? 2 : 1);
+		return [...m].sort((a, b) => rank(a[0]) - rank(b[0]));
+	}
+	/** A part's name without its declaration's: `V1` for `Konigsberg.Verts.V1`. */
+	function partLabel(outer: string, name: string): string {
+		return name.startsWith(`${outer}.`) ? name.slice(outer.length + 1) : splitName(name).last;
+	}
 	const stripGlow = $derived(new Set([...castGlow.keys(), ...useGlow]));
 </script>
 
@@ -316,6 +330,7 @@
 					{@const ex = exerciseOf(book, d.name, d.sorry)}
 					{@const r = resultAt.get(d.name)}
 					{@const glow = castGlow.get(i)}
+					{@const parts = w.decls[i]?.parts ?? []}
 					{#each d.sections as sec, k (k)}
 						{#if view.density === 'full' || /^\s*#/m.test(sec)}
 							<li class="section">
@@ -371,13 +386,33 @@
 								/>
 							{/if}
 							<div class="stmt"><Shape statement={d.statement} skeleton={d.skeleton} /></div>
-							<a class="proof" {href}>
-								{#if d.mode === 'none'}
-									no proof steps recorded
-								{:else}
+							{#if d.mode !== 'none'}
+								<a class="proof" {href}>
 									{WORDS.bodyOf(d.kind)}, <span title={WORDS.stepDef}>{WORDS.steps(d.steps)}</span>
-								{/if}
-							</a>
+								</a>
+							{:else if RESULT_KINDS.has(d.kind)}
+								<!-- the words are for a theorem; a type or a definition without steps says nothing here -->
+								<a class="proof" {href}>{WORDS.noStepsRecorded}</a>
+							{/if}
+						{/if}
+						{#if view.density === 'full' && parts.length}
+							<details class="parts">
+								<summary>
+									{WORDS.parts(partGroups(parts).map(([k, ps]) => [k, ps.length]))}
+								</summary>
+								<ul>
+									{#each partGroups(parts) as [kind, ps] (kind)}
+										<li>
+											<span class="part-kind">{kind}</span>
+											{#each ps as p (p.name)}
+												<a href={resolve('/read/[file]/[decl]', { file: s.file, decl: p.name })}>
+													<Name name={partLabel(d.name, p.name)} />
+												</a>
+											{/each}
+										</li>
+									{/each}
+								</ul>
+							</details>
 						{/if}
 						{#if ex.solution}
 							<a
@@ -444,7 +479,7 @@
 		position: sticky;
 		top: 0;
 		z-index: 10;
-		background: rgb(251 248 241 / 0.94);
+		background: color-mix(in srgb, var(--paper) 94%, transparent);
 		backdrop-filter: blur(6px);
 		border-bottom: 1px solid var(--hairline);
 	}
@@ -526,7 +561,7 @@
 		padding: 0.15rem 0.5rem;
 		border: 1px solid var(--hairline);
 		border-radius: 4px;
-		background: #ece8dc;
+		background: var(--cast-bg);
 		color: var(--ink);
 		font-family: var(--mono);
 		font-size: 0.8rem;
@@ -622,14 +657,14 @@
 	}
 	.decl.about {
 		box-shadow: inset 3px 0 0 var(--gold);
-		background: rgb(251 235 196 / 0.45);
+		background: color-mix(in srgb, var(--gold-bg) 45%, transparent);
 	}
 	.decl.proof {
 		box-shadow: inset 3px 0 0 var(--gold);
 	}
 	.decl.used,
 	.decl.lit-source {
-		background: rgb(251 235 196 / 0.35);
+		background: color-mix(in srgb, var(--gold-bg) 35%, transparent);
 	}
 	.decl > :global(.words) {
 		max-width: 40rem;
@@ -757,6 +792,41 @@
 	.pair a {
 		color: var(--ink);
 		font-family: var(--serif);
+	}
+	.parts {
+		justify-self: start;
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		color: var(--ink-2);
+	}
+	.parts summary {
+		cursor: pointer;
+		width: fit-content;
+	}
+	.parts ul {
+		list-style: none;
+		margin: 0.4rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: 0.3rem;
+	}
+	.parts li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.2rem 0.7rem;
+	}
+	.part-kind {
+		min-width: 6.5rem;
+		font-size: 0.68rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+	.parts a {
+		font-family: var(--mono);
+		font-size: 0.8rem;
+		color: var(--ink);
 	}
 	.proof {
 		justify-self: start;

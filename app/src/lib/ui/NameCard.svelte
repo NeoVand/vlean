@@ -99,7 +99,7 @@
 		cursor: help;
 	}
 	.anchor:focus-visible {
-		outline: 2px solid var(--violet, #6b5bd2);
+		outline: 2px solid var(--violet);
 		outline-offset: 1px;
 	}
 	.card {
@@ -116,7 +116,7 @@
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
 		border-radius: 8px;
-		box-shadow: 0 8px 24px rgb(20 49 47 / 0.12);
+		box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 12%, transparent);
 		font-style: normal;
 		text-align: left;
 		white-space: normal;
@@ -139,7 +139,7 @@
 		color: var(--ink);
 		padding: 0.05rem 0.35rem;
 		border-radius: 4px;
-		background: repeating-linear-gradient(-45deg, var(--paper) 0 4px, #f1efe9 4px 8px);
+		background: repeating-linear-gradient(-45deg, var(--paper) 0 4px, var(--hatch-bg) 4px 8px);
 	}
 	.type {
 		font-family: var(--serif);

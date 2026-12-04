@@ -88,7 +88,8 @@ describe('tower', () => {
 		expect(shape.widest).toBe(5);
 		expect(shape.hasGold).toBe(true);
 		expect(shape.layers[1].pieces).toEqual([
-			{ area: 'Lean core', n: 2, colour: '#8a8f8c' },
+			// Phase Ib: colours are tokens now, for the dark theme (was '#8a8f8c')
+			{ area: 'Lean core', n: 2, colour: 'var(--area-core)' },
 			{ area: OTHER, n: 3, colour: OTHER_COLOUR }
 		]);
 		expect(shape.layers.map((l) => l.gold)).toEqual([2, 1, 0, 1]);

@@ -5,6 +5,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
+	import ThemeSwitch from './ThemeSwitch.svelte';
 
 	interface Props {
 		crumbs?: { label: string; href?: string; mono?: boolean }[];
@@ -27,6 +28,7 @@
 	{/each}
 	<span class="space"></span>
 	{@render actions?.()}
+	<ThemeSwitch />
 </header>
 
 <style>

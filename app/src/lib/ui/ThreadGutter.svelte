@@ -181,7 +181,7 @@
 	}
 	/* at rest the gutter is texture: thin, pale lines; a thread comes forward when lit */
 	.strand.rest {
-		color: #8fb3af;
+		color: var(--thread-rest);
 	}
 	.strand.rest .line {
 		opacity: 0.7;

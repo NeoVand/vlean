@@ -28,8 +28,8 @@ const NOT_CAST = new Set([...RESULT_KINDS, 'example']);
 export interface WeaveDecl {
 	name: string;
 	kind: string;
-	/** Declarations folded into this one, by name. */
-	parts: string[];
+	/** Declarations folded into this one, in source order: constructors, a recursor, `ext_iff`, … */
+	parts: { name: string; kind: string }[];
 }
 
 /** A use of a result by a later declaration. */
@@ -196,7 +196,9 @@ export function fileWeave(data: LeanFile): FileWeave {
 		decls: tops.map((t) => ({
 			name: t.name,
 			kind: t.kind,
-			parts: (members.get(t.name) ?? []).filter((m) => m !== t).map((m) => m.name)
+			parts: (members.get(t.name) ?? [])
+				.filter((m) => m !== t)
+				.map((m) => ({ name: m.name, kind: m.kind }))
 		})),
 		withParts: outer.size,
 		results,
@@ -208,7 +210,7 @@ export function fileWeave(data: LeanFile): FileWeave {
 /** The names a result answers to: itself and its parts (a generated `ext_iff` is the result's too). */
 export function namesOf(w: FileWeave, at: number): Set<string> {
 	const d = w.decls[at];
-	return new Set(d ? [d.name, ...d.parts] : []);
+	return new Set(d ? [d.name, ...d.parts.map((p) => p.name)] : []);
 }
 
 /**

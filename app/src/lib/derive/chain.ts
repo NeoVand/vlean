@@ -26,8 +26,20 @@ import type { FactChip, Formula } from './types';
 /** [s, e) in codepoints of the line's text. */
 export type Cut = [number, number];
 
+/**
+ * The recorded state a line of a chain is: the goals before or after one
+ * recorded step (a rewrite's rule node; a `calc` step or a nested lemma's
+ * term, when those sources come). Selecting the line puts the board there.
+ */
+export interface StepState {
+	step: number;
+	side: 'before' | 'after';
+}
+
 export interface ChainLine {
 	f: Formula;
+	/** The state this line shows, if the data records one. */
+	state?: StepState;
 	/** What the rule below this line replaces (its `willChange` spans). */
 	replaced: Span[];
 	/** What the rule above this line produced (its `wasChanged` spans). */
@@ -163,6 +175,11 @@ function line(text: string, terms: Term[] | undefined): ChainLine {
 	};
 }
 
+function at(l: ChainLine, node: TacticStep, side: StepState['side']): ChainLine {
+	l.state = { step: node.id, side };
+	return l;
+}
+
 /** Spans recorded against exactly this text; none if the diff printed it differently. */
 function spansFor(
 	d: { type: string; spans: Span[] } | undefined,
@@ -240,10 +257,10 @@ export function rewriteChains(f: FileIndex, s: TacticStep, namespaces: string[])
 
 		// The goal: changed when its printed target changed.
 		if (gb && ga && gb.type !== ga.type) {
-			const t = thing('⊢', { k: 'goal' }, line(gb.type, goalTerms(gb)));
+			const t = thing('⊢', { k: 'goal' }, at(line(gb.type, goalTerms(gb)), node, 'before'));
 			const above = t.lines[t.lines.length - 1];
 			if (above.f.text === gb.type) above.replaced = spansFor(db, gb.type, 'willChange');
-			const below = line(ga.type, goalTerms(ga));
+			const below = at(line(ga.type, goalTerms(ga)), node, 'after');
 			below.produced = spansFor(da, ga.type, 'wasChanged');
 			below.pale = paleSide(below.rel, below.produced);
 			t.lines.push(below);
@@ -265,12 +282,12 @@ export function rewriteChains(f: FileIndex, s: TacticStep, namespaces: string[])
 				const t = thing(
 					`h:${name}`,
 					{ k: 'hyp', fvarId: now.fvarId, name },
-					line(old.type, old.terms)
+					at(line(old.type, old.terms), node, 'before')
 				);
 				const above = t.lines[t.lines.length - 1];
 				if (above.f.text === old.type)
 					above.replaced = spansFor(before.get(name), old.type, 'willChange');
-				const below = line(now.type, now.terms);
+				const below = at(line(now.type, now.terms), node, 'after');
 				below.produced = spansFor(h, now.type, 'wasChanged');
 				below.pale = paleSide(below.rel, below.produced);
 				t.lines.push(below);

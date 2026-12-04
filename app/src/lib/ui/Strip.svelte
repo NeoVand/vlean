@@ -44,21 +44,21 @@
 	const STEP = 3;
 
 	const TINT: Record<string, string> = {
-		take: '#c9d3d1',
-		suppose: '#f2c5b9',
-		choose: '#f1d38c',
-		claim: '#d5dcda',
-		known: '#c4e0db',
-		define: '#f1d38c',
-		use: '#c4e0db',
-		rewrite: '#d7d0f3',
-		split: '#f1cfa8',
+		take: 'var(--tint-take)',
+		suppose: 'var(--tint-suppose)',
+		choose: 'var(--tint-choose)',
+		claim: 'var(--tint-claim)',
+		known: 'var(--tint-known)',
+		define: 'var(--tint-choose)',
+		use: 'var(--tint-known)',
+		rewrite: 'var(--tint-rewrite)',
+		split: 'var(--tint-split)',
 		machine: 'url(#hatch)',
-		restate: '#e6dfd0',
-		contradiction: '#f2c5b9',
-		sorry: '#fbe3dc',
-		unknown: '#e6dfd0',
-		header: '#fffdf8',
+		restate: 'var(--tint-restate)',
+		contradiction: 'var(--tint-suppose)',
+		sorry: 'var(--tint-sorry)',
+		unknown: 'var(--tint-restate)',
+		header: 'var(--surface)',
 		side: 'url(#hatch)'
 	};
 
@@ -221,8 +221,8 @@
 					patternUnits="userSpaceOnUse"
 					patternTransform="rotate(-45)"
 				>
-					<rect width="4" height="4" fill="#f1efe9" />
-					<line x1="0" y1="0" x2="0" y2="4" stroke="#b9bdba" stroke-width="1.2" />
+					<rect width="4" height="4" fill="var(--hatch-bg)" />
+					<line x1="0" y1="0" x2="0" y2="4" stroke="var(--hatch-line)" stroke-width="1.2" />
 				</pattern>
 			</defs>
 			{#if weave && cols}
@@ -244,7 +244,7 @@
 							y1={ty(s.from)}
 							x2={x}
 							y2={ty(s.to)}
-							stroke={on ? 'var(--gold)' : '#8fb3af'}
+							stroke={on ? 'var(--gold)' : 'var(--thread-rest)'}
 							stroke-width={on ? 1.6 : 0.8}
 							opacity={on ? 1 : lit.size ? 0.3 : 0.6}
 						/>
@@ -258,7 +258,7 @@
 					width={Math.max(width - b.x, 2)}
 					height={b.h}
 					fill={b.fill}
-					stroke={b.header ? '#d8cfbc' : 'none'}
+					stroke={b.header ? 'var(--hairline-strong)' : 'none'}
 					stroke-width="0.75"
 					rx={rowH >= 4 ? 1 : 0}
 				/>
@@ -304,7 +304,7 @@
 		cursor: pointer;
 	}
 	.frame {
-		fill: rgb(20 49 47 / 0.05);
+		fill: color-mix(in srgb, var(--ink) 5%, transparent);
 		stroke: var(--ink-2);
 		stroke-width: 1;
 		transition:
