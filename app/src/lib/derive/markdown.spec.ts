@@ -101,3 +101,12 @@ describe('the author’s line ends (defect 86)', () => {
 		expect(parseMarkdown('so\n- a\n- b').map((b) => b.t)).toEqual(['p', 'ul']);
 	});
 });
+
+describe('the author’s line ends, comments joined (defect 86)', () => {
+	it('counts an indent from the paragraph’s own', () => {
+		const [p] = parseMarkdown('The idea is\n  the following one, and\n  so on.');
+		expect(p.t === 'p' && p.kids.map((k) => (k.t === 'text' ? k.s : '')).join('')).toBe(
+			'The idea is the following one, and so on.'
+		);
+	});
+});

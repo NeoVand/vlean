@@ -44,13 +44,20 @@ function dedent(text: string): string[] {
 /**
  * A paragraph's lines as one text: inside a paragraph the author's line end is
  * a space (their editor's wrapping, not a break); a line the author began with
- * an indent keeps its own line, and so the line after it (defect 86).
+ * an indent keeps its own line, and so the line after it (defect 86). An indent
+ * is counted from the paragraph's own: comments joined into one text may each
+ * have kept a space of their own after `--`.
  */
-const joined = (lines: string[]) =>
-	lines.reduce(
-		(a, l, i) => (i === 0 ? l : a + (/^\s/.test(l) || /^\s/.test(lines[i - 1]) ? '\n' : ' ') + l),
+const joined = (lines: string[]) => {
+	const ind = (l: string) => /^\s*/.exec(l)![0].length;
+	const rest = lines.slice(1);
+	const base = rest.length ? Math.min(...rest.map(ind)) : 0;
+	const own = [lines[0], ...rest.map((l) => l.slice(base))];
+	return own.reduce(
+		(a, l, i) => (i === 0 ? l : a + (/^\s/.test(l) || /^\s/.test(own[i - 1]) ? '\n' : ' ') + l),
 		''
 	);
+};
 
 export function parseMarkdown(text: string): Block[] {
 	const lines = dedent(text.trim());

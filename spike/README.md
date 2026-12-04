@@ -662,7 +662,15 @@ Added, under `declarations[].info` (absent when there is nothing to say):
 
 ```text
 equations[]       a definition by cases: { range, patterns: [range], rhs: range } in order
-                  (from the syntax; the `match` term step has the rest)
+                  (from the syntax; the `match` term step has the rest). Round 9b:
+                  patternTerms: [formula | null] beside patterns, each pattern as Lean
+                  elaborated it (the outermost term node of the info tree at exactly its range,
+                  binders included), printed without field notation in the context there:
+                  `n + 1` is `Nat.succ n` (head `Nat.succ`, `n` bound, of type ℕ), `a :: as`
+                  is `a :: as` (head `List.cons`), a literal its literal, a bare variable or
+                  `_` the variable. null when the info tree has no term at that range. A
+                  `where` helper's alternatives (`go : … | 0, acc => …`) are not in
+                  `equations` (not a `declValEqns`)
 recursion?        { kind: structural | wellFounded, block: [names] } from Lean's equation info
                   (`Structural.eqnInfoExt`, `WF.eqnInfoExt`); block: the mutual block or the
                   function alone. Absent: not recursive (a `def` by one expression)
@@ -694,6 +702,12 @@ inductive?        { constructors: [ { name, args: [ { name? (only where the sour
                   numParams, numIndices, recursive, mutual, isStructure, isClass,
                   inProp (round 9b: the family's type ends in `Prop`, as `Le3`'s; a
                   universe-polymorphic `Sort u` is not) }
+
+Universes (round 9b): declarations[].universes: [ { name, written } ], the constant's universe
+parameters in order (absent when it has none). written: the source has the name in a universe
+position (`Type u`, `Sort u`, `.{u}`, a declaration's `foo.{u}`, `universe u`) before the
+declaration ends; false: Lean bound it (`Type*`, `Sort*`, `Type _`, a recursor's motive
+universe). The printed texts are unchanged (`α : Type u_1`).
 
 Whose name a binder has (round 9b). Every skeleton binder (in printed nodes and in
 `printed: false` ones) and every constructor argument has `inaccessible`: true exactly when

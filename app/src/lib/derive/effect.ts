@@ -52,13 +52,16 @@ export function tacticEffect(f: FileIndex, s: TacticStep): Effect {
 			// a link matched by name only (the infoview's heuristic) is not drawn: Lean's term does not say it
 			const rep = s.replaces.find((r) => r.newFVar === l.fvarId && !r.heuristic);
 			const dh = after?.hyps.find((h) => h.fvarIds.includes(l.fvarId));
+			// "changed" is for a fact that keeps its name; one with a new name was made from the other
+			const old = rep ? f.hyp(rep.oldFVar)?.userName : undefined;
 			added.push({
 				name: l.name,
 				type: { text: l.type, spans: dh?.spans.filter(visibleSpan) },
 				value: l.value,
 				isProp: l.isProp,
-				replaces: rep ? f.hyp(rep.oldFVar)?.userName : undefined,
-				heuristic: rep ? rep.heuristic : undefined
+				replaces: old === l.name ? old : undefined,
+				madeFrom: old !== undefined && old !== l.name ? old : undefined,
+				heuristic: rep && old === l.name ? rep.heuristic : undefined
 			});
 		}
 		const removed = beforeLocals.filter((l) => !ids.has(l.fvarId));

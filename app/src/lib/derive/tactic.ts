@@ -633,7 +633,7 @@ function classify(
 		setUsing();
 		for (const h of hypHints) if (!row.using.includes(h)) row.using.push(h);
 		row.using = row.using.filter((u) => !row.hints.some((h) => h.includes(u)));
-		row.lines = added.filter((l) => l.replaces !== undefined);
+		row.lines = added.filter((l) => l.replaces !== undefined || l.madeFrom !== undefined);
 		return;
 	}
 

@@ -69,8 +69,13 @@ export interface FactLine {
 	type: Formula;
 	value?: string;
 	isProp: boolean;
-	/** Name of the hypothesis this one replaces, when the data links them. */
+	/** Name of the hypothesis this one replaces (changes), when the data links them and the name is kept. */
 	replaces?: string;
+	/**
+	 * Name of the hypothesis this one was made from under a new name: it is added, not a
+	 * change of the other (defect 93); the row says where it came from.
+	 */
+	madeFrom?: string;
 	/** True when that link is the infoview's same-name heuristic. */
 	heuristic?: boolean;
 }

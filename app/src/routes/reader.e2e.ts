@@ -272,8 +272,9 @@ test('a label sits at the first line of what it labels, on a phone (defect 77)',
 	await page.setViewportSize({ width: 390, height: 844 });
 	for (const [url, label, text] of [
 		['/read/two-squares/Nat.Prime.sq_add_sq', 'By', 'sq_add_sq_of'],
-		['/read/fermat-little/ZMod.pow_card_sub_one_eq_one', 'by', 'pow_card_sub_one'],
-		['/read/cantor/Function.cantor_surjective', 'which proves', 'Obtain']
+		['/read/fermat-little/ZMod.pow_card_sub_one_eq_one', 'by', 'pow_card_sub_one']
+		// was also Cantor's "which proves ∃ a, f a = …": since defect 112 that formula fits a line
+		// of its own and takes it, hung under its words, so it no longer wraps beside them
 	]) {
 		await page.goto(url);
 		const row = page.locator('[data-row]', { hasText: text }).first();
@@ -338,4 +339,87 @@ test('a list of names breaks after a comma, never before one (defect 87)', async
 		);
 		expect(parted, `@${width}`).toBe(0);
 	}
+});
+
+test('a comma after a name ends its last line; a short list and a short name move whole (defects 87, 111)', async ({
+	page
+}) => {
+	for (const width of [390, 1440]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/read/vitali/Vitali.exists_disjoint_covering_ae');
+		// the word after a "By" name's comma never begins a line with the comma
+		const by = page.locator('.spine .line', { hasText: 'measure_null_of_locally_null' }).first();
+		await expect(by).toBeVisible();
+		const comma = await by.evaluate((l) => {
+			const t = l.querySelector('.trail');
+			const anchor = t?.closest('.name')?.getBoundingClientRect();
+			const r = t?.getBoundingClientRect();
+			// the comma sits on the name's last line, right after it
+			return !!(r && anchor && Math.abs(r.bottom - anchor.bottom) < 6);
+		});
+		expect(comma, `@${width}`).toBe(true);
+		// a using list that fits a line is on one line; no name is in two lines
+		for (const u of await page.locator('.spine .using').all()) {
+			const split = await u.evaluate((e) => {
+				const one = (x: Element) => {
+					const rs = [...x.getClientRects()];
+					return rs.length < 2 || rs.every((r) => Math.abs(r.top - rs[0].top) < 4);
+				};
+				const lineW = e.closest('.line')!.getBoundingClientRect().width;
+				const whole = e.scrollWidth <= lineW;
+				const names = [...e.querySelectorAll('.name')].filter((n) => {
+					const r = n.getBoundingClientRect();
+					return r.height > 30 && n.scrollWidth <= lineW;
+				}).length;
+				return { names, parted: whole && !one(e) };
+			});
+			expect(split.names, `@${width}`).toBe(0);
+		}
+	}
+});
+
+test('a formula that fits a line of its own is not cut into slivers beside its word (defect 112)', async ({
+	page
+}) => {
+	await page.addInitScript(() =>
+		localStorage.setItem('vlean.lens', JSON.stringify({ stage: true, typeset: true }))
+	);
+	await page.setViewportSize({ width: 390, height: 900 });
+	await page.goto('/read/sensitivity/Sensitivity.huang_degree_theorem');
+	for (const tail of await page.locator('.spine .glue.phrase > .tail').all()) {
+		const bad = await tail.evaluate((t) => {
+			const glue = t.parentElement!;
+			const f = t.querySelector('.formula') as HTMLElement | null;
+			if (!f) return false;
+			const lines = new Set(
+				[...f.querySelectorAll('math')].map((m) => Math.round(m.getBoundingClientRect().top))
+			);
+			f.style.width = 'max-content';
+			const whole = f.getBoundingClientRect().width;
+			f.style.width = '';
+			// broken beside its word though a line of its own holds it whole
+			return lines.size > 1 && whole <= glue.getBoundingClientRect().width - 1;
+		});
+		expect(bad, await tail.innerText()).toBe(false);
+	}
+});
+
+test('a cut typeset formula is typeset whole and ends in an ellipsis (defect 113)', async ({
+	page
+}) => {
+	await page.addInitScript(() =>
+		localStorage.setItem('vlean.lens', JSON.stringify({ stage: true, typeset: true }))
+	);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/read/four-squares/Nat.sum_four_squares');
+	// a step inside the proof: its goal is longer than the sheet's line
+	await page.locator('.spine [data-row]').nth(5).click();
+	const peek = page.locator('.peek .formula.clip');
+	await expect(peek).toBeVisible();
+	// its powers raised, as everywhere else
+	await expect(peek.locator('msup').first()).toBeAttached();
+	// cut at the edge with an ellipsis
+	await expect(peek).toHaveAttribute('data-cut', '');
+	const after = await peek.evaluate((e) => getComputedStyle(e, '::after').content);
+	expect(after).toBe('"…"');
 });

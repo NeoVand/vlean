@@ -962,6 +962,12 @@ if "Kinds.sumTo" in DK:
         nt.get("symbols") == [" ≼ "] and nt.get("constants") == ["Kinds.Le3"]
         and nn.get("symbols") == ["‖", "‖ₜ"] and nn.get("constants") == ["Kinds.Tree.node", "Kinds.Tree.leaf"]
         and "notation" not in info("Kinds.tacticTriv")))
+    sp = [a for a in info("Kinds.sumTo")["equations"]]
+    named.append(("Kinds: sumTo's patterns elaborated: 0 and Nat.succ n (n bound, ℕ)",
+        [a["patternTerms"][0]["text"] for a in sp] == ["0", "Nat.succ n"]
+        and any(t.get("head") == "Nat.succ" for t in sp[1]["patternTerms"][0]["terms"])))
+    named.append(("Kinds: Tree.rec's motive universe is made up",
+        DK["Kinds.Tree.rec"].get("universes") == [{"name": "u", "written": False}]))
     named.append(("Kinds: Le3 lives in Prop, Tree does not",
         info("Kinds.Le3")["inductive"]["inProp"] is True and info("Kinds.Tree")["inductive"]["inProp"] is False))
     tn = info("Kinds.Tree")["inductive"]["constructors"][1]["applied"]
@@ -1020,6 +1026,29 @@ for x in d["declarations"]:
             if ap is None: continue
             if not isinstance(ap.get("plain"), str): problems += 1; print("applied without plain:", c["name"]); continue
             if " ".join(ap["plain"].split()) != " ".join(ap["text"].split()): r9["plainDiffers"].append((c["name"], ap["text"], ap["plain"]))
+# (6) every equation's patterns have their elaborated terms beside them (null where the info
+# tree has none); (7) every universe parameter says whether the source writes it; a written one
+# occurs in the source before the declaration ends
+r9["patterns"] = r9["patternsNone"] = r9["universes"] = r9["written"] = 0
+r9["patternNoneKinds"] = []
+for x in d["declarations"]:
+    for a in ((x.get("info") or {}).get("equations") or []):
+        pt = a.get("patternTerms")
+        if pt is None or len(pt) != len(a["patterns"]): problems += 1; print("equation without patternTerms:", x["name"]); continue
+        for p_, t_ in zip(a["patterns"], pt):
+            r9["patterns"] += 1
+            if t_ is None:
+                r9["patternsNone"] += 1; r9["patternNoneKinds"].append(at_bytes(p_))
+            elif not isinstance(t_.get("text"), str): problems += 1
+    for u in x.get("universes") or []:
+        r9["universes"] += 1
+        if not isinstance(u.get("written"), bool): problems += 1; print("universe without written:", x["name"], u)
+        elif u["written"]:
+            r9["written"] += 1
+            if not re.search(r"(?<![\w.])" + re.escape(u["name"]) + r"(?![\w])", srcb[:x["range"][5]].decode("utf-8", "replace")):
+                problems += 1; print("universe said written, not in the source:", x["name"], u)
+print(f"round 9b: {r9['patterns']} patterns, {r9['patternsNone']} without an elaborated term {sorted(set(r9['patternNoneKinds']))[:8]}; "
+      f"{r9['universes']} universe parameters, {r9['written']} written in the source")
 last = -1
 for c in d.get("commands", []):
     r9["commands"] += 1

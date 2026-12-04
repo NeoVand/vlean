@@ -125,6 +125,8 @@
 			const prev = out[out.length - 1];
 			if (prev?.length === 1 && prev[0].k === 'word' && prev[0].s !== ',' && seg.k !== 'word')
 				prev.push(seg);
+			// a comma stays with what it follows, never begins a line (defect 87)
+			else if (prev?.length === 2 && seg.k === 'word' && seg.s === ',') prev.push(seg);
 			else out.push([seg]);
 		}
 		return out;
@@ -137,7 +139,9 @@
 	 * Less two pixels of slack: the phrase is as wide as its word and formula drawn,
 	 * and a basis a hair wider than the drawn formula would push it to the next line.
 	 * The same in every engine (defect 70: a size keyword one engine lacks left the
-	 * others with a fallback that did not hold).
+	 * others with a fallback that did not hold). A formula that fits a line of its own
+	 * but not the rest of its word's line takes its own line, hung under the word
+	 * (defect 112), rather than breaking into slivers beside it.
 	 */
 	const basisOf = (seg: Seg) => {
 		if (seg.k !== 'expr') return undefined;
@@ -147,6 +151,28 @@
 		const widest = Math.max(0, ...text.slice(label.length).split(/\s+/u).map(emWidth));
 		const need = Math.min(whole, Math.max(Math.min(whole, 8), emWidth(label) + widest + 2));
 		return `calc(${need.toFixed(2)}em - 2px)`;
+	};
+	/**
+	 * Whole on a line of its own, hung under its word, when it broke beside the word and
+	 * a line of its own holds it (defect 112). Read from the layout: the width is the
+	 * formula's text in its face, and the test runs again when the phrase's width changes.
+	 */
+	const ownLine = (seg: Seg) => (tail: HTMLElement) => {
+		if (seg.k !== 'expr') return;
+		const glue = tail.parentElement!;
+		const check = () => {
+			const f = tail.querySelector<HTMLElement>('.formula');
+			if (!f) return;
+			tail.removeAttribute('data-own');
+			const cs = getComputedStyle(f);
+			const broken = f.getBoundingClientRect().height > 1.5 * (parseFloat(cs.lineHeight) || 20);
+			const room = glue.clientWidth - parseFloat(getComputedStyle(glue).paddingLeft);
+			if (broken && emWidth(seg.f.text) * parseFloat(cs.fontSize) <= room)
+				tail.setAttribute('data-own', '');
+		};
+		const ro = new ResizeObserver(() => requestAnimationFrame(check));
+		ro.observe(glue);
+		return () => ro.disconnect();
 	};
 	const leanLines = $derived(row.lean.split('\n'));
 	/** A line's own indentation, in characters: where its continuation hangs on a phone. */
@@ -312,7 +338,7 @@
 		<code>{firstLine(child.lean)}</code>
 	</button>{/snippet}
 
-{#snippet seg(seg: Seg)}
+{#snippet seg(seg: Seg, trail?: string)}
 	{#if seg.k === 'word'}
 		<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
 	{:else if seg.k === 'expr'}
@@ -323,9 +349,16 @@
 		</span>
 	{:else if seg.k === 'name'}
 		<span class="lead">
-			{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>
-			{:else}<Name name={seg.s} />{/if}{#if seg.suffix}<NameCard full={seg.suffix.full}>
-					<span class="suffix">{seg.suffix.text}</span>
+			<!-- a comma after a name ends the name's last line, inside its block (defect 87) -->
+			{#snippet comma()}<span class="trail">{trail}</span>{/snippet}
+			{#if seg.full}<NameCard full={seg.full}>
+					<Name name={seg.s} trail={trail && !seg.suffix ? comma : undefined} />
+				</NameCard>
+			{:else}<Name
+					name={seg.s}
+					trail={trail && !seg.suffix ? comma : undefined}
+				/>{/if}{#if seg.suffix}<NameCard full={seg.suffix.full}>
+					<span class="suffix">{seg.suffix.text}</span>{#if trail}{@render comma()}{/if}
 				</NameCard>{/if}
 		</span>
 	{:else if row.kind === 'Lean.Parser.Tactic.tacticSorry' && exercise?.current.exercise}
@@ -459,8 +492,13 @@
 						data-connect
 					>
 						{@render seg(run[0])}
-						<span class="tail" style:--basis={basisOf(run[1])}>
-							{@render seg(run[1])}{#if tick}&#x2060;{@render check()}{/if}
+						<span class="tail" style:--basis={basisOf(run[1])} {@attach ownLine(run[1])}>
+							{@render seg(
+								run[1],
+								run[1].k === 'name' && run[2]?.k === 'word' ? run[2].s : undefined
+							)}{#if run[2] && run[1].k !== 'name'}{@render seg(
+									run[2]
+								)}{/if}{#if tick}&#x2060;{@render check()}{/if}
 						</span>
 					</span>{:else if tick}<span class="nobr">
 						{@render seg(run[0])}&#x2060;{@render check()}
@@ -842,6 +880,10 @@
 		font-style: italic;
 		color: var(--ink-2);
 	}
+	.trail {
+		font-style: italic;
+		color: var(--ink-2);
+	}
 	.word.comma {
 		margin-left: -0.4rem;
 	}
@@ -1053,6 +1095,17 @@
 	.glue.phrase > :global(*:first-child) {
 		margin-right: 0;
 	}
+	/* a formula on the line after its word hangs one step under it (defect 112): the
+	   phrase's padding, taken back on the word's own line */
+	.glue.phrase {
+		padding-left: min(1em, 6cqi);
+	}
+	.glue.phrase > :global(*:first-child) {
+		margin-left: calc(-1 * min(1em, 6cqi));
+	}
+	.phrase > .tail:global([data-own]) {
+		flex-basis: 100%;
+	}
 	.phrase > .tail {
 		flex: 1 1 var(--basis, 4em);
 		min-width: 0;
@@ -1078,6 +1131,12 @@
 	.nobr,
 	.uname {
 		white-space: nowrap;
+	}
+	/* a short list moves to the next line whole rather than parting (defect 87) */
+	.using {
+		display: inline-block;
+		max-width: 100%;
+		baseline-source: first;
 	}
 	:is(.nobr, .uname, .glue) > .closed {
 		margin-left: 0.4rem;

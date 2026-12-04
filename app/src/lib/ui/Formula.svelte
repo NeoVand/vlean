@@ -150,6 +150,18 @@
 	}
 	const tree = $derived(terms?.length ? pieceTree(drawn.f.text, terms, drawn.f.spans) : null);
 	const math = $derived(tree && lens.typeset ? layout(tree) : null);
+	/**
+	 * A cut formula (`clip`) is one line with no pieces, but typeset as fully as the
+	 * others when the lens is on: its powers raised, its signs spaced (defect 113).
+	 */
+	const clipMath = $derived.by(() => {
+		if (!clip || !lens.typeset) return null;
+		const d = unroot(
+			{ text: f.text, spans: f.spans, terms: f.terms ?? lookup(f.text) },
+			(n) => !!names?.current[n]
+		);
+		return d.f.terms?.length ? layout(pieceTree(d.f.text, d.f.terms, d.f.spans)) : null;
+	});
 	/** How the plain formula breaks: by Lean's term tree (breaks.ts). */
 	const btree = $derived(tree ? breakTree(tree) : null);
 	/** The text of a list of break items, as drawn. */
@@ -337,7 +349,10 @@
 				? tsHtml(fallback, rootAt ?? rootHang(false), true)
 				: oneMark(bhtml(fallback, false, rootAt ?? rootHang(false), true))
 			: plainMath
-				? `<math>${mathHtml([{ t: 'text', text: drawn.f.text }])}</math>`
+				? clipMath
+					? // one line's height: a big operator's range beside it, as in running text
+						`<math>${mathHtml(clipMath).replaceAll('movablelimits="false" largeop="true"', 'movablelimits="true"')}</math>`
+					: `<math>${mathHtml([{ t: 'text', text: drawn.f.text }])}</math>`
 				: ''
 	);
 
@@ -568,6 +583,21 @@
 	 * their rounding (polish.md, highlights). The pieces stay apart in the tree, so
 	 * that each keeps its handle.
 	 */
+	/**
+	 * A cut typeset formula ends in an ellipsis, as a cut plain one does: MathML is
+	 * not text, so the box's own ellipsis never shows, and the edge would cut a letter
+	 * in two (defect 113). Marked while its line is wider than its box.
+	 */
+	function cutMark(node: HTMLElement) {
+		const box = node.parentElement!;
+		const check = () => {
+			box.toggleAttribute('data-cut', node.scrollWidth > node.clientWidth + 0.5);
+		};
+		const ro = new ResizeObserver(check);
+		ro.observe(node);
+		check();
+		return () => ro.disconnect();
+	}
 	function joinMarks(node: HTMLElement) {
 		// again whenever the markup is drawn anew (a face coming in redraws it)
 		void treeHtml;
@@ -885,10 +915,14 @@
 		{@attach joinMarks}
 		{@attach blockish}
 	>
-		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-		{#if fallback || plainMath}{@html fallbackHtml}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
+		<!-- every text in it is escaped (esc); the rest is our own markup -->
+		<!-- eslint-disable svelte/no-at-html-tags -->
+		{#if clip && plainMath}<span class="cut" {@attach cutMark}>
+				{@html fallbackHtml}
+			</span>{:else if fallback || plainMath}{@html fallbackHtml}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
+		<!-- eslint-enable svelte/no-at-html-tags -->
 	</span>
 {/if}
 
@@ -1017,6 +1051,21 @@
 		display: inline-block;
 		max-width: 100%;
 		vertical-align: bottom;
+	}
+	.clip.typeset {
+		display: inline-flex;
+		align-items: baseline;
+	}
+	.formula.clip :global(math) {
+		math-style: compact;
+	}
+	.clip > .cut {
+		min-width: 0;
+		overflow: hidden;
+	}
+	.clip.typeset:global([data-cut])::after {
+		content: '…';
+		flex: none;
 	}
 	/*
 	 * A highlight reaches 1 px past the glyphs and moves nothing: 1 px of padding,

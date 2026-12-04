@@ -4170,20 +4170,20 @@ own syntax gives its range; the elaborated body (the term node spanning the body
 the statement (its expected type, closed over the example's own binders and the section
 variables it mentions) and the proof term. Name: `example@LINE`, its first line. -/
 
-/-- The outermost term node whose syntax spans exactly `[sb, eb)`, binders included (a pattern
-variable is a binder): its context, local context and term. -/
-partial def termAt (fm : FileMap) (sb eb : Nat) (ctx? : Option ContextInfo) :
-    InfoTree → Option (ContextInfo × LocalContext × Expr)
-  | .context pci t => termAt fm sb eb (pci.mergeIntoOuter? ctx?) t
-  | .hole _ => none
+/-- The term nodes whose syntax spans exactly `[sb, eb)`, binders included (a pattern variable
+is a binder), outermost first: context, local context and term. -/
+partial def termsAt (fm : FileMap) (sb eb : Nat) (ctx? : Option ContextInfo) :
+    InfoTree → Array (ContextInfo × LocalContext × Expr)
+  | .context pci t => termsAt fm sb eb (pci.mergeIntoOuter? ctx?) t
+  | .hole _ => #[]
   | .node i cs => Id.run do
+    let mut acc := #[]
     if let some ci := ctx? then
       if let .ofTermInfo te := i then
         if let some r := stxRange? fm te.stx then
-          if r.sb == sb && r.eb == eb then return some (ci, te.lctx, te.expr)
-    for c in cs do
-      if let some x := termAt fm sb eb ctx? c then return some x
-    return none
+          if r.sb == sb && r.eb == eb then acc := acc.push (ci, te.lctx, te.expr)
+    for c in cs do acc := acc ++ termsAt fm sb eb ctx? c
+    return acc
 
 /-- Universe names written in the source: identifiers in level position (`Type u`, `Sort u`,
 `.{u}`, a declaration's `foo.{u}`, `universe u`), with their byte offsets. -/
@@ -4580,9 +4580,18 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
           let some eb := ns[5]? | return Json.null
           let pr : Range := { sl := 0, sc := 0, sb, el := 0, ec := 0, eb }
           let some t := trees.find? (fun t => (cmdRange? t).any fun cr => cr.sb ≤ pr.sb && pr.eb ≤ cr.eb) | return Json.null
-          let some (pci, lctx, e) := termAt fm pr.sb pr.eb none t | return Json.null
+          -- the pattern itself: a notation's head (`a :: as` elaborates `@List.cons` at the same
+          -- range first) is not it; the first node that is an application, else the first one
+          let cands := termsAt fm pr.sb pr.eb none t
+          let mut pick? := none
+          for (pci, lctx, e) in cands do
+            let e' ← pci.runMetaM lctx (instantiateMVars e)
+            if e'.consumeMData.isApp then pick? := some (pci, lctx, e'); break
+          let some (pci, lctx, e) := pick? <|> cands[0]? | return Json.null
           pci.runMetaM lctx do
-            withLCtx lctx (← localInstancesOf lctx) (printedHere (← instantiateMVars e))
+            -- without field notation, as `applied`: `Nat.succ n`, not `n.succ`
+            withOptions (pp.fieldNotation.set · false) <|
+              withLCtx lctx (← localInstancesOf lctx) (printedHere (← instantiateMVars e))
         return a.setObjVal! "patternTerms" (Json.arr terms)
       return (k, some (Json.arr alts))
     -- a `notation`, `infix`, `macro`, `syntax` command: its parser is a definition

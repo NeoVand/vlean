@@ -517,7 +517,15 @@ export function measurePage(): PageMeasure {
 	}
 	for (const b of blocks) {
 		const bw = Math.round(b.clientWidth);
-		const words: { t: string; top: number; bottom: number; formula: boolean }[] = [];
+		const words: {
+			t: string;
+			top: number;
+			bottom: number;
+			left: number;
+			formula: boolean;
+			/** The left edge of the phrase (a word and its formula) it is in. */
+			phrase?: number;
+		}[] = [];
 		const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
 		for (let n = walk.nextNode(); n; n = walk.nextNode()) {
 			const el = n.parentElement!;
@@ -531,11 +539,14 @@ export function measurePage(): PageMeasure {
 				const rs = [...r.getClientRects()].filter((x) => x.width > 0);
 				if (!rs.length) continue;
 				const last = rs[rs.length - 1];
+				const phrase = el.closest('.glue.phrase');
 				words.push({
 					t: m[0],
 					top: Math.round(rs[0].top),
 					bottom: last.bottom,
-					formula: !!el.closest('.formula')
+					left: rs[0].left,
+					formula: !!el.closest('.formula'),
+					phrase: phrase ? phrase.getBoundingClientRect().left : undefined
 				});
 			}
 		}
@@ -548,7 +559,11 @@ export function measurePage(): PageMeasure {
 				.join(' ')
 				.concat(` @${bw}px`);
 			if (w.formula && JOIN.has(w.t)) (bw < NARROW ? narrow : signEnds).push(around);
-			if (!w.formula && CONNECT.has(w.t)) (bw < NARROW ? narrow : connectEnds).push(around);
+			// a formula on a line of its own, hung under its word, is not a word left at a line's
+			// end (defect 112)
+			const hung = w.phrase !== undefined && next.phrase === w.phrase && next.left > w.phrase + 4;
+			if (!w.formula && CONNECT.has(w.t) && !hung)
+				(bw < NARROW ? narrow : connectEnds).push(around);
 		}
 	}
 
