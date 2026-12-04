@@ -797,3 +797,9 @@ the rows of a proof, and it shows.
      is about to use. Not polish: a kind of Lean the reader does not draw
      yet. Designed in `not-a-proof.md` ("Questions to Lean"); it needs one
      thing from the data first.
+110. **The tower's line has numbers without a noun.** "to say it: 1,032 ·
+     to prove it: 14,526 · on 3 axioms"; under a definition "to state its
+     type: 25 · to define it: 25". A reader who had never seen the page
+     could not say what is counted (`reading-test-results.md`, the
+     definition's page). The line names it once: "stands on 1,032 earlier
+     definitions and facts to say it · 14,526 to prove it · 3 axioms".

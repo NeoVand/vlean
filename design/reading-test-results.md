@@ -224,3 +224,49 @@ applied to a variable. So it can be drawn as a tag on that variable in the
 `PseudoMetricSpace`, `MeasurableSpace`. An instance that ties several
 variables together (`Module R M`) is listed after them. It needs a coded
 trial on Vitali and Sensitivity before it counts.
+
+## Stand-in, a definition's page (2026-12-04)
+
+The acceptance test of `not-a-proof.md`: a fresh reader with one picture of
+the page of `reverse` (the book's solution: a table of two rows), told to
+answer as a student who has never seen Lean or a functional language, and
+to say for each answer whether the page told it. A stand-in, reported as
+one. A still picture: nothing that needs pointing was available to it,
+which is also how a page is first met on a phone.
+
+**It passed the test the note set.** It worked out
+`reverse [1, 2, 3] = [3, 2, 1]` step by step from the table, and said the
+steps came from the page.
+
+### Where it guessed
+
+| What | What it said | Read as |
+|---|---|---|
+| `a :: as`, `++` | "The page explains neither"; guessed `::` from the shape of the row, knew `++` from elsewhere | Missed. The forms and Lean's signs have no card yet, and nothing on the still page names them |
+| The dot and the tint | Guessed right (the function using itself). "Nothing on the page links the dot to the sentence 'Calls are on smaller parts'" | Missed, and cheap: our rule is that a sign answers for itself where it stands |
+| "Calls are on smaller parts." | Understood only by knowing recursion from coding | The sentence is ours and is too short to say why it is there |
+| The tower, "to state its type: 25 · to define it: 25" | "No idea really." 25 what? | Missed. The numbers have no noun, on every page that has a tower |
+| `Type u_1` | "no idea" | Lean's print of a universe the author never wrote (`Type*`). Faithful and useless to this reader. Open |
+| "given", "to build" | Read rightly | Confirmed |
+
+Its one wish: the definition run on a real value on the page. That is the
+list "Tried" (`not-a-proof.md`, "Questions to Lean"): the author's own
+`#eval` lines, with Lean's answers, beside the definition. Where the
+author tried nothing, the page shows nothing; an example of ours would be
+invented.
+
+### Decisions
+
+- The line under a table begins with the dot it explains and says what the
+  dot marks: "● the definition used inside itself, each time on a smaller
+  part of the argument". With a given measure: "● the definition used
+  inside itself. Lean was told why this ends:" and the measure.
+- A form in a table has a card, by pointing, focus or tap: the
+  constructor's name and its places by Lean's own names for them
+  ("`a :: as` is the form `List.cons`: head `a`, tail `as`"), with the
+  link to the type. Only if the data names the constructor of a pattern;
+  it is not read off the text.
+- The tower's line says what it counts: "stands on 25 earlier definitions
+  and facts to state its type, 25 to define it" (`polish.md`, 110).
+- Signs of Lean inside a formula (`++`, `::`) get their cards with the
+  cards for Lean's signs (`what-a-step-does.md`); not before.

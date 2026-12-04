@@ -198,7 +198,8 @@ place that says it.
 ## Decided on seeing the first pages (2026-12-04)
 
 The pages were built and looked at on a test file with one of each kind
-(`spike/Bench/Kinds.lean`). Five things the note had not said.
+(`spike/Bench/Kinds.lean`) and on the book's section on inductive types.
+Six things the note had not said.
 
 **What an instance needs is shown.** `instance [Size α] : Size (List α)`
 gives lists a size because their elements have one. That argument is the
@@ -240,6 +241,13 @@ application. Lean's dot form of the same application
 (`left.node value right`) is not a notation and is not shown. Until the
 data says which it is, the reader compares the printed text with the two
 plain spellings and shows "written" only when it is neither.
+
+**A definition left open says so.** The book's exercise file has
+`def reverse : List α → List α := sorry`. Its page showed that line under
+the plain header "Definition". What Lean did not check is never drawn as
+done: a declaration the data marks as resting on `sorry` carries the mark
+and words an exercise carries on a theorem's page, with the link to the
+book's solution, and its card in a proof says the same in one line.
 
 ## Beside the declaration: "In this file"
 
