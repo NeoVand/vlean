@@ -6,6 +6,7 @@
 import { WORDS } from '#lib/derive/phrasebook.js';
 import { bookFile, loadBookIndex, type BookFile } from './book.js';
 import { parseFileId } from './files.js';
+import { served } from './served.js';
 import type { GalleryEntry } from './shelf.js';
 
 type Fetch = typeof fetch;
@@ -36,7 +37,7 @@ export async function describeFile(fetch: Fetch, id: string): Promise<FileInfo> 
 			book
 		};
 	}
-	const res = await fetch('/data/gallery/index.json');
+	const res = await fetch(served('/data/gallery/index.json'));
 	if (!res.ok) return { title: null, path: null, book: null };
 	const entry = ((await res.json()) as GalleryEntry[]).find((e) => e.slug === ref.slug);
 	return { title: entry?.title ?? null, path: entry?.file ?? null, book: null };

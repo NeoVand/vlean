@@ -1,0 +1,66 @@
+name: publish
+
+# Builds the reader and publishes it as this repository's pages:
+#   https://neovand.github.io/vlean/
+#
+# One setting is made once, by the repository's owner:
+#   Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Until then the first job stops with "Get Pages site failed".
+#
+# The site is the reader only: static files, nothing runs on a server.
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/publish.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One publication at a time; one that has started is allowed to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build the site
+    # A snapshot of a helper's unfinished work is not published.
+    if: ${{ !startsWith(github.event.head_commit.message, 'Snapshot of work in progress') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - id: pages
+        uses: actions/configure-pages@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          # "/vlean" under neovand.github.io; empty if the site gets an address of its own
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build
+
+  deploy:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

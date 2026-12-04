@@ -1,5 +1,6 @@
 import { towerPair, type TowerPair } from '#lib/derive/tower.js';
 import { loadFile, summarize, type DeclSummary } from './load.js';
+import { served } from './served.js';
 
 type Fetch = typeof fetch;
 
@@ -57,7 +58,7 @@ export function mainOf(e: GalleryEntry, decls: DeclSummary[]): DeclSummary {
 }
 
 export async function loadShelf(fetch: Fetch): Promise<Book[]> {
-	const res = await fetch('/data/gallery/index.json');
+	const res = await fetch(served('/data/gallery/index.json'));
 	if (!res.ok) throw new Error(`Could not load the gallery index (${res.status}).`);
 	const entries = (await res.json()) as GalleryEntry[];
 	const books: Book[] = [];

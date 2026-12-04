@@ -11,6 +11,7 @@ import {
 	type Skeleton
 } from '#lib/derive/index.js';
 import { dataPath } from './files.js';
+import { served } from './served.js';
 
 type Fetch = typeof fetch;
 
@@ -21,7 +22,7 @@ const models = new WeakMap<LeanFile, ProofModel[]>();
 export function loadFile(fetch: Fetch, file: string): Promise<LeanFile> {
 	let p = cache.get(file);
 	if (!p) {
-		p = fetch(dataPath(file)).then(async (res) => {
+		p = fetch(served(dataPath(file))).then(async (res) => {
 			if (!res.ok) throw new Error(`Could not load ${file} (${res.status}).`);
 			return asLeanFile(await res.json());
 		});

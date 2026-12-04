@@ -43,8 +43,11 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run check
+      # each check reports, whatever the one before it found
       - run: npm run lint
+        if: ${{ !cancelled() }}
       - run: npx vitest run
+        if: ${{ !cancelled() }}
 
   browsers:
     name: browser tests (${{ matrix.browser }})

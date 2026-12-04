@@ -8,6 +8,7 @@
  * is paired by its name.
  */
 import { bookDir, bookFileId, type BookId, type FileRef } from './files.js';
+import { served } from './served.js';
 
 type Fetch = typeof fetch;
 
@@ -60,7 +61,7 @@ const indexes = new Map<string, Promise<BookIndex>>();
 export function loadBookIndex(fetch: Fetch, book: BookId): Promise<BookIndex> {
 	let p = indexes.get(book);
 	if (!p) {
-		p = fetch(`${bookDir(book)}/index.json`).then(async (res) => {
+		p = fetch(served(`${bookDir(book)}/index.json`)).then(async (res) => {
 			if (!res.ok) throw new Error(`Could not load the index of ${book} (${res.status}).`);
 			return (await res.json()) as BookIndex;
 		});
