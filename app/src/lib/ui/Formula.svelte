@@ -96,7 +96,7 @@
 	} from '#lib/derive/index.js';
 	import { onMount } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
-	import { mathHtml, msText, spacedEdge } from './mathml';
+	import { mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
@@ -295,6 +295,8 @@
 		if (first) style += `;--p0:${at.cont[0] - at.left[0]};--p1:${at.cont[1] - at.left[1]}`;
 		return `<span class="${cls}" style="${style}">`;
 	}
+	/** Highlighted texts side by side (a sign and the space after it, cut apart for breaking) are one highlight. */
+	const oneMark = (html: string) => html.replaceAll('</mark><mark>', '');
 	function bhtml(list: BItem[], live: boolean, at: Hang, start: boolean): string {
 		let out = '';
 		list.forEach((it, i) => {
@@ -320,7 +322,7 @@
 		return out;
 	}
 	const fallbackHtml = $derived(
-		fallback ? bhtml(fallback, false, rootAt ?? rootHang(false), true) : ''
+		fallback ? oneMark(bhtml(fallback, false, rootAt ?? rootHang(false), true)) : ''
 	);
 
 	/**
@@ -352,10 +354,10 @@
 			const out = [...ms];
 			const own = msText(ms);
 			// a space that is the run's own operator's is kept
-			if (prev && spacedEdge(prev, false) && !spacedEdge(own, true))
+			if (prev && ownsEdge(prev, false) && !spacedEdge(own, true))
 				out[0] = trim(out[0], (t) => t.trimStart())!;
 			const l = out.length - 1;
-			if (next && spacedEdge(next, true) && !spacedEdge(own, false))
+			if (next && ownsEdge(next, true) && !spacedEdge(own, false))
 				out[l] = trim(out[l], (t) => t.trimEnd())!;
 			return out.filter((m) => m.t !== 'text' || m.text || m.mark);
 		};
@@ -366,7 +368,7 @@
 					buf.push(...layText(it.t, product));
 				} else if (it.k === 'node') {
 					if (!hasUnit(it.kids) || isShape(it.n)) {
-						buf.push(...whole(it));
+						buf.push(...whole(it, product));
 						return;
 					}
 					const handle = it.n.term.k !== 'bracket';
@@ -413,7 +415,7 @@
 			const next = texts[i + 1]?.trimStart() ?? '';
 			i++;
 			if (ms.every((m) => m.t === 'text' && !m.text.trim()))
-				return prev && next && !spacedEdge(prev, false) && !spacedEdge(next, true) ? ' ' : '';
+				return prev && next && !ownsEdge(prev, false) && !ownsEdge(next, true) ? ' ' : '';
 			return `<math>${mathHtml(edges(ms, prev, next))}</math>`;
 		});
 	}
@@ -438,13 +440,14 @@
 	}
 	/**
 	 * A piece laid out whole, with the texts the break structure moved into it
-	 * from before it (a sign held to the first word it leads, breaks.ts).
+	 * from before it (a sign held to the first word it leads, breaks.ts): in a
+	 * product, its `*` drawn as `·`.
 	 */
-	function whole(it: BItem): M[] {
-		if (it.k === 'text') return layText(it.t);
+	function whole(it: BItem, product = false): M[] {
+		if (it.k === 'text') return layText(it.t, product);
 		if (it.k === 'node' && it.n.term.k !== 'bracket')
-			return [...leadsOf(it.kids, it.n.s).flatMap((t) => layText(t)), ...layPiece(it.n)];
-		return (it.k === 'node' ? it.kids : it.items).flatMap(whole);
+			return [...leadsOf(it.kids, it.n.s).flatMap((t) => layText(t, product)), ...layPiece(it.n)];
+		return (it.k === 'node' ? it.kids : it.items).flatMap((k) => whole(k, product));
 	}
 	/** Texts at the start of a piece's break items that stand before the piece itself. */
 	function leadsOf(items: BItem[], s: number): PText[] {
@@ -465,7 +468,7 @@
 	}
 	const typesetHtml = $derived(math && btree ? tsHtml(btree, rootAt ?? rootHang(false), true) : '');
 	const treeHtml = $derived(
-		btree && !math ? bhtml(btree, true, rootAt ?? rootHang(false), true) : typesetHtml
+		btree && !math ? oneMark(bhtml(btree, true, rootAt ?? rootHang(false), true)) : typesetHtml
 	);
 
 	/**
@@ -475,6 +478,9 @@
 	 * that each keeps its handle.
 	 */
 	function joinMarks(node: HTMLElement) {
+		// again whenever the markup is drawn anew (a face coming in redraws it)
+		void treeHtml;
+		void fallbackHtml;
 		void f;
 		void tint;
 		void math;

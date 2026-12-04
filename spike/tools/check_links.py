@@ -744,7 +744,8 @@ if "cases m; contradiction" in seltext:          # MIL infinitely many primes, `
     named.append(("MIL cases m on ℕ: slots from the target, 0 and n✝ + 1 in the cases", ok))
 # Round 8 (A5): a skeleton is a view of the statement's one printed text. Leaves in order are
 # substrings of the text at the ranges given; printed binder names occur in the text; a binder
-# type with a range is the text there.
+# type (bound) is a string, the text at `typeRange` (`boundRange`) where it has one, else with
+# `typeTerms` (`boundTerms`).
 sk_nodes = sk_bad = sk_hidden = sk_bnames = 0
 def check_skel(n, text, last):
     global sk_nodes, sk_bad, sk_hidden, sk_bnames
@@ -761,8 +762,15 @@ def check_skel(n, text, last):
         if n.get("printed") is not False and b.get("nameShown", True):
             sk_bnames += 1
             if not re.search(r"(?<![\w.'])" + re.escape(b["name"]) + r"(?![\w'])", text): sk_bad += 1
-        t = b.get("type", {})
-        if "range" in t and text[t["range"][0]:t["range"][1]] != t.get("text", text[t["range"][0]:t["range"][1]]): sk_bad += 1
+        # `type` / `bound` are strings (as before round 8); `typeRange` / `boundRange` where the
+        # print shows them (the text there), `typeTerms` / `boundTerms` when printed on its own
+        for key in ("type", "bound"):
+            if key not in b: continue
+            if not isinstance(b[key], str): sk_bad += 1; continue
+            rr = b.get(key + "Range")
+            if rr is not None:
+                if (key + "Terms") in b or not (0 <= rr[0] <= rr[1] <= len(text)) or text[rr[0]:rr[1]] != b[key]: sk_bad += 1
+            elif not isinstance(b.get(key + "Terms"), list): sk_bad += 1
     for c in n.get("args", []): last = check_skel(c, text, last)
     if "body" in n: last = check_skel(n["body"], text, last)
     return last

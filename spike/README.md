@@ -220,9 +220,11 @@ Skeleton -- the logical shape of a proposition, read off the connectives Lean pr
          has `range: [s, e)`, codepoint offsets into `type` (parentheses around the whole
          node left out); a leaf's `text` is `type[s:e]` (kept for the readers of round 7).
          Binder names are the printer's (`a_1 b_1` where it renames), so no `✝` appears that
-         the print lacks. A binder `type` (and `bound`) is `{ range, text }` into `type`, or,
-         when the print hides it (`∃ h, …` does not print `h`'s type), `{ text, terms }`
-         printed on its own in the printer's context at that binder. `nameShown: false` on
+         the print lacks. A binder's `type` (and `bound`) is a string, as in round 7; beside it
+         `typeRange: [s, e)` (`boundRange`) into `type` where the print shows it, or, when
+         the print hides it (`∃ h, …` does not print `h`'s type), `typeTerms` (`boundTerms`):
+         the text printed on its own in the printer's context at that binder. (Additive: a
+         reader of round 7 sees the same JSON types.) `nameShown: false` on
          a binder whose name the node's print does not show (`[Fact p]`, `∃ (_ : a ∈ s)`).
          Leaves are read in the print's order; a leaf whose position the printer gave to a
          piece of text before the previous leaf (a notation's own binder) is not taken as its
@@ -232,10 +234,12 @@ Skeleton -- the logical shape of a proposition, read off the connectives Lean pr
          round 7 reading, has a range only if the subterm has one, and its leaves' texts are
          printed on their own. The extractor prints how many nodes are so marked.
          tools/check_links.py: leaves in order are substrings of `type` at their ranges, and
-         every binder name of a printed node occurs in `type` (unless `nameShown: false`).
-  { k: "forall",  binders: [ { name, type, binder, prop, bound? } ], body }
+         every binder name of a printed node occurs in `type` (unless `nameShown: false`), a
+         binder `type` / `bound` is a string equal to `type` at its `…Range`, or has `…Terms`.
+  { k: "forall",  binders: [ { name, type, typeRange? | typeTerms?, binder, prop,
+                                bound?, boundRange? | boundTerms?, nameShown? } ], body }
   { k: "implies", premises: [ Skeleton ], body }     -- non-dependent propositional ∀
-  { k: "exists",  binders: [ { name, type, prop, bound? } ], body }   -- nested ∃ merged
+  { k: "exists",  binders: [ { name, type, typeRange? | typeTerms?, prop, bound?, … } ], body }   -- nested ∃ merged
   { k: "and" | "or", args: [ Skeleton ] }           -- flattened as printed (a ∧ b ∧ c)
   { k: "iff", args: [a, b] }   { k: "not", arg }   { k: "leaf", text }
   bound: the binder predicate Lean prints in the binder, `∀ x ∈ s, …`, `∃ n > 0, …`

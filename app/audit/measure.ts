@@ -90,6 +90,8 @@ export interface PageMeasure {
 		bracketAlone: string[];
 		/** Rule 8, defect 44: a formula standing as a block, broken, every line at one place. */
 		noIndent: string[];
+		/** Rule 7: a sign of a formula alone on a line (phase N). */
+		signAlone: string[];
 		/** Rule 9, defect 45: a label (`⊢`, `h :`, a case's name) alone on its line. */
 		labelAlone: string[];
 		/** Rule 11, defect 47: the tick alone on its line. */
@@ -128,7 +130,19 @@ export function measurePage(): PageMeasure {
 		const border = bw.filter((x) => x > 0).length >= 3;
 		const radius = parseFloat(cs.borderTopLeftRadius) || 0;
 		const rect = el.getBoundingClientRect();
-		const fill = alpha(cs.backgroundColor) > 0.03 && (radius > 0 || rect.width < 500);
+		// a fill the colour of what lies behind it (`background: inherit`, to hide lines) draws no box
+		let behind = 'rgba(0, 0, 0, 0)';
+		for (let a = el.parentElement; a; a = a.parentElement) {
+			const bg = getComputedStyle(a).backgroundColor;
+			if (alpha(bg) > 0.03) {
+				behind = bg;
+				break;
+			}
+		}
+		const fill =
+			alpha(cs.backgroundColor) > 0.03 &&
+			cs.backgroundColor !== behind &&
+			(radius > 0 || rect.width < 500);
 		const shadow = cs.boxShadow !== 'none';
 		return { cs, bw, border, fill, shadow, radius, rect, any: border || fill || shadow };
 	};
@@ -416,8 +430,19 @@ export function measurePage(): PageMeasure {
 		const rs: DOMRect[] = [];
 		const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
 		for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+			// a typeset run is one box on one line: a limit under a sum lies below the sign,
+			// on the same line
+			if (t.parentElement?.closest('math')) continue;
 			r.selectNodeContents(t);
 			rs.push(...[...r.getClientRects()].filter((x) => x.width > 0.5));
+		}
+		for (const m of el.querySelectorAll('math')) {
+			const box = m.getBoundingClientRect();
+			if (box.width > 0.5) rs.push(box);
+		}
+		if (el.closest('math')) {
+			const box = el.closest('math')!.getBoundingClientRect();
+			if (box.width > 0.5) rs.push(box);
 		}
 		rs.sort((a, b) => a.top - b.top);
 		let lines = 0;
@@ -552,6 +577,24 @@ export function measurePage(): PageMeasure {
 	const emptyLine: string[] = [];
 	const bracketAlone: string[] = [];
 	const noIndent: string[] = [];
+	const signAlone: string[] = [];
+	for (const f of document.querySelectorAll<HTMLElement>('.formula.typeset')) {
+		if (f.parentElement?.closest('.formula, .card, [role=tooltip]')) continue;
+		// typeset, a line is the runs (each a MathML formula) whose middles share a band
+		const lines: { top: number; bottom: number; text: string }[] = [];
+		for (const m of f.querySelectorAll('math')) {
+			const r = m.getBoundingClientRect();
+			if (!r.width) continue;
+			const line = lines.find((l) => r.top < l.bottom - 3 && r.bottom > l.top + 3);
+			if (line) {
+				line.text += m.textContent ?? '';
+				line.top = Math.min(line.top, r.top);
+				line.bottom = Math.max(line.bottom, r.bottom);
+			} else lines.push({ top: r.top, bottom: r.bottom, text: m.textContent ?? '' });
+		}
+		if (lines.length > 1 && lines.some((l) => JOIN.has(l.text.trim())))
+			(f.getBoundingClientRect().width < NARROW ? narrow : signAlone).push(said(f));
+	}
 	for (const f of document.querySelectorAll<HTMLElement>('.formula:not(.typeset, .clip)')) {
 		if (f.parentElement?.closest('.formula, .card, [role=tooltip]')) continue;
 		const bs = bandsOf(f);
@@ -564,6 +607,9 @@ export function measurePage(): PageMeasure {
 			}
 		if (bs.some((b, i) => i > 0 && /^[)\]}⟩⌋⌉,;]+$/u.test(b.text.replace(/\s/gu, ''))))
 			bracketAlone.push(said(f));
+		// a sign of the formula alone on a line: it belongs with what it joins (rule 7)
+		if (bs.some((b) => JOIN.has(b.text.trim())))
+			(f.getBoundingClientRect().width < NARROW ? narrow : signAlone).push(said(f));
 		if (
 			f.hasAttribute('data-block') &&
 			bs.length >= 3 &&
@@ -573,10 +619,31 @@ export function measurePage(): PageMeasure {
 	}
 	// a label and what it labels share their first line
 	const labelAlone: string[] = [];
+	/**
+	 * The width of the labelled formula's first piece: the innermost unit of the break
+	 * structure that holds its first word (a binder's head is one), or that word.
+	 */
+	const firstWordAfter = (lab: Element, box: Element): number => {
+		const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+		for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+			if (lab.contains(n) || !(lab.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING))
+				continue;
+			const m = /[^\s\u2060]+/u.exec(n.textContent ?? '');
+			if (!m) continue;
+			const unit = n.parentElement?.closest('.u');
+			if (unit && box.contains(unit) && !unit.contains(lab))
+				return nowrapWidth(unit as HTMLElement);
+			const r = document.createRange();
+			r.setStart(n, m.index);
+			r.setEnd(n, m.index + m[0].length);
+			return r.getBoundingClientRect().width;
+		}
+		return 0;
+	};
 	for (const lab of document.querySelectorAll<HTMLElement>(
-		'.labelled > .turnstile, .formula .hd, .case-line > .case, .line.tagged > .case'
+		'.labelled > .turnstile, .stated > .turnstile, .formula .hd, .case-head > .case, .line.tagged > .case'
 	)) {
-		const box = lab.closest('.labelled, .headed, .case-line, .line')!;
+		const box = lab.closest('.labelled, .stated, .headed, .case-head, .line')!;
 		const r = lab.getBoundingClientRect();
 		if (!r.width) continue;
 		const mid = (r.top + r.bottom) / 2;
@@ -584,6 +651,9 @@ export function measurePage(): PageMeasure {
 			.map((b) => b.text)
 			.join(' ');
 		const band = bandsOf(box).find((b) => mid > b.top - 2 && mid < b.bottom + 2);
+		// rule 9 allows it where the formula's first piece cannot fit beside the label
+		const room = (box.parentElement ?? box).getBoundingClientRect().right - r.right;
+		if (firstWordAfter(lab, box) + 4 > room) continue;
 		if (!band || band.text.trim() === own.trim())
 			(box.getBoundingClientRect().width < NARROW ? narrow : labelAlone).push(
 				`${own} | ${said(box, 40)}`
@@ -647,6 +717,15 @@ export function measurePage(): PageMeasure {
 		highlightReach,
 		brokenNames,
 		breaks: { splitUnits, signEnds, connectEnds, narrow, noRanges },
-		lines: { emptyLine, bracketAlone, noIndent, labelAlone, tickAlone, tooSmall, markOnBorder }
+		lines: {
+			emptyLine,
+			bracketAlone,
+			noIndent,
+			signAlone,
+			labelAlone,
+			tickAlone,
+			tooSmall,
+			markOnBorder
+		}
 	};
 }

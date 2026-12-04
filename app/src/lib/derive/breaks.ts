@@ -279,16 +279,10 @@ function glued(g: El[], itemOf: (e: El) => BItem): BItem[] {
 			out.push(item(e));
 			continue;
 		}
-		// not before a long name: `∈ Finset.range` wider than a narrow line would stick out of it
+		// before a long name too (`∈ Finset.range`): the sign never ends a line (rule 3, and the
+		// audit's "sign ends line"); a name wider than a narrow line breaks after its dots
 		const next = g[j + 2];
-		const first = next ? (next.k === 'node' ? next.n.text : next.t.text).split(/\s/u)[0] : '';
-		if (
-			e.k === 'tok' &&
-			leads(e.t.text) &&
-			g[j + 1]?.k === 'space' &&
-			next &&
-			Array.from(first).length < 12
-		) {
+		if (e.k === 'tok' && leads(e.t.text) && g[j + 1]?.k === 'space' && next) {
 			const items: BItem[] = [item(e), item(g[j + 1])];
 			j += 2;
 			// a chain of signs (`= -`, `∑ k`) stays together up to the first word

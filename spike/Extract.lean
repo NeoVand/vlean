@@ -839,14 +839,18 @@ where
   printed aside when the print hides them -/
   binderJ (l : LocalContext) (d : LocalDecl) (t : Expr) (tp : SubExpr.Pos) (bi : BinderInfo) (isP : Bool)
       (bound? : Option (Expr × SubExpr.Pos)) : MetaM Json := do
-    let piece (x : Expr) (q : SubExpr.Pos) : MetaM Json := do
+    -- `type` / `bound` stay the text (as before round 8); where it sits goes beside them, flat:
+    -- `typeRange` in the statement's print, or `typeTerms` when printed on its own
+    let piece (key : String) (x : Expr) (q : SubExpr.Pos) : MetaM (List (String × Json)) := do
       match cx.range? q with
-      | some (a, b) => pure (Json.mkObj [("range", toJson #[a, b]), ("text", toJson (cx.text a b))])
-      | none => cx.aside l x
-    let base := [("name", toJson (displayName d.userName)), ("type", ← piece t tp),
-                 ("binder", toJson (binderStr bi)), ("prop", toJson isP)]
+      | some (a, b) => pure [(key, toJson (cx.text a b)), (key ++ "Range", toJson #[a, b])]
+      | none =>
+        let j ← cx.aside l x
+        pure [(key, j.getObjValD "text"), (key ++ "Terms", j.getObjValD "terms")]
+    let base := [("name", toJson (displayName d.userName))] ++ (← piece "type" t tp) ++
+                 [("binder", toJson (binderStr bi)), ("prop", toJson isP)]
     match bound? with
-    | some (x, q) => return Json.mkObj (base ++ [("bound", ← piece x q)])
+    | some (x, q) => return Json.mkObj (base ++ (← piece "bound" x q))
     | none => return Json.mkObj base
   forallP (e : Expr) (p : SubExpr.Pos) (n : Nat) (cur : LocalContext) (binders premises : Array Json)
       (start : SubExpr.Pos) : MetaM Json := do

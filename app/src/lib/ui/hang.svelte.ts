@@ -89,7 +89,7 @@ export function slackOf(text: string, parts: string[]): number {
 }
 
 let ctx: CanvasRenderingContext2D | null | undefined;
-/** Widths read so far (not state: `fonts.gen` is what is watched). */
+/** Characters' widths read so far (not state: `fonts.gen` is what is watched). */
 let widths: Record<string, number> = Object.create(null) as Record<string, number>;
 /**
  * Bumped each time a face finishes loading (the mathematical signs' face comes in
@@ -97,26 +97,53 @@ let widths: Record<string, number> = Object.create(null) as Record<string, numbe
  */
 const fonts = $state({ gen: 0 });
 
-/** A text's width in the formula face, in em (measured once per face; estimated where nothing is drawn). */
+/** A face's `unicode-range` as code point ranges (`U+0-10FFFF` when it has none). */
+function rangesOf(range: string): [number, number][] {
+	return range.split(',').map((part) => {
+		const [lo, hi = lo] = part.trim().replace(/^U\+/iu, '').split('-');
+		return [parseInt(lo.replaceAll('?', '0'), 16), parseInt(hi.replaceAll('?', 'F'), 16)];
+	});
+}
+
+/** A text's width in the formula face, in em (each character measured once per face; estimated where nothing is drawn). */
 export function emWidth(text: string): number {
 	if (typeof document === 'undefined') return Array.from(text).length * 0.45;
 	if (ctx === undefined) {
 		ctx = document.createElement('canvas').getContext('2d');
 		const face = getComputedStyle(document.documentElement).getPropertyValue('--math').trim();
 		if (ctx) ctx.font = `100px ${face || 'serif'}`;
-		document.fonts?.addEventListener('loadingdone', () => {
-			widths = Object.create(null) as Record<string, number>;
-			fonts.gen++;
+		// a face that came in changes the widths of its own characters only: those read
+		// before are read again, and formulas are drawn again only if there were any
+		document.fonts?.addEventListener('loadingdone', (e) => {
+			let changed = false;
+			for (const face of e.fontfaces) {
+				const ranges = rangesOf(face.unicodeRange);
+				for (const ch of Object.keys(widths)) {
+					const cp = ch.codePointAt(0) ?? 0;
+					if (ranges.some(([lo, hi]) => cp >= lo && cp <= hi)) {
+						delete widths[ch];
+						changed = true;
+					}
+				}
+			}
+			if (changed) fonts.gen++;
 		});
 	}
 	if (!ctx) return Array.from(text).length * 0.45;
 	// read in a formula's drawing, this makes it draw again when a face comes in
 	void fonts.gen;
-	let w = widths[text];
-	if (w === undefined) {
-		// a no-break space is drawn as wide as a space; the canvas may take it from another face
-		w = ctx.measureText(text.replaceAll('\u00a0', ' ')).width / 100;
-		widths[text] = w;
+	// the sum of its characters' widths, each measured once: a move draws texts not seen
+	// before, and measures nothing (defect 68). The face's kerning is ignored; the hangs
+	// that use these widths leave a little slack
+	let w = 0;
+	for (const ch of text) {
+		let c = widths[ch];
+		if (c === undefined) {
+			// a no-break space is drawn as wide as a space; the canvas may take it from another face
+			c = ctx.measureText(ch === '\u00a0' ? ' ' : ch).width / 100;
+			widths[ch] = c;
+		}
+		w += c;
 	}
 	return w;
 }

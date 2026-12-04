@@ -25,6 +25,7 @@ export type Tok = { k: 'mi' | 'mn' | 'mo' | 'sp'; s: string; lspace?: string; rs
 const TOKEN =
 	/(\s+)|(\d+(?:\.\d+)?)|([\p{L}_][\p{L}\p{N}_'.!?₀-₉ₐ-ₜᵢ-ᵪ]*)|([:=<>|&~!+\-*/%^.]{2,}|∃!|'+|.)/gsu;
 const PAREN = /^[()[\]{}⟨⟩]$/u;
+const OPEN = /^[([{⟨]$/u;
 
 /** The medium space (MathML's mediummathspace), and the thin one. */
 export const MEDIUM = '0.2222em';
@@ -95,11 +96,22 @@ const TIGHT = new Set(['++', '::']);
  * is drawn only where neither run has one there.
  */
 export function spacedEdge(text: string, start: boolean): boolean {
+	const w = edgeSpace(text, start);
+	return !!w && w !== NONE;
+}
+/**
+ * Whether a run's edge decides the space there itself: an operator spaced on that
+ * side, or one that takes no space (`::`, a bracket's inside). A space Lean printed
+ * there is then not drawn.
+ */
+export function ownsEdge(text: string, start: boolean): boolean {
+	return edgeSpace(text, start) !== undefined;
+}
+function edgeSpace(text: string, start: boolean): string | undefined {
 	const t = start ? text.trimStart() : text.trimEnd();
 	const toks = tokens(start ? `${t} ` : ` ${t}`);
 	const edge = start ? toks[0] : toks[toks.length - 1];
-	const w = edge?.k === 'mo' ? (start ? edge.lspace : edge.rspace) : undefined;
-	return !!w && w !== NONE;
+	return edge?.k === 'mo' ? (start ? edge.lspace : edge.rspace) : undefined;
 }
 const QUANTIFIERS = new Set(['∀', '∃', '∃!']);
 
@@ -119,18 +131,17 @@ export function tokens(text: string): Tok[] {
 		if (t.k !== 'mo') return;
 		const before = i === 0 ? edge : raw[i - 1].k === 'sp';
 		const after = i === raw.length - 1 ? edge : raw[i + 1].k === 'sp';
-		if (PAREN.test(t.s)) t.lspace = t.rspace = NONE;
+		// a bracket hugs what it holds; outside, a space Lean printed is kept
+		if (OPEN.test(t.s)) t.rspace = NONE;
+		else if (PAREN.test(t.s)) t.lspace = NONE;
 		else if (TIGHT.has(t.s)) t.lspace = t.rspace = NONE;
-		else if (QUANTIFIERS.has(t.s)) {
-			t.lspace = NONE;
-			t.rspace = THIN;
-		} else if (SPACED.has(t.s) && before && after) t.lspace = t.rspace = MEDIUM;
+		else if (QUANTIFIERS.has(t.s)) t.rspace = THIN; else if (SPACED.has(t.s) && before && after) t.lspace = t.rspace = MEDIUM;
 	});
 	// a space Lean printed next to an operator with its own spacing is that spacing; any
 	// other (between two operands, `log x`, or after a comma) is kept as a space
-	const owns = (t: Tok | undefined) =>
-		!!t && t.k === 'mo' && (t.lspace !== undefined || t.rspace !== undefined);
-	return raw.filter((t, i) => t.k !== 'sp' || (!owns(raw[i - 1]) && !owns(raw[i + 1])));
+	return raw.filter(
+		(t, i) => t.k !== 'sp' || (raw[i - 1]?.rspace === undefined && raw[i + 1]?.lspace === undefined)
+	);
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -254,7 +265,7 @@ export function mathHtml(ms: M[], tinted = false): string {
 			run.push(m);
 			continue;
 		}
-		if (!tinted && run.length && m.t === 'text' && !m.text.trim()) {
+		if (!tinted && (run.length || (m.t === 'text' && m.tint)) && m.t === 'text' && !m.text.trim()) {
 			run.push(m);
 			continue;
 		}

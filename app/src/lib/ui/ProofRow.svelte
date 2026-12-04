@@ -127,13 +127,23 @@
 	});
 	/**
 	 * A formula's flex basis beside its word: its own width up to 8em, read from its
-	 * text in the formula's face (a short one stays beside its word), less two pixels
-	 * of slack: the phrase is as wide as its word and formula drawn, and a basis a
-	 * hair wider than the drawn formula would push it to the next line. The same in every engine (defect 70: a size keyword one engine lacks
-	 * left the others with a fallback that did not hold).
+	 * text in the formula's face (a short one stays beside its word), and never less
+	 * than its name (`h :`), its widest word and two steps of hang: a statement left
+	 * narrower than that beside its word breaks inside its names (polish.md, rule 8).
+	 * Less two pixels of slack: the phrase is as wide as its word and formula drawn,
+	 * and a basis a hair wider than the drawn formula would push it to the next line.
+	 * The same in every engine (defect 70: a size keyword one engine lacks left the
+	 * others with a fallback that did not hold).
 	 */
-	const basisOf = (seg: Seg) =>
-		seg.k === 'expr' ? `calc(${Math.min(emWidth(seg.f.text), 8).toFixed(2)}em - 2px)` : undefined;
+	const basisOf = (seg: Seg) => {
+		if (seg.k !== 'expr') return undefined;
+		const text = seg.f.text;
+		const whole = emWidth(text);
+		const label = /^\S+ : /u.exec(text)?.[0] ?? '';
+		const widest = Math.max(0, ...text.slice(label.length).split(/\s+/u).map(emWidth));
+		const need = Math.min(whole, Math.max(Math.min(whole, 8), emWidth(label) + widest + 2));
+		return `calc(${need.toFixed(2)}em - 2px)`;
+	};
 	const leanLines = $derived(row.lean.split('\n'));
 	/** A line's own indentation, in characters: where its continuation hangs on a phone. */
 	const indentWidth = (line: string) => line.length - line.trimStart().length;
@@ -149,6 +159,8 @@
 		if (row.using.length) return 'using';
 		if (row.facts.length && !row.facts.some((c) => c.notInTerm)) return 'facts';
 		if (!row.facts.length && !row.hints.length && phraseRuns.length) return 'phrase';
+		// the last rule of a rewrite, when all are shown (rule 11)
+		if (!row.facts.length && row.hints.length && row.hints.length <= HINT_CAP) return 'hints';
 		return 'end';
 	});
 	/** Rewrite and automation rows with many arguments show the first two. */
@@ -333,6 +345,14 @@
 	</div>
 {/snippet}
 
+{#snippet caseFact(l: FactLine)}
+	<span class="case-fact">
+		<FactHandle thread={factOf(l.name)}>
+			<Formula f={{ text: `${l.name} : ${l.type.text}` }} />
+		</FactHandle>
+	</span>
+{/snippet}
+
 {#snippet factText(l: FactLine)}
 	<!-- rule 9: the statement beside its name, its further lines hanging from where it starts (defect 63) -->
 	<span class="stated"
@@ -444,9 +464,14 @@
 			{/each}
 			{#if row.hints.length}
 				<span class="chips">
-					{#each hints as h, i (i)}<code class="chip hint" data-box="chip">
-							{unrootName(h, known)}
-						</code>{/each}
+					{#each hints as h, i (i)}{#if tickWith === 'hints' && i === hints.length - 1}<span
+								class="nobr"
+								><code class="chip hint" data-box="chip">
+									{unrootName(h, known)}
+								</code>&#x2060;{@render check()}</span
+							>{:else}<code class="chip hint" data-box="chip">
+								{unrootName(h, known)}
+							</code>{/if}{/each}
 					{#if row.hints.length > HINT_CAP}
 						<button class="more-args" onclick={() => (hintsAll = !hintsAll)}>
 							{hintsAll ? 'fewer' : WORDS.moreArgs(row.hints.length - 2)}
@@ -552,17 +577,15 @@
 		{#if row.cases.length && !(isBlock && open)}
 			<div class="cases">
 				{#each row.cases as c, i (i)}
+					<!-- the tag and what follows it first are one piece: the tag is never alone on its line (rule 9) -->
 					<div class="case-line">
-						{#if c.tag}<span class="case" data-box="chip">{c.tag}</span>{/if}
-						{#if c.added.length}
-							{#each c.added as l, j (j)}<span class="case-fact">
-									<FactHandle thread={factOf(l.name)}>
-										<Formula f={{ text: `${l.name} : ${l.type.text}` }} />
-									</FactHandle>
-								</span>{/each}
-						{:else}
-							<span class="labelled"><span class="turnstile">⊢</span><Formula f={c.target} /></span>
-						{/if}
+						<span class="case-head"
+							>{#if c.tag}<span class="case" data-box="chip">{c.tag}</span>{/if}{#if c.added.length}{@render caseFact(
+									c.added[0]
+								)}{:else}<span class="labelled"
+									><span class="turnstile">⊢</span><Formula f={c.target} /></span
+								>{/if}</span
+						>{#each c.added.slice(1) as l, j (j)}{@render caseFact(l)}{/each}
 					</div>
 				{/each}
 			</div>
@@ -829,6 +852,11 @@
 		flex: 1 1 5em;
 		min-width: 0;
 	}
+	/* Lean's text beside a case's name breaks at its spaces and underscores: a short
+	   start is enough to keep it beside the name (rule 9) */
+	.line.tagged > .code {
+		flex-basis: 3em;
+	}
 	.lead {
 		font-family: var(--mono);
 		font-size: 0.8125rem;
@@ -925,6 +953,19 @@
 		from,
 		to {
 			overflow: hidden;
+		}
+	}
+	/* On a phone, past six levels, what a step grants and leaves (its facts, goals and cases)
+	   moves left over the rails to where the sixth level starts: the rails above and below
+	   carry the depth, and a statement keeps room for its words (defect 66; what a phone does
+	   with a proof twelve levels deep is a design still to make) */
+	@media (max-width: 600px) {
+		.facts,
+		.after,
+		.cases {
+			margin-left: calc(-1 * max(0px, var(--x) - 6 * var(--indent)));
+			position: relative;
+			background: inherit;
 		}
 	}
 	/* On a phone the chain leaves the nesting indent: its lines need the width. */
@@ -1130,7 +1171,7 @@
 		margin-right: var(--s-2);
 	}
 	/* beside a statement that may run to several lines: centred on its first line */
-	.case-line > .case,
+	.case-head > .case,
 	.line.tagged > .case {
 		align-self: flex-start;
 		margin-top: calc((var(--lh) - 20px) / 2);
@@ -1149,6 +1190,20 @@
 	}
 	.case-fact {
 		color: var(--ink);
+	}
+	.case-head {
+		display: inline-flex;
+		align-items: baseline;
+		column-gap: 0.6rem;
+		max-width: 100%;
+		min-width: 0;
+	}
+	.case-head > :global(*) {
+		flex: none;
+	}
+	.case-head > :global(:last-child:not(.case)) {
+		flex: 0 1 auto;
+		min-width: 0;
 	}
 	/* ⊢ and its statement: the statement starts beside it and its lines hang from there (rule 9) */
 	.labelled {

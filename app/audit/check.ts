@@ -25,6 +25,7 @@ export type Rule =
 	| 'empty line'
 	| 'bracket alone'
 	| 'no indent'
+	| 'sign alone'
 	| 'label alone'
 	| 'tick alone'
 	| 'too small'
@@ -131,6 +132,7 @@ export function check(m: PageMeasure): Violation[] {
 		['empty line', m.lines.emptyLine, 'no empty line inside a formula (rule 10)'],
 		['bracket alone', m.lines.bracketAlone, 'ends the last line of what it closes (rule 10)'],
 		['no indent', m.lines.noIndent, 'a continued line steps in by its level (rule 8)'],
+		['sign alone', m.lines.signAlone, 'a sign stays with what it joins (rule 7)'],
 		['label alone', m.lines.labelAlone, 'the formula starts beside its label (rule 9)'],
 		['tick alone', m.lines.tickAlone, 'takes the last word with it (rule 11)'],
 		['too small', m.lines.tooSmall, 'nothing smaller than 11 px'],
