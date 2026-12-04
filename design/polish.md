@@ -472,8 +472,15 @@ Seen on the accepted build:
     fold, 29 to 36 ms on the machine proof; the first drawing 20 % slower.
     The widths that the hang needs are measured once for a formula at a
     width, never on a move.
-69. Open, not decided: the author's words with TeX between dollar signs are
-    shown raw ("$\sum_{k=0}^{n-1}k^3 = …$" above the machine proof).
+69. The author's words with TeX between dollar signs are shown raw
+    ("$\sum_{k=0}^{n-1}k^3 = …$" above the machine proof). On the shelf it
+    is 3 docstrings of 53, but it is the rule for machine-written proofs,
+    where the docstring is the statement in a person's notation: the one
+    line a newcomer can read. Decided: it is typeset, in the page's own
+    mathematical face, by a typesetter fetched only on a page whose words
+    hold a dollar sign; the author's source shows on pointing; TeX that
+    does not parse stays as written, in the mono face. Not interpreted
+    beyond that: it is the author's text, not Lean's.
 
 The measurement as a gate: it fails on any finding that is not in a list
 of known ones kept beside it, and on any known one that is no longer found,

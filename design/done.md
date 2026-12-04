@@ -128,8 +128,8 @@ Measured today, compressed for transfer:
 A designed page or line, not a blank: a file or theorem that does not
 exist; a link to a step that is no longer there; data that fails to load,
 with a way to try again; a theorem with no steps; a file whose Lean has
-errors. *Open: one error page exists and serves the first two; the
-rest are not designed.*
+errors. *Designed in `when-it-goes-wrong.md` (nine cases, one rule, a
+test each). Not built: one bare page serves the first two today.*
 
 ### 8. In every browser
 
