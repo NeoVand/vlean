@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { SHAPE } from '#lib/reading/sentences.js';
 	import Moves from '#lib/shape/Moves.svelte';
+	import { movesWorth } from '#lib/shape/moves.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -15,6 +16,7 @@
 	{#each data.models as m (m.decl.name)}
 		<article id="decl-{m.decl.name}">
 			<h2><code>{m.decl.name}</code></h2>
+			{#if !movesWorth(m)}<p class="notice">{SHAPE.notWorth}</p>{/if}
 			<Moves model={m} />
 		</article>
 	{:else}

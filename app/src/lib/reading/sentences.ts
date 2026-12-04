@@ -1294,5 +1294,7 @@ export const SHAPE = {
 	showWhole: 'Show the whole statement',
 	notice:
 		'A trial picture, not linked from the site: it is here to be judged on real proofs. It is drawn from Lean’s record of each step.',
-	none: 'This file has no proofs with steps to draw.'
+	none: 'This file has no proofs with steps to draw.',
+	notWorth:
+		'On the reading page this picture is not drawn for this proof: it is too long or too wide to help, or it has nothing to show.'
 };
