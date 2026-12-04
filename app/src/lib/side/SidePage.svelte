@@ -160,7 +160,7 @@
 		border-radius: var(--r-small, 4px);
 	}
 	.pair:hover {
-		background: var(--read-hover, var(--paper-2));
+		background: var(--paper-2);
 	}
 	.read-cell {
 		padding-left: calc(var(--depth, 0) * 1.25rem);
