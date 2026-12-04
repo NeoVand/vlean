@@ -223,3 +223,21 @@ Phase B, after review: the board, the strip, motion, keys, the narrow layout.
 
 Dropping in your own Lean; "try it" with values; what a theorem stands on;
 statements in words; facts grouped under objects; any AI.
+
+## Light and dark (2026-12-04)
+
+The dark theme is designed, not inverted: a green-black paper in the ink's
+family, a warm off-white text, the same gold. Every drawn colour is a token.
+Two bars, by use, in both themes:
+
+- Text: 4.5 to 1 against its ground, small labels included. Text in a colour
+  uses that colour's ink variant.
+- Marks that carry meaning (thread marks, move marks, the choice diamond,
+  stage outlines, threads at rest): 3 to 1. Where a fill cannot reach it and
+  stay itself (gold and amber on light paper), the fill stays and the mark
+  gets a 1 px edge in the ink variant.
+- Textures and area fills are neither. Hatching stays quiet under the text it
+  lies behind. The tower's "other" stays quieter than a named area.
+
+A test reads the tokens and checks each declared pair, so a token cannot
+drift below its bar unnoticed.
