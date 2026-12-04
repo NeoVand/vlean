@@ -162,6 +162,25 @@ for (const scheme of ['light', 'dark'] as const) {
 			getComputedStyle(n).backgroundColor
 		]);
 		expect(contrast(ink, bg), `${ink} on ${bg}`).toBeGreaterThanOrEqual(7);
+		// the quiet words (notes, the Why label, "Known here") hold 7 to 1 on the pointed block and on the page
+		const quiet = await pair.evaluate((n) =>
+			[...n.querySelectorAll('.note, .why .label, .known-toggle')].map(
+				(x) => getComputedStyle(x).color
+			)
+		);
+		expect(quiet.length).toBeGreaterThan(2);
+		const paper = await page.evaluate(() => {
+			const x = document.createElement('div');
+			x.style.background = 'var(--paper)';
+			document.body.append(x);
+			const c = getComputedStyle(x).backgroundColor;
+			x.remove();
+			return c;
+		});
+		for (const q of quiet) {
+			expect(contrast(q, bg), `${q} on ${bg}`).toBeGreaterThanOrEqual(7);
+			expect(contrast(q, paper), `${q} on ${paper}`).toBeGreaterThanOrEqual(7);
+		}
 		// "Known here" open: the card is drawn with a hairline, so it does not melt into the tint
 		await pair.getByRole('button', { name: 'Known here' }).click();
 		const card = pair.locator('.known').last();
@@ -243,8 +262,119 @@ test('at 390 px “Known here” ends the head line, not a row of its own', asyn
 		.first();
 	const [b, s] = await Promise.all([
 		head.locator('.known-toggle').boundingBox(),
-		head.locator('.sentence').boundingBox()
+		head.locator('.sentence').last().boundingBox()
 	]);
 	// the button stands on the sentence's last line
 	expect(b!.y + b!.height).toBeLessThanOrEqual(s!.y + s!.height + 2);
+});
+
+test('the welcome page: what this is, a small proof side by side, two ways in, the shelf small to large', async ({
+	page
+}) => {
+	const errors = await open(page, '/');
+	await expect(page.locator('.lede').first()).toHaveText(/^Lean is a language/u);
+	await expect(page.locator('.bar')).toHaveCount(0);
+	const example = page.locator('.example');
+	await expect(example.locator('.lean-cell', { hasText: 'theorem even_add_even' })).toBeVisible();
+	await expect(example.locator('.reading .step-head')).toHaveCount(5);
+	await expect(example.locator('.reading .note')).toHaveCount(1); // Even's description; no Lean-word notes
+	await expect(example.locator('[data-moves]')).toHaveCount(1);
+	await expect(page.getByRole('link', { name: /^Learn to read Lean/u })).toHaveAttribute(
+		'href',
+		/\/learn$/u
+	);
+	await expect(page.getByRole('link', { name: /^Read a famous proof/u })).toHaveAttribute(
+		'href',
+		'#proofs'
+	);
+	const sizes = await page
+		.locator('#proofs .size')
+		.evaluateAll((els) => els.map((e) => Number((e.textContent ?? '').replace(/\D/gu, ''))));
+	expect(sizes.length).toBe(15);
+	expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
+	await expect(page.locator('#proofs li', { hasText: 'The Infinitude of Primes' })).toContainText(
+		'There are infinitely many prime numbers'
+	);
+	await expect(page.locator('.more .attribution')).toContainText(
+		'Jeremy Avigad and Patrick Massot'
+	);
+	await expect(page.locator('.foot a', { hasText: 'earlier version' })).toHaveAttribute(
+		'href',
+		/\/old$/u
+	);
+	expect(errors).toEqual([]);
+});
+
+test('the earlier site is at /old and says so', async ({ page }) => {
+	await open(page, '/old');
+	await expect(page.locator('.side-notice')).toContainText(
+		'This is the earlier version of the site.'
+	);
+	await expect(page.locator('.side-notice a')).toHaveAttribute('href', /\/$/u);
+});
+
+test('a shelf link opens the page on the theorem it is about, below the bar', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/');
+	await page.locator('#proofs a', { hasText: 'Irrationality of' }).first().click();
+	const main = page.locator('[id="decl-irrational_sqrt_two"]');
+	await expect(main).toBeVisible();
+	await page.waitForTimeout(400);
+	const [top, bar] = await Promise.all([
+		main.evaluate((n) => n.getBoundingClientRect().top),
+		page.locator('.bar').evaluate((n) => n.getBoundingClientRect().bottom)
+	]);
+	// below the bar, in view (the last theorem of a page may not reach the top: the page ends)
+	expect(top).toBeGreaterThanOrEqual(bar - 1);
+	await expect(main).toBeInViewport();
+	expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+	await expect(page.locator('.contents a', { hasText: 'irrational_sqrt_two' })).toContainText(
+		'the theorem this page is about'
+	);
+});
+
+test('the picture of how a proof moves stands after the proof, where it is worth drawing', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/infinitely-many-primes');
+	const moves = page.locator('[data-moves]');
+	await expect(moves).toHaveCount(1);
+	// right after the block of line 44
+	const before = await moves.evaluate(
+		(n) => n.previousElementSibling?.querySelector('.lean-cell')?.textContent ?? ''
+	);
+	expect(before).toContain('⟨p, np, pp⟩');
+	// pressing a step in the picture brings its block into view, tinted for a moment
+	await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+	await moves.getByText('Contradiction', { exact: true }).first().click();
+	const block = page.locator('section.pair', {
+		has: page.locator('.lean-cell', { hasText: 'pp.not_dvd_one h₂' })
+	});
+	await expect(block).toHaveClass(/picked/u);
+	await expect(block).toBeInViewport();
+	// "Lean only" leaves it out
+	await page.getByRole('button', { name: 'Lean only', exact: true }).click();
+	await expect(moves).toHaveCount(0);
+	await page.getByRole('button', { name: 'Side by side', exact: true }).click();
+
+	await open(page, '/side/bertrand');
+	await expect(page.locator('[data-moves="Bertrand.real_main_inequality"]')).toHaveCount(0);
+	await open(page, '/learn/known-and-left-to-prove');
+	await expect(page.locator('[data-moves="Learn.le_three_steps"]')).toHaveCount(1);
+});
+
+test('at 390 px the picture keeps to two columns: Euclid has one, Bertrand’s main theorem none', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, '/side/infinitely-many-primes');
+	await expect(page.locator('[data-moves]')).toHaveCount(1);
+	const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+	expect(sw).toBeLessThanOrEqual(w);
+	await open(page, '/side/bertrand');
+	await expect(page.locator('.lean-cell').first()).toBeVisible();
+	await expect(page.locator('[data-moves="Nat.exists_prime_lt_and_le_two_mul"]')).toHaveCount(0);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(page.locator('[data-moves="Nat.exists_prime_lt_and_le_two_mul"]')).toHaveCount(1);
 });
