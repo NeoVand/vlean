@@ -14,6 +14,10 @@ if isinstance(d, list):
            or (e["mainSource"].startswith("100") and e.get("titleSource") != "100"))]
     print(f"index entries: {len(d)}; main missing, unknown source or inconsistent: {len(bad)} {bad}")
     sys.exit(1 if bad else 0)
+if isinstance(d, dict) and "entries" in d and "goals" not in d:   # a book's index (books/mil)
+    bad = [e for e in d["entries"] if not isinstance(e, dict)]
+    print(f"book index: {len(d['entries'])} entries; malformed: {len(bad)}")
+    sys.exit(1 if bad else 0)
 G, H, A = d["goals"], d["hyps"], d["anatomies"]
 steps = d["tacticSteps"]; byid = {s["id"]: s for s in steps}
 base = lambda k: k.split("#")[0]          # goal key -> mvar id
@@ -382,10 +386,14 @@ allnamed = {n for t in steps + d["termSteps"] for n in t["namedConstants"]}
 seltext = "\n".join(src[x["range"][2]:x["range"][5]].decode() for x in d["declarations"] if x.get("range"))
 for k, v in FIELD.items():
     if k in seltext: named.append((f"field notation: {k} names {v}", v in allnamed))
+import re
 for k in (".trans_le", ".trans_lt"):
-    import re
     if re.search(r"[A-Za-z0-9_')]" + re.escape(k) + r"\b", seltext):
         named.append((f"field notation: {k} names some …{k}", any(n.endswith(k) for n in allnamed)))
+#  A projection by number (`h.1`, `(e).2`) names nothing: the text does not write the constant.
+PROJ = {"And.left": "left", "And.right": "right", "Iff.mp": "mp", "Iff.mpr": "mpr"}
+pn = [n for n in PROJ if n in allnamed and not re.search(r"\b" + PROJ[n] + r"\b", seltext)]
+if pn: named.append((f"numeric projections named: {pn}", False))
 for n, ok in named: print(f"named case {'ok' if ok else 'FAILED'}: {n}")
 problems += sum(not ok for _, ok in named)
 
