@@ -671,3 +671,16 @@ difference is drawn, which round 3 is building.
     it came from ("from `this`") belongs in the row's sentence and on the
     fact's card. Here: `R` and the three facts added (one outline, by 91,
     where they are neighbours), `this` in "gone with this step".
+
+(92, later the same day: the long name is a fault of the older data. The
+extractor's round 8 prints that fact as `∀ a ∈ t, IsClosed (B a)`; all 152
+such forms in the file are gone. The rule and the gate's wider look stay.)
+
+94. With the round 8 data a statement names all its objects in one "for
+    every" (Vitali has nine), and the list wraps: its second line starts
+    at the page's left edge, under the words "for every". A wrapped list
+    of objects hangs under its first object; "name : type" is never split
+    by the wrap; the count of instances stays with the last object. Given
+    to the second builder, whose first commit (an instance argument that
+    is a proposition is drawn as a condition; reviewed and accepted) is
+    where the longer list comes from.
