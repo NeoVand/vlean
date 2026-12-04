@@ -259,6 +259,8 @@ structure Hyp where
   isAuxDecl : Bool
   typeTerms? : Option (Array TermSpan) := none    -- what each printed piece of `type` is
   valueTerms? : Option (Array TermSpan) := none   -- the same for `value`
+  typeTermsText? : Option String := none   -- the text `typeTerms` index, if not `type`
+  valueTermsText? : Option String := none  -- the text `valueTerms` index, if not `value`
   deriving ToJson, BEq
 
 structure HypOverride where
@@ -278,38 +280,44 @@ structure Goal where
   targetSpans? : Option (Array Span) := none
   targetTerms? : Option (Array TermSpan) := none   -- what each printed piece of `type` is
   targetSkeleton? : Option Json := none            -- logical skeleton of the target
+  targetTermsText? : Option String := none         -- the text `targetTerms` index, if not `type`
   deriving ToJson, BEq
 
 initialize mismatchRef : IO.Ref Nat ← IO.mkRef 0
 
-/-- Typed spans for `e`, if enabled and if the tagged rendering prints exactly `text` (it
-should; otherwise the spans are dropped and counted in `stats.termsMismatched`). -/
+/-- Typed spans for `e`, if enabled. They index the tagged rendering (the infoview's); when
+that differs from `text` (the plain `ppExpr` rendering, which is what `type` fields hold; seen
+with Mathlib's `IsClosed[t]`-style instance annotations, which only the plain printer shows),
+the tagged text is returned as well, and counted in `stats.termsMismatched`. `targetSpans`
+keeps its schema-2 behaviour (always the tagged rendering's spans). -/
 def termsFor (root : LocalContext) (e : Expr) (text : String) :
-    MetaM (Option (Array Span) × Option (Array TermSpan) × Array Name) := do
-  unless (← configRef.get).tagged do return (none, none, #[])
+    MetaM (Option (Array Span) × Option (Array TermSpan) × Option String × Array Name) := do
+  unless (← configRef.get).tagged do return (none, none, none, #[])
   let (t, pos, terms, cs) ← termsOf root (← instantiateMVars e)
   if t != text then
     mismatchRef.modify (· + 1)
-    return (none, none, #[])
-  return (some pos, some terms, cs)
+    if (← IO.getEnv "VLEAN_DEBUG_TERMS").isSome then
+      IO.eprintln s!"typed-span mismatch:\n  plain:  {repr text}\n  tagged: {repr t}"
+    return (some pos, some terms, some t, cs)
+  return (some pos, some terms, none, cs)
 
 def hypOf (d : LocalDecl) (orig : LocalDecl) (root : LocalContext) : MetaM (Hyp × Array Name) := do
   let ty ← instantiateMVars d.type
   let isProp ← try Meta.isProp ty catch _ => pure false
   let tyS ← ppE ty
-  let (_, tt, c1) ← termsFor root ty tyS
-  let (valS, vt, c2) ← match d.value? with
+  let (_, tt, ttx, c1) ← termsFor root ty tyS
+  let (valS, vt, vtx, c2) ← match d.value? with
     | some v => do
       let vs ← ppE v
-      let (_, vt, c2) ← termsFor root v vs
-      pure (some vs, vt, c2)
-    | none => pure (none, none, #[])
+      let (_, vt, vtx, c2) ← termsFor root v vs
+      pure (some vs, vt, vtx, c2)
+    | none => pure (none, none, none, #[])
   return ({
     userName := toString d.userName, inaccessible := orig.userName.hasMacroScopes
     type := tyS, value? := valS
     isProp, isInstImplicit := d.binderInfo.isInstImplicit
     isImplementationDetail := d.isImplementationDetail, isAuxDecl := d.isAuxDecl
-    typeTerms? := tt, valueTerms? := vt }, c1 ++ c2)
+    typeTerms? := tt, valueTerms? := vt, typeTermsText? := ttx, valueTermsText? := vtx }, c1 ++ c2)
 
 /-- What one hypothesis's rendering depends on: its own instantiated type and value, its
 displayed name, the displayed names of the whole context (binder names are chosen to avoid
@@ -529,14 +537,14 @@ def goalOf (g : MVarId) (tagged : Bool) : MetaM (Goal × Array (String × Hyp) �
     let (hs, hc) ← hypsOf decl.lctx san
     let ty ← instantiateMVars decl.type
     let tyS ← ppE ty
-    let (spans, terms, tc) ← termsFor san ty tyS
+    let (spans, terms, ttx, tc) ← termsFor san ty tyS
     let skel ← if (← configRef.get).goalSkeleton then
         timed "skeleton" <| (some <$> skeletonOf ty)
       else pure none
     let skel := skel.filter fun j => j.getObjValD "k" != Json.str "leaf"
     return (({ mvarId := toString g.name, caseTag? := tag, type := tyS
                hyps := hs.map (·.1), targetSpans? := spans, targetTerms? := terms
-               targetSkeleton? := skel } : Goal), hs, hc ++ tc)
+               targetSkeleton? := skel, targetTermsText? := ttx } : Goal), hs, hc ++ tc)
   goalCache.modify (·.insert key r)
   return r
 
@@ -757,6 +765,8 @@ initialize anatomyCache : IO.Ref (Std.HashMap AnatomyKey (Anatomy × List Name �
 /-- What kind of constant this is, read from the environment: theorem, definition, axiom,
 opaque, quot, inductive, structure, class, constructor, recursor, projection (a structure
 field accessor), instance (a definition registered as an instance). -/
+initialize fullEnvRef : IO.Ref (Option Environment) ← IO.mkRef none
+
 def constKind (env : Environment) (ci : ConstantInfo) : String :=
   let n := ci.name
   match ci with
@@ -782,7 +792,11 @@ def constInfoOf (n : Name) : MetaM ConstInfo := do
   let env ← getEnv
   let doc? ← findDocString? env n
   let module? := (env.getModuleIdxFor? n).map fun i => toString env.header.moduleNames[i.toNat]!
-  return { type := tyStr, binders, doc?, module?, kind := constKind env ci }
+  -- a `module` file sees its imports' theorems as axioms (their exported view): ask the full view
+  let ci' ← match ci, (← fullEnvRef.get) with
+    | .axiomInfo _, some full => pure ((full.find? n).getD ci)
+    | _, _ => pure ci
+  return { type := tyStr, binders, doc?, module?, kind := constKind env ci' }
 
 /-! ## Goal diffs (the infoview's own machinery) -/
 
@@ -1392,6 +1406,13 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let finalEnv := s.commandState.env
   let fm := inputCtx.fileMap
   let trees := s.commandState.infoState.trees.toArray
+  -- The imports in full (`private` level, as for a non-module file). A `module` file imports
+  -- only their exported view, in which theorems are axioms without proofs; the full view gives
+  -- the constants table the true kinds and lets `--tower` follow proofs.
+  let full? ← if cfg.tower || HeaderSyntax.isModule header then timed "fullImport" do
+      some <$> importModules (headerToImports header) opts (trustLevel := 1024) (level := .private)
+    else pure none
+  fullEnvRef.set full?
   -- `--decl`: the commands that define the named declarations
   let cmdRange? : InfoTree → Option Range
     | .context (.commandCtx _) (.node i _) => stxRange? fm i.stx
@@ -1409,10 +1430,9 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let tactics := markReaderLevel st.tactics
   let nOverrides := st.goals.fold (init := 0) (fun n _ g => n + (g.hypOverrides?.map (·.size) |>.getD 0))
     + st.terms.foldl (init := 0) (fun n t => n + (t.ctxOverrides?.map (·.size) |>.getD 0))
-  let tenv : TowerEnv ← if cfg.tower then timed "towerImport" do
-      let full ← importModules (headerToImports header) opts (trustLevel := 1024) (level := .private)
-      pure { full, file := finalEnv.setExporting false }
-    else pure { full := finalEnv, file := finalEnv }
+  let tenv : TowerEnv := match full? with
+    | some full => { full, file := finalEnv.setExporting false }
+    | none => { full := finalEnv, file := finalEnv }
   let mut decls := #[]
   let cmdCtxs : Array (Option Range × CommandContextInfo) := trees.filterMap fun
     | .context (.commandCtx cci) (.node i _) => some (stxRange? fm i.stx, cci)
@@ -1476,7 +1496,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     IO.FS.writeFile "/dev/null" (toString r.length)
     pure r
   let summary := s!"{decls.size} decls, {tactics.size} tactic steps, {st.terms.size} term steps, {st.goals.size} goals ({st.goalVariants} variants), {st.hyps.size} hyps ({nOverrides} overrides), {st.diffs.size} diffs, {msgs.size} messages, {comments.size} comments"
-  let summary := if mismatched > 0 then summary ++ s!", {mismatched} typed-span renderings dropped" else summary
+  let summary := if mismatched > 0 then summary ++ s!", {mismatched} renderings where the tagged printer differs (see termsMismatched)" else summary
   let summary := if msgs.any (·.severity == "error") then "ERRORS; " ++ summary else summary
   return (json, summary)
 

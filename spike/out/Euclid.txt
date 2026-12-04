@@ -1,4 +1,4 @@
-# Bench/Euclid.lean  (Lean 4.36.0)  {'anatomies': 34, 'diffs': 5, 'goalVariants': 0, 'goals': 4, 'hypOverrides': 0, 'hyps': 18, 'tacticSteps': 36, 'termSteps': 33}
+# Bench/Euclid.lean  (Lean 4.36.0)  {'anatomies': 34, 'diffs': 5, 'goalVariants': 0, 'goals': 4, 'hypOverrides': 0, 'hyps': 18, 'tacticSteps': 36, 'termSteps': 33, 'termsMismatched': 0}
 decl theorem Nat.vlean_exists_infinite_primes : ∀ (n : ℕ), ∃ p, n ≤ p ∧ Prime p
 decl theorem Nat.vlean_not_bddAbove_setOfPred_prime : ¬BddAbove {p | Prime p}
 
@@ -10,13 +10,13 @@ decl theorem Nat.vlean_not_bddAbove_setOfPred_prime : ¬BddAbove {p | Prime p}
    after:
       [_uniq.353]
         ⊢ ∀ (x : ℕ), ∃ y ∈ {p | Prime p}, x < y
-   anatomy: head const Eq.mpr  size 95  `Eq.mpr (id (congrArg (fun _a => _a) (propext not_bddAbove_iff))) ?m.9`
+   anatomy: head const Eq.mpr  size 94  `Eq.mpr (id (congrArg (fun _a => _a) (propext not_bddAbove_iff))) ?m.9`
      Eq.mpr : {α β : Sort u} → α = β → β → α
      uses: -
      [2] term  `id (congrArg (fun _a => _a) (propext not_bddAbove_iff))`  (head id)
          [1] term  `congrArg (fun _a => _a) (propext not_bddAbove_iff)`  (head congrArg)
              [4] term  `fun _a => _a`
-                 fun _a => (head _uniq.425)
+                 fun _a => (head _a)
              [5] term  `propext not_bddAbove_iff`  (head propext)
                  [2] term  `not_bddAbove_iff`
      [3] newGoal _uniq.353
@@ -46,7 +46,7 @@ decl theorem Nat.vlean_not_bddAbove_setOfPred_prime : ¬BddAbove {p | Prime p}
         hi : n.succ ≤ p
         hp : Prime p
         ⊢ ∃ y ∈ {p | Prime p}, n < y
-   anatomy: head const Exists.casesOn  size 133  `Exists.casesOn (exists_infinite_primes n.succ) fun p h => And.casesOn h fun hi hp => ?m.27`
+   anatomy: head const Exists.casesOn  size 92  `Exists.casesOn (exists_infinite_primes n.succ) fun p h => And.casesOn h fun hi hp => ?m.27`
      Exists.casesOn : ∀ {α : Sort u} {p : α → Prop} {motive : Exists p → Prop} (t : Exists p), (∀ (w : α) (h : p w), motive ⋯) → motive t
      uses: n
      [3] term  `exists_infinite_primes n.succ`  (head Nat.exists_infinite_primes)
@@ -70,7 +70,7 @@ decl theorem Nat.vlean_not_bddAbove_setOfPred_prime : ¬BddAbove {p | Prime p}
         hp : Prime p
         ⊢ ∃ y ∈ {p | Prime p}, n < y
    after:  (no goals)
-   anatomy: head const Exists.intro  size 69  `Exists.intro p ⟨hp, hi⟩`
+   anatomy: head const Exists.intro  size 62  `Exists.intro p ⟨hp, hi⟩`
      Exists.intro : ∀ {α : Sort u} {p : α → Prop} (w : α), p w → Exists p
      uses: n, p, hp, hi
      [2] hyp p
@@ -122,7 +122,7 @@ decl theorem Nat.vlean_not_bddAbove_setOfPred_prime : ¬BddAbove {p | Prime p}
    expected: ∃ p, n ≤ p ∧ Prime p
    type:     ∃ p, n ≤ p ∧ Prime p
    ctx: n : ℕ
-   anatomy: head let   size 151  `let p := (n ! + 1).minFac;
+   anatomy: head let   size 138  `let p := (n ! + 1).minFac;
 have f1 := ne_of_gt (succ_lt_succ (factorial_pos n));
 have pp := minFac_prime f1;
 have np :=
@@ -168,7 +168,7 @@ Ex …`
    expected: ∃ p, n ≤ p ∧ Prime p
    type:     ∃ p, n ≤ p ∧ Prime p
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac
-   anatomy: head let   size 141  `have f1 := ne_of_gt (succ_lt_succ (factorial_pos n));
+   anatomy: head let   size 130  `have f1 := ne_of_gt (succ_lt_succ (factorial_pos n));
 have pp := minFac_prime f1;
 have np :=
   le_of_not_ge fun h =>
@@ -199,7 +199,7 @@ Exists.intro p ⟨np, pp⟩`
    expected: n ! + 1 ≠ 1
    type:     n ! + 1 ≠ 1
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac
-   anatomy: head const ne_of_gt  size 40  `ne_of_gt (succ_lt_succ (factorial_pos n))`
+   anatomy: head const ne_of_gt  size 39  `ne_of_gt (succ_lt_succ (factorial_pos n))`
      ne_of_gt : ∀ {α : Type u_1} [inst : Preorder α] {a b : α}, b < a → a ≠ b
      uses: n
      [4] term  `succ_lt_succ (factorial_pos n)`  (head Nat.succ_lt_succ)
@@ -217,7 +217,7 @@ Exists.intro p ⟨np, pp⟩`
    expected: ∃ p, n ≤ p ∧ Prime p
    type:     ∃ p, n ≤ p ∧ Prime p
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1
-   anatomy: head let   size 119  `have pp := minFac_prime f1;
+   anatomy: head let   size 109  `have pp := minFac_prime f1;
 have np :=
   le_of_not_ge fun h =>
     have h₁ := dvd_factorial (minFac_pos (n ! + 1)) h;
@@ -256,7 +256,7 @@ Exists.intro p ⟨np, pp⟩`
    expected: ∃ p, n ≤ p ∧ Prime p
    type:     ∃ p, n ≤ p ∧ Prime p
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1; pp : Prime p
-   anatomy: head let   size 113  `have np :=
+   anatomy: head let   size 103  `have np :=
   le_of_not_ge fun h =>
     have h₁ := dvd_factorial (minFac_pos (n ! + 1)) h;
     have h₂ := (Nat.dvd_add_iff_right h₁).mpr (minFac_dvd (n ! + 1));
@@ -283,7 +283,7 @@ Exists.intro p ⟨np, pp⟩`
    expected: n ≤ p
    type:     n ≤ p
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1; pp : Prime p
-   anatomy: head const le_of_not_ge  size 86  `le_of_not_ge fun h =>
+   anatomy: head const le_of_not_ge  size 80  `le_of_not_ge fun h =>
   have h₁ := dvd_factorial (minFac_pos (n ! + 1)) h;
   have h₂ := (Nat.dvd_add_iff_right h₁).mpr (minFac_dvd (n ! + 1));
   Prime.not_dvd_one pp h₂`
@@ -305,7 +305,7 @@ Exists.intro p ⟨np, pp⟩`
    expected: ¬p ≤ n
    type:     p ≤ n → False
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1; pp : Prime p
-   anatomy: head lambda   size 80  `fun h =>
+   anatomy: head lambda   size 74  `fun h =>
   have h₁ := dvd_factorial (minFac_pos (n ! + 1)) h;
   have h₂ := (Nat.dvd_add_iff_right h₁).mpr (minFac_dvd (n ! + 1));
   Prime.not_dvd_one pp h₂`
@@ -329,7 +329,7 @@ Exists.intro p ⟨np, pp⟩`
    expected: False
    type:     False
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1; pp : Prime p; h : p ≤ n
-   anatomy: head let   size 65  `have h₁ := dvd_factorial (minFac_pos (n ! + 1)) h;
+   anatomy: head let   size 59  `have h₁ := dvd_factorial (minFac_pos (n ! + 1)) h;
 have h₂ := (Nat.dvd_add_iff_right h₁).mpr (minFac_dvd (n ! + 1));
 Prime.not_dvd_one pp h₂`
      uses: p, n, h, pp
@@ -370,7 +370,7 @@ Prime.not_dvd_one pp h₂`
    expected: False
    type:     False
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1; pp : Prime p; h : p ≤ n; h₁ : p ∣ n !
-   anatomy: head let   size 53  `have h₂ := (Nat.dvd_add_iff_right h₁).mpr (minFac_dvd (n ! + 1));
+   anatomy: head let   size 50  `have h₂ := (Nat.dvd_add_iff_right h₁).mpr (minFac_dvd (n ! + 1));
 Prime.not_dvd_one pp h₂`
      uses: p, n, h₁, pp
 
@@ -391,7 +391,7 @@ Prime.not_dvd_one pp h₂`
    expected: p ∣ 1
    type:     p ∣ 1
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1; pp : Prime p; h : p ≤ n; h₁ : p ∣ n !
-   anatomy: head const Iff.mpr  size 46  `(Nat.dvd_add_iff_right h₁).mpr (minFac_dvd (n ! + 1))`
+   anatomy: head const Iff.mpr  size 43  `(Nat.dvd_add_iff_right h₁).mpr (minFac_dvd (n ! + 1))`
      Iff.mpr : ∀ {a b : Prop}, (a ↔ b) → b → a
      uses: p, n, h₁
      [2] term  `Nat.dvd_add_iff_right h₁`  (head Nat.dvd_add_iff_right)
@@ -421,7 +421,7 @@ Prime.not_dvd_one pp h₂`
    expected: ∃ p, n ≤ p ∧ Prime p
    type:     ∃ p, n ≤ p ∧ Prime p
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1; pp : Prime p; np : n ≤ p
-   anatomy: head const Exists.intro  size 33  `Exists.intro p ⟨np, pp⟩`
+   anatomy: head const Exists.intro  size 30  `Exists.intro p ⟨np, pp⟩`
      Exists.intro : ∀ {α : Sort u} {p : α → Prop} (w : α), p w → Exists p
      uses: n, p, np, pp
      [2] hyp p
@@ -434,7 +434,7 @@ Prime.not_dvd_one pp h₂`
    expected: ∃ p, n ≤ p ∧ Prime p
    type:     ∃ p, n ≤ p ∧ Prime p
    ctx: n : ℕ; p : ℕ := (n ! + 1).minFac; f1 : n ! + 1 ≠ 1; pp : Prime p; np : n ≤ p
-   anatomy: head const Exists.intro  size 33  `Exists.intro p ⟨np, pp⟩`
+   anatomy: head const Exists.intro  size 30  `Exists.intro p ⟨np, pp⟩`
      Exists.intro : ∀ {α : Sort u} {p : α → Prop} (w : α), p w → Exists p
      uses: n, p, np, pp
      [2] hyp p
@@ -493,7 +493,7 @@ Prime.not_dvd_one pp h₂`
    expected: ∃ y ∈ {p | Prime p}, n < y
    type:     ∃ y ∈ {p | Prime p}, n < y
    ctx: n : ℕ; p : ℕ; hi : n.succ ≤ p; hp : Prime p
-   anatomy: head const Exists.intro  size 69  `Exists.intro p ⟨hp, hi⟩`
+   anatomy: head const Exists.intro  size 62  `Exists.intro p ⟨hp, hi⟩`
      Exists.intro : ∀ {α : Sort u} {p : α → Prop} (w : α), p w → Exists p
      uses: n, p, hp, hi
      [2] hyp p
@@ -506,7 +506,7 @@ Prime.not_dvd_one pp h₂`
    expected: ∃ y ∈ {p | Prime p}, n < y
    type:     ∃ y ∈ {p | Prime p}, n < y
    ctx: n : ℕ; p : ℕ; hi : n.succ ≤ p; hp : Prime p
-   anatomy: head const Exists.intro  size 69  `Exists.intro p ⟨hp, hi⟩`
+   anatomy: head const Exists.intro  size 62  `Exists.intro p ⟨hp, hi⟩`
      Exists.intro : ∀ {α : Sort u} {p : α → Prop} (w : α), p w → Exists p
      uses: n, p, hp, hi
      [2] hyp p
