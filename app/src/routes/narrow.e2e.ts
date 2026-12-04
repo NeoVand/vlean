@@ -30,7 +30,8 @@ test('at 390 px no page scrolls sideways', async ({ page }) => {
 	const wide: string[] = [];
 	for (const url of ROUTES) {
 		await page.goto(url);
-		await expect(page.locator('header.site')).toBeVisible();
+		// the new welcome page has no site header: every page has its main
+		await expect(page.locator('main').first()).toBeVisible();
 		await page.waitForLoadState('networkidle');
 		const [sw, cw] = await page.evaluate(() => [
 			document.documentElement.scrollWidth,
