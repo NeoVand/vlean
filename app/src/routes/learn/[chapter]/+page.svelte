@@ -15,12 +15,23 @@
 
 	/** The chapter's text: from `textFrom`, without the closing `end Learn`. */
 	const items = $derived(
-		readFile(data.data, data.models, { file: data.file }).filter((it) => {
-			if ('fold' in it) return it.from >= chapter.textFrom;
-			const b = it.block;
-			if (b.to < chapter.textFrom) return false;
-			return !(b.kind === 'command' && /^end\s+Learn\b/u.test(b.text.trim()));
-		})
+		readFile(data.data, data.models, { file: data.file })
+			.filter((it) => {
+				if ('fold' in it) return it.from >= chapter.textFrom;
+				const b = it.block;
+				if (b.to < chapter.textFrom) return false;
+				return !(b.kind === 'command' && /^end\s+Learn\b/u.test(b.text.trim()));
+			})
+			.map((it) => {
+				// the chapter's own title is the page's h1: its heading in the text is not said twice
+				if ('fold' in it || it.block.kind !== 'moduleDoc' || !it.block.comment) return it;
+				const title = chapter.title.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+				const heading = new RegExp(`^(\\s*(?:/-!)?\\s*)#[ \\t]+${title}[ \\t]*\\n`, 'u');
+				const text = it.block.comment.text.replace(heading, '$1');
+				return text === it.block.comment.text
+					? it
+					: { ...it, block: { ...it.block, comment: { ...it.block.comment, text } } };
+			})
 	);
 
 	/**
@@ -43,7 +54,7 @@
 	const open = new SvelteSet<string>();
 </script>
 
-<svelte:head><title>{S.chapterNumber(chapter.number)}: {chapter.title}</title></svelte:head>
+<svelte:head><title>{chapter.title} · {S.learnTitle}</title></svelte:head>
 
 {#snippet reading(r: ReadBlock)}
 	{@const d = r.block.decl}
@@ -70,6 +81,7 @@
 		<p class="kicker">
 			<a href={resolve('/learn')}>{S.learnTitle}</a> · {S.chapterNumber(chapter.number)}
 		</p>
+		<h1>{chapter.title}</h1>
 	{/snippet}
 	{#snippet foot()}
 		<footer>
@@ -100,6 +112,11 @@
 		color: var(--ink-2);
 		font-size: 0.9rem;
 		margin: 0 0 0.5rem;
+	}
+	h1 {
+		font-size: 1.7rem;
+		margin: 0 0 0.5rem;
+		overflow-wrap: anywhere;
 	}
 	.alone {
 		font: inherit;

@@ -117,7 +117,7 @@
 
 	{#each r.steps as s (s.row.id)}
 		<div class="step">
-			<p class="head">
+			<p class="head step-head">
 				<span class="sentence">
 					{@render icon(s.kind)}<strong><Say say={s.lead} /></strong><Say say={s.say} />
 				</span>
@@ -244,8 +244,16 @@
 	.quiet:hover {
 		color: var(--ink);
 	}
+	/* a step's head is running text: "Known here" sits at the end of its last line, never on a row of its own */
+	.step-head {
+		display: block;
+	}
+	.step-head .sentence {
+		display: inline;
+	}
 	.known-toggle {
-		margin-left: auto;
+		margin-left: 0.6em;
+		vertical-align: baseline;
 	}
 	.why {
 		display: grid;

@@ -226,3 +226,25 @@ test('a formula in a sentence is set as the same formula under “Left to prove�
 	});
 	await expect(define.locator('.reading').first()).toContainText('the function that sends');
 });
+
+test('a chapter’s title is the page’s h1 and the document’s title, said once', async ({ page }) => {
+	await open(page, '/learn/a-first-theorem');
+	await expect(page.locator('h1')).toHaveText('A first theorem');
+	await expect(page).toHaveTitle('A first theorem · Learn to read Lean');
+	await expect(page.getByText('A first theorem', { exact: true })).toHaveCount(1);
+});
+
+test('at 390 px “Known here” ends the head line, not a row of its own', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, '/side/infinitely-many-primes');
+	const head = page
+		.locator('section.pair', { has: page.locator('.lean-cell', { hasText: 'have f1' }) })
+		.locator('.step-head')
+		.first();
+	const [b, s] = await Promise.all([
+		head.locator('.known-toggle').boundingBox(),
+		head.locator('.sentence').boundingBox()
+	]);
+	// the button stands on the sentence's last line
+	expect(b!.y + b!.height).toBeLessThanOrEqual(s!.y + s!.height + 2);
+});
