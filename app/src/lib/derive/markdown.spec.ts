@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inline } from './markdown';
+import { inline, parseMarkdown } from './markdown';
 
 describe('the authors’ Markdown', () => {
 	it('a citation shows its text alone, the key kept', () => {
@@ -51,5 +51,53 @@ describe('the authors’ Markdown', () => {
 		expect(inline('`https://a.org`')).toEqual([{ t: 'code', s: 'https://a.org' }]);
 		expect(inline('[x](https://a.org) https://b.org').filter((x) => x.t === 'link').length).toBe(2);
 		expect(inline('ftp://a.org and https://').every((x) => x.t === 'text')).toBe(true);
+	});
+});
+
+describe('a backslash escape (defect 76)', () => {
+	const said = (s: string) => inline(s);
+	it('draws the escaped mark without its backslash', () => {
+		expect(said('\\(a\\)')).toEqual([{ t: 'text', s: '(a)' }]);
+		expect(said('see \\(think of balls\\) here')).toEqual([
+			{ t: 'text', s: 'see (think of balls) here' }
+		]);
+	});
+	it('keeps a backslash inside a code span', () => {
+		expect(said('`\\(`')).toEqual([{ t: 'code', s: '\\(' }]);
+	});
+	it('gives one backslash for two', () => {
+		expect(said('a \\\\ b')).toEqual([{ t: 'text', s: 'a \\ b' }]);
+	});
+	it('leaves mathematics untouched', () => {
+		expect(said('$\\alpha$ and $\\{x\\}$')).toEqual([{ t: 'text', s: '$\\alpha$ and $\\{x\\}$' }]);
+		expect(said('$$\\{x\\}$$')).toEqual([{ t: 'text', s: '$$\\{x\\}$$' }]);
+	});
+	it('an escaped mark opens no syntax', () => {
+		expect(said('\\*not em\\*')).toEqual([{ t: 'text', s: '*not em*' }]);
+		expect(said('\\`not code`')).toEqual([{ t: 'text', s: '`not code`' }]);
+	});
+	it('a backslash before a letter is the author’s', () => {
+		expect(said('a \\b c')).toEqual([{ t: 'text', s: 'a \\b c' }]);
+	});
+});
+
+describe('the author’s line ends (defect 86)', () => {
+	const paras = (s: string) =>
+		parseMarkdown(s).map((b) =>
+			b.t === 'p' ? b.kids.map((k) => (k.t === 'text' || k.t === 'code' ? k.s : '')).join('') : b.t
+		);
+	it('inside a paragraph a line end is a space', () => {
+		expect(paras('on the central binomial\ncoefficient.')).toEqual([
+			'on the central binomial coefficient.'
+		]);
+	});
+	it('a blank line starts a paragraph', () => {
+		expect(paras('one\n\ntwo')).toEqual(['one', 'two']);
+	});
+	it('a line begun with an indent keeps its line', () => {
+		expect(paras('take\n  x + 1\nthen')).toEqual(['take\n  x + 1\nthen']);
+	});
+	it('a line begun with a list sign keeps its line', () => {
+		expect(parseMarkdown('so\n- a\n- b').map((b) => b.t)).toEqual(['p', 'ul']);
 	});
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { middleCut } from './format';
+import { middleCut, nameRuns } from './format';
 
 describe('a stage label on one line (defect 62)', () => {
 	it('keeps a short label whole', () => {
@@ -16,9 +16,31 @@ describe('a stage label on one line (defect 62)', () => {
 		const text = 'Finset.sum (Finset.range n) fun x => x ^ 3 + 2 * n';
 		const [head, end] = middleCut(text).split(' … ');
 		// each cut at a space, or after a name's dot
-		expect(text.startsWith(head) && /[ .]/u.test(text[head.length - 1] + text[head.length])).toBe(true);
+		expect(text.startsWith(head) && /[ .]/u.test(text[head.length - 1] + text[head.length])).toBe(
+			true
+		);
 		expect(text.endsWith(` ${end}`)).toBe(true);
 		// a single long name is cut after one of its dots
 		expect(middleCut('Nat.factorization.centralBinom')).toMatch(/^Nat\. … /u);
+	});
+});
+
+describe('a long name in a formula breaks before a dot, and nowhere else (defect 92)', () => {
+	it('gives a break before each dot of a dotted name', () => {
+		const [r] = nameRuns('Alpha.betaGammaDelta.epsilon_zeta_eta.theta');
+		expect(r.name).toBe(true);
+		expect(r.pieces).toEqual(['Alpha', '.betaGammaDelta', '.epsilon_zeta_eta', '.theta']);
+		// the pieces are the name: nothing added, nothing lost
+		expect(r.pieces.join('')).toBe(r.text);
+	});
+	it('never breaks after an underscore or inside a piece', () => {
+		expect(nameRuns('long_snake_case_name')[0].pieces).toEqual(['long_snake_case_name']);
+	});
+	it('keeps the text around a name apart from it', () => {
+		expect(nameRuns('IsClosed[Some.longName.here] (B a)').map((r) => [r.name, r.text])).toEqual([
+			[false, 'IsClosed['],
+			[true, 'Some.longName.here'],
+			[false, '] (B a)']
+		]);
 	});
 });

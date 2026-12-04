@@ -14,7 +14,7 @@ export {
 	rowAtAddress,
 	DEFAULT_VISIBLE
 } from './folding';
-export { WORDS, MOVE_NAMES, GLOSSARY } from './phrasebook';
+export { WORDS, MOVE_NAMES, GLOSSARY, SIGNS } from './phrasebook';
 export type { Chain, ChainLine, ChainReason, ChainEnd, Cut, StepState } from './chain';
 export { namespacesOf } from './facts';
 export { tacticWords, rowsOfKind, tacticsByMove, firstParagraph, type TacticWords } from './words';

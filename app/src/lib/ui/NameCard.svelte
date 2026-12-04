@@ -35,11 +35,20 @@
 		clearTimeout(timer);
 		timer = setTimeout(() => (shown = false), 150);
 	}
-	/** Keep the card on screen: shift it left when it would run past the right edge. */
+	/**
+	 * Keep the card inside the window: shift it left when it would run past the
+	 * right edge; open it above the name when it would run past the foot and
+	 * there is room above (polish.md, round 3).
+	 */
 	function fit(node: HTMLElement) {
 		const b = node.getBoundingClientRect();
-		const over = b.right - (window.innerWidth - 8);
+		const over = b.right - (document.documentElement.clientWidth - 8);
 		if (over > 0) node.style.translate = `${-Math.min(over, b.left - 8)}px 0`;
+		const anchor = node.parentElement!.getBoundingClientRect();
+		if (b.bottom > window.innerHeight - 8 && anchor.top - 6 - b.height >= 8) {
+			node.style.top = 'auto';
+			node.style.bottom = 'calc(100% + 6px)';
+		}
 	}
 	const cardId = $derived(`card-${full.replace(/[^\w]/g, '_')}`);
 </script>
@@ -100,14 +109,17 @@
 {/if}
 
 <style>
+	/* a name of several lines stands on its first line, beside its label (defect 77) */
 	.name-card {
 		position: relative;
 		display: inline-block;
 		max-width: 100%;
+		baseline-source: first;
 	}
 	.anchor {
 		display: inline-block;
 		max-width: 100%;
+		baseline-source: first;
 		border-radius: 4px;
 		cursor: help;
 	}

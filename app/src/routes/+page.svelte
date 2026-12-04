@@ -71,8 +71,8 @@
 
 	/**
 	 * Fit a spine title before cutting it: shrink it down to 12 px, then let it
-	 * take two lines where the book is thick enough, and cut it with an ellipsis
-	 * only as a last resort (the full title is on the card).
+	 * take two lines where the book is thick enough, or thicken the book until
+	 * two lines fit; an ellipsis only as a last resort (the full title is on the card).
 	 */
 	function fitTitle(node: HTMLElement) {
 		const book = node.parentElement as HTMLElement;
@@ -97,8 +97,17 @@
 				node.style.fontSize = `${size}px`;
 				if (inlineFits() && across() <= room && across() < 2.6 * size * 1.1) return;
 			}
-			node.classList.remove('two');
+			// a spine is at least as thick as its title on two lines at the floor size (defect 54),
+			// standing or lying flat: the book thickens, and the observer fits the title again
 			node.style.fontSize = `${FLOOR}px`;
+			const need = Math.ceil(across()) + 6;
+			const slot = book.parentElement as HTMLElement;
+			const side = vertical ? 'minWidth' : 'minHeight';
+			if (inlineFits() && need > parseFloat(slot.style[side] || '0')) {
+				slot.style[side] = `${need}px`;
+				return;
+			}
+			node.classList.remove('two');
 		};
 		run();
 		const ro = new ResizeObserver(run);
@@ -398,6 +407,16 @@ lake exe extract Path/To/File.lean out/File.json</code
 	.book:focus-visible {
 		outline: 2px solid var(--ink);
 		outline-offset: 2px;
+	}
+	/* an engine without relative colours (the sheen and shade are drawn with them) shows the
+	   cloth alone: a declaration that holds var() cannot fall back to an earlier one */
+	@supports not (color: rgb(from red r g b)) {
+		.book {
+			background: var(--cloth) !important;
+		}
+		.vol {
+			background: var(--cloth-key) !important;
+		}
 	}
 	.pulled .book {
 		translate: 0 -16px;

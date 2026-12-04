@@ -41,6 +41,17 @@ function dedent(text: string): string[] {
 	];
 }
 
+/**
+ * A paragraph's lines as one text: inside a paragraph the author's line end is
+ * a space (their editor's wrapping, not a break); a line the author began with
+ * an indent keeps its own line, and so the line after it (defect 86).
+ */
+const joined = (lines: string[]) =>
+	lines.reduce(
+		(a, l, i) => (i === 0 ? l : a + (/^\s/.test(l) || /^\s/.test(lines[i - 1]) ? '\n' : ' ') + l),
+		''
+	);
+
 export function parseMarkdown(text: string): Block[] {
 	const lines = dedent(text.trim());
 	const out: Block[] = [];
@@ -48,10 +59,10 @@ export function parseMarkdown(text: string): Block[] {
 	let list: { t: 'ul' | 'ol'; start: number; items: string[][] } | null = null;
 
 	const flush = () => {
-		if (para.length) out.push({ t: 'p', kids: inline(para.join('\n')) });
+		if (para.length) out.push({ t: 'p', kids: inline(joined(para)) });
 		para = [];
 		if (list) {
-			const items = list.items.map((it) => inline(it.join('\n')));
+			const items = list.items.map((it) => inline(it.join(' ')));
 			out.push(list.t === 'ul' ? { t: 'ul', items } : { t: 'ol', start: list.start, items });
 		}
 		list = null;
@@ -70,7 +81,7 @@ export function parseMarkdown(text: string): Block[] {
 		if (!line.trim()) {
 			// a blank line ends a paragraph; a list survives it only if an item follows
 			if (para.length) {
-				out.push({ t: 'p', kids: inline(para.join('\n')) });
+				out.push({ t: 'p', kids: inline(joined(para)) });
 				para = [];
 			}
 			const next = lines.slice(i + 1).find((l) => l.trim());
@@ -115,8 +126,74 @@ export function parseMarkdown(text: string): Block[] {
 	return out;
 }
 
-/** Inline syntax: code spans first (nothing inside them is read), then strong and emphasis. */
-export function inline(text: string): Inline[] {
+/**
+ * A backslash before an ASCII punctuation mark is an escape (CommonMark): the
+ * mark is the author's, the backslash is not drawn, and the mark opens no
+ * syntax. Not inside a code span, and not inside mathematics (`$…$`, `$$…$$`),
+ * where a backslash is the author's own (defect 76). Read left to right, as
+ * CommonMark does: an escaped backtick opens no code span. Each escaped mark
+ * stands for the time of reading as a private-use character (U+E100 + its
+ * code), so no rule after this one sees it; `unescape` gives it back.
+ */
+const ESC = 0xe100;
+const PUNCT = /[!-/:-@[-`{-~]/;
+const ESCAPED = new RegExp(
+	`[${String.fromCodePoint(ESC + 0x21)}-${String.fromCodePoint(ESC + 0x7e)}]`,
+	'gu'
+);
+function escapes(text: string): string {
+	let out = '';
+	for (let i = 0; i < text.length;) {
+		const c = text[i];
+		if (c === '`') {
+			const run = /^`+/.exec(text.slice(i))![0];
+			const close = new RegExp(`(?<!\`)${run}(?!\`)`, 'g');
+			close.lastIndex = i + run.length;
+			const m = close.exec(text);
+			if (m) {
+				out += text.slice(i, m.index + run.length);
+				i = m.index + run.length;
+			} else {
+				out += run;
+				i += run.length;
+			}
+		} else if (c === '$') {
+			const run = text.startsWith('$$', i) ? '$$' : '$';
+			const end = text.indexOf(run, i + run.length);
+			if (end > i + run.length) {
+				out += text.slice(i, end + run.length);
+				i = end + run.length;
+			} else {
+				out += run;
+				i += run.length;
+			}
+		} else if (c === '\\' && PUNCT.test(text[i + 1] ?? '')) {
+			out += String.fromCodePoint(ESC + text.charCodeAt(i + 1));
+			i += 2;
+		} else {
+			out += c;
+			i += 1;
+		}
+	}
+	return out;
+}
+const unescape = (s: string) =>
+	s.replace(ESCAPED, (c) => String.fromCharCode(c.codePointAt(0)! - ESC));
+function restore(xs: Inline[]): Inline[] {
+	return xs.map((x) =>
+		x.t === 'text' || x.t === 'code'
+			? { ...x, s: unescape(x.s) }
+			: x.t === 'link'
+				? { ...x, href: unescape(x.href), kids: restore(x.kids) }
+				: x.t === 'cite'
+					? { ...x, key: unescape(x.key), kids: restore(x.kids) }
+					: { ...x, kids: restore(x.kids) }
+	);
+}
+
+/** Inline syntax: escapes, code spans (nothing inside them is read), then links, strong and emphasis. */
+export function inline(written: string): Inline[] {
+	const text = escapes(written);
 	const out: Inline[] = [];
 	const re = /(`+)([\s\S]*?[^`])\1(?!`)/g;
 	let last = 0;
@@ -126,7 +203,7 @@ export function inline(text: string): Inline[] {
 		last = m.index + m[0].length;
 	}
 	if (last < text.length) out.push(...links(text.slice(last)));
-	return out;
+	return restore(out);
 }
 
 /**

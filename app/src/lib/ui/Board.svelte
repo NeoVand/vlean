@@ -21,6 +21,7 @@
 	import NameCard from './NameCard.svelte';
 	import Shape from './Shape.svelte';
 	import { getReader } from './context';
+	import { runsBy } from './outline';
 
 	interface Props {
 		board: Board;
@@ -228,8 +229,32 @@
 				<Cast {cast} order={[...goal.objects, ...goal.facts]} {lit} {glow} {onglow} {key} />
 			{:else if granted.shown.length}
 				<ul>
-					{#each joinAdded(granted.shown) as { l, also } (`${key}:${l.fvarId}`)}
-						<GrantedLine {l} {also} {lit} glow={[l, ...also].some((x) => !!glow?.has(x.fvarId))} />
+					{#each runsBy(joinAdded(granted.shown), (x) => x.l.added) as run (`${key}:${run.items[0].l.fvarId}`)}
+						{#if run.added}
+							<!-- what the step added, in rows next to each other: one outline (defect 91) -->
+							<li class="added-outline" data-box="formula">
+								<ul>
+									{#each run.items as { l, also } (l.fvarId)}
+										<GrantedLine
+											{l}
+											{also}
+											{lit}
+											within
+											glow={[l, ...also].some((x) => !!glow?.has(x.fvarId))}
+										/>
+									{/each}
+								</ul>
+							</li>
+						{:else}
+							{#each run.items as { l, also } (l.fvarId)}
+								<GrantedLine
+									{l}
+									{also}
+									{lit}
+									glow={[l, ...also].some((x) => !!glow?.has(x.fvarId))}
+								/>
+							{/each}
+						{/if}
 					{/each}
 				</ul>
 			{:else}
@@ -506,10 +531,8 @@
 		align-self: flex-start;
 		font-family: var(--sans);
 		font-size: 0.75rem;
-		color: var(--ink-2);
-		padding: 0 0.35rem;
-		border-radius: 4px;
-		background: var(--violet-bg);
+		font-style: italic;
+		color: var(--violet);
 	}
 	.show {
 		padding-top: var(--s-12);

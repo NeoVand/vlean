@@ -62,8 +62,9 @@ for (const [file, decl] of PROOFS) {
 
 		// fold all, unless the default folding already left everything folded
 		const foldAll = page.getByRole('button', { name: 'Fold all', exact: true });
-		if (await foldAll.isEnabled()) await foldAll.click();
-		await expect(foldAll).toBeDisabled();
+		if (await foldAll.count()) await foldAll.click();
+		// nothing left to fold: the control is not shown
+		await expect(foldAll).toHaveCount(0);
 		const folded = await rows.count();
 		await page.locator('.fold[aria-label=Unfold]').first().click();
 		await expect.poll(() => rows.count()).toBeGreaterThan(folded);
@@ -209,4 +210,104 @@ test("the author's plan heads the rows, as written, its names as chips (polish.m
 	// a long plan folds after four lines
 	await page.goto('/read/vitali/Vitali.exists_disjoint_covering_ae');
 	await expect(page.locator('.plan .whole')).toBeVisible();
+});
+
+test('a bound in a statement’s shape stands apart from its formulas (defect 75)', async ({
+	page
+}) => {
+	for (const [url, text] of [
+		['/read/bertrand/Nat.exists_prime_lt_and_le_two_mul', 'ℕ with'],
+		['/read/sensitivity/Sensitivity.huang_degree_theorem', 'm.succ with']
+	]) {
+		await page.goto(url);
+		const line = page.locator('.shape-statement .line', { hasText: text }).first();
+		await expect(line).toBeVisible();
+		// the gap before the word is the line's own, as before "such that"
+		const gap = await line
+			.locator('.group', { has: page.locator('.w') })
+			.first()
+			.evaluate((g) => {
+				const [f, w] = [g.children[0], g.querySelector('.w')!];
+				return w.getBoundingClientRect().left - f.getBoundingClientRect().right;
+			});
+		const em = await line.evaluate((l) => parseFloat(getComputedStyle(l).fontSize));
+		expect(gap, url).toBeGreaterThan(0.4 * em);
+	}
+});
+
+/** The first line of an element's text: its top and bottom, and the text on it. */
+async function firstLine(el: import('@playwright/test').Locator) {
+	return el.evaluate((e) => {
+		const rects: { t: string; r: DOMRect }[] = [];
+		const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+		for (let n = walk.nextNode(); n; n = walk.nextNode())
+			for (const m of (n.textContent ?? '').matchAll(/[^\s ⁠]+/gu)) {
+				const r = document.createRange();
+				r.setStart(n, m.index);
+				r.setEnd(n, m.index + m[0].length);
+				for (const x of r.getClientRects()) if (x.width > 0.5) rects.push({ t: m[0], r: x });
+			}
+		const top = Math.min(...rects.map((x) => x.r.top));
+		const on = rects.filter((x) => x.r.top < top + 4);
+		return {
+			top,
+			bottom: Math.max(...on.map((x) => x.r.bottom)),
+			text: on.map((x) => x.t).join(' '),
+			lines: new Set(rects.map((x) => Math.round(x.r.top / 8))).size
+		};
+	});
+}
+
+test('a label sits at the first line of what it labels, on a phone (defect 77)', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	for (const [url, label, text] of [
+		['/read/two-squares/Nat.Prime.sq_add_sq', 'By', 'sq_add_sq_of'],
+		['/read/fermat-little/ZMod.pow_card_sub_one_eq_one', 'by', 'pow_card_sub_one'],
+		['/read/cantor/Function.cantor_surjective', 'which proves', 'Obtain']
+	]) {
+		await page.goto(url);
+		const row = page.locator('[data-row]', { hasText: text }).first();
+		const lab = row
+			.locator('[data-connect] > .word', { hasText: new RegExp(`^${label}$`) })
+			.first();
+		await expect(lab).toBeVisible();
+		const next = lab.locator('xpath=following-sibling::*[1]');
+		const first = await firstLine(next);
+		// what it labels does wrap here: the test is about a label beside several lines
+		expect(first.lines, url).toBeGreaterThan(1);
+		const r = (await lab.boundingBox())!;
+		const mid = r.y + r.height / 2;
+		expect(mid, `${url}: "${label}" beside "${first.text}"`).toBeGreaterThan(first.top);
+		expect(mid, `${url}: "${label}" beside "${first.text}"`).toBeLessThan(first.bottom);
+	}
+});
+
+test('a count keeps its noun, and a reversed rule its arrow, on a phone (defects 78, 79)', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/read/wilson/ZMod.wilsons_lemma');
+	const links = page.locator('.line .word', { hasText: /links$/ }).first();
+	await expect(links).toBeVisible();
+	expect((await firstLine(links)).lines).toBe(1);
+	const chip = page.locator('.chip.hint', { hasText: 'prod_Ico_id_eq_factorial' }).first();
+	await expect(chip).toBeVisible();
+	expect((await firstLine(chip)).text).toMatch(/^←\s*Finset/u);
+});
+
+test('the proof’s own map only when the proof is longer than the window (defect 82)', async ({
+	page
+}) => {
+	for (const width of [390, 1440]) {
+		await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+		await page.goto('/read/sqrt-two-irrational/irrational_sqrt_two');
+		await expect(page.locator('.spine [data-row]').first()).toBeVisible();
+		await page.waitForTimeout(200);
+		await expect(page.locator('.strip-box .strip'), `short @${width}`).toHaveCount(0);
+		// Wilson's lemma: 27 steps, longer than the window at both widths
+		await page.goto('/read/wilson/ZMod.wilsons_lemma');
+		await expect(page.locator('.strip-box .strip'), `long @${width}`).toBeVisible();
+	}
 });

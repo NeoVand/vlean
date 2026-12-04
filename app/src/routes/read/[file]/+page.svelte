@@ -259,10 +259,16 @@
 					{/if}
 				</p>
 			{/if}
+			<!-- a separator is not drawn where the line breaks (defect 57): each item's dot
+			     sits in the room the list gives up at its left, cut off at a line's start -->
 			<p class="path">
-				<code>{data.path}</code> <span class="dot">·</span> Lean {s.leanVersion}
-				{#if exercises}<span class="dot">·</span>
-					<span class="exercises">{WORDS.exercises(exercises)}</span>{/if}
+				<span class="seps">
+					<span><code>{data.path}</code></span>
+					{#if data.credit?.authors.length}<span>{WORDS.book.byAll(data.credit.authors)}</span>{/if}
+					{#if data.credit?.licence}<span>{WORDS.book.licenceOf(data.credit.licence)}</span>{/if}
+					<span>Lean {s.leanVersion}</span>
+					{#if exercises}<span class="exercises">{WORDS.exercises(exercises)}</span>{/if}
+				</span>
 			</p>
 		</header>
 
@@ -381,11 +387,12 @@
 							{#if view.density === 'outline'}
 								<span class="one-line"><Formula f={{ text: d.statement }} clip /></span>
 							{/if}
-							{#if r}
+							<!-- only what is used says so: the same sign on every line says nothing (defect 55) -->
+							{#if r && r.uses.length}
 								<button
 									data-box="control"
 									data-size="small"
-									class={['uses', !r.uses.length && 'none', view.fact === r.name && 'on']}
+									class={['uses', view.fact === r.name && 'on']}
 									aria-pressed={view.fact === r.name}
 									onclick={() => view.selectFact(r.name)}
 									onmouseenter={() => (view.hoverFact = r.name)}
@@ -393,7 +400,8 @@
 										if (view.hoverFact === r.name) view.hoverFact = null;
 									}}
 								>
-									{r.uses.length ? `${WORDS.usedIn} ${r.uses.length}` : WORDS.notUsedInFile}
+									{WORDS.usedIn}
+									{r.uses.length}
 								</button>
 							{/if}
 							<span class="line">line {d.firstLine}</span>
@@ -462,20 +470,21 @@
 	</main>
 
 	<div class="strip-col">
+		<!-- a file of one or two declarations is its own overview: no strip (defects 56, 73) -->
 		<div class="strip-box">
-			<FileStrip
-				{blocks}
-				strands={phone.current ? [] : far.strands}
-				lanes={phone.current ? 0 : far.lanes}
-				lit={view.lit}
-				glow={stripGlow}
-				window={view.window}
-				onJump={(i: number) => jump(i)}
-				onFact={(id: string | null, hover: boolean) => {
-					if (hover) view.hoverFact = id;
-					else if (id) view.selectFact(id);
-				}}
-			/>
+			{#if blocks.length > 2}<FileStrip
+					{blocks}
+					strands={phone.current ? [] : far.strands}
+					lanes={phone.current ? 0 : far.lanes}
+					lit={view.lit}
+					glow={stripGlow}
+					window={view.window}
+					onJump={(i: number) => jump(i)}
+					onFact={(id: string | null, hover: boolean) => {
+						if (hover) view.hoverFact = id;
+						else if (id) view.selectFact(id);
+					}}
+				/>{/if}
 		</div>
 	</div>
 </div>
@@ -530,6 +539,8 @@
 		position: sticky;
 		top: 4.25rem;
 		height: calc(100vh - 5.25rem);
+		/* never taller than what it maps: the column beside the file's page (defect 73) */
+		max-height: calc(100% - 3rem);
 		margin-top: 3rem;
 	}
 	h1 {
@@ -543,6 +554,28 @@
 		font-family: var(--sans);
 		font-size: 0.85rem;
 		color: var(--ink-3);
+	}
+	.path {
+		overflow: hidden;
+	}
+	.seps {
+		display: flex;
+		flex-wrap: wrap;
+		margin-left: -1.2rem;
+	}
+	/* an item that wraps keeps its further lines clear of the cut-off room */
+	.seps > * {
+		position: relative;
+		min-width: 0;
+		padding-left: 1.2rem;
+	}
+	.seps > ::before {
+		content: '·';
+		position: absolute;
+		left: 0;
+		width: 1.2rem;
+		text-align: center;
+		color: var(--hairline-strong);
 	}
 	.path code {
 		font-family: var(--mono);
@@ -749,9 +782,6 @@
 		color: var(--teal);
 		cursor: pointer;
 	}
-	.uses.none {
-		color: var(--ink-3);
-	}
 	.uses:hover,
 	.uses.on {
 		border-color: var(--hairline-strong);
@@ -888,6 +918,7 @@
 		}
 		.strip-box {
 			margin-top: 2rem;
+			max-height: calc(100% - 2rem);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

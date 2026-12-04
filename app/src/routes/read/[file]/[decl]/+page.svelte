@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { innerHeight } from 'svelte/reactivity/window';
 	import { resolve } from '$app/paths';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
 		WORDS,
@@ -142,6 +143,9 @@
 	let barH = $state(0);
 	/** The band's height: rows scrolled to stop below it. */
 	let bandH = $state(0);
+	/** The proof's own map is drawn only when the proof is longer than the window (defect 82). */
+	let spineH = $state(0);
+	const mapped = $derived(spineH > (innerHeight.current ?? Infinity));
 	/** How far below the window's top a row is brought into view: under the bar and the stage's band. */
 	const above = $derived(
 		barH + (bandStage && bandLook !== 'none' && (wide.current || !bandLine) ? bandH : 0) + 16
@@ -189,11 +193,60 @@
 		});
 	});
 
+	/**
+	 * Going back returns to the place one left (polish.md, round 3): where the
+	 * selected row stood in the window, or how far the page was scrolled, kept
+	 * per page and address when leaving it.
+	 */
+	const placeKey = (at: URL | Location = location) => `vlean.place:${at.pathname}`;
+	let cameBack = false;
+	beforeNavigate(({ from }) => {
+		// on going back the address has already changed: the place is the page's being left
+		if (!from) return;
+		const sel = reader.selectedRow;
+		const el = sel ? rowEl(sel.id) : null;
+		const hash = el ? `#${addressOf(sel!)}` : '';
+		const place = el ? { hash, row: el.getBoundingClientRect().top } : { hash, y: scrollY };
+		try {
+			sessionStorage.setItem(placeKey(from.url), JSON.stringify(place));
+		} catch {
+			// no storage: going back scrolls to the step as a link does
+		}
+	});
+	afterNavigate(({ type }) => {
+		cameBack = type === 'popstate';
+	});
+	type Place = { hash: string; row?: number; y?: number };
+	function savedPlace(): Place | null {
+		try {
+			const p = JSON.parse(sessionStorage.getItem(placeKey()) ?? 'null') as Place | null;
+			return p && p.hash === location.hash ? p : null;
+		} catch {
+			return null;
+		}
+	}
+
 	/** Opening a URL with `#L<line>.<column>` selects that step, unfolds to it and scrolls to it. */
 	function openAddress(r: Reader) {
 		const hash = location.hash.slice(1);
-		if (!hash) return;
+		const back = cameBack ? savedPlace() : null;
+		if (!hash) {
+			if (back?.y !== undefined) window.scrollTo({ top: back.y });
+			return;
+		}
 		const row = rowAtAddress(r.model, hash);
+		if (row && back?.row !== undefined) {
+			const top = back.row;
+			r.reveal(row.id);
+			r.select(row.id);
+			void tick().then(() => {
+				const el = rowEl(row.id);
+				if (el) window.scrollBy({ top: el.getBoundingClientRect().top - top });
+				el?.focus({ preventScroll: true });
+				track();
+			});
+			return;
+		}
 		if (row) {
 			void jump(row.id, false);
 			return;
@@ -686,14 +739,17 @@
 			<pre class="bare" data-box="formula">{model.source}</pre>
 		{:else}
 			<div class="controls" role="toolbar" aria-label="Folding">
+				<!-- a control that would change nothing is not shown (polish.md, round 3) -->
 				{#if reader.canFold}
-					<button onclick={() => reader.foldAll()} disabled={reader.open.size === 0}>
-						Fold all
-					</button>
-					<button onclick={() => reader.unfoldLevel()} disabled={!reader.canUnfold}>
-						Unfold one more level
-					</button>
-					<button onclick={() => reader.unfoldAll()} disabled={reader.allOpen}>Unfold all</button>
+					{#if reader.open.size > 0}
+						<button onclick={() => reader.foldAll()}>Fold all</button>
+					{/if}
+					{#if reader.canUnfold}
+						<button onclick={() => reader.unfoldLevel()}>Unfold one more level</button>
+					{/if}
+					{#if !reader.allOpen}
+						<button onclick={() => reader.unfoldAll()}>Unfold all</button>
+					{/if}
 				{/if}
 				<span class="visible">{plural(reader.visible.length, 'row')} shown</span>
 			</div>
@@ -703,11 +759,7 @@
 					<AuthorWords text={plan} label={WORDS.authorsPlan} comment />
 				</div>
 			{/if}
-			<div
-				class="spine"
-				role="tree"
-				aria-label="Proof"
-			>
+			<div class="spine" role="tree" aria-label="Proof" bind:clientHeight={spineH}>
 				{#if threadsOn && gutter.strands.length}
 					<ThreadGutter strands={gutter.strands} lanes={gutter.lanes} visible={reader.visible} />
 				{/if}
@@ -745,7 +797,7 @@
 		{/if}
 		<div class="strip-col">
 			<div class="strip-box">
-				<Strip
+				{#if mapped}<Strip
 					{model}
 					window={reader.window}
 					selected={reader.selected}
@@ -757,7 +809,7 @@
 						if (hover) reader.hoverFact = id;
 						else if (id) reader.selectFact(id);
 					}}
-				/>
+				/>{/if}
 			</div>
 		</div>
 	{/if}
@@ -820,15 +872,22 @@
 		initial-value: 0px;
 	}
 	.layout {
-		--strip-w: calc(2.75rem + var(--far-w, 0px));
+		--strip-w: 2.75rem;
 		display: grid;
-		grid-template-columns: minmax(0, 44rem) 22rem var(--strip-w);
-		column-gap: 2.5rem;
-		justify-content: center;
-		padding: 0 1.5rem 0 max(3rem, calc(var(--gutter-w, 0px) + 1.25rem));
+		/*
+		 * The page centred between two margins that hold the threads' gutter
+		 * (left) and their far column beside the strip (right) while they have
+		 * room for them: turning Threads on moves nothing but what it draws
+		 * (defect 40). Only where a margin is too narrow does the page give way.
+		 */
+		grid-template-columns:
+			[lm] minmax(max(0px, calc(var(--gutter-w, 0px) - 1.75rem)), 1fr)
+			[page] minmax(0, 44rem) 2.5rem [board] 22rem 2.5rem [strip] var(--strip-w)
+			[rm] minmax(max(0px, calc(var(--far-w, 0px) - 1rem)), 1fr);
+		padding: 0 1.5rem 0 3rem;
 	}
 	.page-col {
-		grid-column: 1;
+		grid-column: page;
 		min-width: 0;
 	}
 	.uses-of {
@@ -883,7 +942,7 @@
 	}
 
 	.board-col {
-		grid-column: 2;
+		grid-column: board;
 	}
 	.board-box {
 		position: sticky;
@@ -896,11 +955,13 @@
 		overscroll-behavior: contain;
 	}
 	.strip-col {
-		grid-column: 3;
+		grid-column: strip;
 	}
 	.strip-box {
 		position: sticky;
 		top: 4.25rem;
+		/* the threads' far column reaches into the right margin */
+		width: calc(100% + var(--far-w, 0px));
 		height: calc(100vh - 5.25rem);
 		margin-top: 2.5rem;
 	}
@@ -1235,11 +1296,13 @@
 	@media (max-width: 1179px) {
 		.layout {
 			--strip-w: calc(2.25rem + var(--far-w, 0px));
-			grid-template-columns: minmax(0, 46rem) var(--strip-w);
+			grid-template-columns: [page] minmax(0, 46rem) [strip] var(--strip-w);
 			column-gap: 1.75rem;
+			justify-content: center;
+			padding: 0 1.5rem 0 max(3rem, calc(var(--gutter-w, 0px) + 1.25rem));
 		}
-		.strip-col {
-			grid-column: 2;
+		.strip-box {
+			width: auto;
 		}
 		main {
 			padding-bottom: 8rem;
@@ -1248,7 +1311,7 @@
 	@media (max-width: 600px) {
 		.layout {
 			--strip-w: calc(1rem + var(--far-w, 0px));
-			grid-template-columns: minmax(0, 1fr) var(--strip-w);
+			grid-template-columns: [page] minmax(0, 1fr) [strip] var(--strip-w);
 			column-gap: 0.6rem;
 			padding: 0 0.5rem 0 max(1.6rem, calc(var(--gutter-w, 0px) + 0.4rem));
 		}

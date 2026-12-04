@@ -27,6 +27,7 @@ export type Rule =
 	| 'no indent'
 	| 'sign alone'
 	| 'label alone'
+	| 'label late'
 	| 'tick alone'
 	| 'too small'
 	| 'mark on border';
@@ -76,8 +77,13 @@ export function check(m: PageMeasure): Violation[] {
 		if (!kind) v('no kind', b.box ? `data-box="${b.box}" is not a kind` : 'no data-box');
 		else geometry(b, kind, out);
 		const t = b.ti;
+		// the capitals: of the first line in a fact of several lines (measure.ts); a chip or a
+		// control of several lines is a fault of its own (a broken name, a cut), not judged here,
+		// nor a typeset box, whose pieces' rectangles do not count its lines
+		const judged = t && (t.lines === 1 || (!t.math && (b.box === 'formula' || b.box === 'tag')));
+		if (t && judged && Math.abs(t.capOff) > TOLERANCE.capitals)
+			v('capitals', `off centre by ${t.capOff}${t.lines > 1 ? ' (first line)' : ''}`);
 		if (t && t.lines === 1) {
-			if (Math.abs(t.capOff) > TOLERANCE.capitals) v('capitals', `off centre by ${t.capOff}`);
 			// side insets: equal where the box is as wide as its text needs
 			if (!b.wide && Math.abs(t.insL - t.insR) > TOLERANCE.capitals)
 				v('insets', `left ${t.insL}, right ${t.insR}`);
@@ -134,6 +140,11 @@ export function check(m: PageMeasure): Violation[] {
 		['no indent', m.lines.noIndent, 'a continued line steps in by its level (rule 8)'],
 		['sign alone', m.lines.signAlone, 'a sign stays with what it joins (rule 7)'],
 		['label alone', m.lines.labelAlone, 'the formula starts beside its label (rule 9)'],
+		[
+			'label late',
+			m.lines.labelLate,
+			'a label sits at the first line of what it labels (defect 77)'
+		],
 		['tick alone', m.lines.tickAlone, 'takes the last word with it (rule 11)'],
 		['too small', m.lines.tooSmall, 'nothing smaller than 11 px'],
 		['mark on border', m.lines.markOnBorder, 'a mark is beside a box or inside it']

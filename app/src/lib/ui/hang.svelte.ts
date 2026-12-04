@@ -61,7 +61,8 @@ export function hangOf(
 	// `opener`: the width (in em) of the unit that opens this one. It gives this unit's hang
 	// back on the first line by a negative margin, and a box's narrowest width counts no
 	// item as narrower than nothing: an opener narrower than the hang would leave the hang's
-	// rest as a gap after it. So the hang is at most the opener's width (in part of a step).
+	// rest as a gap after it. So the hang is at most the opener's width (in part of a step),
+	// less a pixel or two of slack (0.1 em): measured widths ignore kerning and rounding.
 	const cont = [0, 1].map((r) =>
 		Math.max(
 			left[r],
@@ -69,7 +70,7 @@ export function hangOf(
 				depth + parent.base[r],
 				MAX_STEPS,
 				left[r] + Math.floor(slack - 0.15),
-				left[r] + Math.max(0, Math.floor((opener - 0.05) * 4) / 4)
+				left[r] + Math.max(0, Math.floor((opener - 0.1) * 4) / 4)
 			)
 		)
 	) as [number, number];
@@ -90,7 +91,7 @@ export function slackOf(text: string, parts: string[]): number {
 
 let ctx: CanvasRenderingContext2D | null | undefined;
 /** Characters' widths read so far (not state: `fonts.gen` is what is watched). */
-let widths: Record<string, number> = Object.create(null) as Record<string, number>;
+const widths: Record<string, number> = Object.create(null) as Record<string, number>;
 /**
  * Bumped each time a face finishes loading (the mathematical signs' face comes in
  * only once a sign is drawn): widths read before are another face's, and are read again.

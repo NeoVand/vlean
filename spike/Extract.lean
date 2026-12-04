@@ -258,11 +258,43 @@ def renderDeps (es : Array Expr) (san : LocalContext) : MetaM (Array (Name × SE
   let sorted := refs.qsort (fun a b => a.1.quickLt b.1)
   return sorted ++ (seeds.extract es.size seeds.size).map fun t => (`mvarType, SExpr.mk t)
 
-/-- The options, the current namespace and the open namespaces: how a constant's name is
-printed (`instPreorder` or `Real.instPreorder`) depends on the last two, so every print cache
-key holds all three. -/
+/-- The notation in force: the scoped states the printer reads from the environment (app
+unexpanders, delaborators, formatters, parenthesizers, the parser tables with their tokens).
+Local and scoped notation lives there, so it differs between scopes of one file. Interned by
+the states' addresses; the states are kept alive with their id, so an address is never reused
+for another state while the id is in use: equal ids mean the very same states. -/
+initialize notationIntern : IO.Ref (Std.HashMap (Array USize) (Nat × Array NonScalar)) ← IO.mkRef {}
+
+unsafe def notationIdUnsafe : CoreM Nat := do
+  let env ← getEnv
+  let st : Array NonScalar := #[
+    unsafeCast (PrettyPrinter.Delaborator.appUnexpanderAttribute.ext.ext.getState (asyncMode := .local) env),
+    unsafeCast (PrettyPrinter.Delaborator.delabAttribute.ext.ext.getState (asyncMode := .local) env),
+    unsafeCast (PrettyPrinter.formatterAttribute.ext.ext.getState (asyncMode := .local) env),
+    unsafeCast (PrettyPrinter.parenthesizerAttribute.ext.ext.getState (asyncMode := .local) env),
+    unsafeCast (Parser.parserExtension.ext.getState (asyncMode := .local) env)]
+  let key := st.map ptrAddrUnsafe
+  if let some (i, _) := (← notationIntern.get)[key]? then return i
+  let i := (← notationIntern.get).size
+  notationIntern.modify (·.insert key (i, st))
+  return i
+
+@[implemented_by notationIdUnsafe] opaque notationId : CoreM Nat
+
+/-- The options, the current namespace, the open namespaces and the notation in force: how a
+constant's name is printed (`instPreorder` or `Real.instPreorder`) depends on the namespaces,
+whether `Fintype.card α` prints as a file's `‖α‖` on the notation; every print cache key holds
+all four. -/
 def printOptsKey : MetaM String := do
-  return s!"{← getOptions}|{← getCurrNamespace}|{(← getOpenDecls).map toString}"
+  return s!"{← getOptions}|{← getCurrNamespace}|{(← getOpenDecls).map toString}|{← notationId}"
+
+/-- `env` with the scoped states (notation, scoped instances, attributes, …) of `scope`: the
+environment of a declaration's own scope, with everything declared later in the file. -/
+def withScopeOf (env scope : Environment) : IO Environment := do
+  let mut env := env
+  for ext in ← scopedEnvExtensionsRef.get do
+    env := ext.ext.setState (log := .unlogged) env (ext.ext.getState (asyncMode := .local) scope)
+  return env
 
 /-- What printing a term depends on (as for hypotheses, see `HypKey`). -/
 structure PPKey where
@@ -838,6 +870,52 @@ def skelFallback (cx : SkelCx) (e : Expr) (p : SubExpr.Pos) (cur : LocalContext)
   return match cx.range? p, withRange with
     | some (a, b), true => j.setObjVal! "range" (toJson #[a, b])
     | _, _ => j
+
+/-- A statement against its proof's opening goal, the statement's `k` leading binders
+introduced: `exact` (equal, whitespace folded), `renamed` (equal up to the printer's renames,
+`a✝` against `a_1`), `differs`, or `blocked`: the parameters end inside a binder group of the
+print (`∀ {m : ℕ} (v : V m), …` with only `m` introduced), or a node on the way has no range (a
+non-propositional `(n : ℕ) → …` is not a printed `∀`), so the goal's text cannot be cut from
+the statement's one print. -/
+def stmtVsGoal (ty : String) (skel? : Option Json) (k : Nat) (goal : String) : String := Id.run do
+  let fold (t : String) : String := Id.run do
+    -- whitespace runs to one space, none at the ends
+    let mut out : Array Char := #[]
+    let mut sp := false
+    for c in t.toList do
+      if c.isWhitespace then sp := !out.isEmpty
+      else
+        if sp then out := out.push ' '
+        sp := false
+        out := out.push c
+    return String.ofList out.toList
+  let cmp (a b : String) : String :=
+    if fold a == fold b then "exact" else if renameFree a == renameFree b then "renamed" else "differs"
+  if k == 0 then return cmp ty goal
+  let some sk := skel? | return "blocked"
+  -- introduce the `k` leading parameters: whole `∀` groups' binders and `→` premises
+  let mut node := sk
+  let mut k := k
+  while k > 0 do
+    unless (node.getObjVal? "range").isOk do return "blocked"
+    match (node.getObjValAs? String "k").toOption with
+    | some "forall" =>
+      let n := ((node.getObjValAs? (Array Json) "binders").toOption.getD #[]).size
+      if n == 0 || n > k then return "blocked"
+      k := k - n
+    | some "implies" =>
+      let n := ((node.getObjValAs? (Array Json) "premises").toOption.getD #[]).size
+      if n == 0 || n > k then return "blocked"
+      k := k - n
+    | _ => return "blocked"
+    node := node.getObjValD "body"
+  let some r := (node.getObjValAs? (Array Nat) "range").toOption | return "blocked"
+  let some a := r[0]? | return "blocked"
+  let some b := r[1]? | return "blocked"
+  let cs := ty.toList.toArray
+  return cmp (String.ofList (cs.extract a b).toList) goal
+
+initialize stmtGoalStats : IO.Ref (Std.HashMap String Nat) ← IO.mkRef {}
 
 /-- Binders printed as one group (`{n m : ℕ}`, `(a b c : ℤ)`) share one printed type, which
 the printer annotates as the last one's: the binders before it in the group (same binder kind,
@@ -4350,10 +4428,13 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       | some cr => cr.sb ≤ r.sb && r.eb ≤ cr.eb
       | none => false
     let cci := cmd?.map (·.2.1)
-    let ci : ContextInfo := match cci with
-      | some cci => { cci with env := finalEnv, mctx := {} }
-      | none => { env := finalEnv, fileMap := fm, options := opts, currNamespace := .anonymous
-                  openDecls := [], ngen := {} }
+    -- the declaration's own scope: its command's context (namespace, open declarations,
+    -- options, and the notation in force there: local and scoped notation applies exactly as in
+    -- the command's goals), over the final environment (every constant of the file)
+    let ci : ContextInfo ← match cci with
+      | some cci => pure { cci with env := ← withScopeOf finalEnv cci.env, mctx := {} }
+      | none => pure ({ env := finalEnv, fileMap := fm, options := opts, currNamespace := .anonymous
+                        openDecls := [], ngen := {} } : ContextInfo)
     let (ty, tyTerms, skel) ← timed "declType" <| ci.runMetaM {} do
       let (t, _, terms, _, sk) ← statementOf {} c.type true
       return (t, terms, sk)
@@ -4399,8 +4480,10 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       generatedOf := generatedOf.insert (toString c.name) gen
     -- parameters: in the opening goal (the first `by` block inside the declaration), the
     -- locals that are the constant's leading binders, in order, and those only in scope
+    -- written by the author: a `by` an attribute elaborates on the same source (`@[ext]` makes
+    -- `ext_iff` with a `by` at the attribute) is not this declaration's
     let opening? := tactics.find? fun (t : TacticStep) => t.kind == "Lean.Parser.Term.byTactic" &&
-      t.range.any (fun tr => r.sb ≤ tr.sb && tr.eb ≤ r.eb)
+      t.original && t.range.any (fun tr => r.sb ≤ tr.sb && tr.eb ≤ r.eb)
     let ownBody := !(c matches .inductInfo _ || c matches .ctorInfo _ || c matches .recInfo _)
     if let some g := (if ownBody then opening? else none).bind (·.goalsBefore[0]?) |>.bind (st.goals[·]?) then
       let rec bnames (e : Expr) (acc : Array String) : Array String := match e with
@@ -4416,8 +4499,20 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
         if !h.isAuxDecl && j < bs.size && (bs[j]! == un || h.inaccessible) then
           ps := ps.push f; j := j + 1
         else sc := sc.push f
+      -- the statement should be the opening goal when the whole body is that `by`
+      -- (`theorem t : P := by …`), not a `by` inside a term, an instance field or an equation
+      let bodyIsBy : Bool := match cmd?, opening?.bind (·.range) with
+        | some (_, _, cstx), some br => (nodesIn cstx [``Parser.Command.declValSimple] r.sb r.eb).any fun v =>
+            (stxRange? fm v[1]).any fun vr => vr.sb == br.sb && vr.eb == br.eb
+        | _, _ => false
+      if bodyIsBy then
+        let verdict := stmtVsGoal ty skel ps.size g.type
+        stmtGoalStats.modify fun m => m.insert verdict (m.getD verdict 0 + 1)
+        if ps.size == 0 then stmtGoalStats.modify fun m => m.insert s!"bare {verdict}" (m.getD s!"bare {verdict}" 0 + 1)
+        if (verdict == "differs" || verdict == "blocked") && (← IO.getEnv "VLEAN_SKEL_DEBUG").isSome then
+          IO.eprintln s!"statement of {c.name} {verdict} (opening goal, {ps.size} binders introduced): {repr ty} / {repr g.type}"
       info := info ++ [("parameters", some (Json.mkObj [("goal", toJson (opening?.bind (·.goalsBefore[0]?))),
-        ("parameters", toJson ps), ("inScopeOnly", toJson sc)]))]
+        ("parameters", toJson ps), ("inScopeOnly", toJson sc), ("bodyIsBy", toJson bodyIsBy)]))]
     let calls := st.recCalls.filterMap fun (b, j) => if r.sb ≤ b && b < r.eb then some j else none
     if !calls.isEmpty && (c matches .defnInfo _ || c matches .thmInfo _) then
       info := info ++ [("recursiveCalls", some (toJson calls))]
@@ -4551,6 +4646,9 @@ unsafe def main (args : List String) : IO UInt32 := do
     let (sn, snp) ← VLean.skelStats.get
     IO.eprintln s!"skeleton: {sn} nodes, {snp} not printed as such (printed: false)"
     IO.eprintln s!"skeleton: {← VLean.skelTypeMiss.get} binder types not found at their range"
+    let sg ← VLean.stmtGoalStats.get
+    let n (k : String) := sg.getD k 0
+    IO.eprintln s!"statements whose body is a `by`: {n "exact" + n "renamed" + n "differs" + n "blocked"}; without binders: {n "bare exact"} equal to the goal of {n "bare exact" + n "bare renamed" + n "bare differs"}; with binders introduced: {n "exact" - n "bare exact"} equal, {n "renamed" - n "bare renamed"} equal up to renames, {n "differs" - n "bare differs"} different, {n "blocked"} not comparable"
     if (← IO.getEnv "VLEAN_INFOVIEW_CHECK").isSome then
       let (n, a, b, c, o) ← VLean.infoviewStats.get
       IO.eprintln s!"infoview check: {n} goals, {a} strings equal, {b} different, {o} let values the infoview hides (⋯); local instances not recovered from the context: {c} goals"

@@ -684,11 +684,28 @@ generated?        on an inductive type: { count, names } -- the local constants 
                   `noConfusion`, `injEq`, `sizeOf_spec`, the projections, the derived
                   instances). declarations[].generatedBy names the type on every one of them
                   listed in `declarations`
-parameters?       { goal, parameters: [fvar], inScopeOnly: [fvar] }: in the opening goal (the
-                  first `by` block inside the declaration), the hypotheses that are the
+parameters?       { goal, parameters: [fvar], inScopeOnly: [fvar], bodyIsBy }: in the opening
+                  goal (the first `by` block the author wrote inside the declaration; a `by`
+                  an attribute elaborates on the same source, as `@[ext]` does for `ext_iff`,
+                  is not taken), the hypotheses that are the
                   constant's leading binders, in order (matched by name), and the others: the
                   auxiliary self-reference of a recursive theorem, the pattern variables of an
-                  alternative. Not for generated declarations
+                  alternative. Not for generated declarations. `bodyIsBy`: the whole body is
+                  that `by` (`theorem t : P := by …`), so the goal is the statement with the
+                  parameters introduced
+
+Scope (round 9a). Everything printed for a declaration's own statement (`type`, `typeTerms`,
+`skeleton`, the `info` prints) is printed in the context of the declaration's command (the
+`commandCtx` `ContextInfo` its info tree is wrapped in: namespace, open declarations, options,
+and the scoped states of the environment there, so local and scoped notation such as
+`local notation "‖" x "‖" => Fintype.card x` or `open Finset` applies as in its goals), over the
+file's final environment for the constants. Notation declared later in the file is not in
+force (`Le3 n m`, not `n ≼ m`, for `Le3`'s own constructors). The extractor prints
+"statements whose body is a `by`: …": the statement against the opening goal, the parameters
+introduced by cutting the statement's one print along its skeleton (whole `∀` groups and `→`
+premises); a cut inside a binder group or through a node without a range (a non-propositional
+`(n : ℕ) → …`) is "not comparable". tools/check_links.py checks the same from the data; a
+difference is a failure.
 ```
 
 `match` term steps add `printedPatterns` per alternative: each pattern as Lean elaborated it,
@@ -879,9 +896,12 @@ from it (for a local that a later one of the same name shadows, or that is inacc
 many locals of its base name come before and after it, which decides whether it prints `m✝`
 or `m✝¹`, as under a `fun m =>` an anatomy entered; before round 8 this was missing, and four
 files differed with caches off: four-squares, IMO 1988 Q6 and both MIL primes files); the types of its open metavariables and their names, and for a delayed-assigned one the pending goal as it stands in this step's context (`replace` assigns that goal to the one left after `clear`, so the same term prints `?m.886` after `replace` and `?m.884` inside its `have`; before round 8 the tactic-anatomy key lacked the metavariables altogether and IMO 1988 Q6 differed with caches off); the local instances in scope
-(`instsKey`); the options, the current namespace and the open namespaces (`printOptsKey`:
-whether a constant prints `instPreorder` or `Real.instPreorder` depends on them; before round 8
-a print made under one `open` was reused under another); the context's other names only when
+(`instsKey`); the options, the current namespace, the open namespaces and the notation in force
+(`printOptsKey`: whether a constant prints `instPreorder` or `Real.instPreorder` depends on the
+namespaces, before round 8 a print made under one `open` was reused under another; whether
+`Fintype.card α` prints as a file's local `‖α‖` depends on the notation, which is the scoped
+state of the app-unexpander, delaborator, formatter, parenthesizer and parser extensions,
+interned by the states' identity and kept alive, round 9a); the context's other names only when
 a binder could clash (`binderClash`). The old cache keyed by the whole context's names and not the local
 instances is gone. `VLEAN_NOCACHE=1` switches all caches off; the output is byte-identical
 with caches on and off on the gallery, the book and the three benchmarks (round 8).

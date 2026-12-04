@@ -56,6 +56,25 @@
 		headingsOnly ? parseMarkdown(text).filter((b) => b.t === 'h') : parseMarkdown(text)
 	);
 
+	/**
+	 * Punctuation stays with what it follows (defect 57): a comma or full stop
+	 * right after a code chip is drawn inside the chip's unbreakable group.
+	 */
+	type Glued = Inline | { t: 'code'; s: string; tail: string };
+	function glued(xs: Inline[]): Glued[] {
+		const out: Glued[] = [];
+		for (const x of xs) {
+			const prev = out[out.length - 1];
+			const m = x.t === 'text' && prev?.t === 'code' ? /^[,.;:!?)\]]+/u.exec(x.s) : null;
+			if (m && prev.t === 'code' && x.t === 'text') {
+				out[out.length - 1] = { ...prev, tail: m[0] };
+				if (x.s.length > m[0].length) out.push({ t: 'text', s: x.s.slice(m[0].length) });
+			} else out.push(x);
+		}
+		return out;
+	}
+	const tailOf = (x: Glued) => ('tail' in x ? x.tail : '');
+
 	function constant(code: string): string | null {
 		if (compact || !names) return null;
 		const known = names.current;
@@ -65,15 +84,17 @@
 
 {#snippet inl(
 	xs: Inline[]
-)}{#each xs as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}{@const full = constant(
+)}{#each glued(xs) as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}{@const full = constant(
 				x.s
-			)}{#if full}<NameCard {full}>
-					<code class="name" data-box="chip"><Name name={x.s} /></code>
-				</NameCard>{:else}<code data-box="chip">
-					{#each x.s.split(/(\s+)/u) as w, j (j)}{#if j % 2}{w}{:else if w}<span class="nm">
-								{#each breakable(w) as p, k (k)}{#if k}<wbr />{/if}{p}{/each}
-							</span>{/if}{/each}
-				</code>{/if}{:else if x.t === 'em'}<em>
+			)}<span class={{ glue: !!tailOf(x) }}
+				>{#if full}<NameCard {full}>
+						<code class="name" data-box="chip"><Name name={x.s} /></code>
+					</NameCard>{:else}<code data-box="chip">
+						{#each x.s.split(/(\s+)/u) as w, j (j)}{#if j % 2}{w}{:else if w}<span class="nm">
+									{#each breakable(w) as p, k (k)}{#if k}<wbr />{/if}{p}{/each}
+								</span>{/if}{/each}
+					</code>{/if}{tailOf(x)}</span
+			>{:else if x.t === 'em'}<em>
 				{@render inl(x.kids)}
 			</em>{:else if x.t === 'cite'}<span class="cite" title={x.key}>
 				{@render inl(x.kids)}
@@ -125,6 +146,9 @@
 {/snippet}
 
 <style>
+	.glue {
+		white-space: nowrap;
+	}
 	.words {
 		display: flow-root;
 		padding: 0.05rem 0 0.1rem 0.8rem;

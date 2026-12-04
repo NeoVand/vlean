@@ -113,7 +113,8 @@ export function middleCut(text: string, max = 16): string {
 		return c.slice(dot >= 0 && dot < c.length - 1 ? dot + 1 : from).join('');
 	};
 	const headWords = take(words, Math.ceil(room * 0.6));
-	const head = headWords.length > 1 ? headWords.join(' ') : fit(headWords[0], Math.ceil(room * 0.6), false);
+	const head =
+		headWords.length > 1 ? headWords.join(' ') : fit(headWords[0], Math.ceil(room * 0.6), false);
 	const budget = Math.max(4, room - len(head));
 	const rest = words.slice(headWords.length);
 	const endWords = take([...rest].reverse(), budget).reverse();
@@ -147,4 +148,20 @@ export function inaccParts(text: string): { s: string; inacc: boolean }[] {
 /** How the mark is drawn: a real dagger, then the index. */
 export function inaccShown(mark: string): string {
 	return `†${mark.slice(1)}`;
+}
+
+/**
+ * Long names (a dot or an underscore in them, 12 characters or more) as one
+ * piece, with their break points: before each dot, and nowhere else. A name
+ * breaks only when it is wider than its line, then before a dot as often as it
+ * must (`PseudoMetricSpace` / `.toUniformSpace`, defect 92).
+ */
+export function nameRuns(s: string): { name: boolean; text: string; pieces: string[] }[] {
+	const out: { name: boolean; text: string; pieces: string[] }[] = [];
+	for (const part of s.split(/([^\s()[\]{},]{12,})/u)) {
+		if (!part) continue;
+		const name = part.length >= 12 && /[._]/u.test(part) && !/\s/u.test(part);
+		out.push({ name, text: part, pieces: name ? part.split(/(?=\.)/u) : [part] });
+	}
+	return out;
 }

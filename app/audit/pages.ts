@@ -9,6 +9,8 @@ export interface AuditPage {
 	url: string;
 	/** The row to select (index among the visible rows), after everything is unfolded. */
 	pick: number | null;
+	/** Or the row whose line holds this text: the board at a step with long facts (defect 92). */
+	pickText?: string;
 }
 
 export const PAGES: AuditPage[] = [
@@ -26,6 +28,22 @@ export const PAGES: AuditPage[] = [
 	{ name: 'bertrand', url: '/read/bertrand/Bertrand.real_main_inequality', pick: 5 },
 	{ name: 'foursq', url: '/read/four-squares/Nat.sum_four_squares', pick: 5 },
 	{ name: 'fermat', url: '/read/fermat-little/ZMod.pow_card_sub_one_eq_one', pick: 2 },
+	// a label beside a name that wraps, and a rule used backwards (defects 77, 79; phase N)
+	{ name: 'twosq', url: '/read/two-squares/Nat.Prime.sq_add_sq', pick: 1 },
+	{ name: 'wilson', url: '/read/wilson/ZMod.wilsons_lemma', pick: 1 },
+	// the board at steps that add several things, with long facts (defects 91 to 93)
+	{
+		name: 'vitali',
+		url: '/read/vitali/Vitali.exists_disjoint_covering_ae',
+		pick: null,
+		pickText: 'Obtain R'
+	},
+	{
+		name: 'sens',
+		url: '/read/sensitivity/Sensitivity.huang_degree_theorem',
+		pick: null,
+		pickText: 'Obtain y'
+	},
 	{
 		name: 'mil',
 		url: '/read/mil-discrete-inductive-types-solutions/MyListSpace3.reverse_append',
@@ -65,7 +83,15 @@ export async function visit(page: Page, base: string, p: AuditPage): Promise<boo
 		await all.first().click();
 		await page.waitForTimeout(300);
 	}
-	if (p.pick !== null) {
+	if (p.pickText) {
+		const line = page.locator('.spine .line', { hasText: p.pickText }).first();
+		if (await line.count()) {
+			await line.scrollIntoViewIfNeeded();
+			await line.click({ position: { x: 4, y: 8 }, timeout: 2000 }).catch(() => {});
+		}
+		await page.waitForTimeout(250);
+		if (await unfold.count()) await unfold.first().click();
+	} else if (p.pick !== null) {
 		const rows = page.locator('[role=treeitem]');
 		const n = await rows.count();
 		if (n) {

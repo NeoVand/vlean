@@ -116,11 +116,18 @@
 </div>
 
 <style>
+	/* the strip scrolls inside its own width: no track or item of the page is sized by the
+	   picture (a grid item's least width is its content's; in Firefox the 720 px picture
+	   widened the welcome page at 390 px, defect 58) */
 	.skyline {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.6rem;
+		min-width: 0;
+		max-width: 100%;
 	}
 	.strip {
+		min-width: 0;
 		overflow-x: auto;
 		overflow-y: hidden;
 		border-radius: 4px;

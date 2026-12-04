@@ -807,6 +807,39 @@ for g in G.values():
     if "targetSkeleton" in g: check_skel(g["targetSkeleton"], g["type"], 0)
 for x in d["declarations"]:
     if "skeleton" in x: check_skel(x["skeleton"], x["type"], 0)
+# Round 9a: a declaration's statement is printed in its own scope (the notation in force at it),
+# so when the whole body is a `by`, the opening goal is the statement with its parameters
+# introduced: equal as text (whitespace folded), or up to the printer's renames. Cut from the
+# statement's print along the skeleton: whole `∀` groups and `→` premises; a cut inside a
+# group, or through a node without a range, cannot be compared.
+def fold(t): return " ".join(t.split())
+def renamefree(t):
+    t = re.sub(r"\s+", "", t)
+    t = re.sub(r"✝[⁰¹²³⁴⁵⁶⁷⁸⁹]*", "", t)
+    return re.sub(r"(?<=[\w'])_\d+(?![\w'])", "", t)
+def stmt_cut(ty, sk, k):
+    if k == 0: return ty
+    node = sk
+    while k > 0:
+        if node is None or "range" not in node: return None
+        n = len(node.get("binders", [])) if node["k"] == "forall" else len(node.get("premises", [])) if node["k"] == "implies" else 0
+        if n == 0 or n > k: return None
+        k -= n; node = node.get("body")
+    if node is None or "range" not in node: return None
+    return ty[node["range"][0]:node["range"][1]]
+sg = {"bare": 0, "bare_ok": 0, "exact": 0, "renamed": 0, "differs": 0, "blocked": 0}
+for x in d["declarations"]:
+    pa = (x.get("info") or {}).get("parameters")
+    if not pa or not pa.get("bodyIsBy") or pa.get("goal") not in G: continue
+    gt = G[pa["goal"]]["type"]; k = len(pa["parameters"])
+    cut = stmt_cut(x["type"], x.get("skeleton"), k)
+    if cut is None: sg["blocked"] += 1; continue
+    v = "exact" if fold(cut) == fold(gt) else "renamed" if renamefree(cut) == renamefree(gt) else "differs"
+    sg[v] += 1
+    if k == 0:
+        sg["bare"] += 1; sg["bare_ok"] += v == "exact"
+    if v == "differs": problems += 1; print("statement differs from its opening goal:", x["name"], repr(cut), repr(gt))
+print(f"statements against opening goals: without binders {sg['bare_ok']} of {sg['bare']} equal; all: {sg['exact']} equal, {sg['renamed']} equal up to renames, {sg['differs']} different, {sg['blocked']} not comparable")
 print(f"skeletons: {sk_nodes} nodes, {sk_hidden} not printed as such, {sk_bnames} binder names, {sk_shared} binders sharing a printed type; bad: {sk_bad}" + (f" e.g. {sk_why}" if sk_why else ""))
 problems += sk_bad
 
@@ -890,7 +923,8 @@ if "Kinds.sumTo" in DK:
         [(a.get("name"), a["recursive"]) for a in tr[1]["args"]] == [("left", True), ("value", False), ("right", True)]))
     le = info("Kinds.Le3")["inductive"]["constructors"][1]["args"]
     named.append(("Kinds: Le3.step's hypothesis argument has no name and is recursive",
-        "name" not in le[-1] and le[-1]["recursive"] and le[-1]["type"]["text"] == "n ≼ m"))
+        "name" not in le[-1] and le[-1]["recursive"] and le[-1]["type"]["text"] == "Le3 n m"))
+    # (printed in Le3's own scope: the `≼` notation is declared after it, so not in force there)
     pp = info("Kinds.PosPoint")["structure"]
     named.append(("Kinds: PosPoint fields x, y from Point (y default 0), pos a law; parent Point",
         [(f["name"], f.get("from"), f["law"], f.get("default", {}).get("text")) for f in pp["fields"]]

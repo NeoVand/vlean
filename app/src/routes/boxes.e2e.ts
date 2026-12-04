@@ -9,7 +9,7 @@
  * known one that is no longer found, so the list can only shrink. The list is
  * this machine's Chromium's.
  */
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { check, type Violation } from '../../audit/check.ts';
 import { KINDS } from '../../audit/kinds.ts';
@@ -107,6 +107,9 @@ for (const face of FACES) {
 			await ctx.close();
 		}
 		const said = found.map((v) => `${v.page} | ${v.rule} | ${v.sig} "${v.text}"`);
+		// VLEAN_KNOWN_OUT=<file>: write what is found in the list's form, to compare with it by hand
+		const out = process.env.VLEAN_KNOWN_OUT;
+		if (out) appendFileSync(out, said.map((f) => `${faceKey(face)} | ${f}\n`).join(''));
 		const known = KNOWN.filter((k) => k.face === faceKey(face)).map((k) => k.finding);
 		// as many times as each is found: the same finding on two lines is two
 		const left = [...known];

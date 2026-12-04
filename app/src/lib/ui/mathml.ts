@@ -135,7 +135,8 @@ export function tokens(text: string): Tok[] {
 		if (OPEN.test(t.s)) t.rspace = NONE;
 		else if (PAREN.test(t.s)) t.lspace = NONE;
 		else if (TIGHT.has(t.s)) t.lspace = t.rspace = NONE;
-		else if (QUANTIFIERS.has(t.s)) t.rspace = THIN; else if (SPACED.has(t.s) && before && after) t.lspace = t.rspace = MEDIUM;
+		else if (QUANTIFIERS.has(t.s)) t.rspace = THIN;
+		else if (SPACED.has(t.s) && before && after) t.lspace = t.rspace = MEDIUM;
 	});
 	// a space Lean printed next to an operator with its own spacing is that spacing; any
 	// other (between two operands, `log x`, or after a comma) is kept as a space

@@ -10,6 +10,7 @@
 	import { WORDS, joinAdded } from '#lib/derive/index.js';
 	import { castShown, type Cast, type CastObject } from '#lib/derive/stage/index.js';
 	import GrantedLine from './GrantedLine.svelte';
+	import { runsBy } from './outline';
 
 	interface Props {
 		cast: Cast;
@@ -46,6 +47,31 @@
 	 * (`a b c d : ℕ`); plain ones side by side in runs, and an added one or one
 	 * with tags on a line of its own, its box across the column.
 	 */
+	/**
+	 * A group's name sits on its first member's first line when it fits there; when it takes a
+	 * line of its own, it stands above the member, outside the member's box and bar (defect 90).
+	 * Measured with the name floated, on every change of the group's size.
+	 */
+	const apart = (step: string) => (section: HTMLElement) => {
+		// measured again at each step, whose lines may differ in width
+		void step;
+		const check = () => {
+			const h4 = section.querySelector('h4');
+			delete section.dataset.apart;
+			const first = section.querySelector('.fact .formula')?.getClientRects()[0];
+			if (h4 && first && first.top >= h4.getBoundingClientRect().bottom - 1)
+				section.dataset.apart = '';
+		};
+		check();
+		const frame = requestAnimationFrame(check);
+		const seen = new ResizeObserver(check);
+		seen.observe(section);
+		return () => {
+			cancelAnimationFrame(frame);
+			seen.disconnect();
+		};
+	};
+
 	function runsOf(items: CastObject[], tagsOf: (i: CastObject) => number) {
 		const by = new Map(items.map((i) => [i.object.fvarId, i]));
 		const joined: Item[] = joinAdded(
@@ -65,30 +91,60 @@
 	}
 </script>
 
+{#snippet between(b: Cast['between'][number], within: boolean)}
+	<GrantedLine
+		l={b.fact}
+		{lit}
+		{within}
+		glow={glows(b.fact.fvarId)}
+		onenter={() => onglow(b.objects)}
+		onleave={() => onglow(null)}
+	/>
+{/snippet}
+
 <div class="cast">
 	{#each cast.groups as g (g.group)}
 		{@const items = g.items.filter((i) => show(i.object.fvarId))}
 		{#if items.length}
-			<section class="group" aria-label={WORDS.groups[g.group]}>
+			<section class="group" {@attach apart(key)} aria-label={WORDS.groups[g.group]}>
 				<h4><span>{WORDS.groups[g.group]}</span></h4>
 				<ul class="objects">
 					{#each runsOf(items, (i) => i.tags.filter( (t) => show(t.fvarId) ).length) as run (run.items[0].item.object.fvarId)}
 						{#if run.block}
 							{@const { item, also } = run.items[0]}
 							{@const tags = item.tags.filter((t) => show(t.fvarId))}
-							<li class="object card">
+							<!-- an added object and the facts about it that came with it: one outline (defect 91) -->
+							{@const whole = !!item.object.added}
+							<li
+								class={['object', 'card', whole && 'added-outline']}
+								data-box={whole ? 'formula' : undefined}
+							>
 								<ul>
 									<GrantedLine
 										l={item.object}
 										{also}
 										{lit}
+										within={whole}
 										glow={[item.object, ...also].some((o) => glows(o.fvarId))}
 									/>
 								</ul>
 								{#if tags.length}
 									<ul class="tags">
-										{#each tags as f (f.fvarId)}
-											<GrantedLine l={f} {lit} tag glow={glows(f.fvarId)} />
+										{#each runsBy(tags, (t) => !whole && !!t.added) as tr (tr.items[0].fvarId)}
+											{#if tr.added}
+												<!-- facts added under an object that was there before: outlined at their indent -->
+												<li class="added-outline tag-outline" data-box="formula">
+													<ul>
+														{#each tr.items as f (f.fvarId)}
+															<GrantedLine l={f} {lit} tag within glow={glows(f.fvarId)} />
+														{/each}
+													</ul>
+												</li>
+											{:else}
+												{#each tr.items as f (f.fvarId)}
+													<GrantedLine l={f} {lit} tag within={whole} glow={glows(f.fvarId)} />
+												{/each}
+											{/if}
 										{/each}
 									</ul>
 								{/if}
@@ -109,28 +165,46 @@
 	{/each}
 
 	{#if cast.between.some((b) => show(b.fact.fvarId))}
-		<section class="group" aria-label={WORDS.between}>
+		<section class="group" {@attach apart(key)} aria-label={WORDS.between}>
 			<h4><span>{WORDS.between}</span></h4>
 			<ul>
-				{#each cast.between.filter((b) => show(b.fact.fvarId)) as b (b.fact.fvarId)}
-					<GrantedLine
-						l={b.fact}
-						{lit}
-						glow={glows(b.fact.fvarId)}
-						onenter={() => onglow(b.objects)}
-						onleave={() => onglow(null)}
-					/>
+				{#each runsBy( cast.between.filter( (b) => show(b.fact.fvarId) ), (b) => !!b.fact.added ) as run (run.items[0].fact.fvarId)}
+					{#if run.added}
+						<li class="added-outline" data-box="formula">
+							<ul>
+								{#each run.items as b (b.fact.fvarId)}
+									{@render between(b, true)}
+								{/each}
+							</ul>
+						</li>
+					{:else}
+						{#each run.items as b (b.fact.fvarId)}
+							{@render between(b, false)}
+						{/each}
+					{/if}
 				{/each}
 			</ul>
 		</section>
 	{/if}
 
 	{#if cast.others.some((f) => show(f.fvarId))}
-		<section class="group" aria-label={WORDS.otherFacts}>
+		<section class="group" {@attach apart(key)} aria-label={WORDS.otherFacts}>
 			<h4><span>{WORDS.otherFacts}</span></h4>
 			<ul>
-				{#each cast.others.filter((f) => show(f.fvarId)) as f (f.fvarId)}
-					<GrantedLine l={f} {lit} glow={glows(f.fvarId)} />
+				{#each runsBy( cast.others.filter( (f) => show(f.fvarId) ), (f) => !!f.added ) as run (run.items[0].fvarId)}
+					{#if run.added}
+						<li class="added-outline" data-box="formula">
+							<ul>
+								{#each run.items as f (f.fvarId)}
+									<GrantedLine l={f} {lit} within glow={glows(f.fvarId)} />
+								{/each}
+							</ul>
+						</li>
+					{:else}
+						{#each run.items as f (f.fvarId)}
+							<GrantedLine l={f} {lit} glow={glows(f.fvarId)} />
+						{/each}
+					{/if}
 				{/each}
 			</ul>
 		</section>
@@ -169,6 +243,12 @@
 		line-height: 1.35rem;
 		font-weight: 400;
 	}
+	/* on a line of its own: above the first member, at the right */
+	.group:global([data-apart]) > h4 {
+		float: none;
+		margin-top: 0;
+		text-align: right;
+	}
 	h4 span {
 		line-height: 0;
 		font-family: var(--sans);
@@ -201,6 +281,24 @@
 		margin: 0 0 var(--s-6) calc(var(--line) + var(--inset));
 		padding-left: var(--s-6);
 		border-left: var(--line) solid var(--hairline);
+	}
+	/* an added object's outline stands where its line's border was: the tags keep their place */
+	.card.added-outline .tags {
+		margin-top: var(--line);
+		margin-left: var(--inset);
+		margin-bottom: calc(var(--s-6) - var(--line));
+	}
+	/* facts added under an object that was there before: at their indent, across the column,
+	   4 px from the row above (the list's 2 px and 2 more) */
+	.tag-outline {
+		align-self: stretch;
+		margin: var(--s-2) 0 0 calc(-1 * var(--line));
+	}
+	.tag-outline > ul {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--s-2);
 	}
 	.more {
 		margin-top: 0.2rem;

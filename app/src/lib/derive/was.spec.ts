@@ -93,3 +93,23 @@ describe('a step is a difference (four squares)', () => {
 		expect(g.gone?.map((o) => o.name)).toEqual(['hm']);
 	});
 });
+
+describe('a fact made from another under a new name is added (defect 93)', () => {
+	const path = resolve(DATA, 'gallery/vitali.json');
+	const m = existsSync(path)
+		? buildFile(asLeanFile(JSON.parse(readFileSync(path, 'utf8')))).find(
+				(d) => d.decl.name === 'Vitali.exists_disjoint_covering_ae'
+			)
+		: undefined;
+	it.skipIf(!m)('`choose R hR0 hR1 hRμ using this`: R and three facts added, `this` gone', () => {
+		const row = [...m!.byId.values()].find(
+			(r) => r.role === 'step' && /^choose R\b/u.test(r.lean)
+		)!;
+		const [g] = boardAfter(m!, row).goals;
+		const added = [...g.objects, ...g.facts].filter((f) => f.added).map((f) => f.name);
+		expect(added).toEqual(['R', 'hR0', 'hR1', 'hRμ']);
+		expect([...g.objects, ...g.facts].filter((f) => f.changed)).toEqual([]);
+		expect(g.facts.filter((f) => f.added).map((f) => f.from)).toEqual(['this', 'this', 'this']);
+		expect(g.gone?.map((f) => f.name)).toEqual(['this']);
+	});
+});

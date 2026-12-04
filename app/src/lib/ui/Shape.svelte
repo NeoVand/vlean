@@ -78,13 +78,18 @@
 	}
 
 	const showShape = $derived(!!skeleton && !lens.asLean);
+	/** A shape that is one leaf draws the statement as Lean states it: no switch (a control that changes nothing is not shown). */
+	const changes = $derived(!!skeleton && skeleton.k !== 'leaf');
 </script>
 
+<!-- a bound's word stands apart from the formulas by the line's own gap, as "such that" does (defect 75) -->
 {#snippet binders(gs: Group[])}{#each gs as g, i (i)}{#if i}<span class="sep">,</span>{/if}<span
-			class={{ pale: g.implicit }}
+			class={['group', g.implicit && 'pale']}
 		>
-			<Formula f={{ text: `${g.names} : ${g.type}` }} />{#if g.bound}
-				<span class="w">{WORDS.bound}</span> <Formula f={{ text: g.bound }} />{/if}
+			<!-- the spaces are the text's (copied, read aloud); the gap is the group's -->
+			<Formula f={{ text: `${g.names} : ${g.type}` }} />{#if g.bound}&#32;<span class="w">
+					{WORDS.bound}
+				</span>&#32;<Formula f={{ text: g.bound }} />{/if}
 		</span>{/each}{/snippet}
 
 {#snippet fact(b: SkeletonBinder)}<Formula
@@ -160,7 +165,7 @@
 	{:else}
 		<div class="lean"><Formula f={formula ?? { text: statement }} /></div>
 	{/if}
-	{#if skeleton && !bare}
+	{#if changes && !bare}
 		<!-- one of two: a joined control (app.css, data-joined), as the board's and the file page's -->
 		<div class="switch">
 			<span
@@ -241,6 +246,13 @@
 		color: var(--ink-3);
 	}
 	/* a comma sits against what it follows, not a line's gap away */
+	.group {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.45em;
+		min-width: 0;
+	}
 	.line > .sep {
 		margin-left: -0.45em;
 	}

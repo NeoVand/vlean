@@ -7,6 +7,9 @@
  */
 import type { FactLine, Formula, Move, Seg } from './types';
 
+// A count and its noun are joined by a no-break space (` `): they never part at a
+// line's end ("3 links", defect 78).
+
 export const WORDS = {
 	takeAny: 'Take any',
 	obtain: 'Obtain',
@@ -21,16 +24,17 @@ export const WORDS = {
 	by: 'by',
 	enoughAfter: 'enough to show',
 	enoughBelow: (n: number) =>
-		n === 1 ? 'enough to show the goal below' : `enough to show the ${n} goals below`,
+		n === 1 ? 'enough to show the goal below' : `enough to show the ${n}\u00a0goals below`,
 	sameWay: (n: number) => `${n} closed the same way`,
 	restates: 'restates the claim',
-	sideProofs: (n: number) => (n === 1 ? '1 side proof' : `${n} side proofs`),
+	sideProofs: (n: number) => (n === 1 ? '1\u00a0side proof' : `${n}\u00a0side proofs`),
 	sideProof: 'side proof',
 	showAll: (n: number) => `show all ${n}`,
-	moreArgs: (n: number) => `+${n} more`,
+	moreArgs: (n: number) => `+${n}\u00a0more`,
 	granted: 'Granted',
 	/** At the foot of what is granted: what the chosen step took away (what-a-step-does.md). */
 	goneWithStep: 'Gone with this step',
+	madeFrom: (name: string) => `Added by this step, made from ${name}`,
 	/** Pointing at a part the step changed: what it was before. */
 	wasBefore: 'before this step',
 	/** A fact paired with the one it replaced by its name only, not by Lean's diff. */
@@ -38,7 +42,7 @@ export const WORDS = {
 	/** Beside a goal drawn as a shape when the step changed it. */
 	changedNote: 'changed',
 	closedGoal: 'Closed',
-	stillOpen: (n: number) => (n === 1 ? 'Still open' : `Still open, ${n} goals`),
+	stillOpen: (n: number) => (n === 1 ? 'Still open' : `Still open, ${n}\u00a0goals`),
 	startOfProof: 'At the start of the proof',
 	after: 'After',
 	/** On the board, at a line of a chain: the state before the rule. */
@@ -61,7 +65,7 @@ export const WORDS = {
 	rewriteWith: 'Rewrite with',
 	rewrite: 'Rewrite',
 	// the chain: a rewrite opened into a derivation
-	rewrites: (n: number) => (n === 1 ? '1 rewrite' : `${n} rewrites`),
+	rewrites: (n: number) => (n === 1 ? '1\u00a0rewrite' : `${n}\u00a0rewrites`),
 	foldChain: 'fold',
 	rightToLeft: 'right to left',
 	bothSame: 'both sides are the same',
@@ -71,20 +75,20 @@ export const WORDS = {
 	whichIs: 'which is',
 	// a `calc` block: a chain of relations, one row per link
 	chainOf: 'Chain',
-	links: (n: number) => (n === 1 ? '1 link' : `${n} links`),
+	links: (n: number) => (n === 1 ? '1\u00a0link' : `${n}\u00a0links`),
 	acceptedAs: 'accepted by Lean as',
 	// a lemma applied to a lemma, read from the inside out
-	lemmas: (n: number) => (n === 1 ? '1 lemma' : `${n} lemmas`),
+	lemmas: (n: number) => (n === 1 ? '1\u00a0lemma' : `${n}\u00a0lemmas`),
 	insideOut: 'written inline; read here from the inside out',
 	from: 'from',
 	whichProves: 'which proves',
 	inHyp: 'in',
 	theGoal: 'the goal',
-	moreLines: (n: number) => `… ${n} more`,
+	moreLines: (n: number) => `… ${n}\u00a0more`,
 	contrapose: 'Contrapose',
 	pushNeg: 'Push negation',
-	cases: (n: number) => `${n} cases`,
-	things: (n: number) => (n === 2 ? 'Two things to show' : `${n} things to show`),
+	cases: (n: number) => `${n}\u00a0cases`,
+	things: (n: number) => (n === 2 ? 'Two things to show' : `${n}\u00a0things to show`),
 	restate: 'Restate as',
 	contradiction: 'Contradiction',
 	/** After `sorry` on its row: it proves nothing. */
@@ -92,9 +96,9 @@ export const WORDS = {
 	closed: 'closed',
 	using: 'using',
 	with: 'with',
-	instances: (n: number) => (n === 1 ? '1 instance' : `${n} instances`),
-	steps: (n: number) => (n === 1 ? '1 step' : `${n} steps`),
-	more: (n: number) => `show ${n} more`,
+	instances: (n: number) => (n === 1 ? '1\u00a0instance' : `${n}\u00a0instances`),
+	steps: (n: number) => (n === 1 ? '1\u00a0step' : `${n}\u00a0steps`),
+	more: (n: number) => `show ${n}\u00a0more`,
 	// threads
 	threads: 'Threads',
 	lean: 'Lean',
@@ -133,6 +137,7 @@ export const WORDS = {
 	marksMoves: 'Steps',
 	marksThreads: 'Threads',
 	marksStage: 'Stage',
+	marksSigns: 'Signs',
 	choiceMark: 'a choice the goal did not force',
 	madeMark: 'where a fact is made, or a result stated',
 	useMark: 'used, by name',
@@ -156,7 +161,7 @@ export const WORDS = {
 		counts
 			.map(([k, n]) => {
 				const word = k === 'def' ? 'definition' : k;
-				return `${n} ${n === 1 ? word : `${word}s`}`;
+				return `${n}\u00a0${n === 1 ? word : `${word}s`}`;
 			})
 			.join(', '),
 	noStepsRecorded: 'no proof steps recorded',
@@ -171,11 +176,12 @@ export const WORDS = {
 			: kind === 'def' || kind === 'abbrev' || kind === 'opaque' || kind === 'definition'
 				? 'definition'
 				: kind,
-	factsUsed: (n: number) => (n === 1 ? '1 fact used' : `${n} facts used`),
-	objectsMentioned: (n: number) => (n === 1 ? '1 object mentioned' : `${n} objects mentioned`),
+	factsUsed: (n: number) => (n === 1 ? '1\u00a0fact used' : `${n}\u00a0facts used`),
+	objectsMentioned: (n: number) =>
+		n === 1 ? '1\u00a0object mentioned' : `${n}\u00a0objects mentioned`,
 	/** The same counts where the board's heading line is short: the switch keeps its place on it. */
-	factsUsedShort: (n: number) => `${n} used`,
-	objectsMentionedShort: (n: number) => (n === 1 ? '1 object' : `${n} objects`),
+	factsUsedShort: (n: number) => `${n}\u00a0used`,
+	objectsMentionedShort: (n: number) => (n === 1 ? '1\u00a0object' : `${n}\u00a0objects`),
 	// tools
 	copyLink: 'Copy link to step',
 	copyLean: 'Copy Lean',
@@ -183,8 +189,8 @@ export const WORDS = {
 	find: 'Find a name, a fact, a step',
 	findKinds: { fact: 'FACT', step: 'STEP', name: 'NAME' },
 	line: 'line',
-	usedTimes: (n: number) => (n === 0 ? 'not used' : n === 1 ? 'used once' : `used ${n} times`),
-	stepsUsing: (n: number) => (n === 1 ? 'in 1 step' : `in ${n} steps`),
+	usedTimes: (n: number) => (n === 0 ? 'not used' : n === 1 ? 'used once' : `used ${n}\u00a0times`),
+	stepsUsing: (n: number) => (n === 1 ? 'in 1\u00a0step' : `in ${n}\u00a0steps`),
 	noMatch: 'Nothing matches.',
 	// the shape of a claim: the connectives Lean prints, and nothing else
 	shape: 'shape',
@@ -210,7 +216,8 @@ export const WORDS = {
 		toProve: (n: number) => `to prove it: ${n.toLocaleString('en')}`,
 		toStateType: (n: number) => `to state its type: ${n.toLocaleString('en')}`,
 		toDefine: (n: number) => `to define it: ${n.toLocaleString('en')}`,
-		onAxioms: (n: number) => (n === 0 ? 'on no axioms' : n === 1 ? 'on 1 axiom' : `on ${n} axioms`),
+		onAxioms: (n: number) =>
+			n === 0 ? 'on no axioms' : n === 1 ? 'on 1\u00a0axiom' : `on ${n}\u00a0axioms`,
 		/** After the axioms, when `sorryAx` is among them: it is not counted as one. */
 		andSorry: 'and sorry',
 		open: 'Show what it stands on',
@@ -241,6 +248,11 @@ export const WORDS = {
 	// a book's shelf: Mathematics in Lean
 	book: {
 		by: (authors: string[]) => `by ${authors.join(' and ')}`,
+		/** A gallery file's authors, as its header names them: "by A, B and C". */
+		byAll: (authors: string[]) =>
+			`by ${new Intl.ListFormat('en', { type: 'conjunction' }).format(authors)}`,
+		/** A gallery file's licence, as its header names it. */
+		licenceOf: (l: string) => `${l} licence`,
 		checked: (lean: string) =>
 			`These are the book’s Lean files, as checked here with ${lean}. No file was edited.`,
 		states: (toolchain: string) => `The book itself states ${toolchain}.`,
@@ -258,7 +270,7 @@ export const WORDS = {
 	},
 	// exercises: declarations a book's text file leaves with `sorry`
 	exercise: 'exercise',
-	exercises: (n: number) => (n === 1 ? '1 exercise' : `${n} exercises`),
+	exercises: (n: number) => (n === 1 ? '1\u00a0exercise' : `${n}\u00a0exercises`),
 	leftAsExercise: 'left as an exercise',
 	solutionFromBook: 'a solution from the book',
 	noSolution: 'the book’s solutions file has none paired with it',
@@ -300,13 +312,14 @@ export const WORDS = {
 		claim: 'Dashed gold is still to show.'
 	},
 	claimDrawn: 'claim drawn',
-	moreNumbers: (n: number) => (n === 1 ? '1 more number' : `${n} more numbers`),
+	moreNumbers: (n: number) => (n === 1 ? '1\u00a0more number' : `${n}\u00a0more numbers`),
 	fewerNumbers: 'fewer numbers',
 	orderAbove: 'order with the line above not known',
 	relationNotKnown: 'relation not known',
 	/** On a mark with several equal names, after the shortest. */
-	equalNames: (n: number) => `+ ${n} equal`,
-	showSets: (n: number) => (n === 1 ? 'sets and maps: 1 type' : `sets and maps: ${n} types`),
+	equalNames: (n: number) => `+ ${n}\u00a0equal`,
+	showSets: (n: number) =>
+		n === 1 ? 'sets and maps: 1\u00a0type' : `sets and maps: ${n}\u00a0types`,
 	hideSets: 'hide sets and maps',
 	foldStage: 'Fold the stage',
 	unfoldStage: 'Unfold the stage',
@@ -336,6 +349,22 @@ export const GLOSSARY = {
 	intMod: 'Remainder of integers, as Lean defines it.',
 	inaccessible:
 		'The proof text cannot refer to this by name: Lean named it, or its name was reused.'
+} as const;
+
+/**
+ * What each of our own signs means, in one sentence: given where the sign
+ * stands, on pointing and on focus, and in the list of marks of the "?" panel
+ * (polish.md, round 3: a sign of ours answers for itself). One source for both.
+ */
+export const SIGNS = {
+	counts:
+		'To say it: how many definitions and results its statement needs, all the way down. To prove it: how many it and its proof need. Then the axioms they rest on.',
+	unused: 'Pale: a fact the chosen step did not use.',
+	diamond: 'The gold diamond: here the author chose something the goal did not force.',
+	turnstile: '⊢ stands before what is left to show: the goal.',
+	dottedSign:
+		'A dotted line under a sign: Lean’s arithmetic differs here from school arithmetic. Point at the sign to see how.',
+	dagger: GLOSSARY.inaccessible
 } as const;
 
 /** Human names of the moves, for legends and counts. */

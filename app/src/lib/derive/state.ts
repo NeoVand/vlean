@@ -24,6 +24,8 @@ export interface BoardFact {
 	added: boolean;
 	/** The selected step changed it (its type has the changed parts marked, and what it was). */
 	changed?: boolean;
+	/** The step made it, under a new name, from this fact (Lean's `replaces`; defect 93). */
+	from?: string;
 }
 
 /**
@@ -219,8 +221,7 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 			const afterGoal = diff?.after.find((d) => d.mvarId === p.goal.mvarId);
 			const target: Formula =
 				p.target.text === p.goal.type ? { ...p.target, terms: goalTerms(p.goal) } : p.target;
-			if (beforeGoal && afterGoal && p.targetChanged)
-				target.was = wasOf(beforeGoal, afterGoal);
+			if (beforeGoal && afterGoal && p.targetChanged) target.was = wasOf(beforeGoal, afterGoal);
 			const g = goalOf(
 				p.key,
 				p.goal.caseTag,
@@ -235,7 +236,17 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 			const replaced = new Set<string>();
 			for (const fact of [...g.objects, ...g.facts]) {
 				const now = afterGoal?.hyps.find((h) => h.fvarIds.includes(fact.fvarId));
-				const rep = s.replaces.find((r) => r.newFVar === fact.fvarId);
+				const found = s.replaces.find((r) => r.newFVar === fact.fvarId);
+				// "changed" is for a fact that keeps its name: one made from another under a new name
+				// is added, and the other, if the step took it away, is gone (defect 93)
+				const rep =
+					found && eff.beforeLocals.find((l) => l.fvarId === found.oldFVar)?.name === fact.name
+						? found
+						: undefined;
+				if (found && !rep) {
+					fact.from = eff.beforeLocals.find((l) => l.fvarId === found.oldFVar)?.name;
+					continue;
+				}
 				const old = rep
 					? beforeGoal?.hyps.find((h) => h.fvarIds.includes(rep.oldFVar))
 					: beforeGoal?.hyps.find((h) => h.fvarIds.includes(fact.fvarId));

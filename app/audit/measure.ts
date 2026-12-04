@@ -15,6 +15,8 @@ export interface TextMetrics {
 	insB: number;
 	/** The capitals' centre minus the box's (px): negative when the text sits high. */
 	capOff: number;
+	/** Typeset mathematics in it: its pieces' rectangles do not count its lines. */
+	math: boolean;
 	/** Ink to border (px). */
 	inkT: number;
 	inkB: number;
@@ -94,6 +96,8 @@ export interface PageMeasure {
 		signAlone: string[];
 		/** Rule 9, defect 45: a label (`⊢`, `h :`, a case's name) alone on its line. */
 		labelAlone: string[];
+		/** Defect 77: a label below the first line of what it labels (beside its last line, or under it). */
+		labelLate: string[];
 		/** Rule 11, defect 47: the tick alone on its line. */
 		tickAlone: string[];
 		/** Defect 50: text drawn smaller than the smallest text (11 px). */
@@ -270,13 +274,22 @@ export function measurePage(): PageMeasure {
 				left: rect.left + bw[3],
 				right: rect.right - bw[1]
 			};
+			const lines = new Set(rects.map((r) => Math.round(r.top + r.height / 2))).size;
+			// a box of several lines: its capitals are judged on the first line, in a box of one
+			// line with the same padding (a multi-line fact's centre is not its first line's)
+			const lh = parseFloat(cs.lineHeight) || first.height;
+			const middle =
+				lines > 1
+					? inner.top + (parseFloat(cs.paddingTop) + lh + parseFloat(cs.paddingBottom)) / 2
+					: (inner.top + inner.bottom) / 2;
 			ti = {
-				lines: new Set(rects.map((r) => Math.round(r.top + r.height / 2))).size,
+				lines,
+				math: !!mathEl,
 				insL: r1(left - inner.left),
 				insR: r1(inner.right - right),
 				insT: r1(top - inner.top),
 				insB: r1(inner.bottom - bottom),
-				capOff: r1(capC - (inner.top + inner.bottom) / 2),
+				capOff: r1(capC - middle),
 				inkT: r1(baseline - mt.actualBoundingBoxAscent - inner.top),
 				inkB: r1(inner.bottom - (baseline + mt.actualBoundingBoxDescent))
 			};
@@ -285,7 +298,9 @@ export function measurePage(): PageMeasure {
 		const clipping = ['hidden', 'clip', 'auto', 'scroll'].includes(cs.overflowX);
 		const cut =
 			(clipping && he.scrollWidth > he.clientWidth + 1 && cs.overflowX !== 'auto') ||
-			(cs.textOverflow === 'ellipsis' && he.scrollWidth > he.clientWidth + 1);
+			(cs.textOverflow === 'ellipsis' && he.scrollWidth > he.clientWidth + 1) ||
+			// a panel that scrolls sideways (the board): a line past its edge is cut (defect 92)
+			(clipping && el.getAttribute('data-box') === 'panel' && he.scrollWidth > he.clientWidth + 1);
 		const panelEl = el.parentElement?.closest('[data-box="panel"]') ?? null;
 		// inside a scroller within the panel (the stage's line): the scroller's edges hold it
 		let scrolled = false;
@@ -461,6 +476,9 @@ export function measurePage(): PageMeasure {
 		if (n.querySelector('.nm')) continue;
 		// a name wider than its whole line may break, after a dot or an underscore
 		if (nowrapWidth(n as HTMLElement) > lineWidth(n) + 0.5) continue;
+		// a name glued to the text before it (`IsClosed[Pseudo…`) breaks when the two are wider (defect 92)
+		const glue = n.closest('.formula .gl');
+		if (glue && nowrapWidth(glue as HTMLElement) > lineWidth(n) + 0.5) continue;
 		brokenNames.push((n.textContent ?? '').trim().slice(0, 40));
 	}
 
@@ -659,6 +677,26 @@ export function measurePage(): PageMeasure {
 				`${own} | ${said(box, 40)}`
 			);
 	}
+	// a label sits at the first line of what it labels, never below it (defect 77)
+	const labelLate: string[] = [];
+	for (const lab of document.querySelectorAll<HTMLElement>(
+		'[data-connect] > .word, .labelled > .turnstile, .stated > .turnstile, .case-head > .case, .line.tagged > .case, .group > .w'
+	)) {
+		const next = lab.nextElementSibling;
+		const r = lab.getBoundingClientRect();
+		if (!next || !r.width || lab.closest('.card, [role=tooltip]')) continue;
+		const bs = bandsOf(next);
+		if (bs.length < 2) continue;
+		if ((r.top + r.bottom) / 2 > bs[0].bottom + 1)
+			labelLate.push(`${(lab.textContent ?? '').trim()} | ${said(next, 40)}`);
+	}
+	// a sign alone on a line inside a chip: `←` above the name it reverses (rule 7, defect 79)
+	for (const c of document.querySelectorAll<HTMLElement>('[data-box="chip"]')) {
+		if (c.closest('.card, [role=tooltip]')) continue;
+		const bs = bandsOf(c);
+		if (bs.length > 1 && bs.some((b) => JOIN.has(b.text.trim()) || /^[←→]$/u.test(b.text.trim())))
+			(c.getBoundingClientRect().width < NARROW ? narrow : signAlone).push(said(c));
+	}
 	// the tick shares its line with words
 	const tickAlone: string[] = [];
 	for (const t of document.querySelectorAll<HTMLElement>('.line .closed')) {
@@ -723,6 +761,7 @@ export function measurePage(): PageMeasure {
 			noIndent,
 			signAlone,
 			labelAlone,
+			labelLate,
 			tickAlone,
 			tooSmall,
 			markOnBorder

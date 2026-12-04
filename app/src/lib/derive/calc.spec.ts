@@ -53,7 +53,7 @@ describe('calc: a block of rows in the chain’s alignment', () => {
 		expect(c.phrase.map((s) => (s.k === 'expr' ? s.f.text : s.s))).toEqual([
 			'Chain',
 			'(∑ i ∈ range n, i) * 2 = n * (n - 1)',
-			'4 links'
+			'4\u00a0links' // was '4 links': a count keeps its noun (defect 78)
 		]);
 		expect(signs(c)).toEqual(['=', '=', '=', '=']);
 		const [l1, l2, l3, l4] = c.children;

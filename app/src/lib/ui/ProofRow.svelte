@@ -9,7 +9,7 @@
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Choice, FactLine, Row, RowWords, Seg } from '#lib/derive/index.js';
-	import { WORDS, rowsOfKind, tacticWords } from '#lib/derive/index.js';
+	import { SIGNS, WORDS, rowsOfKind, tacticWords } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import Chain from './Chain.svelte';
@@ -22,9 +22,11 @@
 	import NameCard from './NameCard.svelte';
 	import { getExercise, getNames, getReader, setRowFocus } from './context';
 	import { unrootName } from './rootname';
+	import RuleText from './RuleText.svelte';
 	import LeftAsExercise from './LeftAsExercise.svelte';
 	import { indentOf } from './format';
 	import { emWidth } from './hang.svelte';
+	import { explain } from './explain';
 
 	interface Props {
 		row: Row;
@@ -357,11 +359,11 @@
 
 {#snippet factText(l: FactLine)}
 	<!-- rule 9: the statement beside its name, its further lines hanging from where it starts (defect 63) -->
-	<span class="stated"
-		>{#if l.replaces}<span class="replaced" title={`replaces ${l.replaces}`}> ↻ </span>{/if}<Formula
+	<span class="stated">
+		{#if l.replaces}<span class="replaced" title={`replaces ${l.replaces}`}> ↻ </span>{/if}<Formula
 			f={{ text: `${l.name} : `, spans: [] }}
-		/><Formula f={l.type} tint={mine} /></span
-	>
+		/><Formula f={l.type} tint={mine} />
+	</span>
 {/snippet}
 
 {#snippet check()}
@@ -468,11 +470,12 @@
 				<span class="chips">
 					{#each hints as h, i (i)}{#if tickWith === 'hints' && i === hints.length - 1}<span
 								class="nobr"
-								><code class="chip hint" data-box="chip">
-									{unrootName(h, known)}
-								</code>&#x2060;{@render check()}</span
-							>{:else}<code class="chip hint" data-box="chip">
-								{unrootName(h, known)}
+							>
+								<code class="chip hint" data-box="chip">
+									<RuleText text={unrootName(h, known)} />
+								</code>&#x2060;{@render check()}
+							</span>{:else}<code class="chip hint" data-box="chip">
+								<RuleText text={unrootName(h, known)} />
 							</code>{/if}{/each}
 					{#if row.hints.length > HINT_CAP}
 						<button class="more-args" onclick={() => (hintsAll = !hintsAll)}>
@@ -520,13 +523,23 @@
 								<span class="uname">
 									<FactHandle thread={factOf(u)}>
 										<Name name={u} />
-									</FactHandle>{#if row.using.length === 1 && tickWith === 'using'}&#x2060;{@render check()}{/if}
+									</FactHandle>{#if row.using.length === 1 && tickWith === 'using'}&#x2060;{@render check()}{/if}{#if row.using.length > 1}<span
+											class="sep"
+										>
+											,
+										</span>{/if}
 								</span>
-							</span>{:else}<span class="uname">
+							</span>{:else}<!-- the comma inside the name's unbroken run: a list breaks after a comma, never before one (defect 87) --><span
+								class="uname"
+							>
 								<FactHandle thread={factOf(u)}>
 									<Name name={u} />
-								</FactHandle>{#if i === row.using.length - 1 && tickWith === 'using'}&#x2060;{@render check()}{/if}
-							</span>{/if}{#if i < row.using.length - 1}<span class="sep">,</span>{/if}
+								</FactHandle>{#if i === row.using.length - 1 && tickWith === 'using'}&#x2060;{@render check()}{/if}{#if i < row.using.length - 1}<span
+										class="sep"
+									>
+										,
+									</span>{/if}
+							</span>{/if}
 					{/each}
 				</span>
 			{/if}
@@ -581,13 +594,18 @@
 				{#each row.cases as c, i (i)}
 					<!-- the tag and what follows it first are one piece: the tag is never alone on its line (rule 9) -->
 					<div class="case-line">
-						<span class="case-head"
-							>{#if c.tag}<span class="case" data-box="chip">{c.tag}</span>{/if}{#if c.added.length}{@render caseFact(
-									c.added[0]
-								)}{:else}<span class="labelled"
-									><span class="turnstile">⊢</span><Formula f={c.target} tint={mine} /></span
-								>{/if}</span
-						>{#each c.added.slice(1) as l, j (j)}{@render caseFact(l)}{/each}
+						<span class="case-head">
+							{#if c.tag}<span class="case" data-box="chip">
+									{c.tag}
+								</span>{/if}{#if c.added.length}{@render caseFact(c.added[0])}{:else}<span
+									class="labelled"
+								>
+									<span class="turnstile" {@attach explain(SIGNS.turnstile)}>⊢</span><Formula
+										f={c.target}
+										tint={mine}
+									/>
+								</span>{/if}
+						</span>{#each c.added.slice(1) as l, j (j)}{@render caseFact(l)}{/each}
 					</div>
 				{/each}
 			</div>
@@ -612,7 +630,12 @@
 			<div class="after">
 				{#each row.after as a, i (i)}
 					<div class="goal">
-						<span class="stated"><span class="turnstile">⊢</span><Formula f={a} tint={mine} /></span>
+						<span class="stated">
+							<span class="turnstile" {@attach explain(SIGNS.turnstile)}>⊢</span><Formula
+								f={a}
+								tint={mine}
+							/>
+						</span>
 					</div>
 				{/each}
 			</div>
@@ -1003,6 +1026,12 @@
 		display: inline-block;
 		max-width: 100%;
 		white-space: nowrap;
+	}
+	/* A label sits at the first line of what it labels: a word, a chip or a formula of several
+	   lines stands on its first line in the sentence (defect 77) */
+	.glue,
+	.expr {
+		baseline-source: first;
 	}
 	/* the word and what it introduces as far apart as any two things on the line
 	   (0.4rem): the space between them in the markup, and the rest as a margin */

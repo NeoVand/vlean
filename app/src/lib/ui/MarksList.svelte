@@ -5,7 +5,7 @@
 	the welcome page and the keys panel.
 -->
 <script lang="ts">
-	import { MOVES, MOVE_NAMES, WORDS, type Move } from '#lib/derive/index.js';
+	import { MOVES, MOVE_NAMES, SIGNS, WORDS, type Move } from '#lib/derive/index.js';
 	import ChoiceDiamond from './ChoiceDiamond.svelte';
 	import Mark from './Mark.svelte';
 	import StageDisc from './StageDisc.svelte';
@@ -67,6 +67,15 @@
 		<li><span class="glyph"><StageDisc /></span><span>{WORDS.scale.granted}</span></li>
 		<li><span class="glyph"><StageDisc claim /></span><span>{WORDS.scale.claim}</span></li>
 	</ul>
+	<!-- our other signs, in the sentences they give where they stand (SIGNS) -->
+	<h3>{WORDS.marksSigns}</h3>
+	<ul class="signs">
+		<li><span class="glyph sign">⊢</span><span>{SIGNS.turnstile}</span></li>
+		<li><span class="glyph sign pale">h</span><span>{SIGNS.unused}</span></li>
+		<li><span class="glyph sign dotted">−</span><span>{SIGNS.dottedSign}</span></li>
+		<li><span class="glyph sign">✝</span><span>{SIGNS.dagger}</span></li>
+		<li><span>{SIGNS.counts}</span></li>
+	</ul>
 </div>
 
 <style>
@@ -122,6 +131,21 @@
 		stroke: currentColor;
 		stroke-width: 1.25;
 		opacity: 0.85;
+	}
+	/* the signs' sentences are long: one per line */
+	ul.signs {
+		grid-template-columns: 1fr;
+	}
+	.sign {
+		font-family: var(--math);
+		color: var(--ink);
+	}
+	.sign.pale {
+		color: var(--ink-4);
+	}
+	.sign.dotted {
+		text-decoration: underline dotted var(--amber-line);
+		text-underline-offset: 3px;
 	}
 	.compact h3 {
 		margin-top: 0.8rem;

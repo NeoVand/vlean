@@ -8,7 +8,8 @@
 -->
 <script lang="ts">
 	import type { Declaration } from '#lib/derive/index.js';
-	import { WORDS } from '#lib/derive/phrasebook.js';
+	import { SIGNS, WORDS } from '#lib/derive/phrasebook.js';
+	import { explain } from './explain';
 	import {
 		areaLabel,
 		areaTotals,
@@ -148,7 +149,7 @@
 			class="head"
 			aria-expanded={open}
 			aria-controls="{id}-full"
-			title={open ? T.close : T.open}
+			{@attach explain(SIGNS.counts)}
 			onclick={() => (open = !open)}
 		>
 			<svg

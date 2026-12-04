@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { codeSpans, namespacesOf, resolveName, type ConstantInfo } from '#lib/derive/index.js';
 import { describeFile } from '#lib/data/catalog.js';
+import { creditOf } from '#lib/data/credit.js';
 import { isFileId } from '#lib/data/files.js';
 import { loadFile, summarize } from '#lib/data/load.js';
 import type { PageServerLoad } from './$types';
@@ -39,6 +40,8 @@ export const load: PageServerLoad = async ({ fetch, params }) => {
 		names,
 		title: info.title,
 		path: info.path ?? summary.path,
-		book: info.book
+		book: info.book,
+		// a gallery file says who wrote it and under what licence, as its header does (3e)
+		credit: info.path && !info.book ? creditOf(data.source) : null
 	};
 };

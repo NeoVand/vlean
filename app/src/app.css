@@ -272,6 +272,9 @@ button {
 	white-space: normal;
 	overflow-wrap: normal;
 	vertical-align: baseline;
+	/* a chip of several lines stands on its first line, beside the word that labels it
+	   (defect 77); an engine without it aligns the last line, as before */
+	baseline-source: first;
 }
 /* A small fact in the serif face hung on something: 22 high, taller only when a typeset formula in it is. */
 [data-box='tag'] {
@@ -311,13 +314,18 @@ button {
 	padding: calc(2 * var(--sink)) var(--s-8) 0;
 	border-radius: var(--r-small);
 }
-/* An icon control: one picture in a square of the control's size and radius. */
+/* An icon control: one picture in a square of the control's size and radius, its size
+   given outright: never squeezed by the line it stands in (23 px against 24 in one engine) */
 [data-box='control'][data-icon] {
+	box-sizing: border-box;
+	flex: none;
 	width: 30px;
+	min-width: 30px;
 	padding: 0;
 }
 [data-box='control'][data-icon][data-size='small'] {
 	width: 24px;
+	min-width: 24px;
 	padding: 0;
 }
 /* Joined controls share one outline: the segments inside it are not boxes of their own. */
@@ -352,10 +360,42 @@ button {
 	background: var(--ink);
 	color: var(--surface);
 }
+/*
+ * What one step added, standing in rows next to each other: one outline (defect 91). Its
+ * border stands where its rows' own would: they keep the pitch and indents they have outside.
+ */
+.added-outline {
+	padding: 0;
+	border: var(--line) solid var(--ink-2);
+	background: var(--surface);
+	list-style: none;
+}
+.added-outline > ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
 /* The board, the stage, a card. */
 [data-box='panel'] {
 	padding: var(--s-16);
 	border-radius: var(--r-panel);
+}
+/* What a sign of ours means, on pointing and on focus (explain.ts): one sentence. */
+.sign-tip {
+	position: fixed;
+	z-index: 60;
+	max-width: min(22rem, calc(100vw - 16px));
+	padding: 0.4rem 0.6rem;
+	background: var(--surface);
+	border: var(--line) solid var(--hairline-strong);
+	border-radius: 8px;
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 12%, transparent);
+	font-family: var(--sans);
+	font-size: 0.85rem;
+	font-style: normal;
+	line-height: 1.35;
+	color: var(--ink);
+	pointer-events: none;
 }
 /* The selected row. */
 [data-box='row'] {

@@ -65,13 +65,7 @@
 		/>
 	{:else if move === 'use'}
 		<!-- an arrow with a shaft: a triangle alone is the fold's (polish.md, round 3) -->
-		<path
-			d="M2.2 7H8"
-			fill="none"
-			stroke="var(--teal)"
-			stroke-width="1.8"
-			stroke-linecap="round"
-		/>
+		<path d="M2.2 7H8" fill="none" stroke="var(--teal)" stroke-width="1.8" stroke-linecap="round" />
 		<path d="M7.2 3.3 12.2 7 7.2 10.7Z" fill="var(--teal)" />
 	{:else if move === 'rewrite'}
 		<circle

@@ -17,9 +17,9 @@ describe("the author's plan (polish.md, part 2)", () => {
 				'the inductive step follows from `Nat.euler_four_squares`.'
 		);
 		// and it is not placed on a row as well
-		expect([...commentsOf(m).values()].flat().some((w) => w.text.includes('induction on prime'))).toBe(
-			false
-		);
+		expect(
+			[...commentsOf(m).values()].flat().some((w) => w.text.includes('induction on prime'))
+		).toBe(false);
 	});
 	it.skipIf(!here)('counts the proofs on the shelf that gain a plan', () => {
 		const gained: string[] = [];

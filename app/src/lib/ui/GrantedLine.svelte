@@ -10,7 +10,8 @@
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { BoardFact } from '#lib/derive/index.js';
-	import { WORDS, named, namedMany } from '#lib/derive/index.js';
+	import { SIGNS, WORDS, named, namedMany } from '#lib/derive/index.js';
+	import { explain } from './explain';
 	import FactHandle from './FactHandle.svelte';
 	import Formula from './Formula.svelte';
 	import { getPieces, getReader } from './context';
@@ -27,9 +28,20 @@
 		onleave?: () => void;
 		/** Objects of the same type the same step added, written on this line after `l`. */
 		also?: BoardFact[];
+		/** Drawn inside the outline of what the step added, with its neighbours (defect 91). */
+		within?: boolean;
 	}
 
-	let { l, lit, glow = false, tag = false, onenter, onleave, also = [] }: Props = $props();
+	let {
+		l,
+		lit,
+		glow = false,
+		tag = false,
+		onenter,
+		onleave,
+		also = [],
+		within = false
+	}: Props = $props();
 
 	const box = getReader();
 	const reader = $derived(box.current);
@@ -59,12 +71,15 @@
 		lit && !l.used && !l.named && !l.added && !l.changed && 'pale',
 		l.changed && 'changed',
 		l.added && 'added',
+		within && 'within',
 		l.used && 'used',
 		l.used && !l.named && 'silent',
 		lit && !l.used && l.named && 'name-only',
 		(pointed || glow) && 'pointed'
 	]}
 	data-fvar={l.fvarId}
+	{@attach lit && !l.used && !l.named && !l.added && !l.changed && explain(SIGNS.unused)}
+	{@attach lit && l.added && l.from && explain(WORDS.madeFrom(l.from))}
 	onpointerenter={onenter}
 	onpointerleave={onleave}
 	onfocusin={onenter}
@@ -128,5 +143,21 @@
 	.fact.added {
 		border-color: var(--ink-2);
 		background: var(--surface);
+	}
+	/* inside the outline of what the step added: the outline's border stands where this line's
+	   would, so its text keeps its place and the rows their pitch (defect 91) */
+	.fact.within.added {
+		border-color: transparent;
+		background: none;
+	}
+	.fact.within:not(.tag) {
+		border-left-width: 0;
+		border-right-width: 0;
+	}
+	:global(.added-outline > ul) > .fact.within:not(.tag):first-child {
+		border-top-width: 0;
+	}
+	:global(.added-outline > ul) > .fact.within:not(.tag):last-child {
+		border-bottom-width: 0;
 	}
 </style>

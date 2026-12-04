@@ -13,6 +13,7 @@
 -->
 <script lang="ts">
 	import { unrootName } from './rootname';
+	import RuleText from './RuleText.svelte';
 	import { tick, untrack } from 'svelte';
 	import { WORDS, type Chain, type ChainLine } from '#lib/derive/index.js';
 	import { sliceFormula, shownLines } from '#lib/derive/chain.js';
@@ -131,15 +132,15 @@
 			{#if r.rtl}<span class="word">{WORDS.rightToLeft}</span>{/if}
 			{#if r.lemma}
 				<NameCard full={r.lemma.full}>
-					<code class="rule" data-box="chip">{unrootName(r.text, known)}</code>
+					<code class="rule" data-box="chip"><RuleText text={unrootName(r.text, known)} /></code>
 				</NameCard>
 			{:else if r.fact}
 				{@const fact = r.fact}
 				<FactHandle thread={reader.threads.byFVar.get(fact.fvarId) ?? null}>
-					<code class="rule fact" data-box="chip">{r.text}</code>
+					<code class="rule fact" data-box="chip"><RuleText text={r.text} /></code>
 				</FactHandle>
 			{:else}
-				<code class="rule" data-box="chip">{unrootName(r.text, known)}</code>
+				<code class="rule" data-box="chip"><RuleText text={unrootName(r.text, known)} /></code>
 			{/if}
 		</span>
 	</div>

@@ -30,7 +30,9 @@ test('a result nothing in the file uses, and the density remembered', async ({ p
 	await page.goto('/read/bertrand');
 	// 8 declarations: shown in full
 	await expect(page.getByRole('radio', { name: 'Full' })).toHaveAttribute('aria-checked', 'true');
-	await expect(page.locator('.decl .uses', { hasText: 'Not used in this file' })).toHaveCount(1);
+	// one result is used by nothing in the file: its line says nothing of uses (defect 55)
+	await expect(page.locator('.decl .uses').first()).toBeVisible();
+	await expect(page.locator('.decl').getByText('Not used in this file')).toHaveCount(0);
 	await page.getByRole('radio', { name: 'Outline' }).click();
 	await page.reload();
 	await expect(page.getByRole('radio', { name: 'Outline' })).toHaveAttribute(
@@ -63,4 +65,25 @@ test('the keys panel lists the marks the welcome page lists', async ({ page }) =
 	);
 	expect(keys.map((t) => t.trim())).toEqual(welcome.map((t) => t.trim()));
 	expect(await page.locator('.keys .marks .tactics code').count()).toBeGreaterThan(0);
+});
+
+test('a file’s map: none under three declarations, never taller than the file (defect 73)', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	for (const url of ['/read/wilson', '/read/fermat-little']) {
+		await page.goto(url);
+		await expect(page.locator('h1')).toBeVisible();
+		await expect(page.locator('.strip-box .strip'), url).toHaveCount(0);
+	}
+	await page.goto('/read/bertrand');
+	const strip = page.locator('.strip-box .strip');
+	await expect(strip).toBeVisible();
+	await expect(strip.locator('rect').first()).toBeVisible();
+	const [h, col] = await page.evaluate(() => [
+		document.querySelector('.strip-box')!.getBoundingClientRect().height,
+		document.querySelector('.strip-col')!.getBoundingClientRect().height
+	]);
+	expect(h).toBeGreaterThan(600);
+	expect(h).toBeLessThanOrEqual(col);
 });

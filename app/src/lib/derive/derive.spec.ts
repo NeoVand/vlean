@@ -191,7 +191,10 @@ describe('compression rules', () => {
 	it.skipIf(!bertrand)('lets the branch blocks that follow carry the goals a step produced', () => {
 		const m = decl(bertrand, 'Bertrand.real_main_inequality');
 		const choose = rowsOf(m).find((r) => r.move === 'choose')!;
-		expect(text(choose)).toBe('Choose 18 , 512 , enough to show the 2 goals below');
+		expect(text(choose)).toBe(
+			// was '… the 2 goals below' (a plain space): a count keeps its noun (defect 78)
+			'Choose 18 , 512 , enough to show the 2\u00a0goals below'
+		);
 		expect(choose.after).toEqual([]);
 		expect(choose.below).toBe(2);
 	});

@@ -101,7 +101,7 @@
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
-	import { inaccParts, inaccShown, runs } from './format';
+	import { inaccParts, inaccShown, nameRuns, runs } from './format';
 	import { unroot } from './rootname';
 	import Inacc from './Inacc.svelte';
 	import { lens } from './lens.svelte.js';
@@ -215,7 +215,9 @@
 			first = first.k === 'node' ? first.kids[0] : first.items[0];
 		if (!first || first.k !== 'unit') return Infinity;
 		const text = itemsText(first.items);
-		return typeset ? emWidth(text.replace(/\s*\^\s*/gu, '').replace(/\s+/gu, ' ')) * 0.95 : emWidth(text);
+		return typeset
+			? emWidth(text.replace(/\s*\^\s*/gu, '').replace(/\s+/gu, ' ')) * 0.95
+			: emWidth(text);
 	}
 	/** `h : …`: the statement hangs from where it starts, beside its name (rule 9). */
 	const headed = (items: BItem[] | null | undefined) => items?.[0]?.k === 'unit' && !!items[0].head;
@@ -238,16 +240,6 @@
 	const rootOf = (items: BItem[]) =>
 		rootHang(headed(items), slackOf(itemsText(items), partsOf(items)));
 	const rootAt = $derived(btree ? rootOf(btree) : fallback ? rootOf(fallback) : null);
-	/** Long names (a dot or an underscore in them) as one piece, with their break points. */
-	function nameRuns(s: string): { name: boolean; text: string; pieces: string[] }[] {
-		const out: { name: boolean; text: string; pieces: string[] }[] = [];
-		for (const part of s.split(/([^\s()[\]{},]{12,})/u)) {
-			if (!part) continue;
-			const name = part.length >= 12 && /[._]/u.test(part) && !/\s/u.test(part);
-			out.push({ name, text: part, pieces: name ? part.split(/(?<=[._])/u) : [part] });
-		}
-		return out;
-	}
 	const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 	const esc = (s: string) => s.replace(/[&<>"]/gu, (c) => ESC[c]);
 	/** Text pieces, a break allowed between them; a generated name's mark as the dagger (Inacc, without its card). */
@@ -262,11 +254,18 @@
 		});
 		return out;
 	}
-	/** Words; a long name is one piece that may break after a dot or an underscore only when wider than its line. */
+	/** Words; a long name is one piece that may break before a dot only when wider than its line. */
 	function wordsHtml(s: string): string {
-		return nameRuns(s)
-			.map((r) => (r.name ? `<span class="nm">${textHtml(r.pieces)}</span>` : textHtml([r.text])))
-			.join('');
+		return (
+			nameRuns(s)
+				// a projection (`.toTopologicalSpace`) may start a line: a break before its dot (defect 92)
+				.map((r) =>
+					r.name
+						? `${r.text.startsWith('.') ? '<wbr>' : ''}<span class="nm">${textHtml(r.pieces)}</span>`
+						: textHtml([r.text])
+				)
+				.join('')
+		);
 	}
 	/** A piece of text: Lean's operation mark, a tint, or plain. */
 	function ptextHtml(k: PText): string {
@@ -327,8 +326,19 @@
 		});
 		return out;
 	}
+	/**
+	 * A text that brought no pieces is typeset too, by its brackets and Lean's
+	 * spaces (3b): the lens reaches every formula; a cut one (`clip`) is one run.
+	 */
+	const plainMath = $derived(!tree && lens.typeset);
 	const fallbackHtml = $derived(
-		fallback ? oneMark(bhtml(fallback, false, rootAt ?? rootHang(false), true)) : ''
+		fallback
+			? plainMath
+				? tsHtml(fallback, rootAt ?? rootHang(false), true)
+				: oneMark(bhtml(fallback, false, rootAt ?? rootHang(false), true))
+			: plainMath
+				? `<math>${mathHtml([{ t: 'text', text: drawn.f.text }])}</math>`
+				: ''
 	);
 
 	/**
@@ -337,6 +347,12 @@
 	 * formula, the units the same boxes as in plain text. A piece drawn as a shape
 	 * (a power, a fraction, a root, a big operator) is never broken.
 	 */
+	/** Placeholders in a typeset formula's markup while it is built: a run, and a unit's end (a maybe-break). */
+	const RUN = String.fromCodePoint(0xe000);
+	const BRK = String.fromCodePoint(0xe001);
+	const MARKS = new RegExp(`[${RUN}${BRK}]`, 'gu');
+	const RUNS = new RegExp(RUN, 'gu');
+	const CLOSES = new RegExp(`^(?:</span>|${BRK})*${RUN}`, 'u');
 	function tsHtml(list: BItem[], at: Hang, start: boolean): string {
 		let out = '';
 		let buf: M[] = [];
@@ -352,7 +368,7 @@
 			if (!buf.length) return;
 			runs.push(joinTexts(buf));
 			buf = [];
-			out += '\u0000';
+			out += RUN;
 		};
 		const edges = (ms: M[], prev: string, next: string): M[] => {
 			const trim = (m: M | undefined, f: (t: string) => string): M | undefined =>
@@ -390,7 +406,9 @@
 				} else {
 					const inner = it.items;
 					flush();
-					if (out) out += '<wbr>';
+					// no break point first in a box: a box that starts with one is as wide as
+					// its hanging indent more than its line (an engine's quirk, in Chromium)
+					if (out && !/<span[^>]*>$/u.test(out)) out += '<wbr>';
 					if (it.k === 'glue') {
 						out += '<span class="gl">';
 						walk(inner, at, first, product);
@@ -409,7 +427,7 @@
 					}
 					flush();
 					// a break after it, unless what follows closes it (rule 10; decided below)
-					out += '</span>\u0001';
+					out += `</span>${BRK}`;
 				}
 			});
 		walk(list, at, start, false);
@@ -417,17 +435,17 @@
 		const texts = runs.map((ms) => msText(ms));
 		// a break after a unit, unless the run right after it starts with closing text
 		let k = 0;
-		out = out.replace(/\u0001|\u0000/gu, (c, at: number) => {
-			if (c === '\u0000') {
+		out = out.replace(MARKS, (c, at: number) => {
+			if (c === RUN) {
 				k++;
 				return c;
 			}
 			const rest = out.slice(at + 1);
-			const closes = /^(?:<\/span>|\u0001)*\u0000/u.test(rest) && /^\s*[)\]}⟩,;]/u.test(texts[k] ?? '');
+			const closes = CLOSES.test(rest) && /^\s*[)\]}⟩,;]/u.test(texts[k] ?? '');
 			return closes ? '' : '<wbr>';
 		});
 		let i = 0;
-		return out.replace(/\u0000/gu, () => {
+		return out.replace(RUNS, () => {
 			const ms = runs[i];
 			const prev = texts[i - 1]?.trimEnd() ?? '';
 			const next = texts[i + 1]?.trimStart() ?? '';
@@ -549,7 +567,7 @@
 	let on = $state<number | null>(null);
 	let onMark = $state<OpMark | 'inaccessible' | null>(null);
 	let shown = $state(false);
-	let at = $state<{ x: number; y: number } | null>(null);
+	let at = $state<{ x: number; y: number; above: number } | null>(null);
 	let root = $state<HTMLElement | null>(null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -577,7 +595,23 @@
 
 	function place(el: Element) {
 		const r = el.getBoundingClientRect();
-		at = { x: Math.max(8, Math.min(r.left, window.innerWidth - 360)), y: r.bottom + 6 };
+		at = { x: Math.max(8, r.left), y: r.bottom + 6, above: r.top - 6 };
+	}
+	/**
+	 * A card stays inside the window and off the line pointed at (polish.md,
+	 * round 3): below the piece, or above it where the window ends first; moved
+	 * left as far as it must.
+	 */
+	function inside(node: HTMLElement) {
+		const a = at;
+		if (!a) return;
+		const r = node.getBoundingClientRect();
+		const w = document.documentElement.clientWidth;
+		const x = Math.max(8, Math.min(a.x, w - r.width - 8));
+		const y =
+			a.y + r.height > window.innerHeight - 8 && a.above - r.height >= 8 ? a.above - r.height : a.y;
+		node.style.left = `${x}px`;
+		node.style.top = `${y}px`;
 	}
 
 	function point(index: number | null, el: Element | null, mark: OpMark | 'inaccessible' | null) {
@@ -679,7 +713,10 @@
 
 	/** A card only when it says more than the piece's own text. */
 	function hasCard(p: PNode): boolean {
-		if (wasHere || onMark || ownMark || p.term.type || headOf(p)) return true;
+		if (wasHere || onMark || ownMark || headOf(p)) return true;
+		// a numeral of Lean's default type says nothing its text does not
+		if (p.term.k === 'lit' && p.term.type === 'ℕ') return false;
+		if (p.term.type) return true;
 		return p.term.k === 'fvar' && !!p.term.ref && !!host?.hyp(p.term.ref);
 	}
 
@@ -709,18 +746,12 @@
 	{@const mark = onMark ?? ownMark}
 	{@const impl = mark && mark !== 'inaccessible' ? p.term.impl : undefined}
 	{@const implInfo = impl ? names?.current[impl] : undefined}
-	<span
-		class="card"
-		id={cardId}
-		role="tooltip"
-		style:left="{at?.x ?? 0}px"
-		style:top="{at?.y ?? 0}px"
-	>
+	<span class="card" id={cardId} {@attach inside} role="tooltip">
 		{#if wasHere !== null}
 			<span class="was">
-				<span class="was-head">{WORDS.wasBefore}</span><span class="was-text"
-					><Self f={{ text: wasHere }} tint="none" /></span
-				>
+				<span class="was-head">{WORDS.wasBefore}</span><span class="was-text">
+					<Self f={{ text: wasHere }} tint="none" />
+				</span>
 				{#if f.was?.how === 'sameName'}<span class="how">{WORDS.pairedByName}</span>{/if}
 			</span>
 		{/if}
@@ -803,17 +834,21 @@
 		class={[
 			'formula',
 			clip && 'clip',
+			plainMath && 'typeset',
 			fallback && headed(fallback) && 'headed',
 			fallback && leadsWithUnit(fallback) && 'ld'
 		]}
 		style:--hr={rootAt?.base[1]}
 		title={clip ? f.text : undefined}
+		aria-label={plainMath ? f.text : undefined}
+		data-lean-root={plainMath ? '' : undefined}
+		data-lean={plainMath ? f.text : undefined}
 		data-ranges={fallback && /\S\s+\S+\s+\S/u.test(f.text) ? 'none' : undefined}
 		{@attach joinMarks}
 		{@attach blockish}
 	>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-		{#if fallback}{@html fallbackHtml}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
+		{#if fallback || plainMath}{@html fallbackHtml}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
 	</span>
@@ -835,12 +870,17 @@
 	.formula :global(.gl > :not(.mk, mark)) {
 		white-space: pre-wrap;
 	}
-	/* a long name glued to the text before it (`IsClosed[Pseudo…]`) flows on from it and breaks
-	   after its dots there (as a box of its own it could not leave the glue's line); a
+	/* a long name glued to the text before it (`IsClosed[Pseudo…]`), however deep in the glue,
+	   flows on from it and breaks at its dots there (defect 92) (as a box of its own it could not leave the glue's line); a
 	   piece of it wider than a narrow column breaks where it must, not past the page's edge */
-	.formula :global(.gl > .nm) {
+	.formula :global(.gl .nm) {
 		display: inline;
 		overflow-wrap: anywhere;
+	}
+	/* (in a unit of its own inside the glue, a name is again one piece) */
+	.formula :global(.gl .u .nm) {
+		display: inline-block;
+		overflow-wrap: normal;
 	}
 	/* a unit of the break structure, and a long name: each moves to the next line whole,
 	   and breaks inside only when it is wider than its line */
@@ -863,6 +903,13 @@
 	/* a step: 1 em, or on a narrow column (a deep row on a phone) 6% of the column's width (a row's body is a container) */
 	.formula {
 		--step: min(1em, 6cqi);
+	}
+	/* an engine without container units keeps the plain 1 em step (a custom property is not
+	   checked when declared: a fallback declaration before it would never be used) */
+	@supports not (width: 1cqi) {
+		.formula {
+			--step: 1em;
+		}
 	}
 	.formula :global(.u) {
 		padding-left: calc(var(--h0) * var(--step));
