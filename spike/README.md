@@ -190,7 +190,11 @@ Goal = { mvarId, caseTag?, type, hyps: [fvarId],
          targetSkeleton?: Skeleton }         -- absent if the target is a single leaf
 Hyp  = { userName (as the infoview shows it, ✝ for inaccessible or shadowed), inaccessible,
          type, value? (let only), isProp, isInstImplicit, isImplementationDetail, isAuxDecl,
-         typeTerms?: [ Term ], valueTerms?: [ Term ] }
+         typeTerms?: [ Term ], valueTerms?: [ Term ],
+         isLet?: true }  -- a `let` (an `ldecl` that is not `nondep`; `set`, `intro` of a let,
+                         -- term-mode `let`): it always has `value` and `valueTerms`, in goals
+                         -- and term-step contexts alike (one path, `hypOf`, prints both). A
+                         -- `have` is a `nondep` ldecl: no value, as in the infoview
 
 Term = { s, e, k, ref?, head?, type?, impl? }  -- one tagged piece of a printed formula, outer first;
          [s, e) codepoint offsets into the printed text. k:
@@ -853,12 +857,13 @@ and Sensitivity: no goal differs (counts in the round 8 report). A term step who
 instances differ from that rule (a local added with `withLCtx` and a hand-made instance list,
 which no elaborator in our corpora does) would not be detected.
 
-Caches. There is one exact key per print (`PPKey`, `HypKey`, the interactive bundle key):
+Caches. There is one exact key per print (`PPKey`, `HypKey`, the interactive bundle key, and
+`AnatomyKey` for a tactic step's term):
 the expression; the displayed names, types and values of the locals the printer can reach
 from it (for a local that a later one of the same name shadows, or that is inaccessible: how
 many locals of its base name come before and after it, which decides whether it prints `m✝`
 or `m✝¹`, as under a `fun m =>` an anatomy entered; before round 8 this was missing, and four
-files differed with caches off: four-squares, IMO 1988 Q6 and both MIL primes files); the types of its open metavariables and their names; the local instances in scope
+files differed with caches off: four-squares, IMO 1988 Q6 and both MIL primes files); the types of its open metavariables and their names, and for a delayed-assigned one the pending goal as it stands in this step's context (`replace` assigns that goal to the one left after `clear`, so the same term prints `?m.886` after `replace` and `?m.884` inside its `have`; before round 8 the tactic-anatomy key lacked the metavariables altogether and IMO 1988 Q6 differed with caches off); the local instances in scope
 (`instsKey`); the options, the current namespace and the open namespaces (`printOptsKey`:
 whether a constant prints `instPreorder` or `Real.instPreorder` depends on them; before round 8
 a print made under one `open` was reused under another); the context's other names only when

@@ -72,6 +72,8 @@ export interface Threads {
 	index: Map<string, number>;
 	/** Per row, the hypotheses its own text names (innermost), per Lean's record. */
 	namedAt: Map<string, Set<string>>;
+	/** Per row, the hypotheses in the term it built itself (innermost). */
+	usedAt: Map<string, Set<string>>;
 }
 
 const cache = new WeakMap<ProofModel, Threads>();
@@ -299,7 +301,8 @@ function buildThreads(model: ProofModel): Threads {
 	const opener = (r: Row): Row | null => parentRow.get(r.id) ?? null;
 
 	rows.forEach((r, i) => {
-		if (r.role !== 'step' || r.stepId === undefined) return;
+		// a header that is a tactic (`cases hp : p 0 <;> cases hq : q 0`) makes what its goals gain
+		if (r.stepId === undefined || (r.role !== 'step' && r.origin !== 'tactic')) return;
 		let before: string[];
 		let after: string[];
 		if (r.origin === 'tactic') {
@@ -316,8 +319,9 @@ function buildThreads(model: ProofModel): Threads {
 		}
 		// a variable this row already finds in its context, never met: the row that opened
 		// the context made it (`| succ n ih =>` brings `ih` into its case's rows)
+		// (or a copy of a fact `cases` makes for each of its cases: its variable starts there)
 		for (const h of before)
-			if (!byFVar.has(h) && !byFVar.has(root(h))) {
+			if (!byFVar.has(h)) {
 				const o = opener(r);
 				meet(h, o, o ? (index.get(o.id) ?? -1) : -1);
 			}
@@ -347,7 +351,7 @@ function buildThreads(model: ProofModel): Threads {
 	});
 
 	const list = [...threads.values()].sort((a, b) => a.madeAt - b.madeAt || lastAt(b) - lastAt(a));
-	return { list, byFVar, rows, index, namedAt: namedBy };
+	return { list, byFVar, rows, index, namedAt: namedBy, usedAt: uses };
 }
 
 /** Index of the thread's last use, or of where it is made when it has none. */
@@ -374,7 +378,7 @@ export function lineOf(r: Row | undefined): number | null {
 const scopes = new WeakMap<Threads, Map<string, string[]>>();
 
 /** Fvar ids in a row's context: the goal it works on and the goals it leaves (tactic rows), or its terms' contexts. */
-function scopeOf(model: ProofModel, threads: Threads, row: Row): string[] {
+export function scopeOf(model: ProofModel, threads: Threads, row: Row): string[] {
 	let cache = scopes.get(threads);
 	if (!cache) {
 		cache = new Map();

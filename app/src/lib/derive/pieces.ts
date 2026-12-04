@@ -236,8 +236,34 @@ function textM(t: PText): M[] {
  * then shown as Lean prints it) or has no pieces.
  */
 export function layout(root: PRoot): M[] | null {
-	if (root.text.includes('\n') || !root.nodes.length) return null;
+	// a formula Lean printed on several lines is typeset too: it is broken by its
+	// term tree (Formula.svelte), and Lean's line ends are spaces
+	if (!root.nodes.length) return null;
 	return root.kids.flatMap((k) => (k.kind === 'text' ? textM(k) : lay(k, false)));
+}
+
+/**
+ * For a typeset formula broken by its term tree (Formula.svelte): one piece laid
+ * out whole, a text of the piece, and whether a piece is drawn as a shape
+ * (a power, a fraction, a root, a big operator) that is never broken. In a
+ * product (`*` drawn as `·`) the sign is the only text that changes.
+ */
+export function layPiece(n: PNode): M[] {
+	return lay(n, false);
+}
+export function layText(t: PText, product = false): M[] {
+	if (product && t.text.trim() === '*') return [{ t: 'op', text: '·', lean: t.text }];
+	return textM(t);
+}
+export function isShape(n: PNode): boolean {
+	const m = lay(n, false)[0];
+	return (
+		m?.t === 'node' &&
+		m.kids.some((k) => k.t === 'sup' || k.t === 'frac' || k.t === 'sqrt' || k.t === 'under')
+	);
+}
+export function isProduct(n: PNode): boolean {
+	return n.term.k === 'sub' && n.term.head === 'HMul.hMul' && !!binary(n.kids, '*');
 }
 
 /** Lay out a list of kids as they are. */

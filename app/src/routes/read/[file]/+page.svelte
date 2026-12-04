@@ -481,6 +481,22 @@
 </div>
 
 <style>
+	/* set on the layout and read by it alone: not inherited, so a change restyles only the layout box */
+	@property --gutter-w {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --far-w {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --strip-w {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
 	.layout {
 		--strip-w: calc(2.75rem + var(--far-w, 0px));
 		display: grid;

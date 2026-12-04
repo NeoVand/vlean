@@ -1,0 +1,299 @@
+/**
+ * A typeset layout (`derive/pieces.ts`) as MathML markup. Lean's text is split
+ * into identifiers, numbers and operators; every character is Lean's, except
+ * `·` for `*`. Pieces are `mrow`s carrying their index (`data-p`), the handles
+ * the formula listens on; the one pointed at is marked by the formula, not
+ * here.
+ *
+ * Spacing (polish.md, Typeset spacing), set on each operator rather than left
+ * to the browser's operator table:
+ * - a binary operator and a relation written between spaces, and the colon of
+ *   a typing, have the same medium space on both sides;
+ * - brackets hug what they hold;
+ * - a quantifier (`∀`, `∃`, `∃!`) is followed by a thin space;
+ * - `++` and `::` have no space around them;
+ * - a name is one identifier, as Lean prints it (`m_1`).
+ *
+ * Built as a string: a page draws hundreds of formulas, and a component per
+ * token made a move slow.
+ */
+import type { M } from '#lib/derive/index.js';
+import { inaccShown } from './format';
+
+export type Tok = { k: 'mi' | 'mn' | 'mo' | 'sp'; s: string; lspace?: string; rspace?: string };
+
+const TOKEN =
+	/(\s+)|(\d+(?:\.\d+)?)|([\p{L}_][\p{L}\p{N}_'.!?₀-₉ₐ-ₜᵢ-ᵪ]*)|([:=<>|&~!+\-*/%^.]{2,}|∃!|'+|.)/gsu;
+const PAREN = /^[()[\]{}⟨⟩]$/u;
+
+/** The medium space (MathML's mediummathspace), and the thin one. */
+export const MEDIUM = '0.2222em';
+export const THIN = '0.1667em';
+const NONE = '0em';
+
+/** Signs spaced as a relation or a binary operator when Lean prints them between spaces. */
+const SPACED = new Set([
+	'=',
+	'≠',
+	'≤',
+	'<',
+	'≥',
+	'>',
+	'∣',
+	'∈',
+	'∉',
+	'⊆',
+	'⊂',
+	'⊇',
+	'⊃',
+	'≡',
+	'≃',
+	'≅',
+	'∼',
+	'≈',
+	'↔',
+	'→',
+	'←',
+	'∧',
+	'∨',
+	'⇒',
+	'⟹',
+	'⊢',
+	':',
+	':=',
+	'+',
+	'-',
+	'−',
+	'*',
+	'·',
+	'/',
+	'%',
+	'∘',
+	'∪',
+	'∩',
+	'×',
+	'•',
+	'⊔',
+	'⊓',
+	'\\',
+	'∆',
+	'⊕',
+	'⊗',
+	'^',
+	'∖',
+	'≥',
+	'≪',
+	'≫',
+	'⁻¹'
+]);
+const TIGHT = new Set(['++', '::']);
+
+/**
+ * Whether a run's edge carries its own space: it ends (or, `start`, begins) with
+ * an operator drawn with a space of its own on that side (a bracket has none, a
+ * quantifier none before it). Between two runs, a space Lean printed
+ * is drawn only where neither run has one there.
+ */
+export function spacedEdge(text: string, start: boolean): boolean {
+	const t = start ? text.trimStart() : text.trimEnd();
+	const toks = tokens(start ? `${t} ` : ` ${t}`);
+	const edge = start ? toks[0] : toks[toks.length - 1];
+	const w = edge?.k === 'mo' ? (start ? edge.lspace : edge.rspace) : undefined;
+	return !!w && w !== NONE;
+}
+const QUANTIFIERS = new Set(['∀', '∃', '∃!']);
+
+/** The tokens of a text, with the spacing of each operator decided (see the header). */
+export function tokens(text: string): Tok[] {
+	const raw: Tok[] = [];
+	for (const m of text.matchAll(TOKEN)) {
+		if (m[1]) raw.push({ k: 'sp', s: m[1] });
+		else if (m[2]) raw.push({ k: 'mn', s: m[2] });
+		else if (m[3]) raw.push({ k: 'mi', s: m[3] });
+		else raw.push({ k: 'mo', s: m[4] });
+	}
+	// a text's edge counts as a space only when the text holds one (`+ ` cut from ` + `),
+	// not for a sign Lean prints against its operand (`-x`)
+	const edge = /\s/u.test(text);
+	raw.forEach((t, i) => {
+		if (t.k !== 'mo') return;
+		const before = i === 0 ? edge : raw[i - 1].k === 'sp';
+		const after = i === raw.length - 1 ? edge : raw[i + 1].k === 'sp';
+		if (PAREN.test(t.s)) t.lspace = t.rspace = NONE;
+		else if (TIGHT.has(t.s)) t.lspace = t.rspace = NONE;
+		else if (QUANTIFIERS.has(t.s)) {
+			t.lspace = NONE;
+			t.rspace = THIN;
+		} else if (SPACED.has(t.s) && before && after) t.lspace = t.rspace = MEDIUM;
+	});
+	// a space Lean printed next to an operator with its own spacing is that spacing; any
+	// other (between two operands, `log x`, or after a comma) is kept as a space
+	const owns = (t: Tok | undefined) =>
+		!!t && t.k === 'mo' && (t.lspace !== undefined || t.rspace !== undefined);
+	return raw.filter((t, i) => t.k !== 'sp' || (!owns(raw[i - 1]) && !owns(raw[i + 1])));
+}
+
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+export const esc = (s: string) => s.replace(/[&<>"]/gu, (c) => ESC[c]);
+
+/**
+ * An operator with its spacing drawn as spaces of their own: the operator's
+ * `lspace` and `rspace` are zero, so no engine's operator table adds to them,
+ * and a formula cut into runs for breaking keeps its spaces at the cuts.
+ */
+function op(t: Tok, attrs = ''): string {
+	const sp = (w: string | undefined) => (w && w !== NONE ? `<mspace width="${w}"></mspace>` : '');
+	return `${sp(t.lspace)}<mo lspace="0em" rspace="0em"${attrs}>${esc(t.s)}</mo>${sp(t.rspace)}`;
+}
+
+function textHtml(s: string, fence = false): string {
+	let out = '';
+	for (const t of tokens(s)) {
+		if (t.k === 'sp') out += '<mspace width="0.28em"></mspace>';
+		else if (t.k === 'mi') out += `<mi>${esc(t.s)}</mi>`;
+		else if (t.k === 'mn') out += `<mn>${esc(t.s)}</mn>`;
+		else if (PAREN.test(t.s)) out += op(t, ` stretchy="${fence ? 'true' : 'false'}"`);
+		else out += op(t);
+	}
+	return out;
+}
+
+/** Whether every letter of a layout is in a changed part (a tinted text). */
+function allTinted(ms: M[]): boolean {
+	let any = false;
+	const walk = (list: M[]): boolean =>
+		list.every((m) => {
+			switch (m.t) {
+				case 'text':
+					if (!m.text.trim()) return true;
+					any = true;
+					return !!m.tint;
+				case 'inacc':
+				case 'op':
+					return true;
+				case 'node':
+					return walk(m.kids);
+				case 'sup':
+					return walk(m.base) && walk(m.exp);
+				case 'frac':
+					return walk(m.num) && walk(m.den);
+				case 'sqrt':
+					return walk(m.arg);
+				case 'under':
+					return walk(m.under) && walk(m.body);
+			}
+		});
+	return walk(ms) && any;
+}
+
+/** Whether a layout item is an operator drawn with medium spaces of its own. */
+const spacedM = (m: M | undefined) => !!m && (m.t === 'op' || (m.t === 'text' && !!m.mark));
+
+/**
+ * The spaces Lean printed beside an operator drawn with spaces of its own (`*`
+ * drawn as `·`, a mark) are that operator's spaces: a text beside one loses its
+ * whitespace on that side, and a text of spaces alone beside one is dropped.
+ */
+function besideOps(ms: M[]): M[] {
+	if (!ms.some(spacedM)) return ms;
+	const out: M[] = [];
+	ms.forEach((m, i) => {
+		if (m.t !== 'text' || m.mark) return out.push(m);
+		let text = m.text;
+		if (spacedM(ms[i - 1])) text = text.trimStart();
+		if (spacedM(ms[i + 1])) text = text.trimEnd();
+		if (text) out.push(text === m.text ? m : { ...m, text });
+	});
+	return out;
+}
+
+/** The text of a layout, for the operators at its edges. */
+export function msText(ms: M[]): string {
+	return ms
+		.map((m) => {
+			switch (m.t) {
+				case 'text':
+				case 'op':
+				case 'inacc':
+					return m.text;
+				case 'node':
+					return msText(m.kids);
+				case 'sup':
+					return msText(m.base) + '^' + msText(m.exp);
+				case 'frac':
+					return msText(m.num) + '/' + msText(m.den);
+				case 'sqrt':
+					return '√' + msText(m.arg);
+				case 'under':
+					return m.sign + msText(m.under) + ' ' + msText(m.body);
+			}
+		})
+		.join('');
+}
+
+/**
+ * A layout as MathML. `tinted`: an enclosing row is already the changed part's
+ * one region (defect 67): a part Lean marked changed is one highlight, not one
+ * per letter run.
+ */
+export function mathHtml(ms: M[], tinted = false): string {
+	ms = besideOps(ms);
+	let out = '';
+	let run: M[] = [];
+	// consecutive siblings that are wholly changed are drawn as one region
+	const flushRun = () => {
+		if (!run.length) return;
+		out +=
+			run.length === 1 && run[0].t === 'node'
+				? one(run[0], false)
+				: `<mrow class="tint">${run.map((m) => one(m, true)).join('')}</mrow>`;
+		run = [];
+	};
+	for (const m of ms) {
+		if (!tinted && m.t !== 'inacc' && !(m.t === 'text' && !m.text.trim()) && allTinted([m])) {
+			run.push(m);
+			continue;
+		}
+		if (!tinted && run.length && m.t === 'text' && !m.text.trim()) {
+			run.push(m);
+			continue;
+		}
+		flushRun();
+		out += one(m, tinted);
+	}
+	flushRun();
+	return out;
+
+	function one(m: M, t: boolean): string {
+		switch (m.t) {
+			case 'text':
+				if (m.mark)
+					return op(
+						{ k: 'mo', s: m.text.trim(), lspace: MEDIUM, rspace: MEDIUM },
+						` class="mk" data-mark="${m.mark}"`
+					);
+				if (m.tint && !t) return `<mrow class="tint">${textHtml(m.text)}</mrow>`;
+				return textHtml(m.text, m.fence);
+			case 'inacc':
+				return `<msup class="inacc-sup"><mrow></mrow><mtext class="inacc" data-inacc>${esc(inaccShown(m.text))}</mtext></msup>`;
+			case 'op':
+				return op(
+					{ k: 'mo', s: m.text, lspace: MEDIUM, rspace: MEDIUM },
+					` data-lean="${esc(m.lean)}"`
+				);
+			case 'node': {
+				const whole = !t && allTinted(m.kids);
+				const inner = mathHtml(m.kids, t || whole);
+				return `<mrow data-p="${m.p.index}" class="pc${whole ? ' tint' : ''}">${inner}</mrow>`;
+			}
+			case 'sup':
+				return `<msup><mrow>${mathHtml(m.base, t)}</mrow><mrow>${mathHtml(m.exp, t)}</mrow></msup>`;
+			case 'frac':
+				return `<mfrac><mrow>${mathHtml(m.num, t)}</mrow><mrow>${mathHtml(m.den, t)}</mrow></mfrac>`;
+			case 'sqrt':
+				return `<msqrt>${mathHtml(m.arg, t)}</msqrt>`;
+			case 'under':
+				return `<munder><mo movablelimits="false" largeop="true" lspace="0em" rspace="0em">${esc(m.sign)}</mo><mrow>${mathHtml(m.under, t)}</mrow></munder><mspace width="${THIN}"></mspace><mrow>${mathHtml(m.body, t)}</mrow>`;
+		}
+	}
+}

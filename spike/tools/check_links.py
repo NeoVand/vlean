@@ -165,6 +165,13 @@ mm = d["stats"].get("termsMismatched", 0)
 tt = sum(1 for g in G.values() if "targetTermsText" in g) + sum(1 for h in H.values() if "typeTermsText" in h or "valueTermsText" in h)
 print(f"one printer: termsMismatched {mm}, texts with separate terms text {tt}")
 problems += mm + tt
+# Round 8 (D3): a hypothesis that is a `let` (an ldecl, `isLet`) has a value, in tactic goals
+# and in term-step contexts alike (the hyps table and every full override).
+lets = [h for h in H.values() if h.get("isLet")] + [o["hyp"] for g in list(G.values()) + [{"hypOverrides": t.get("ctxOverrides") or []} for t in d["termSteps"]] for o in g.get("hypOverrides") or [] if "hyp" in o and o["hyp"].get("isLet")]
+nolet = sum(1 for h in lets if "value" not in h or "valueTerms" not in h and d["stats"].get("tagged", True) and "typeTerms" in h)
+valnolet = sum(1 for h in H.values() if "value" in h and not h.get("isLet"))
+print(f"let hypotheses: {len(lets)}, without a value: {nolet}; values on a non-let: {valnolet}")
+problems += nolet + valnolet
 
 # 9b. Every constant named in an anatomy (its used constants, its heads at any depth) or a term
 #     step's head has an entry in the constants table.

@@ -34,8 +34,10 @@ export function lineCut(line: string, lineNo: number, r: Range): [number, number
 	return [a, b];
 }
 
+/** One formatter for every count (`toLocaleString` builds one per call, which a page of rows feels). */
+const COUNT = new Intl.NumberFormat('en');
 export function plural(n: number, one: string, many = one + 's'): string {
-	return `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+	return `${COUNT.format(n)} ${n === 1 ? one : many}`;
 }
 
 /** An `example` has no name: the extractor calls it `example@LINE`; shown as "example, line LINE". */

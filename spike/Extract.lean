@@ -118,22 +118,6 @@ def exprSize (e : Expr) : MetaM Nat := ((ShareCommon.shareCommon' e).numObjs : I
 def collectFVarIds (e : Expr) : Array FVarId :=
   (collectFVars {} e).fvarIds
 
-/-- Unassigned metavariables in `es`, with the user names the pretty-printer may show. -/
-def mvarNamesIn (es : Array Expr) : MetaM (Array (Name × Name)) := do
-  let ms := es.foldl (init := ({} : CollectMVars.State)) fun st e => e.collectMVars st
-  ms.result.mapM fun m => do
-    let mctx ← getMCtx
-    -- a named metavariable whose name now belongs to another one prints as `?n✝`
-    let live (m : MVarId) (n : Name) : Name :=
-      if n.isAnonymous || mctx.findUserName? n == some m then n else n ++ `dead
-    let n := (mctx.findDecl? m).map (live m ·.userName) |>.getD .anonymous
-    -- a delayed-assigned metavariable is shown through its pending goal
-    let p := match mctx.getDelayedMVarAssignmentCore? m with
-      | some d => `delayed ++ d.mvarIdPending.name ++
-          ((mctx.findDecl? d.mvarIdPending).map (live d.mvarIdPending ·.userName) |>.getD .anonymous)
-      | none => .anonymous
-    return (m.name, n ++ p)
-
 /-- An expression compared exactly, binder names included (`Expr`'s own `==` ignores binder
 names, but the printed text shows them). -/
 structure SExpr where
@@ -141,6 +125,34 @@ structure SExpr where
 
 instance : BEq SExpr := ⟨fun a b => a.e.equal b.e⟩
 instance : Hashable SExpr := ⟨fun a => a.e.hash⟩
+
+/-- Unassigned metavariables in `es`, with the user names the pretty-printer may show. -/
+def mvarNamesIn (es : Array Expr) : MetaM (Array (Name × Name × Option SExpr)) := do
+  let mctx ← getMCtx
+  -- a named metavariable whose name now belongs to another one prints as `?n✝`
+  let live (m : MVarId) (n : Name) : Name :=
+    if n.isAnonymous || mctx.findUserName? n == some m then n else n ++ `dead
+  let mut todo := (es.foldl (init := ({} : CollectMVars.State)) fun st e => e.collectMVars st).result
+  let mut seen : Std.HashSet MVarId := {}
+  let mut out := #[]
+  while h : todo.size > 0 do
+    let m := todo[todo.size - 1]
+    todo := todo.pop
+    if seen.contains m then continue
+    seen := seen.insert m
+    let n := (mctx.findDecl? m).map (live m ·.userName) |>.getD .anonymous
+    -- a delayed-assigned metavariable is shown through its pending goal, as that goal stands
+    -- now: the pending goal may itself be assigned (`replace` assigns it to the goal left after
+    -- `clear`), so its instantiation is part of the key, and so are the metavariables in it
+    match mctx.getDelayedMVarAssignmentCore? m with
+    | some d =>
+      let pv := (instantiateMVarsCore mctx (mkMVar d.mvarIdPending)).1
+      let pn := (mctx.findDecl? d.mvarIdPending).map (live d.mvarIdPending ·.userName) |>.getD .anonymous
+      out := out.push (m.name, n ++ `delayed ++ d.mvarIdPending.name ++ pn, some ⟨pv⟩)
+      todo := (pv.collectMVars {}).result.foldl (init := todo) (·.push ·)
+    | none => out := out.push (m.name, n, none)
+  return out
+
 
 
 /-- Ids for interned keys (`instsKey`, `internNames`): unique, not dense. -/
@@ -257,7 +269,7 @@ structure PPKey where
   e : SExpr
   ctxNames : Nat                -- 0, or 1 + the context's names interned when a binder could clash
   refs : Array (Name × SExpr)   -- `renderDeps`
-  mvars : Array (Name × Name)
+  mvars : Array (Name × Name × Option SExpr)
   opts : String
   insts : Nat                   -- `instsKey`
   deriving BEq, Hashable
@@ -430,6 +442,7 @@ structure Hyp where
   valueTerms? : Option (Array TermSpan) := none   -- the same for `value`
   typeTermsText? : Option String := none   -- the text `typeTerms` index, if not `type`
   valueTermsText? : Option String := none  -- the text `valueTerms` index, if not `value`
+  isLet? : Option Bool := none    -- true: a `let` (an `ldecl`); then `value` is set
   deriving ToJson, BEq
 
 structure HypOverride where
@@ -481,7 +494,8 @@ def hypOf (d : LocalDecl) (orig : LocalDecl) (root : LocalContext) : MetaM (Hyp 
     type := tyS, value? := valS
     isProp, isInstImplicit := d.binderInfo.isInstImplicit
     isImplementationDetail := d.isImplementationDetail, isAuxDecl := d.isAuxDecl
-    typeTerms? := tt, valueTerms? := vt }, c1 ++ c2)
+    typeTerms? := tt, valueTerms? := vt
+    isLet? := if d.isLet then some true else none }, c1 ++ c2)
 
 /-- What one hypothesis's rendering depends on: its own instantiated type and value, its
 displayed name, the displayed names of the whole context (binder names are chosen to avoid
@@ -495,7 +509,7 @@ structure HypKey where
   flags : Bool × Bool × Bool × Bool
   ctxNames : Nat                -- the context's displayed names, interned (see `internNames`)
   refs : Array (Name × SExpr)
-  mvars : Array (Name × Name)
+  mvars : Array (Name × Name × Option SExpr)
   opts : String
   tagged : Bool
   insts : Nat                   -- the local instances in scope, interned (see `instsKey`)
@@ -513,7 +527,7 @@ initialize hypRenderCache : IO.Ref (PersistentHashMap HypKey (Hyp × Array Name)
 /-- The exact key of one hypothesis's rendering (see `hypRenderCache`). -/
 def hypRenderKey (d : LocalDecl) (o : LocalDecl) (ty : Expr) (v : Option Expr) (es : Array Expr)
     (san : LocalContext) (names : Nat) (nameSet : Std.HashSet Name) (opts : String) (tagged : Bool)
-    (insts : Nat) (mvars : Array (Name × Name)) : MetaM HypKey := do
+    (insts : Nat) (mvars : Array (Name × Name × Option SExpr)) : MetaM HypKey := do
   return { fvar := d.fvarId.name, name := d.userName, type := ⟨ty⟩, value := v.map (⟨·⟩)
            flags := (o.userName.hasMacroScopes, d.binderInfo.isInstImplicit,
                      d.isImplementationDetail, d.isAuxDecl)
@@ -936,7 +950,7 @@ structure GoalKey where
   tag : Name
   type : SExpr
   hyps : Array (Name × Name × SExpr × Option SExpr × Bool × Bool × Bool)
-  mvars : Array (Name × Name)
+  mvars : Array (Name × Name × Option SExpr)
   opts : String
   tagged : Bool
   deriving BEq, Hashable
@@ -2126,6 +2140,7 @@ structure AnatomyKey where
   produced : List Name
   opts : String
   written : UInt64 := 0
+  mvars : Array (Name × Name × Option SExpr) := #[]   -- `mvarNamesIn`
   deriving BEq, Hashable
 
 initialize anatomyCache : IO.Ref (PersistentHashMap AnatomyKey (Anatomy × List Name × Array Name)) ←
@@ -2756,7 +2771,8 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           -- wrapper nodes assign the same term to the same goal: compute its anatomy once
           let e ← expandDelayed (mkMVar g)
           let key : AnatomyKey := { goal := g.name, term := ⟨e⟩, produced := produced.map (·.name)
-                                    opts := (← printOptsKey), written := setHash written }
+                                    opts := (← printOptsKey), written := setHash written
+                                    mvars := ← mvarNamesIn #[e] }
           if let some r := (← lookup anatomyCache key) then return some r
           let r ← anatomyOf e produced (some (toString g.name)) (written := written)
           anatomyCache.modify (·.insert key r)

@@ -15,6 +15,34 @@
 <script module lang="ts">
 	let copyInstalled = false;
 
+	/**
+	 * Formulas whose display is to be read (`blockish`), read together once the
+	 * page has them: read one by one as each mounts, every read made the browser
+	 * work out the page's styles again (a tenth of a long page's first drawing).
+	 */
+	let pending: HTMLElement[] = [];
+	const retried = new WeakSet<HTMLElement>();
+	function queueBlockish(node: HTMLElement) {
+		if (!pending.length) queueMicrotask(readBlockish);
+		pending.push(node);
+	}
+	function readBlockish() {
+		const list = pending;
+		pending = [];
+		const later = list.filter((n) => !n.isConnected && !retried.has(n));
+		const now = list.filter((n) => n.isConnected);
+		const blocks = now.map((n) => getComputedStyle(n).display !== 'inline');
+		now.forEach((n, i) => n.toggleAttribute('data-block', blocks[i]));
+		// a formula made before it is in the page (a keyed block entering) is read once it is
+		if (later.length)
+			requestAnimationFrame(() => {
+				for (const n of later) {
+					retried.add(n);
+					queueBlockish(n);
+				}
+			});
+	}
+
 	/** Copying a selection that holds typeset formulas yields their Lean text. */
 	function onCopy(e: ClipboardEvent) {
 		const sel = window.getSelection();
@@ -47,7 +75,7 @@
 </script>
 
 <script lang="ts">
-	import { hangOf, rootHang, slackOf, type Hang } from './hang.svelte';
+	import { emWidth, hangOf, rootHang, slackOf, type Hang } from './hang.svelte';
 	import {
 		GLOSSARY,
 		WORDS,
@@ -56,8 +84,11 @@
 		breakTree,
 		bracketTerms,
 		type BItem,
-		wrapPlan,
-		type WrapItem,
+		type M,
+		layPiece,
+		layText,
+		isShape,
+		isProduct,
 		type Formula as FormulaT,
 		type PNode,
 		type PText,
@@ -65,11 +96,11 @@
 	} from '#lib/derive/index.js';
 	import { onMount } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
-	import MathNodes from './MathNodes.svelte';
+	import { mathHtml, msText, spacedEdge } from './mathml';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
-	import { inaccParts, runs } from './format';
+	import { inaccParts, inaccShown, runs } from './format';
 	import { unroot } from './rootname';
 	import Inacc from './Inacc.svelte';
 	import { lens } from './lens.svelte.js';
@@ -119,7 +150,7 @@
 	const tree = $derived(terms?.length ? pieceTree(drawn.f.text, terms, drawn.f.spans) : null);
 	const math = $derived(tree && lens.typeset ? layout(tree) : null);
 	/** How the plain formula breaks: by Lean's term tree (breaks.ts). */
-	const btree = $derived(tree && !math ? breakTree(tree) : null);
+	const btree = $derived(tree ? breakTree(tree) : null);
 	/** The text of a list of break items, as drawn. */
 	function itemsText(items: BItem[]): string {
 		return items
@@ -163,6 +194,18 @@
 		if (!first || first.k === 'text') return false;
 		return first.k === 'unit' || leadsWithUnit(first.k === 'node' ? first.kids : first.items);
 	}
+	/**
+	 * The width (in em) of the unit a list opens with, if it opens with one (hang.ts,
+	 * `opener`). Typeset, a power's exponent is small and its sign is not drawn.
+	 */
+	function openerWidth(items: BItem[], typeset: boolean): number {
+		let first = items[0];
+		while (first && first.k !== 'unit' && first.k !== 'text')
+			first = first.k === 'node' ? first.kids[0] : first.items[0];
+		if (!first || first.k !== 'unit') return Infinity;
+		const text = itemsText(first.items);
+		return typeset ? emWidth(text.replace(/\s*\^\s*/gu, '').replace(/\s+/gu, ' ')) * 0.95 : emWidth(text);
+	}
 	/** `h : …`: the statement hangs from where it starts, beside its name (rule 9). */
 	const headed = (items: BItem[] | null | undefined) => items?.[0]?.k === 'unit' && !!items[0].head;
 
@@ -172,11 +215,7 @@
 	 * with the words.
 	 */
 	function blockish(node: HTMLElement) {
-		const mark = () =>
-			node.toggleAttribute('data-block', getComputedStyle(node).display !== 'inline');
-		// a formula made before it is in the page (a keyed block entering) is read once it is
-		if (node.isConnected) mark();
-		else requestAnimationFrame(mark);
+		queueBlockish(node);
 	}
 	/** No ranges in the data: the brackets' ranges, for breaking only. */
 	const fallback = $derived(
@@ -198,32 +237,222 @@
 		}
 		return out;
 	}
-	/** Where the typeset formula may break (nothing to break: one chunk). */
-	const wrap = $derived.by(() => {
-		if (!math) return null;
-		const w = wrapPlan(math);
-		return w.length > 1 || w[0].k === 'group' ? w : null;
-	});
-
-	/** A formula wider than its room scrolls; a fade marks the edge where it is cut. */
-	function cutEdges(node: HTMLElement) {
-		const update = () => {
-			const over = node.scrollWidth > node.clientWidth + 1;
-			const left = node.scrollLeft > 1;
-			const right = node.scrollLeft + node.clientWidth < node.scrollWidth - 1;
-			if (!over) delete node.dataset.cut;
-			else node.dataset.cut = left && right ? 'both' : left ? 'left' : 'right';
-		};
-		const ro = new ResizeObserver(update);
-		ro.observe(node);
-		for (const c of node.children) ro.observe(c);
-		node.addEventListener('scroll', update, { passive: true });
-		update();
-		return () => {
-			ro.disconnect();
-			node.removeEventListener('scroll', update);
-		};
+	const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+	const esc = (s: string) => s.replace(/[&<>"]/gu, (c) => ESC[c]);
+	/** Text pieces, a break allowed between them; a generated name's mark as the dagger (Inacc, without its card). */
+	function textHtml(pieces: string[]): string {
+		let out = '';
+		pieces.forEach((p, i) => {
+			if (i) out += '<wbr>';
+			for (const q of inaccParts(p))
+				out += q.inacc
+					? `<span class="inacc" data-inacc data-lean-root data-lean="${esc(q.s)}">${esc(inaccShown(q.s))}</span>`
+					: esc(q.s);
+		});
+		return out;
 	}
+	/** Words; a long name is one piece that may break after a dot or an underscore only when wider than its line. */
+	function wordsHtml(s: string): string {
+		return nameRuns(s)
+			.map((r) => (r.name ? `<span class="nm">${textHtml(r.pieces)}</span>` : textHtml([r.text])))
+			.join('');
+	}
+	/** A piece of text: Lean's operation mark, a tint, or plain. */
+	function ptextHtml(k: PText): string {
+		if (k.mark) return `<span class="mk" data-mark="${k.mark}">${esc(k.text)}</span>`;
+		if (k.tint && tint !== 'none') return `<mark>${wordsHtml(k.text)}</mark>`;
+		return wordsHtml(k.text);
+	}
+	/**
+	 * The break structure (breaks.ts) as markup: units move to the next line whole;
+	 * pieces are handles (`data-p`; pointing and lighting are set on them apart, so
+	 * a move redraws nothing here). `at`: where the enclosing unit's lines start
+	 * (hang.ts); `start`: whether the list opens that unit's first line. Built as
+	 * one string: a formula is drawn many times over on a page, and a component
+	 * tree per piece cost a move twice its time.
+	 */
+	/** A unit's box: its classes and its hang (hang.ts). */
+	function unitOpen(
+		it: BItem & { k: 'unit' },
+		h: { hang: [number, number] },
+		at: Hang,
+		first: boolean
+	): string {
+		const cls = ['u', it.head && 'hd', first && 'op', leadsWithUnit(it.items) && 'ld']
+			.filter(Boolean)
+			.join(' ');
+		let style = `--h0:${h.hang[0]};--h1:${h.hang[1]}`;
+		if (first) style += `;--p0:${at.cont[0] - at.left[0]};--p1:${at.cont[1] - at.left[1]}`;
+		return `<span class="${cls}" style="${style}">`;
+	}
+	function bhtml(list: BItem[], live: boolean, at: Hang, start: boolean): string {
+		let out = '';
+		list.forEach((it, i) => {
+			const first = start && i === 0;
+			if (it.k === 'text') out += ptextHtml(it.t);
+			else if (it.k === 'unit') {
+				const h = hangOf(
+					at,
+					first,
+					slackOf(itemsText(it.items), partsOf(it.items)),
+					leadSign(it.items),
+					openerWidth(it.items, false)
+				);
+				out += `${unitOpen(it, h, at, first)}${bhtml(it.items, live, h.at, true)}</span>`;
+			} else if (it.k === 'glue')
+				out += `<span class="gl">${bhtml(it.items, live, at, first)}</span>`;
+			else if (live && it.n.term.k !== 'bracket')
+				out += `<span class="pc" data-p="${it.n.index}">${bhtml(it.kids, live, at, first)}</span>`;
+			else out += bhtml(it.kids, live, at, first);
+		});
+		return out;
+	}
+	const fallbackHtml = $derived(
+		fallback ? bhtml(fallback, false, rootAt ?? rootHang(false), true) : ''
+	);
+
+	/**
+	 * The typeset formula, broken by the same tree as the plain one (rule 8 and its
+	 * hang; defects 37 and 46): the runs between break points are each one MathML
+	 * formula, the units the same boxes as in plain text. A piece drawn as a shape
+	 * (a power, a fraction, a root, a big operator) is never broken.
+	 */
+	function tsHtml(list: BItem[], at: Hang, start: boolean): string {
+		let out = '';
+		let buf: M[] = [];
+		/**
+		 * The runs, each one MathML formula, drawn once all are known: a run's edge
+		 * depends on its neighbours. Its texts are joined first, so an operator sees
+		 * the spaces Lean printed around it. A space Lean printed at a run's edge is
+		 * drawn unless the operator beside it, in the neighbouring run, has spaces
+		 * of its own (mathml.ts); a run of spaces alone likewise.
+		 */
+		const runs: M[][] = [];
+		const flush = () => {
+			if (!buf.length) return;
+			runs.push(joinTexts(buf));
+			buf = [];
+			out += '\u0000';
+		};
+		const edges = (ms: M[], prev: string, next: string): M[] => {
+			const trim = (m: M | undefined, f: (t: string) => string): M | undefined =>
+				m?.t === 'text' && !m.mark ? { ...m, text: f(m.text) } : m;
+			const out = [...ms];
+			const own = msText(ms);
+			// a space that is the run's own operator's is kept
+			if (prev && spacedEdge(prev, false) && !spacedEdge(own, true))
+				out[0] = trim(out[0], (t) => t.trimStart())!;
+			const l = out.length - 1;
+			if (next && spacedEdge(next, true) && !spacedEdge(own, false))
+				out[l] = trim(out[l], (t) => t.trimEnd())!;
+			return out.filter((m) => m.t !== 'text' || m.text || m.mark);
+		};
+		const walk = (items: BItem[], at: Hang, start: boolean, product: boolean) =>
+			items.forEach((it, i) => {
+				const first = start && i === 0;
+				if (it.k === 'text') {
+					buf.push(...layText(it.t, product));
+				} else if (it.k === 'node') {
+					if (!hasUnit(it.kids) || isShape(it.n)) {
+						buf.push(...whole(it));
+						return;
+					}
+					const handle = it.n.term.k !== 'bracket';
+					if (handle) {
+						flush();
+						out += `<span class="pc" data-p="${it.n.index}">`;
+					}
+					walk(it.kids, at, first, isProduct(it.n));
+					if (handle) {
+						flush();
+						out += '</span>';
+					}
+				} else {
+					const inner = it.items;
+					flush();
+					if (out) out += '<wbr>';
+					if (it.k === 'glue') {
+						out += '<span class="gl">';
+						walk(inner, at, first, product);
+					} else {
+						const h = hangOf(
+							at,
+							first,
+							slackOf(itemsText(inner), partsOf(inner)),
+							leadSign(inner),
+							openerWidth(inner, true)
+						);
+						out += unitOpen(it, h, at, first);
+						walk(inner, h.at, true, product);
+					}
+					flush();
+					out += '</span><wbr>';
+				}
+			});
+		walk(list, at, start, false);
+		flush();
+		const texts = runs.map((ms) => msText(ms));
+		let i = 0;
+		return out.replace(/\u0000/gu, () => {
+			const ms = runs[i];
+			const prev = texts[i - 1]?.trimEnd() ?? '';
+			const next = texts[i + 1]?.trimStart() ?? '';
+			i++;
+			if (ms.every((m) => m.t === 'text' && !m.text.trim()))
+				return prev && next && !spacedEdge(prev, false) && !spacedEdge(next, true) ? ' ' : '';
+			return `<math>${mathHtml(edges(ms, prev, next))}</math>`;
+		});
+	}
+	/** Adjacent plain texts as one (a sign and the spaces around it were cut apart for breaking). */
+	function joinTexts(ms: M[]): M[] {
+		const out: M[] = [];
+		for (const m of ms) {
+			const prev = out[out.length - 1];
+			if (
+				m.t === 'text' &&
+				prev?.t === 'text' &&
+				!m.mark &&
+				!prev.mark &&
+				!m.fence &&
+				!prev.fence &&
+				!!m.tint === !!prev.tint
+			)
+				out[out.length - 1] = { ...prev, text: prev.text + m.text };
+			else out.push(m);
+		}
+		return out;
+	}
+	/**
+	 * A piece laid out whole, with the texts the break structure moved into it
+	 * from before it (a sign held to the first word it leads, breaks.ts).
+	 */
+	function whole(it: BItem): M[] {
+		if (it.k === 'text') return layText(it.t);
+		if (it.k === 'node' && it.n.term.k !== 'bracket')
+			return [...leadsOf(it.kids, it.n.s).flatMap((t) => layText(t)), ...layPiece(it.n)];
+		return (it.k === 'node' ? it.kids : it.items).flatMap(whole);
+	}
+	/** Texts at the start of a piece's break items that stand before the piece itself. */
+	function leadsOf(items: BItem[], s: number): PText[] {
+		const out: PText[] = [];
+		for (const it of items) {
+			if (it.k === 'text' && it.t.e <= s) out.push(it.t);
+			else if (it.k === 'node' || it.k === 'unit' || it.k === 'glue') {
+				out.push(...leadsOf(it.k === 'node' ? it.kids : it.items, s));
+				break;
+			} else break;
+		}
+		return out;
+	}
+	function hasUnit(items: BItem[]): boolean {
+		return items.some(
+			(it) => it.k === 'unit' || it.k === 'glue' || (it.k === 'node' && hasUnit(it.kids))
+		);
+	}
+	const typesetHtml = $derived(math && btree ? tsHtml(btree, rootAt ?? rootHang(false), true) : '');
+	const treeHtml = $derived(
+		btree && !math ? bhtml(btree, true, rootAt ?? rootHang(false), true) : typesetHtml
+	);
 
 	/**
 	 * Adjacent highlights are one shape: a highlight with nothing between it and the
@@ -352,6 +581,25 @@
 		);
 	});
 
+	/** The piece pointed at and the pieces lit with it, marked on the drawn markup (not redrawn). */
+	$effect(() => {
+		const el = root;
+		const html = treeHtml;
+		const o = on;
+		const l = lit;
+		if (!el || !html) return;
+		const mine = (q: Element) => q.closest('.formula') === el;
+		for (const q of el.querySelectorAll('.pc.on, .pc.same'))
+			if (mine(q)) q.classList.remove('on', 'same');
+		if (o === null && !l.size) return;
+		for (const q of el.querySelectorAll('.pc[data-p]')) {
+			if (!mine(q)) continue;
+			const i = Number(q.getAttribute('data-p'));
+			if (i === o) q.classList.add('on');
+			if (l.has(i)) q.classList.add('same');
+		}
+	});
+
 	const tabbable = $derived(!!tree && (rowFocus ? rowFocus.selected : true));
 
 	/** A card only when it says more than the piece's own text. */
@@ -372,49 +620,6 @@
 					mark={q.s}
 					card={!tree}
 				/>{:else}{q.s}{/if}{/each}{/each}{/snippet}
-
-<!-- A piece of text: Lean's operation mark, a tint, or plain; a long name is one
-     piece that may break after a dot or an underscore only when wider than its line -->
-{#snippet ptext(k: PText)}{#if k.mark}<span class="mk" data-mark={k.mark}>
-			{k.text}
-		</span>{:else if k.tint && tint !== 'none'}<mark>
-			{@render words(k.text)}
-		</mark>{:else}{@render words(k.text)}{/if}{/snippet}
-
-{#snippet words(s: string)}{#each nameRuns(s) as r, i (i)}{#if r.name}<span class="nm">
-				{@render text(r.pieces)}
-			</span>{:else}{@render text([r.text])}{/if}{/each}{/snippet}
-
-<!-- The break structure (breaks.ts): units move to the next line whole; pieces are handles -->
-<!-- `at`: where the enclosing unit's lines start (hang.ts); `start`: whether the list opens that unit's first line -->
-{#snippet bitems(
-	list: BItem[],
-	live: boolean,
-	at: Hang,
-	start: boolean
-)}{#each list as it, i (i)}{#if it.k === 'text'}{@render ptext(
-				it.t
-			)}{:else if it.k === 'unit'}{@const h = hangOf(
-				at,
-				start && i === 0,
-				slackOf(itemsText(it.items), partsOf(it.items)),
-				leadSign(it.items)
-			)}{@const opens = start && i === 0}<span
-				class={['u', it.head && 'hd', opens && 'op', leadsWithUnit(it.items) && 'ld']}
-				style:--h0={h.hang[0]}
-				style:--h1={h.hang[1]}
-				style:--p0={opens ? at.cont[0] - at.left[0] : undefined}
-				style:--p1={opens ? at.cont[1] - at.left[1] : undefined}
-			>
-				{@render bitems(it.items, live, h.at, true)}
-			</span>{:else if it.k === 'glue'}<span class="gl">
-				{@render bitems(it.items, live, at, start && i === 0)}
-			</span>{:else if live && it.n.term.k !== 'bracket'}<span
-				class={['pc', on === it.n.index && 'on', lit.has(it.n.index) && 'same']}
-				data-p={it.n.index}
-			>
-				{@render bitems(it.kids, live, at, start && i === 0)}
-			</span>{:else}{@render bitems(it.kids, live, at, start && i === 0)}{/if}{/each}{/snippet}
 
 <!-- Lean's text in the card: a generated name's mark drawn as the dagger here too (the mono cross reads as a plus) -->
 {#snippet plainText(s: string)}{#each inaccParts(s) as q, j (j)}{#if q.inacc}<Inacc
@@ -479,30 +684,25 @@
 	</span>
 {/snippet}
 
-{#snippet chunk(it: WrapItem)}
-	{#if it.k === 'math'}<math><MathNodes ms={it.ms} {on} /></math>{:else}<span class="wrap">
-			{#each it.items as sub, i (i)}{@render chunk(sub)}{/each}
-		</span>{/if}
-{/snippet}
-
 {#if tree}
 	<!-- One tab stop per formula: arrow keys move among its pieces, each a handle. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<span
 		{@attach own}
-		{@attach math ? cutEdges : undefined}
 		{@attach joinMarks}
 		{@attach blockish}
 		class={[
 			'formula',
 			'pieces',
 			math && 'typeset',
-			!math && headed(btree) && 'headed',
+			headed(btree) && 'headed',
 			btree && leadsWithUnit(btree) && 'ld'
 		]}
 		style:--hr={rootAt?.base[1]}
 		role="group"
 		aria-label={math ? f.text : undefined}
+		data-lean-root={math ? '' : undefined}
+		data-lean={math ? f.text : undefined}
 		aria-describedby={shown && piece && hasCard(piece) ? cardId : undefined}
 		tabindex={tabbable ? 0 : -1}
 		onpointerover={over}
@@ -510,15 +710,9 @@
 		onkeydown={key}
 		onblur={() => point(null, null, null)}
 	>
-		{#if math && wrap}
-			<span class="wrap" data-lean-root data-lean={f.text}>
-				{#each wrap as it, i (i)}{@render chunk(it)}{/each}
-			</span>
-		{:else if math}
-			<math data-lean-root data-lean={f.text}><MathNodes ms={math} {on} /></math>
-		{:else}
-			{@render bitems(btree ?? [], true, rootAt ?? rootHang(false), true)}
-		{/if}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
+		<!-- every text in it is escaped (esc); the rest is our own markup -->
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+		{@html treeHtml}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
 	</span>
 {:else}
 	<!-- data-ranges="none": the data brought no sub-term ranges for a text of three words or more (the audit counts them) -->
@@ -535,12 +729,8 @@
 		{@attach joinMarks}
 		{@attach blockish}
 	>
-		{#if fallback}{@render bitems(
-				fallback,
-				false,
-				rootAt ?? rootHang(false),
-				true
-			)}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+		{#if fallback}{@html fallbackHtml}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
 	</span>
@@ -555,32 +745,31 @@
 		overflow-wrap: normal;
 	}
 	/* a sign and the first word it leads: no break between them; inside what follows, the formula's own */
-	.gl {
+	.formula :global(.gl) {
 		white-space: nowrap;
 	}
 	/* what follows the sign may wrap inside; the sign itself (an operation mark, a tint) may not break after */
-	.gl > :global(:not(.mk, mark)) {
+	.formula :global(.gl > :not(.mk, mark)) {
 		white-space: pre-wrap;
 	}
 	/* a long name glued to the text before it (`IsClosed[Pseudo…]`) flows on from it and breaks
 	   after its dots there (as a box of its own it could not leave the glue's line); a
 	   piece of it wider than a narrow column breaks where it must, not past the page's edge */
-	.gl > .nm {
+	.formula :global(.gl > .nm) {
 		display: inline;
 		overflow-wrap: anywhere;
 	}
 	/* a unit of the break structure, and a long name: each moves to the next line whole,
 	   and breaks inside only when it is wider than its line */
-	.u,
-	.nm {
+	.formula :global(:is(.u, .nm)) {
 		display: inline-block;
 	}
 	/* a sign before a broken unit sits on the unit's first line; a word before a formula, on its first */
-	.u,
-	.formula {
+	.formula,
+	.formula :global(.u) {
 		baseline-source: first;
 	}
-	.nm {
+	.formula :global(.nm) {
 		max-width: 100%;
 	}
 	/*
@@ -592,16 +781,16 @@
 	.formula {
 		--step: min(1em, 6cqi);
 	}
-	.u {
+	.formula :global(.u) {
 		padding-left: calc(var(--h0) * var(--step));
 		text-indent: calc(-1 * var(--h0) * var(--step));
 		max-width: 100%;
 	}
-	.formula:global([data-block]):not(.headed, .clip, .typeset) {
+	.formula:global([data-block]):not(.headed, .clip) {
 		padding-left: calc(var(--hr, 1) * var(--step));
 		text-indent: calc(-1 * var(--hr, 1) * var(--step));
 	}
-	:global([data-block]) .u {
+	.formula:global([data-block]) :global(.u) {
 		padding-left: calc(var(--h1) * var(--step));
 		text-indent: calc(-1 * var(--h1) * var(--step));
 	}
@@ -611,20 +800,20 @@
 	 * (the parent's first line then not indented back): sized to the parent's
 	 * narrower box instead, it would break needlessly.
 	 */
-	.u.op {
+	.formula :global(.u.op) {
 		margin-left: calc(-1 * var(--p0) * var(--step));
 		max-width: calc(100% + var(--p0) * var(--step));
 	}
-	:global([data-block]) .u.op {
+	.formula:global([data-block]) :global(.u.op) {
 		margin-left: calc(-1 * var(--p1) * var(--step));
 		max-width: calc(100% + var(--p1) * var(--step));
 	}
-	.u.ld,
-	:global([data-block]) .u.ld,
-	.formula.ld:global([data-block]):not(.headed, .clip, .typeset) {
+	.formula :global(.u.ld),
+	.formula:global([data-block]) :global(.u.ld),
+	.formula.ld:global([data-block]):not(.headed, .clip) {
 		text-indent: 0;
 	}
-	.nm,
+	.formula :global(.nm),
 	.card {
 		padding-left: 0;
 		text-indent: 0;
@@ -636,11 +825,11 @@
 		column-gap: 0.25em;
 		max-width: 100%;
 	}
-	.headed > .hd {
+	.headed > :global(.hd) {
 		flex: none;
 		text-indent: 0;
 	}
-	.headed > .u:not(.hd) {
+	.headed > :global(.u:not(.hd)) {
 		min-width: 0;
 	}
 	.clip {
@@ -656,8 +845,8 @@
 	 * taken back by the margin at the sides (polish.md, highlights). Joined sides
 	 * (`joinMarks`) meet edge to edge, square.
 	 */
-	mark,
-	.typeset :global(.tint) {
+	.formula :global(mark),
+	.formula :global(.tint) {
 		background: var(--violet-bg);
 		color: inherit;
 		border-radius: var(--r-mark);
@@ -665,14 +854,14 @@
 		margin: 0 -1px;
 	}
 	.formula :global(mark[data-join~='next']),
-	.typeset :global(.tint[data-join~='next']) {
+	.formula :global(.tint[data-join~='next']) {
 		padding-right: 0;
 		margin-right: 0;
 		border-top-right-radius: 0;
 		border-bottom-right-radius: 0;
 	}
 	.formula :global(mark[data-join~='prev']),
-	.typeset :global(.tint[data-join~='prev']) {
+	.formula :global(.tint[data-join~='prev']) {
 		padding-left: 0;
 		margin-left: 0;
 		border-top-left-radius: 0;
@@ -700,85 +889,40 @@
 		outline: 2px solid var(--teal);
 		outline-offset: 2px;
 	}
-	.pc.on,
-	.typeset :global(.pc.on) {
+	.formula :global(.pc.on) {
 		background: color-mix(in srgb, var(--teal) 10%, transparent);
 		box-shadow: 0 0 0 1px color-mix(in srgb, var(--teal) 25%, transparent);
 		border-radius: 2px;
 	}
-	.pc.same {
+	.formula :global(.pc.same) {
 		background: var(--gold-bg);
 		border-radius: 2px;
 	}
 	/* ℕ and ℤ division and subtraction: Lean's operation, not school arithmetic */
-	.mk,
-	.typeset :global(.mk) {
+	.formula :global(.mk) {
 		text-decoration: underline dotted var(--amber-line);
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
 	}
 	/* An inaccessible name's mark: the text font's dagger, small, in secondary ink, never an operator. */
-	.typeset :global(mtext.inacc) {
+	.formula :global(mtext.inacc) {
 		font-family: 'STIX Two Text', var(--serif);
 		font-style: normal;
 		color: var(--ink-2);
 	}
-	math {
+	.formula :global(math) {
 		font-family: 'vlean STIX Two Math', var(--math);
 		font-size: 1.06em;
 		math-style: normal;
 	}
-	/* An inline flex box takes its baseline from the math's main line even while it scrolls,
-	   so the row's words, the name and the formula share one baseline however tall it is. */
 	/* Scripts shrink one level only: a script inside a script (or a fraction in an exponent)
 	   keeps the first script level's size, so nothing falls far below 10.5 px. */
-	.typeset
+	.formula
 		:global(
 			:is(:is(msup, msub, msubsup, munder, mover) > :not(:first-child), mfrac > *)
 				:is(:is(msup, msub, msubsup, munder, mover) > :not(:first-child), mfrac > *)
 		) {
 		math-depth: 1;
-	}
-	.typeset {
-		display: inline-flex;
-		align-items: baseline;
-		max-width: 100%;
-		overflow-x: auto;
-		overflow-y: hidden;
-		padding-block: 0.45em;
-		margin-block: -0.45em;
-		vertical-align: baseline;
-		white-space: normal;
-	}
-	/* A typeset formula breaks at its outermost relation, then `+` `-`, then `·`;
-	   the operator starts each new line, indented one step (a hanging indent). */
-	.wrap {
-		display: inline-flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		column-gap: 0;
-		padding-left: 1.3em;
-		min-width: 0;
-		max-width: 100%;
-		box-sizing: border-box;
-	}
-	.wrap > :global(:first-child) {
-		margin-left: -1.3em;
-	}
-	.typeset:global([data-cut='right']) {
-		mask-image: linear-gradient(to right, #000 calc(100% - 2.5em), transparent);
-	}
-	.typeset:global([data-cut='left']) {
-		mask-image: linear-gradient(to left, #000 calc(100% - 2.5em), transparent);
-	}
-	.typeset:global([data-cut='both']) {
-		mask-image: linear-gradient(
-			to right,
-			transparent,
-			#000 2.5em,
-			#000 calc(100% - 2.5em),
-			transparent
-		);
 	}
 	.card {
 		position: fixed;

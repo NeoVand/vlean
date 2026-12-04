@@ -3,7 +3,7 @@
 	by name and silent uses apart. Each line number goes to its row.
 -->
 <script lang="ts">
-	import { WORDS, lineOf, varAt, type Thread } from '#lib/derive/index.js';
+	import { WORDS, lineOf, varAt, type Thread, type ThreadUse } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
 	import Formula from './Formula.svelte';
 	import { getReader } from './context';
@@ -19,8 +19,13 @@
 	const reader = $derived(box.current);
 	const at = $derived(reader.selected ? (reader.threads.index.get(reader.selected) ?? -1) : -1);
 	const v = $derived(at >= 0 ? varAt(reader.threads, thread, at) : thread.vars[0]);
-	const named = $derived(thread.uses.filter((u) => u.inTerm && u.named));
-	const silent = $derived(thread.uses.filter((u) => u.inTerm && !u.named));
+	/** One use per source line: two rows on one line (`cases n <;> …`) are one place to go. */
+	const byLine = (list: ThreadUse[]) => {
+		const lines = list.map((u) => lineOf(reader.model.byId.get(u.row)));
+		return list.filter((_, i) => lines.indexOf(lines[i]) === i);
+	};
+	const named = $derived(byLine(thread.uses.filter((u) => u.inTerm && u.named)));
+	const silent = $derived(byLine(thread.uses.filter((u) => u.inTerm && !u.named)));
 	/** Named by a row's text, not in the term that row built. */
 	const nameOnly = $derived(thread.uses.filter((u) => !u.inTerm));
 	const pinned = $derived(reader.pins.has(thread.id));

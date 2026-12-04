@@ -24,6 +24,7 @@
 	import { unrootName } from './rootname';
 	import LeftAsExercise from './LeftAsExercise.svelte';
 	import { indentOf } from './format';
+	import { emWidth } from './hang.svelte';
 
 	interface Props {
 		row: Row;
@@ -124,6 +125,15 @@
 		}
 		return out;
 	});
+	/**
+	 * A formula's flex basis beside its word: its own width up to 8em, read from its
+	 * text in the formula's face (a short one stays beside its word), less two pixels
+	 * of slack: the phrase is as wide as its word and formula drawn, and a basis a
+	 * hair wider than the drawn formula would push it to the next line. The same in every engine (defect 70: a size keyword one engine lacks
+	 * left the others with a fallback that did not hold).
+	 */
+	const basisOf = (seg: Seg) =>
+		seg.k === 'expr' ? `calc(${Math.min(emWidth(seg.f.text), 8).toFixed(2)}em - 2px)` : undefined;
 	const leanLines = $derived(row.lean.split('\n'));
 	/** A line's own indentation, in characters: where its continuation hangs on a phone. */
 	const indentWidth = (line: string) => line.length - line.trimStart().length;
@@ -324,9 +334,12 @@
 {/snippet}
 
 {#snippet factText(l: FactLine)}
-	{#if l.replaces}<span class="replaced" title={`replaces ${l.replaces}`}> ↻ </span>{/if}<Formula
-		f={{ text: `${l.name} : `, spans: [] }}
-	/><Formula f={l.type} />
+	<!-- rule 9: the statement beside its name, its further lines hanging from where it starts (defect 63) -->
+	<span class="labelled"
+		>{#if l.replaces}<span class="replaced" title={`replaces ${l.replaces}`}> ↻ </span>{/if}<Formula
+			f={{ text: `${l.name} : `, spans: [] }}
+		/><Formula f={l.type} /></span
+	>
 {/snippet}
 
 {#snippet check()}
@@ -418,11 +431,11 @@
 			{#if row.role === 'side'}<span class="word">{WORDS.sideProof}</span>{/if}
 			{#each phraseRuns as run, i (i)}{@const tick =
 					tickWith === 'phrase' && i === phraseRuns.length - 1}{#if run.length > 1}<span
-						class="glue"
+						class={['glue', run[1].k === 'expr' && 'phrase']}
 						data-connect
 					>
 						{@render seg(run[0])}
-						<span class="tail">
+						<span class="tail" style:--basis={basisOf(run[1])}>
 							{@render seg(run[1])}{#if tick}&#x2060;{@render check()}{/if}
 						</span>
 					</span>{:else if tick}<span class="nobr">
@@ -957,20 +970,17 @@
 	/* a word and a formula after it in a phrase: the formula takes the rest of the line beside
 	   the word and breaks there, or, with less left than it or 8em, starts the next line (kept on one
 	   line with the word, a formula ran past the line's end) */
-	.glue:has(> .tail > .expr) {
+	.glue.phrase {
 		display: inline-flex;
 		flex-wrap: wrap;
 		align-items: baseline;
 		column-gap: 0.4rem;
 	}
-	.glue:has(> .tail > .expr) > :global(*:first-child) {
+	.glue.phrase > :global(*:first-child) {
 		margin-right: 0;
 	}
-	.tail:has(> .expr) {
-		/* the basis: the formula's own width up to 8em (a short one stays beside its word);
-		   where calc-size is not known, 4em */
-		flex: 1 1 4em;
-		flex-basis: calc-size(max-content, min(size, 8em));
+	.phrase > .tail {
+		flex: 1 1 var(--basis, 4em);
 		min-width: 0;
 		white-space: normal;
 	}
@@ -1082,6 +1092,18 @@
 		display: flex;
 		flex-wrap: wrap;
 		column-gap: 1.5rem;
+	}
+	.labelled {
+		display: inline-flex;
+		align-items: baseline;
+		max-width: 100%;
+	}
+	.labelled > :global(*) {
+		flex: none;
+	}
+	.labelled > :global(:last-child) {
+		flex: 0 1 auto;
+		min-width: 0;
 	}
 	.replaced {
 		color: var(--violet);

@@ -139,6 +139,17 @@
 	let barH = $state(0);
 	/** The band's height: rows scrolled to stop below it. */
 	let bandH = $state(0);
+	/** How far below the window's top a row is brought into view: under the bar and the stage's band. */
+	const above = $derived(
+		barH + (bandStage && bandLook !== 'none' && (wide.current || !bandLine) ? bandH : 0) + 16
+	);
+	// on the scrolling root, not as a property every row inherits: set on the spine, each change of
+	// the bar's height had the browser work out every row's style again
+	$effect(() => {
+		const root = document.documentElement;
+		root.style.scrollPaddingTop = `${above}px`;
+		return () => root.style.removeProperty('scroll-padding-top');
+	});
 
 	const drawerRange = $derived(reader.selectedRow?.range ?? null);
 	const conclusion = $derived(model.conclusion ?? model.statement);
@@ -688,9 +699,6 @@
 				class="spine"
 				role="tree"
 				aria-label="Proof"
-				style:--above="{barH +
-					(bandStage && bandLook !== 'none' && (wide.current || !bandLine) ? bandH : 0) +
-					16}px"
 			>
 				{#if threadsOn && gutter.strands.length}
 					<ThreadGutter strands={gutter.strands} lanes={gutter.lanes} visible={reader.visible} />
@@ -787,6 +795,22 @@
 {/if}
 
 <style>
+	/* set on the layout and read by it alone: not inherited, so a change restyles only the layout box */
+	@property --gutter-w {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --far-w {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --strip-w {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
 	.layout {
 		--strip-w: calc(2.75rem + var(--far-w, 0px));
 		display: grid;
@@ -1041,7 +1065,6 @@
 		position: relative;
 	}
 	.spine :global([data-row]) {
-		scroll-margin-top: var(--above, 4rem);
 		scroll-margin-bottom: 4rem;
 	}
 

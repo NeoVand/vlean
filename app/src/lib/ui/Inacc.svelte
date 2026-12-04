@@ -44,7 +44,8 @@
 {/if}
 
 <style>
-	.inacc {
+	/* global: a formula draws the same mark in its own markup (Formula.svelte, `textHtml`) */
+	:global(span.inacc) {
 		position: relative;
 		display: inline-block;
 		margin-left: 0.04em;
@@ -58,7 +59,7 @@
 		color: var(--ink-2);
 		cursor: help;
 	}
-	.inacc:focus-visible {
+	:global(span.inacc:focus-visible) {
 		outline: 2px solid var(--teal);
 		outline-offset: 1px;
 	}

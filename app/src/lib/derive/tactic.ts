@@ -457,6 +457,37 @@ function sideRow(
 	};
 }
 
+const SEQ_KINDS = new Set([
+	'Lean.Parser.Tactic.tacticSeq',
+	'Lean.Parser.Tactic.tacticSeq1Indented',
+	'Lean.Parser.Tactic.tacticSeqBracketed'
+]);
+
+/**
+ * The alternative a case's tactic sequence is written under (`| succ n ih =>`),
+ * per the eliminator's record of its cases; null when the sequence is not one.
+ */
+function altAbove(f: FileIndex, seq: TacticStep | undefined): TacticStep | null {
+	let s = seq;
+	while (s && SEQ_KINDS.has(s.kind) && s.parentTacticId !== null) {
+		const p = f.tactics.get(s.parentTacticId);
+		if (!p || !SEQ_KINDS.has(p.kind)) {
+			s = p;
+			break;
+		}
+		s = p;
+	}
+	if (!s || SEQ_KINDS.has(s.kind)) return null;
+	// the alternative's own record is the elim step's case list, two levels up
+	for (let p = s.parentTacticId, k = 0; p !== null && k < 3; k++) {
+		const e = f.tactics.get(p);
+		const cases = (e?.elim as { cases?: { alternative?: number }[] } | undefined)?.cases;
+		if (cases?.some((c) => c.alternative === s.id)) return s;
+		p = e?.parentTacticId ?? null;
+	}
+	return null;
+}
+
 function branchRow(
 	cx: BuildContext,
 	parent: TacticStep,
@@ -468,7 +499,11 @@ function branchRow(
 	const first = lane[0];
 	const e = tacticEffect(f, first);
 	const seqNode = first.parentTacticId !== null ? f.tactics.get(first.parentTacticId) : undefined;
-	const range = seqNode?.range ?? first.range;
+	let range = seqNode?.range ?? first.range;
+	// a case written as an alternative (`| succ n ih =>`) starts at its bar: that
+	// line brings the case's variables in
+	const alt = altAbove(f, seqNode);
+	if (alt?.range && range) range = [...alt.range.slice(0, 3), ...range.slice(3)] as typeof range;
 	return {
 		id: `b${parent.id}-${i}`,
 		origin: 'branch',

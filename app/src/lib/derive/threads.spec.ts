@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile, type ProofModel } from './index';
-import { lineOf, threadsOf, type Thread } from './threads';
+import { indexOf } from './model';
+import { isFact, lineOf, scopeOf, threadsOf, type Thread } from './threads';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 
@@ -30,10 +31,12 @@ function named(m: ProofModel, name: string, made: number): Thread {
 
 describe('threads', () => {
 	const sb = model('TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel');
-	it.skipIf(!sb)('Schröder–Bernstein: 28 facts, 4 not in the proof term, hns the pivot', () => {
+	it.skipIf(!sb)('Schröder–Bernstein: 29 facts, 4 not in the proof term, hns the pivot', () => {
 		const m = sb as ProofModel;
 		const t = threadsOf(m);
-		expect(t.list.length).toBe(28);
+		// 28 before phase N: `hst` of line 38 (`fun s t hst => by dsimp at hst ⊢; gcongr`) is
+		// first seen in the side proof's context, never in a row's gained goals, and had no thread
+		expect(t.list.length).toBe(29);
 		expect(t.list.filter((x) => !x.uses.length).length).toBe(4);
 		const hns = named(m, 'hns', 41);
 		expect(lines(m, hns)).toEqual({ made: 41, used: [44, 50, 51, 55, 63] });
@@ -65,9 +68,11 @@ describe('threads', () => {
 	});
 
 	const bert = model('gallery/bertrand', 'Bertrand.real_main_inequality');
-	it.skipIf(!bert)('Bertrand real_main_inequality: 15 facts, all used', () => {
+	it.skipIf(!bert)('Bertrand real_main_inequality: 16 facts, all used', () => {
 		const t = threadsOf(bert as ProofModel);
-		expect(t.list.length).toBe(15);
+		// 15 before phase N: the `this` that `suffices … by` at line 100 brings into its block
+		// had no thread
+		expect(t.list.length).toBe(16);
 		expect(t.list.every((x) => x.uses.length > 0)).toBe(true);
 	});
 
@@ -101,6 +106,158 @@ describe('threads', () => {
 			}
 		}
 	});
+});
+
+/** Every extracted file: the shelf (gallery and books) and the three benchmark files. */
+function everyFile(dir = DATA): string[] {
+	if (!existsSync(dir)) return [];
+	const out: string[] = [];
+	for (const n of readdirSync(dir)) {
+		const p = join(dir, n);
+		if (statSync(p).isDirectory()) out.push(...everyFile(p));
+		else if (n.endsWith('.json') && n !== 'index.json') out.push(p);
+	}
+	return out;
+}
+
+describe('threads over every file', () => {
+	const files = everyFile();
+	const models = files.flatMap((p) =>
+		buildFile(asLeanFile(JSON.parse(readFileSync(p, 'utf8')))).map((m) => ({ p, m }))
+	);
+	const where = (p: string, m: ProofModel, r: { range?: number[] | null } | undefined) =>
+		`${p.split('/data/')[1]} ${m.decl.name} line ${r?.range?.[0]}`;
+
+	it.skipIf(!files.length)(
+		'a fact a row names or has in its term is a thread, and the row is among its uses',
+		() => {
+			const bad: string[] = [];
+			let inner = 0;
+			for (const { p, m } of models) {
+				const t = threadsOf(m);
+				for (const r of t.rows)
+					for (const set of [t.usedAt.get(r.id), t.namedAt.get(r.id)])
+						for (const h of set ?? []) {
+							if (!isFact(m.data.hyps[h])) continue;
+							// bound inside the row's own term (`rcases` patterns, `intro` under automation,
+							// the copies `rw … at` makes): never in a context the page shows
+							if (!scopeOf(m, t, r).includes(h)) {
+								inner++;
+								continue;
+							}
+							const th = t.byFVar.get(h);
+							// the row that makes a fact has it in its term as a binder, not as a use
+							if (!th || (th.made !== r.id && !th.uses.some((u) => u.row === r.id)))
+								bad.push(`${where(p, m, r)}: ${m.data.hyps[h]?.userName}`);
+						}
+			}
+			expect(bad).toEqual([]);
+			// phase N: 287 such variables on the shelf and the benchmarks; none of them is in a context
+			expect(inner).toBeGreaterThan(0);
+		}
+	);
+
+	it.skipIf(!files.length)(
+		'a fact is made no later than the first row whose context holds it',
+		() => {
+			const bad: string[] = [];
+			for (const { p, m } of models) {
+				const t = threadsOf(m);
+				const first = new Map<Thread, number>();
+				t.rows.forEach((r, i) => {
+					for (const h of scopeOf(m, t, r)) {
+						const th = t.byFVar.get(h);
+						if (th && !first.has(th)) first.set(th, i);
+					}
+				});
+				for (const [th, i] of first)
+					if (th.madeAt > i) bad.push(`${where(p, m, t.rows[i])}: ${th.vars[0].name}`);
+			}
+			expect(bad).toEqual([]);
+		}
+	);
+
+	it.skipIf(!files.length)(
+		'a fact first found in a row’s goal was made by the row that opened that context',
+		() => {
+			const bad: string[] = [];
+			for (const { p, m } of models) {
+				const f = indexOf(m.data);
+				const t = threadsOf(m);
+				const parent = new Map<string, string>();
+				for (const r of t.rows)
+					for (const c of [...(r.side ?? []), ...r.children]) parent.set(c.id, r.id);
+				const seen = new Set<string>();
+				t.rows.forEach((r, i) => {
+					const s =
+						r.origin === 'tactic' && r.stepId !== undefined ? f.tactics.get(r.stepId) : null;
+					const before = (s?.goalsBefore ?? []).flatMap((k) => f.goal(k)?.hyps ?? []);
+					for (const h of before) {
+						const th = t.byFVar.get(h);
+						if (!th || seen.has(h)) continue;
+						const o = parent.get(r.id);
+						const at = o === undefined ? -1 : (t.index.get(o) ?? -1);
+						if (th.madeAt > at) bad.push(`${where(p, m, r)}: ${th.vars[0].name}`);
+					}
+					for (const h of scopeOf(m, t, r)) seen.add(h);
+					void i;
+				});
+			}
+			expect(bad).toEqual([]);
+		}
+	);
+});
+
+describe('threads of a case’s hypotheses', () => {
+	const ai = model('AIGenerated', 'induction_sumkexp3eqsumksq');
+	it.skipIf(!ai)('the machine-written proof: `ih` is made by `| succ n ih =>`, line 34', () => {
+		const m = ai as ProofModel;
+		const t = threadsOf(m);
+		// before phase N: "made at line 45 · silent use at 69"; the case row brings it in
+		const ih = named(m, 'ih', 34);
+		const l = lines(m, ih);
+		expect(l.made).toBe(34);
+		expect(ih.uses[0]).toMatchObject({ named: true });
+		expect(l.used[0]).toBe(35);
+		expect(l.used).toEqual([35, 41, 41, 45, 69]);
+		// the copies `cases n` makes for its cases (lines 41 and 69), as the extractor links them
+		const from = ih.vars.slice(1).map((v) => lineOf(m.byId.get(v.from ?? '')));
+		expect(from).toContain(41);
+		expect(from).toContain(69);
+		for (const v of ih.vars) expect(t.byFVar.get(v.fvarId)).toBe(ih);
+	});
+
+	const fs = model('gallery/four-squares', 'Nat.sum_four_squares');
+	it.skipIf(!fs)('four squares: the `mul` case’s two hypotheses, made by its case', () => {
+		const m = fs as ProofModel;
+		// before phase N neither had a thread
+		expect(lines(m, named(m, 'hm', 209))).toEqual({ made: 209, used: [210] });
+		expect(lines(m, named(m, 'hn', 209))).toEqual({ made: 209, used: [211] });
+		expect(named(m, 'hm', 209).uses[0].named).toBe(true);
+	});
+
+	const sb = model('TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel');
+	it.skipIf(!sb)('a split into two cases (`rcases … with hβ | hβ`): one thread per case', () => {
+		// no `cases h with | inl h1 | inr h2` in the extracted files; this is the nearest
+		const m = sb as ProofModel;
+		const hb = threadsOf(m).list.filter((x) => x.vars[0].name === 'hβ');
+		expect(hb.map((x) => lines(m, x))).toEqual([
+			{ made: 33, used: [42, 43, 59, 60, 64, 65, 66] },
+			{ made: 33, used: [34, 35] }
+		]);
+	});
+	const ir = model('books/mil/number-theory-irrational-roots', 'even_of_even_sqr');
+	it.skipIf(!ir)(
+		'`cases h <;> assumption`: each case’s hypothesis made by `cases`, used by `assumption`',
+		() => {
+			const m = ir as ProofModel;
+			const anon = threadsOf(m).list.filter((x) => x.vars[0].name === 'h✝');
+			expect(anon.map((x) => lines(m, x))).toEqual([
+				{ made: 44, used: [44] },
+				{ made: 44, used: [44] }
+			]);
+		}
+	);
 });
 
 describe('find', async () => {
@@ -146,7 +303,8 @@ describe('weave', async () => {
 		const th = threadsOf(m);
 		const all = allRows(m);
 		const full = weave(m, th, all);
-		expect(full.strands.length).toBe(28);
+		// 28 before phase N (`hst`, as above)
+		expect(full.strands.length).toBe(29);
 		const hns = full.strands.find((s) => s.thread.vars[0].name === 'hns');
 		expect(hns?.rings.length).toBe(5);
 		// lanes never overlap

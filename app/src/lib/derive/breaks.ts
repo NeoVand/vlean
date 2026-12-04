@@ -402,7 +402,6 @@ function flat(t: PText): PText {
 	return /\n/u.test(t.text) ? { ...t, text: ' ' } : t;
 }
 
-/** The last unit at the end of a list of items, down through pieces and glue. */
 /**
  * A sign whose right side opens with a unit is drawn at the start of that
  * unit's innermost first unit: held to the first word it leads, it never
@@ -411,9 +410,10 @@ function flat(t: PText): PText {
  */
 function openInside(items: BItem[]) {
 	const last = items[items.length - 1];
-	let u = firstUnit([last]);
-	if (!u) return;
-	for (let inner = firstUnit(u.items); inner; inner = firstUnit(u.items)) u = inner;
+	const outer = firstUnit([last]);
+	if (!outer) return;
+	let u = outer;
+	for (let inner = firstUnit(u.items); inner; inner = firstUnit(inner.items)) u = inner;
 	const lead = items.splice(0, items.length - 1);
 	// into the list that holds the unit's first word, through the pieces that wrap it
 	let list = u.items;
@@ -429,6 +429,7 @@ function firstUnit(items: BItem[]): (BItem & { k: 'unit' }) | null {
 	return firstUnit(it.k === 'node' ? it.kids : it.items);
 }
 
+/** The last unit at the end of a list of items, down through pieces and glue. */
 function lastUnit(items: BItem[]): (BItem & { k: 'unit' }) | null {
 	const it = items[items.length - 1];
 	if (!it || it.k === 'text') return null;
