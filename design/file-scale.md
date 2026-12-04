@@ -153,6 +153,10 @@ Design:
   never). They must stay distinguishable at 7 px. To be tried in the gutter,
   not assumed.
 - The mark for "not used in this file" must not be the gold diamond the page
-  already uses for the steps where the author chose something.
+  already uses for the steps where the author chose something. Decided: no
+  mark. A dot where the result is stated, with no line below it, is the
+  drawing of "nothing here uses it"; the words are on the dot. A stub leading
+  off the page would claim that something elsewhere uses it, which the data
+  does not say.
 - A single very large proof (2,674 steps in one theorem) is one row at this
   scale. Its far view is the proof's own strip; nothing here helps it.
