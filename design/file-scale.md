@@ -23,8 +23,8 @@ A line from each declaration to the later declarations that use it.
   no prime; both meet in the "eventually" theorem, which with the small-cases
   lemma gives the result. That is the outline the authors wrote in the module
   documentation, and here it is drawn from the data.
-- **Sensitivity.** The last theorem takes five earlier results directly and
-  nine definitions. A spine of two long lines (`Q.ext`, `dualBases_e_ε`). A
+- **Sensitivity.** The last theorem takes five earlier results directly, and
+  nine definitions and instances. A spine of two long lines (`Q.ext`, `dualBases_e_ε`). A
   middle part (`f_succ_apply`, `f_squared`, `f_image_g`) that lives for a few
   declarations and is consumed.
 
@@ -99,7 +99,7 @@ A line from each declaration to the later declarations that use it.
   never). They must stay distinguishable at 7 px. To be tried in the gutter,
   not assumed.
 - The mark for "not used in this file" must not be the gold diamond the page
-  already uses for the steps that change the claim.
+  already uses for the steps where the author chose something.
 - Above the file: what a theorem stands on outside its file. Waits for the
   per-layer data.
 - A single very large proof (2,674 steps in one theorem) is one row at this
