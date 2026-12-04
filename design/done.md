@@ -68,7 +68,9 @@ Pictures still to build, already designed: the induction picture
 (`induction.md`); what the newer data allows (typeset chain lines, cards on
 term rows, the Typeset lens reaching every formula); Lean that is not a
 proof (`not-a-proof.md`), which is one declaration in five on the shelf and
-is drawn as a proof today.
+is drawn as a proof today; what a step adds, changes and takes away, a
+proof of the same file opened in place, and cards for Lean's signs
+(`what-a-step-does.md`).
 
 ### 4. Large things fit and make sense
 

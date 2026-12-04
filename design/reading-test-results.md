@@ -105,5 +105,5 @@ how the proof goes.
 | 1, 2, 3, 4, 7, the opening comment | The round that reads the newer data and builds the induction picture |
 | 5 | A decision on the marks: no mark of ours is a triangle |
 | 6, 9, 10 | Polish round 3 |
-| 8, 13 | A card for every sign of ours and for notation, from the data's documentation |
-| 11, 12 | Design, not yet written |
+| 8, 13 | A card for every sign of ours and for notation, from the data's documentation: `what-a-step-does.md`, part 3 |
+| 11, 12 | `what-a-step-does.md`, parts 1 and 2. Part of 11 is a fault in the data (a statement printed twice, differently), in extractor round 8 |
