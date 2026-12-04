@@ -34,9 +34,9 @@
 	const crosses = $derived(moves.rows.some((r) => r.known.some((k) => k.proved)));
 	/** Each box's row, for `onpick`. */
 	const rowOfBox = $derived.by(() => {
-		const m = new Map<string, MoveRow>();
-		for (const r of moves.rows) for (const b of [...r.known, ...r.left]) m.set(b.id, r);
-		return m;
+		return new Map<string, MoveRow>(
+			moves.rows.flatMap((r) => [...r.known, ...r.left].map((b) => [b.id, r] as const))
+		);
 	});
 
 	type Line = { d: string; kind: 'join' | 'use' | 'cross'; ends: string[] };
@@ -131,10 +131,10 @@
 
 		// spread the ends: several lines leaving one box, or reaching one icon, sit apart
 		const spread = (key: (u: (typeof uses)[number]) => string) => {
-			const groups = new Map<string, number[]>();
-			uses.forEach((u, i) => groups.set(key(u), [...(groups.get(key(u)) ?? []), i]));
+			const groups: Record<string, number[]> = {};
+			uses.forEach((u, i) => (groups[key(u)] ??= []).push(i));
 			const off = new Array<number>(uses.length).fill(0);
-			for (const list of groups.values())
+			for (const list of Object.values(groups))
 				list.forEach((i, j) => (off[i] = (j - (list.length - 1) / 2) * 4));
 			return off;
 		};
@@ -171,7 +171,7 @@
 		const ro = new ResizeObserver(() => measure());
 		ro.observe(grid);
 		measure();
-		document.fonts?.ready.then(() => measure());
+		void document.fonts?.ready.then(() => measure());
 		return () => ro.disconnect();
 	});
 
