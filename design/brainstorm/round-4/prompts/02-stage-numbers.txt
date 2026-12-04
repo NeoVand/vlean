@@ -1,0 +1,19 @@
+SCREEN: one wide panel titled in small sans capitals "STAGE", showing a picture of the numbers in a proof, placed only by what is known about them. The proof is the main inequality behind Bertrand's postulate. Two frames stacked vertically, each a wide horizontal diagram. Left of each frame, a small monospace caption with the Lean line that led to it.
+
+Drawing conventions, the same in both frames: a horizontal axis labelled "ℝ" at its right end. Numbers are ticks on the axis, placed left to right in the order that is known, evenly spaced, never to scale. Between two neighbouring ticks a small sign "<" or "≤" sits on the axis. Above the axis is a pale band labelled "0 ≤ f" and below the axis a pale band labelled "f ≤ 0". A fact about the value of f at a number is a dot in the band above or below that number's tick. Things still to be shown are drawn in gold with a dashed outline. No curve is drawn anywhere.
+
+FRAME 1, caption "obtain ⟨x1, x2, h1, h2, h0, h3, h4⟩ := this"
+Ticks from left to right: "0.5" (an open circle), "x1", "x2", "x". Signs between them: "<" between 0.5 and x1, "<" between x1 and x2, "≤" between x2 and x. Each sign has a tiny grey name under it: "h1", "h2", "h0".
+A thin bracket above the axis, starting at the open circle 0.5 and running right off the edge with an arrowhead, labelled "h : ConcaveOn ℝ (Set.Ioi 0.5) f".
+A filled teal dot in the upper band above x1, labelled "h3 : 0 ≤ f x1".
+A filled teal dot in the lower band below x2, labelled "h4 : f x2 ≤ 0".
+A gold dashed ring in the lower band below x, labelled in gold "to show: f x ≤ 0".
+Below the axis, off to the left, a separate small tick "512" joined to the tick "x" by a thin curved line carrying the sign "≤" and the tiny name "x_large". Next to it, in small italic grey: "512 and x2: order not known".
+
+FRAME 2, caption "refine ⟨18, 512, by norm_num1, by norm_num1, x_large, ?_, ?_⟩" with a small gold diamond
+The same axis. The ticks are now: "0.5" (open circle), "18", "512", "x". The labels 18 and 512 are in gold, and under each, in tiny grey, "x1 := 18" and "x2 := 512". The separate tick from frame 1 is gone: 512 is now on the axis. Signs: "<", "<", "≤".
+The dot above 18 is now a gold dashed ring labelled "to show: 0 ≤ f 18".
+The dot below 512 is now a gold dashed ring labelled "to show: f 512 ≤ 0".
+The ring below x is now a filled green dot with a small check mark, labelled "f x ≤ 0".
+
+Along the bottom of the panel, a quiet strip in small sans. Left: "Drawn: 8 of 10 granted." then two pale chips "hf'" and "hf". Right, in italics: "Placed by known order only. Distances mean nothing. No values are computed."

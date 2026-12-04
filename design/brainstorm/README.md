@@ -22,3 +22,17 @@ it was not extracted from Lean.
 
 In `round-2/10-tower.jpg` the row of words at the very top is the image model
 echoing the style description. It is not part of the design.
+
+- `round-4/`: making it visual. Read with `../visual-session.md`.
+  Mock-ups: `01-stage-sets` (a picture of the objects of Schröder–Bernstein
+  assembling step by step), `02-stage-numbers` (the numbers of Bertrand's main
+  inequality placed by known order only), `03-workbench` (the whole
+  application with threads, stage, board and strip), `04-tools` (six small
+  tools). Plotted or rendered from the real data, not by the image model:
+  `data-weave-four-proofs.png`, `data-weave-schroeder-bernstein.png`,
+  `data-weave-machine-proof.png` (made with `../tools/weave_svg.py`) and
+  `data-typeset-formulas.png` (the browser's own mathematical layout).
+  In the mock-ups: the counts "11 of 16" and "8 of 10" are illustrative; the
+  row sentences in `03-workbench` are hand-written; the address in `04-tools`
+  is a placeholder, we do not own that domain; the two sentences under the
+  title of `02-stage-numbers` are the image model echoing the prompt.

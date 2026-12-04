@@ -1,0 +1,17 @@
+SCREEN: a design sheet of six small interface details for the reading application, arranged in a tidy grid of two rows and three columns on the paper background. Each cell has a small sans capital title at its top left and shows one detail, drawn large and clear with plenty of space around it. Thin hairlines separate the cells.
+
+CELL 1, title "FIND". A search palette floating with a soft shadow. Its input contains the typed text "hns". Below, three result rows, each with a tiny kind label at the left in sans capitals and text in serif:
+"FACT" — "hns : g '' (f '' s)ᶜ = sᶜ" and at the right in grey "line 41 · used 5 times"
+"STEP" — "rwa [hns]" and at the right in grey "line 50"
+"STEP" — "rw [← hns, g'g.image_image]" and at the right in grey "line 44"
+The first result is highlighted.
+
+CELL 2, title "WHAT IS THIS NAME". A row of proof text "by compl_injective" where the word "compl_injective" is underlined, and a hover card pointing at it. The card contains: in monospace "theorem compl_injective", under it in serif "Function.Injective compl", a thin divider, then in small grey sans "Mathlib · Order.BooleanAlgebra" and a quiet link "Open its proof".
+
+CELL 3, title "WHERE IS THIS USED". A short column of six proof rows drawn as pale grey bars of different lengths. One thick gold vertical line runs beside them at the left: it starts with a filled gold dot beside the first bar and has open gold dots beside the third, fourth and sixth bars. Beside the first bar, the text "hns" in serif and a small pin icon. At the bottom in small grey sans: "made at line 41 · used at 44, 50, 51, 55, 63".
+
+CELL 4, title "AS MATHEMATICS  /  AS LEAN". A two-part switch with "Typeset" selected and "Lean" unselected. Under it the same formula twice, joined by a thin vertical double arrow. Upper, in elegant typeset mathematics: x · (2 · x) raised to the power of the square root of (2 · x), times 4 raised to the fraction (2 · x) over 3, then "≤" then 4 raised to the power x. Lower, in monospace: "x * (2 * x) ^ √(2 * x) * 4 ^ (2 * x / 3) ≤ 4 ^ x".
+
+CELL 5, title "LEAN IS NOT SCHOOL ARITHMETIC HERE". A typeset formula "n · (n − 1) / 2" where the minus sign and the slash each have a small dotted amber underline. A hover card points at the slash and contains: in monospace "Nat.div", in serif "Division on natural numbers rounds down.", and a row of two small chips under a tiny label "Checked by Lean": "7 / 2 = 3" and "6 / 2 = 3".
+
+CELL 6, title "EVERY STEP HAS AN ADDRESS". A rounded address field containing in monospace "vlean.org/read/bertrand/real_main_inequality#L212" with a small copy icon at its right end, and under it two outlined buttons side by side: "Copy link to step" and "Copy Lean".
