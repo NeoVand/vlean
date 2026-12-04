@@ -222,8 +222,6 @@
 
 <style>
 	.reading {
-		/* the quiet words of the reading (notes, labels, controls): at least 7 to 1 on the page and on a pointed block, both themes */
-		--note-ink: light-dark(#45524f, #bdbaaa);
 		display: flex;
 		flex-direction: column;
 		gap: 0.2rem;

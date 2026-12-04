@@ -1,5 +1,5 @@
 <!--
-	Lean as the author wrote it: line numbers, colours from what each name is
+	Lean as the author wrote it: line numbers (in a file), colours from what each name is
 	(colours.ts), long lines wrapped with a hanging indent. A library name is a
 	button: pressed, what it says opens in place, under its line.
 -->
@@ -16,8 +16,10 @@
 		painter: Painter;
 		data: LeanFile;
 		decl?: Declaration;
+		/** The line numbers in the margin; off where the code is an example, not a file. */
+		numbers?: boolean;
 	}
-	let { text, from, painter, data, decl }: Props = $props();
+	let { text, from, painter, data, decl, numbers = true }: Props = $props();
 
 	const lines = $derived(painter.paint(text.replace(/\n$/u, ''), from, decl));
 	/** A line with nothing on it adds no second gap: blocks are spaced by the page. */
@@ -35,12 +37,12 @@
 	};
 </script>
 
-<div class="lean">
+<div class={['lean', !numbers && 'bare']}>
 	{#each lines as ps, i (i)}
 		{@const n = from + i}
 		{@const indent = lead(ps)}
 		<div class="line" hidden={blank(ps)}>
-			<span class="no" aria-hidden="true">{n}</span>
+			{#if numbers}<span class="no" aria-hidden="true">{n}</span>{/if}
 			<span class="text" style:--lead="{indent}ch">
 				{#each indent ? ps.slice(1) : ps as p, k (k)}{#if p.paint === 'library' && p.full}<button
 							type="button"
@@ -82,6 +84,12 @@
 		display: grid;
 		grid-template-columns: 3.2ch minmax(0, 1fr);
 		column-gap: 1.2ch;
+	}
+	.bare .line {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.bare .opened {
+		margin-left: 0;
 	}
 	.line[hidden] {
 		display: none;
@@ -131,7 +139,7 @@
 	}
 	.p-comment,
 	.p-doc {
-		color: var(--ink-3);
+		color: var(--note-ink);
 		font-style: italic;
 	}
 	.p-string,
@@ -160,7 +168,7 @@
 		font-size: 0.9em;
 	}
 	.opened .from {
-		color: var(--ink-3);
+		color: var(--note-ink);
 		font-size: 0.9em;
 		margin: 0;
 	}
