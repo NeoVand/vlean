@@ -241,7 +241,7 @@ A pass by ear, by a person, with the screen readers people use (NVDA with
 Firefox, VoiceOver on a Mac and on a phone, TalkBack): one page, ten
 minutes each. It answers findings 12 and 13 and whether a row's sentence is
 pleasant to hear forty times. It cannot be run in this workshop. It goes
-into the people's protocol (`reading-test.md`) as its own page.
+into the people's protocol as its own sheet (`reading-test.md`, Sheet C).
 
 ## Order
 

@@ -80,6 +80,34 @@ Write down both times for each task, and whether the answer was right.
 better correctness, and task 4's answer from the reader is at least as good
 as from the source.
 
+## Sheet C: by ear and by keyboard
+
+For a reader who uses a screen reader every day, with the one they use
+(NVDA or JAWS with their browser, VoiceOver on a Mac or a phone, TalkBack).
+If none is at hand, a sighted person with the screen off and a screen
+reader on finds less, and it is reported as that.
+
+Open the page of Euclid's theorem (`infinitely-many-primes`, its last
+proof). Say only what Sheet A says. No mouse. Five minutes, then Sheet A's
+three questions. While they work, write down:
+
+1. **A row.** Is a step's sentence heard whole, with its statement? Is it
+   pleasant the tenth time, or is something repeated that should be said
+   once?
+2. **A formula.** Typeset off, then on: is it heard as its Lean text both
+   times? Would they rather hear it as mathematics? (`every-hand-and-eye.md`,
+   finding 13.)
+3. **A move.** After moving to another row, what is heard besides the row?
+   Too much, too little? (Finding 12.)
+4. **A name.** Open the card of one library name, follow its link, come
+   back. Where did the focus land?
+5. **The Lean.** Open the Lean of a step, read three lines, close it.
+6. **Lost.** Each time they did not know where they were: the minute, and
+   what they pressed to find out.
+
+**It passes** when Sheet A's questions 1 and 2 are right or nearly so, the
+Lean of a step was reached, and they were lost at most once.
+
 ## What comes back
 
 One line per reader: which sheet, which proof, the device, the answers'
