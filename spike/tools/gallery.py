@@ -56,6 +56,9 @@ GALLERY = [
 # that adds a field would have dropped it from the shelf without a word. The hosts in
 # design/platform-options.md take 25 MB a file.
 LIMIT = 6_000_000
+# An entry listing declarations whose file has at most this many lines is extracted whole
+# (round 10: infinitely-many-primes 57, wilson 132, schroeder-bernstein 158)
+WHOLE_LINES = 160
 # Main declaration of a whole-file entry that the 100-theorems page does not name (see `main_of`)
 MAIN = {"imo-1988-q6": "imo1988_q6", "sensitivity": "Sensitivity.huang_degree_theorem"}
 
@@ -158,7 +161,10 @@ def main():
         # run goes on does not rebuild it in the middle); run through `lake env` for LEAN_PATH
         BIN = os.environ.get("VLEAN_EXTRACT_BIN")
         cmd = (["lake", "env", BIN] if BIN else ["lake", "exe", "extract"]) + [M + path, out, "--tower"]
-        for n in decls:
+        # a small file is read whole (the page shows the whole file, open); the index keeps
+        # `main` and `names` from the declarations listed, so the page knows what it is about
+        whole = bool(decls) and sum(1 for _ in open(M + path, encoding="utf-8")) <= WHOLE_LINES
+        for n in ([] if whole else decls):
             cmd += ["--decl", n]
         t0 = time.time()
         r = subprocess.run(cmd, capture_output=True, text=True)
@@ -171,8 +177,10 @@ def main():
         size = os.path.getsize(out)
         d = json.load(open(out))
         s = summary(d)
-        main, main_src = main_of(slug, d, hundred, decls)
-        title, source, num = title_of(d, hundred, main)
+        # main and title from the listed declarations, as when the entry was extracted with --decl
+        dsel = {**d, "declarations": [x for x in d["declarations"] if x["name"] in decls]} if whole else d
+        main, main_src = main_of(slug, dsel, hundred, decls)
+        title, source, num = title_of(dsel, hundred, main)
         e = {"slug": slug, "title": title, "titleSource": source, **({"hundred": num} if num else {}),
              "main": main, "mainSource": main_src,
              "names": decls or s["declarations"],
@@ -180,7 +188,8 @@ def main():
              "tacticNodes": s["tacticNodes"], "termSteps": s["termSteps"],
              "maxHyps": s["maxHyps"], "longestGoalChars": s["longestGoal"],
              "tower": s["towers"], "errors": s["errors"],
-             "seconds": secs, "bytes": size, "note": note}
+             "seconds": secs, "bytes": size, "note": note,
+             **({"extractedWhole": True} if whole else {})}
         if size > LIMIT:
             dest = os.environ.get("VLEAN_SCRATCH")
             if dest:

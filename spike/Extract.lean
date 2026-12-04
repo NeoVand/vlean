@@ -77,6 +77,8 @@ structure Config where
   tower : Bool := false
   decls : Array Name := #[]      -- `--decl` filter (empty: everything)
   cache : Bool := true           -- print each goal/hypothesis/term once (env `VLEAN_NOCACHE` turns off)
+  dotForm : Bool := false        -- generalized field notation, `(n ! + 1).minFac` (env `VLEAN_DOT_FORM`)
+  libraryScope : Bool := true    -- library statements in their own namespace (env `VLEAN_NO_LIBRARY_SCOPE` turns off)
   deriving Inhabited
 
 initialize configRef : IO.Ref Config ← IO.mkRef {}
@@ -2348,6 +2350,34 @@ def constKind (env : Environment) (ci : ConstantInfo) : String :=
     else if Meta.isInstanceCore env n then "instance"
     else "definition"
 
+/-- The environment as imported (before the file's first command): no scope of the file's. -/
+initialize importEnvRef : IO.Ref (Option Environment) ← IO.mkRef none
+initialize libScopeEnvs : IO.Ref (Std.HashMap Name Environment) ← IO.mkRef {}
+
+/-- Where a library constant's statement is printed (round 10): inside its own namespace
+(`Nat` for `Nat.minFac_prime`: the current namespace, so `minFac n` and not `Nat.minFac n`;
+the scoped notation of that namespace and its parents active, as `namespace Nat` would), over
+the environment as imported, with nothing of the file open. A constant of this file, a private
+one, or one in the root namespace keeps `ci`. -/
+def libraryCtx (ci : ContextInfo) (n : Name) : IO ContextInfo := do
+  unless (← configRef.get).libraryScope do return ci
+  if (ci.env.getModuleIdxFor? n).isNone || isPrivateName n then return ci
+  let ns := n.getPrefix
+  let some base ← importEnvRef.get | return ci
+  let env ← match (← libScopeEnvs.get)[ns]? with
+    | some e => pure e
+    | none =>
+      let mut e := base
+      -- `namespace A.B` activates the scoped entries of `A` and of `A.B`
+      let prefixes := ns.components.foldl (init := (#[] : Array Name)) fun acc c =>
+        acc.push ((acc.back?.getD .anonymous) ++ c)
+      for p in prefixes do
+        for ext in ← scopedEnvExtensionsRef.get do
+          e := ext.activateScoped e p
+      libScopeEnvs.modify (·.insert ns e)
+      pure e
+  return { ci with env, currNamespace := ns, openDecls := [] }
+
 def constInfoOf (n : Name) : MetaM ConstInfo := do
   let ci ← getConstInfo n
   let ty := ci.type
@@ -2779,7 +2809,8 @@ def ownIdentsOf (stx : Syntax) (cs : PersistentArray InfoTree) : Array Name :=
 def registerConsts (ci : ContextInfo) (ns : List Name) : M Unit := do
   for n in ns do
     unless (← get).consts.contains (toString n) do
-      let info ← timed "constInfo" <| liftM <| ci.runMetaM {} (try some <$> constInfoOf n catch _ => pure none)
+      let lci ← libraryCtx ci n
+      let info ← timed "constInfo" <| liftM <| lci.runMetaM {} (try some <$> constInfoOf n catch _ => pure none)
       if let some info := info then
         modify fun s => { s with consts := s.consts.insert (toString n) info }
 
@@ -4347,9 +4378,13 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let input ← IO.FS.readFile path
   let inputCtx := Parser.mkInputContext input path.toString
   let (header, parserState, messages) ← timed "header" <| Parser.parseHeader inputCtx
+  -- round 10: a function applied prints as written in mathematics, `minFac (n ! + 1)`, not
+  -- `(n ! + 1).minFac` (generalized field notation off; structure projections keep `p.1`)
   let opts : Options := ({} : Options) |>.set `Elab.async false |>.set `maxHeartbeats (400000 : Nat)
+    |>.set `pp.fieldNotation.generalized (cfg.dotForm)
   let (env, messages) ← timed "import" <| processHeader header opts messages inputCtx (trustLevel := 1024)
     (mainModule := mainModuleName)
+  importEnvRef.set (some env)
   let cmdState := { Command.mkState env messages opts with infoState.enabled := true }
   let s ← timed "elab" <| IO.processCommands inputCtx parserState cmdState
   let finalEnv := s.commandState.env
@@ -4555,7 +4590,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       for a in axs do
         let some an := a.getStr?.toOption | continue
         unless constsOut.contains an do
-          if let some info ← ci.runMetaM {} (try some <$> constInfoOf an.toName catch _ => pure none) then
+          if let some info ← (← libraryCtx ci an.toName).runMetaM {} (try some <$> constInfoOf an.toName catch _ => pure none) then
             constsOut := constsOut.insert an info
     -- Lean that is not a proof
     let mut info : List (String × Option Json) := []
@@ -4789,6 +4824,8 @@ unsafe def main (args : List String) : IO UInt32 := do
       pos := pos.push a; rest := r
     | [] => rest := []
   if (← IO.getEnv "VLEAN_NOCACHE").isSome then cfg := { cfg with cache := false }
+  if (← IO.getEnv "VLEAN_DOT_FORM").isSome then cfg := { cfg with dotForm := true }
+  if (← IO.getEnv "VLEAN_NO_LIBRARY_SCOPE").isSome then cfg := { cfg with libraryScope := false }
   VLean.configRef.set cfg
   match pos.toList with
   | [inp] | [inp, _] =>
