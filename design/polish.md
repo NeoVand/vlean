@@ -770,6 +770,12 @@ the rows of a proof, and it shows.
      kind of row: "used by 2 below", "used by 1 below", "not used in this
      file", counting every later declaration of the file that mentions it,
      whatever its kind. Pointing at it says how the number splits.
+     Decided when the pages were joined with round 3 (2026-12-04, late):
+     defect 55 holds on the file's page too. A row that nothing later uses
+     says nothing; a file's main theorem is such a row, and "not used"
+     under it reads as a fault. The absence is said once, on the
+     declaration's own page ("Nothing later in this file mentions it").
+     The family on a file's page is "used by N below", or silence.
 105. **The namespace stands on every row** at 1440 px ("Kinds.sumTo",
      fifteen times) and on none at 390 px. When every declaration of a
      file shares a prefix it is said once, under the title, and rows show
