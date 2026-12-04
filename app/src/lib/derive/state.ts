@@ -4,7 +4,7 @@
  * records the extractor saved, never reconstructed.
  */
 import { tacticEffect } from './effect';
-import type { FileIndex, Local } from './file';
+import { goalTerms, type FileIndex, type Local } from './file';
 import { indexOf } from './model';
 import type { Goal } from './schema';
 import type { Formula, ProofModel, Row } from './types';
@@ -50,7 +50,7 @@ function goalOf(
 	const fact = (l: Local): BoardFact => ({
 		fvarId: l.fvarId,
 		name: l.name,
-		type: { text: l.type },
+		type: { text: l.type, terms: l.terms },
 		value: l.value,
 		used: used.has(l.fvarId),
 		added: added(l)
@@ -66,7 +66,14 @@ function goalOf(
 }
 
 function plainGoal(f: FileIndex, key: string, g: Goal): BoardGoal {
-	return goalOf(key, g.caseTag, { text: g.type }, f.goalLocals(g), new Set(), () => false);
+	return goalOf(
+		key,
+		g.caseTag,
+		{ text: g.type, terms: goalTerms(g) },
+		f.goalLocals(g),
+		new Set(),
+		() => false
+	);
 }
 
 /** The state at the start of the proof: the givens and the conclusion. */
@@ -138,7 +145,7 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 				goalOf(
 					p.key,
 					p.goal.caseTag,
-					p.target,
+					p.target.text === p.goal.type ? { ...p.target, terms: goalTerms(p.goal) } : p.target,
 					f.goalLocals(p.goal),
 					used,
 					(l) => !beforeIds.has(l.fvarId)
@@ -150,7 +157,7 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 			goalOf(
 				eff.beforeKey,
 				eff.before.caseTag,
-				{ text: eff.before.type },
+				{ text: eff.before.type, terms: goalTerms(eff.before) },
 				eff.beforeLocals,
 				used,
 				() => false

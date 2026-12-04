@@ -1,0 +1,253 @@
+<!--
+	The shape of a claim, read off the connectives Lean prints (the extractor's
+	`skeleton`): one level per line, the leaves exactly as Lean prints them, and
+	only the phrasebook's connective words around them. One switch away from the
+	statement as Lean states it.
+-->
+<script lang="ts">
+	import {
+		WORDS,
+		type Formula as FormulaT,
+		type Skeleton,
+		type SkeletonBinder
+	} from '#lib/derive/index.js';
+	import Formula from './Formula.svelte';
+	import { lens } from './lens.svelte.js';
+
+	interface Props {
+		/** The statement as Lean prints it. */
+		statement: string;
+		/** Its shape; null when the statement is a single leaf. */
+		skeleton: Skeleton | null;
+		/** Leave out the switch (the caller shows its own). */
+		bare?: boolean;
+		/** Smaller type, for cards. */
+		small?: boolean;
+		/** The statement with its pieces and changed parts, for the Lean view. */
+		formula?: FormulaT;
+	}
+
+	let { statement, skeleton, bare = false, small = false, formula }: Props = $props();
+
+	interface Group {
+		names: string;
+		type: string;
+		bound?: string;
+	}
+
+	/** Consecutive binders of the same type, written `x y : α` as in Lean. */
+	function groups(bs: SkeletonBinder[]): Group[] {
+		const out: Group[] = [];
+		for (const b of bs) {
+			const last = out[out.length - 1];
+			if (last && !last.bound && !b.bound && last.type === b.type) last.names += ` ${b.name}`;
+			else out.push({ names: b.name, type: b.type, bound: b.bound });
+		}
+		return out;
+	}
+
+	function sorted(bs: SkeletonBinder[]) {
+		const objects = bs.filter((b) => !b.prop && b.binder !== 'instImplicit');
+		return {
+			explicit: groups(
+				objects.filter((b) => !b.binder || b.binder === 'default' || b.binder === 'explicit')
+			),
+			implicit: groups(
+				objects.filter((b) => b.binder === 'implicit' || b.binder === 'strictImplicit')
+			),
+			instances: bs.filter((b) => b.binder === 'instImplicit').length,
+			facts: bs.filter((b) => b.prop && b.binder !== 'instImplicit')
+		};
+	}
+
+	const showShape = $derived(!!skeleton && !lens.asLean);
+</script>
+
+{#snippet binders(gs: Group[])}{#each gs as g, i (i)}{#if i}<span class="sep">
+				,
+			</span>{/if}<Formula f={{ text: `${g.names} : ${g.type}` }} />{#if g.bound}
+			<span class="w">{WORDS.bound}</span> <Formula f={{ text: g.bound }} />{/if}{/each}{/snippet}
+
+{#snippet fact(b: SkeletonBinder)}<Formula
+		f={{ text: b.name && !b.name.includes('✝') ? `${b.name} : ${b.type}` : b.type }}
+	/>{/snippet}
+
+{#snippet item(word: string, s: Skeleton)}
+	<div class="item">
+		<span class="w lead">{word}</span>
+		<div class="c">{@render node(s)}</div>
+	</div>
+{/snippet}
+
+{#snippet node(s: Skeleton)}
+	{#if s.k === 'leaf'}
+		<div class="leaf"><Formula f={{ text: s.text }} /></div>
+	{:else if s.k === 'forall'}
+		{@const b = sorted(s.binders)}
+		{#if b.explicit.length || b.implicit.length || b.instances}
+			<div class="line">
+				{#if b.explicit.length || b.implicit.length}<span class="w">{WORDS.forEvery}</span>
+				{/if}{@render binders(b.explicit)}{#if b.implicit.length}<span class="pale">
+						{#if b.explicit.length}<span class="sep">,</span>{/if}{@render binders(b.implicit)}
+					</span>{/if}{#if b.instances}<span class="count">
+						{WORDS.instances(b.instances)}
+					</span>{/if}
+			</div>
+		{/if}
+		<div class={b.explicit.length || b.implicit.length ? 'nest' : ''}>
+			{#each b.facts as f, i (i)}
+				<div class="item">
+					<span class="w lead">{i ? WORDS.and : WORDS.if}</span>
+					<div class="c leaf">{@render fact(f)}</div>
+				</div>
+			{/each}
+			{#if b.facts.length}
+				{@render item(WORDS.then, s.body)}
+			{:else}
+				{@render node(s.body)}
+			{/if}
+		</div>
+	{:else if s.k === 'implies'}
+		{#each s.premises as p, i (i)}
+			{@render item(i ? WORDS.and : WORDS.if, p)}
+		{/each}
+		{@render item(WORDS.then, s.body)}
+	{:else if s.k === 'exists'}
+		{@const b = sorted(s.binders)}
+		<div class="line">
+			<span class="w">{WORDS.thereIs}</span>
+			{@render binders([...b.explicit, ...b.implicit])}{#each b.facts as f, i (i)}<span class="sep">
+					,
+				</span>{@render fact(f)}{/each}
+			<span class="w">{WORDS.suchThat}</span>
+		</div>
+		<div class="nest">{@render node(s.body)}</div>
+	{:else if s.k === 'and' || s.k === 'or'}
+		{#each s.args as a, i (i)}
+			{@render item(i ? WORDS[s.k] : '', a)}
+		{/each}
+	{:else if s.k === 'iff'}
+		{#each s.args as a, i (i)}
+			{@render item(i ? WORDS.iff : '', a)}
+		{/each}
+	{:else if s.k === 'not'}
+		{@render item(WORDS.not, s.arg)}
+	{/if}
+{/snippet}
+
+<div class={['shape', small && 'small']}>
+	{#if showShape && skeleton}
+		<div class="tree">{@render node(skeleton)}</div>
+	{:else}
+		<div class="lean"><Formula f={formula ?? { text: statement }} /></div>
+	{/if}
+	{#if skeleton && !bare}
+		<div class="switch" role="group" aria-label="How the statement is shown">
+			<button
+				type="button"
+				aria-pressed={!lens.asLean}
+				onclick={() => lens.asLean && lens.toggle('asLean')}
+			>
+				{WORDS.shape}
+			</button>
+			<button
+				type="button"
+				aria-pressed={lens.asLean}
+				onclick={() => !lens.asLean && lens.toggle('asLean')}
+			>
+				{WORDS.asLeanStates}
+			</button>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.shape {
+		display: grid;
+		gap: 0.35rem;
+		min-width: 0;
+		font-size: 1.1rem;
+		line-height: 1.55;
+	}
+	.small {
+		font-size: 0.98rem;
+		line-height: 1.45;
+	}
+	.tree,
+	.lean {
+		min-width: 0;
+	}
+	.lean :global(.formula) {
+		white-space: pre-wrap;
+	}
+	.line,
+	.item {
+		display: flex;
+		align-items: baseline;
+		gap: 0 0.45em;
+		min-width: 0;
+		flex-wrap: wrap;
+	}
+	.item {
+		flex-wrap: nowrap;
+	}
+	.c {
+		flex: 1;
+		min-width: 0;
+	}
+	.nest {
+		padding-left: 1.4em;
+	}
+	.w {
+		font-family: var(--serif);
+		font-style: italic;
+		color: var(--ink-2);
+	}
+	.lead {
+		flex: none;
+		min-width: 2em;
+	}
+	.sep {
+		margin-right: 0.3em;
+		color: var(--ink-3);
+	}
+	.pale {
+		color: var(--ink-3);
+	}
+	.count {
+		margin-left: 0.5em;
+		font-family: var(--sans);
+		font-size: 0.78em;
+		color: var(--ink-3);
+	}
+	.leaf :global(.formula) {
+		white-space: pre-wrap;
+	}
+	.switch {
+		display: flex;
+		gap: 0.15rem;
+		font-family: var(--sans);
+		font-size: 0.75rem;
+	}
+	.switch button {
+		font: inherit;
+		color: var(--ink-3);
+		background: none;
+		border: 1px solid transparent;
+		border-radius: 3px;
+		padding: 0.05rem 0.4rem;
+		cursor: pointer;
+	}
+	.switch button[aria-pressed='true'] {
+		color: var(--ink);
+		border-color: var(--hairline-strong);
+		background: var(--surface);
+	}
+	.switch button:hover {
+		color: var(--ink);
+	}
+	.switch button:focus-visible {
+		outline: 2px solid var(--teal);
+		outline-offset: 1px;
+	}
+</style>

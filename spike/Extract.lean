@@ -188,7 +188,25 @@ structure TermSpan where
   ref? : Option String := none
   head? : Option String := none
   type? : Option String := none
+  impl? : Option String := none   -- `/`, `-`, `%` on ℕ or ℤ: the function that implements it
   deriving ToJson, BEq
+
+/-- For `a / b`, `a - b`, `a % b` at type ℕ or ℤ: the function that actually computes it,
+found by unfolding the instance projections (`HDiv.hDiv` → `Div.div` → …) until the head is
+no longer a projection. In Lean v4.36: `Nat.div`, `Nat.sub`, `Nat.mod`, `Int.sub`, `Int.ediv`, `Int.emod` (see README). -/
+def arithImpl? (x : Expr) : MetaM (Option Name) := do
+  let arith := [``HDiv.hDiv, ``HSub.hSub, ``HMod.hMod]
+  unless arith.any (x.isAppOfArity · 6) do return none
+  let ty := x.getAppArgs[0]!.consumeMData
+  unless ty.isConstOf ``Nat || ty.isConstOf ``Int do return none
+  let env ← getEnv
+  let mut e := x
+  for _ in [:8] do
+    let .const n _ := e.getAppFn | return none
+    unless env.isProjectionFn n do return some n
+    let some e' ← withTransparency .instances <| unfoldDefinition? e | return none
+    e ← withTransparency .instances <| whnfCore e'
+  return none
 
 /-- Flatten interactive code, recording every tagged piece with its nesting depth. -/
 partial def flattenInfos (t : Widget.CodeWithInfos) (depth : Nat) :
@@ -243,7 +261,10 @@ def termsOf (root : LocalContext) (e : Expr) : MetaM (String × Array Span × Ar
           let head? := match x.getAppFn.consumeMData with
             | .const n _ => some n | _ => none
           if let some n := head? then consts := consts.push n
-          pure { s, e, k := "sub", head? := head?.map toString, type? := ← typeOf }
+          let impl ← withLCtx ti.lctx {} (try arithImpl? x catch _ => pure none)
+          if let some n := impl then consts := consts.push n
+          pure { s, e, k := "sub", head? := head?.map toString, type? := ← typeOf
+                 impl? := impl.map toString }
     out := out.push sp
   let pos := infos.map fun (s, e, _, i) => ({ s, e, tag := i.subexprPos.toString } : Span)
   -- outer spans first
@@ -761,6 +782,175 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
   return ({ goal?, headKind, head?, lambdaBinders?, args, usedFVars, constants := #[]
             size, text?, derived }, heads, consts)
 
+/-! ## Copies made by eliminators (`cases`, `induction`, `rcases`, …)
+
+`cases n` with `h : P n` in context reverts `h`, applies an eliminator whose motive is
+`fun n => ∀ h : P n, goal`, and re-introduces `h` in each branch: the assigned term is
+`elim … minor₁ … minorₖ … n h`, every minor reads `fun fields… h' => ?branch …`, and the
+branch goal's new `h'` is exactly the old `h` with `n` instantiated. The walk below follows the
+step's own term (it stops at goals that descendant steps fill), applying arguments to lambdas
+symbolically, and records for each hypothesis a delayed assignment introduces which context
+variables it was bound to. An argument past an eliminator's arity goes to the trailing binders
+of every minor premise (by parametricity in the motive, that is the only place it can go). -/
+
+/-- Where a value bound during the walk comes from: context fvars, whether the path went
+through an eliminator's extra argument, and whether the value is the fvar itself. -/
+structure Origin where
+  fvars : Array FVarId := #[]
+  viaElim : Bool := false
+  exact : Bool := false
+  field : Bool := false        -- a constructor field of the eliminated value (recursors, `casesOn`)
+  deriving Inhabited
+
+/-- Index of the major premise of a recursor or `casesOn`. -/
+def majorIdx? (n : Name) : MetaM (Option Nat) := do
+  match (← getEnv).find? n with
+  | some (.recInfo r) => return some r.getMajorIdx
+  | _ =>
+    if isCasesOnRecursor (← getEnv) n then
+      let some (.inductInfo i) := (← getEnv).find? n.getPrefix | return none
+      return some (i.numParams + 1 + i.numIndices)
+    return none
+
+/-- For a constant whose type ends in an application of one of its own binders (the motive):
+its arity, and for each minor premise (a binder whose type ends in the motive) its index and
+number of fields. -/
+initialize elimCache : IO.Ref (Std.HashMap Name (Option (Nat × Array (Nat × Nat)))) ← IO.mkRef {}
+
+def elimInfo? (n : Name) : MetaM (Option (Nat × Array (Nat × Nat))) := do
+  if let some r := (← elimCache.get)[n]? then return r
+  let r ← try
+      let ci ← getConstInfo n
+      forallTelescope ci.type fun xs res => do
+        let .fvar motive := res.getAppFn | return none
+        unless xs.any (·.fvarId! == motive) do return none
+        let mut minors := #[]
+        for i in [:xs.size] do
+          let t ← inferType xs[i]!
+          let nf ← forallTelescope t fun ys r => pure (if r.getAppFn == .fvar motive then some ys.size else none)
+          if let some nf := nf then minors := minors.push (i, nf)
+        return some (xs.size, minors)
+    catch _ => pure none
+  elimCache.modify (·.insert n r)
+  return r
+
+structure WalkSt where
+  origins : Std.HashMap FVarId Origin := {}
+  links : Array (FVarId × FVarId × String) := #[]   -- new, old, basis
+  seen : Std.HashSet Expr := {}
+  budget : Nat := 200000
+
+partial def copyLinks (root : MVarId) (stop : Array MVarId) : MetaM (Array (FVarId × FVarId × String)) := do
+  let (_, st) ← (go (mkMVar root) #[]).run {}
+  return st.links
+where
+  originOf (a : Expr) : StateT WalkSt MetaM Origin := do
+    let a := a.consumeMData
+    let os := (← get).origins
+    if let .fvar f := a then
+      return (os[f]?).getD { fvars := #[f], exact := true }
+    let mut r : Origin := {}
+    for f in collectFVarIds a do
+      match os[f]? with
+      | some o => r := { r with fvars := r.fvars ++ o.fvars, viaElim := r.viaElim || o.viaElim }
+      | none => r := { r with fvars := r.fvars.push f }
+    return r
+  bindFresh (body : Expr) (o : Origin) : StateT WalkSt MetaM Expr := do
+    let f ← mkFreshFVarId
+    modify fun s => { s with origins := s.origins.insert f o }
+    return body.instantiate1 (.fvar f)
+  go (e : Expr) (pend : Array Origin) : StateT WalkSt MetaM Unit := do
+    let e := e.consumeMData
+    if !e.hasMVar then return
+    if (← get).budget == 0 then return
+    modify fun s => { s with budget := s.budget - 1 }
+    if pend.isEmpty then
+      if (← get).seen.contains e then return
+      modify fun s => { s with seen := s.seen.insert e }
+    match e with
+    | .lam _ _ b _ =>
+      if h : 0 < pend.size then go (← bindFresh b pend[0]) (pend.extract 1 pend.size)
+      else go (← bindFresh b {}) #[]
+    | .letE _ _ v b _ => go v #[]; go (← bindFresh b (← originOf v)) pend
+    | .forallE _ t b _ => go t #[]; go (← bindFresh b {}) #[]
+    | .mdata _ b | .proj _ _ b => go b #[]
+    | .mvar m =>
+      if stop.contains m then return
+      if let some v ← getExprMVarAssignment? m then go v pend
+    | .app .. =>
+      let fn := e.getAppFn.consumeMData
+      let args := e.getAppArgs
+      let argOs ← args.mapM originOf
+      let all := argOs ++ pend
+      match fn with
+      | .mvar m =>
+        if let some d ← getDelayedMVarAssignment? m then
+          let pendingLCtx := ((← getMCtx).findDecl? d.mvarIdPending).map (·.lctx)
+          for i in [:min d.fvars.size all.size] do
+            if let .fvar nf := d.fvars[i]! then
+              for o in all[i]!.fvars do
+                -- a replacement: the old fvar is gone from the goal the new one lives in
+                if o != nf && pendingLCtx.any (!·.contains o) then
+                  let a := all[i]!
+                  let basis := if a.viaElim then "eliminator" else if a.field then "field"
+                    else if a.exact then "binding" else "proofTerm"
+                  modify fun s => { s with links := s.links.push (nf, o, basis) }
+              modify fun s => { s with origins := s.origins.insert nf all[i]! }
+          for a in args do go a #[]
+          unless stop.contains d.mvarIdPending do
+            if let some v ← getExprMVarAssignment? d.mvarIdPending then
+              go v (all.extract d.fvars.size all.size)
+        else if stop.contains m then
+          for a in args do go a #[]
+        else if let some v ← getExprMVarAssignment? m then
+          for a in args do go a #[]
+          go v all
+        else for a in args do go a #[]
+      | .lam .. => go fn all; for a in args do go a #[]
+      | .const n _ =>
+        match ← elimInfo? n with
+        | some (arity, minors) =>
+          if all.size > arity then
+            let extras := (all.extract arity all.size).map fun o => { o with viaElim := true }
+            -- fields of a recursor's minor premise are the fields of the major premise
+            let fieldO : Origin := match ← majorIdx? n with
+              | some j => match all[j]? with
+                | some o => if o.exact then { o with field := true, exact := false } else {}
+                | none => {}
+              | none => {}
+            for i in [:args.size] do
+              match minors.find? (·.1 == i) with
+              | some (_, nf) => go args[i]! (Array.replicate nf fieldO ++ extras)
+              | none => go args[i]! #[]
+          else
+            match ← majorIdx? n with
+            | some j =>
+              match all[j]? with
+              | some o =>
+                if o.exact then
+                  let fieldO := { o with field := true, exact := false }
+                  for i in [:args.size] do
+                    match minors.find? (·.1 == i) with
+                    | some (_, nf) => go args[i]! (Array.replicate nf fieldO)
+                    | none => go args[i]! #[]
+                else for a in args do go a #[]
+              | none => for a in args do go a #[]
+            | none => for a in args do go a #[]
+        | none => for a in args do go a #[]
+      | _ => go fn #[]; for a in args do go a #[]
+    | _ => pure ()
+
+/-- Goals filled by tactic nodes strictly below. -/
+partial def descendantGoals (ts : PersistentArray InfoTree) : Array MVarId :=
+  ts.foldl (init := #[]) fun acc t => acc ++ go t
+where
+  go : InfoTree → Array MVarId
+    | .context _ t => go t
+    | .hole _ => #[]
+    | .node i cs =>
+      let own := match i with | .ofTacticInfo ti => ti.goalsBefore.toArray | _ => #[]
+      cs.foldl (init := own) fun acc t => acc ++ go t
+
 /-- What a tactic step's anatomy depends on: the goal (hence its local context), the term
 assigned to it with delayed assignments expanded, and which goals count as new. -/
 structure AnatomyKey where
@@ -801,10 +991,14 @@ def constInfoOf (n : Name) : MetaM ConstInfo := do
     let d ← x.fvarId!.getDecl
     return ((displayName d.userName), binderStr d.binderInfo, ← ppE d.type)
   let env ← getEnv
-  let doc? ← findDocString? env n
+  let full? ← fullEnvRef.get
+  -- a `module` file's exported view of its imports carries no docstrings: ask the full view
+  let doc? ← match ← findDocString? env n, full? with
+    | none, some full => findDocString? full n
+    | d, _ => pure d
   let module? := (env.getModuleIdxFor? n).map fun i => toString env.header.moduleNames[i.toNat]!
   -- a `module` file sees its imports' theorems as axioms (their exported view): ask the full view
-  let ci' ← match ci, (← fullEnvRef.get) with
+  let ci' ← match ci, full? with
     | .axiomInfo _, some full => pure ((full.find? n).getD ci)
     | _, _ => pure ci
   return { type := tyStr, binders, doc?, module?, kind := constKind env ci' }
@@ -879,7 +1073,7 @@ def diffOf (ci : ContextInfo) (ti : TacticInfo) : IO Diff := do
 structure Replace where
   newFVar : String
   oldFVar : String
-  basis : String        -- proofTerm / fvarAlias / sameName
+  basis : String        -- proofTerm / fvarAlias / eliminator / field / binding / sameName (see README)
   heuristic : Bool
   deriving ToJson, Inhabited
 
@@ -902,6 +1096,9 @@ structure TacticStep where
   diff? : Option Nat            -- index into `diffs`, if the step changed the goal list or a goal
   isSeqItem : Bool := false
   isContainer : Bool := false
+  discarded? : Option Bool := none   -- an attempt Lean backtracked out of (see README)
+  directFVars : Array String := #[]  -- context fvars the step's own term mentions (nested blocks left out)
+  namedFVars : Array String := #[]   -- those of `directFVars` whose name the step's own syntax writes
   deriving ToJson, Inhabited
 
 structure TermStep where
@@ -1011,6 +1208,58 @@ def registerGoal (g : Goal) (hs : Array (String × Hyp)) : M String := do
     k := k + 1
   return g.mvarId
 
+/-- Syntax kinds that open a nested tactic block: a tactic sequence (after `by`, `·`, `=>` of a
+`with` alternative, `case`, …) or a `by` term. -/
+def nestedBlockKinds : List SyntaxNodeKind :=
+  [``Parser.Tactic.tacticSeq, ``Parser.Tactic.tacticSeq1Indented,
+   ``Parser.Tactic.tacticSeqBracketed, ``Parser.Term.byTactic]
+
+def isBlockStx (stx : Syntax) : Bool :=
+  nestedBlockKinds.contains stx.getKind || stx.isAtom
+
+/-- Goals of the nested tactic blocks strictly below a tactic node: the first original
+block node (tactic sequence, `by`) on each path down, whose goals the block's own steps then
+fill. A step that is itself a block (`by`, a tactic sequence) owns the chain of block wrappers
+directly below it (`by` → `tacticSeq` → `tacticSeq1Indented`), so they are not counted. -/
+partial def nestedBlockGoals (rootStx : Syntax) (ts : PersistentArray InfoTree) : Array MVarId :=
+  ts.foldl (init := #[]) fun acc t => acc ++ go (isBlockStx rootStx) t
+where
+  go (chain : Bool) : InfoTree → Array MVarId
+    | .context _ t => go chain t
+    | .hole _ => #[]
+    | .node (.ofTacticInfo ti) cs =>
+      -- (`have h : T := by tac` runs `tac` through a synthetic `case`, under the bare `by` token)
+      if isBlockStx ti.stx && chain then cs.foldl (init := #[]) fun acc t => acc ++ go true t
+      else if isBlockStx ti.stx && isOriginalStx ti.stx then ti.goalsBefore.toArray
+      else cs.foldl (init := #[]) fun acc t => acc ++ go false t
+    | .node _ cs => cs.foldl (init := #[]) fun acc t => acc ++ go false t
+
+/-- Identifiers the syntax writes, outside nested tactic blocks. The root and the chain of
+block wrappers directly below it are kept. -/
+partial def ownIdents (stx : Syntax) (wrappers : List SyntaxNodeKind := [nullKind]) : Array Name :=
+  go true stx #[]
+where
+  go (chain : Bool) (s : Syntax) (acc : Array Name) : Array Name :=
+    match s with
+    | .ident _ _ n _ => acc.push n.eraseMacroScopes
+    | .atom _ v => if v == "this" then acc.push `this else acc
+    | .node _ k args =>
+      let blk := nestedBlockKinds.contains k
+      if !chain && blk then acc
+      else args.foldl (init := acc) fun acc a => go (chain && (blk || wrappers.contains k)) a acc
+    | .missing => acc
+
+/-- The syntax a tactic node writes: its own, or for the bare `by` token, its direct
+children's (the block it opens, which Lean may wrap in a synthetic `( … )`). -/
+def ownIdentsOf (stx : Syntax) (cs : PersistentArray InfoTree) : Array Name :=
+  if !stx.isAtom then ownIdents stx
+  else
+    let rec kids : InfoTree → Array Syntax
+      | .context _ t => kids t
+      | .node (.ofTacticInfo ti) _ => #[ti.stx]
+      | _ => #[]
+    cs.foldl (init := #[]) fun acc t => (kids t).foldl (init := acc) fun acc s => acc ++ ownIdents s [nullKind, ``Parser.Tactic.paren]
+
 def registerConsts (ci : ContextInfo) (ns : List Name) : M Unit := do
   for n in ns do
     unless (← get).consts.contains (toString n) do
@@ -1030,6 +1279,8 @@ structure Down where
   parentTactic : Option Nat := none
   depth : Nat := 0
   wantTopTerm : Bool := false
+  rootMCtx : Option MetavarContext := none   -- mctxAfter of the outermost tactic node above
+  discarded : Bool := false
 
 partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
   | .context pci t => walk (pci.mergeIntoOuter? ctx?) d t
@@ -1050,6 +1301,15 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       let isAssigned (g : MVarId) : Bool :=
         ti.mctxAfter.eAssignment.contains g || ti.mctxAfter.dAssignment.contains g
       let assigned := ti.goalsBefore.filter isAssigned
+      -- an attempt that `first`, `try`, `<|>`, … backtracked out of. Backtracking restores the
+      -- whole metavariable context, so the outermost tactic node's final context has lost the
+      -- step's work: a goal it assigned is unassigned there, or a goal it produced is not even
+      -- declared there (metavariable declarations are never removed otherwise).
+      let final := d.rootMCtx.getD ti.mctxAfter
+      let lost (g : MVarId) : Bool :=
+        !final.eAssignment.contains g && !final.dAssignment.contains g
+      let discarded := d.discarded || assigned.any lost ||
+        ti.goalsAfter.any (fun g => !ti.goalsBefore.contains g && !final.decls.contains g)
       let dropped := ti.goalsBefore.filter (fun g => !ti.goalsAfter.contains g && !isAssigned g)
       let produced := ti.goalsAfter.filter (fun g => !ti.goalsBefore.contains g)
       -- anatomy: each assigned goal's term, instantiated in this step's own mctxAfter
@@ -1071,6 +1331,36 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         registerConsts ci hc
         registerConsts ci cs.toList
       let anatomy := anas.map (·.1)
+      -- direct uses: the assigned terms with the nested blocks' goals left unassigned
+      let nested := nestedBlockGoals ti.stx children
+      let idents := ownIdentsOf ti.stx children
+      let (directFVars, namedFVars) ← timed "directFVars" <| liftM <| ciA.runMetaM {} do
+        let mut dir : Array FVarId := #[]
+        let mut named : Array FVarId := #[]
+        let mctx0 ← getMCtx
+        modifyMCtx fun mctx => nested.foldl (init := mctx) fun mctx m =>
+          { mctx with eAssignment := mctx.eAssignment.erase m, dAssignment := mctx.dAssignment.erase m }
+        for g in assigned do
+          if nested.contains g then continue
+          let some decl := mctx0.findDecl? g | continue
+          let fs : Array String ← if nested.isEmpty then
+              pure ((anas.find? (·.1.goal? == some (toString g.name))).map (·.1.usedFVars) |>.getD #[])
+            else pure ((collectFVarIds (← expandDelayed (mkMVar g))).map (toString ·.name))
+          for ld in decl.lctx do
+            let f := ld.fvarId
+            unless fs.contains (toString f.name) do continue
+            if dir.contains f then continue
+            dir := dir.push f
+            let un := ld.userName
+            if !un.hasMacroScopes && idents.any (fun i => un.isPrefixOf i) then named := named.push f
+        setMCtx mctx0
+        return (dir.map (toString ·.name), named.map (toString ·.name))
+      -- copies made by eliminators (and other bindings) in the step's own term
+      let stopG := (descendantGoals children).filter (!ti.goalsBefore.contains ·)
+      let walkLinks ← timed "copyLinks" <| liftM <| ciA.runMetaM {} do
+        let mut ls := #[]
+        for g in assigned do ls := ls ++ (← try copyLinks g stopG catch _ => pure #[])
+        return ls
       let anatomyIds ← timed "registerAnatomy" <| anas.mapM fun (a, _, cs) => registerAnatomy a cs
       -- replacements: hypotheses of produced goals that are new, against assigned goals' contexts
       let ctxOf (mctx : MetavarContext) (gs : List MVarId) : Array (FVarId × Name) :=
@@ -1099,6 +1389,14 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         else if let some (of, _) := goneF.find? (fun (_, n) => n == nn) then
           -- what the infoview's own diff (`diffHypothesesBundle`) does: same name, new fvar
           reps := reps.push { newFVar := nfs, oldFVar := toString of.name, basis := "sameName", heuristic := true }
+      for (nf, o, basis) in walkLinks do
+        let nfs := toString nf.name; let os := toString o.name
+        if reps.any (fun r => r.newFVar == nfs && r.oldFVar == os && r.basis != "sameName") then continue
+        if reps.any (fun r => r.newFVar == nfs && r.oldFVar == os && r.basis == basis) then continue
+        reps := reps.push { newFVar := nfs, oldFVar := os, basis, heuristic := false }
+      -- a same-name guess that the term confirms is replaced by the exact link
+      reps := reps.filter fun r => r.basis != "sameName" ||
+        !reps.any (fun q => q.basis != "sameName" && q.newFVar == r.newFVar && q.oldFVar == r.oldFVar)
       -- the infoview's goal diff, deduplicated across nodes with the same goal lists
       let changed := ti.goalsBefore != ti.goalsAfter
       let diff? ← if !changed then pure none else do
@@ -1118,9 +1416,11 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         assigned := assigned.toArray.map (toString ·.name)
         dropped := dropped.toArray.map (toString ·.name)
         produced := produced.toArray.map (toString ·.name)
-        anatomy := anatomyIds, replaces := reps, diff? } }
+        anatomy := anatomyIds, replaces := reps, diff?, directFVars, namedFVars
+        discarded? := if discarded then some true else none } }
       let d' := { parent := some id, parentTactic := some id, depth := d.depth + 1
-                  wantTopTerm := termTakingTactics.contains ti.stx.getKind }
+                  wantTopTerm := termTakingTactics.contains ti.stx.getKind
+                  rootMCtx := some final, discarded }
       for c in children do walk ci d' c
     | .ofTermInfo te =>
       let k := te.stx.getKind
@@ -1259,6 +1559,7 @@ def towerOfM (env : TowerEnv) (root : Name) (proofs : Bool) : TowerM Json := do
   let mut nThm := 0; let mut nDef := 0; let mut nOther := 0
   let mut axioms : Array Name := #[]
   let mut areas : Std.HashMap String Nat := {}
+  let mut areaOfN : Array (Name × String) := #[]
   while !stack.isEmpty do
     let (n, expanded) := stack.back!
     stack := stack.pop
@@ -1278,15 +1579,28 @@ def towerOfM (env : TowerEnv) (root : Name) (proofs : Bool) : TowerM Json := do
       | .axiomInfo _ => axioms := axioms.push n
       | _ => nOther := nOther + 1
       areas := areas.insert a (areas.getD a 0 + 1)
+      areaOfN := areaOfN.push (n, a)
       stack := stack.push (n, true)
       for x in ← towerDeps env n proofs do
         if !seen.contains x then stack := stack.push (x, false)
   let sorted := areas.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)
+  -- profile: row i counts the constants at layer i (layer = depth - 1: the number of constants
+  -- in the longest dependency chain strictly below), one column per area, in `sorted` order
+  let layers := (← get).depth.getD (root, proofs) 0
+  let col : Std.HashMap String Nat := sorted.foldl (init := {}) fun m (a, _) => m.insert a m.size
+  let mut rows : Array (Array Nat) := Array.replicate layers (Array.replicate sorted.size 0)
+  for (n, a) in areaOfN do
+    let l := (← get).depth.getD (n, proofs) 1 - 1
+    let c := col.getD a 0
+    if h : l < rows.size then
+      rows := rows.set l (rows[l].modify c (· + 1))
+  let profile := Json.mkObj [("areas", toJson (sorted.map (·.1))), ("rows", toJson rows)]
   return Json.mkObj [("total", toJson seen.size), ("theorems", toJson nThm),
     ("definitions", toJson nDef), ("other", toJson nOther),
     ("axioms", toJson ((axioms.map toString).qsort (· < ·))),
     ("layers", toJson ((← get).depth.getD (root, proofs) 0)),
-    ("areas", toJson (sorted.map fun (a, n) => toJson #[toJson a, toJson n]))]
+    ("areas", toJson (sorted.map fun (a, n) => toJson #[toJson a, toJson n])),
+    ("profile", profile)]
 
 def towerOf (env : TowerEnv) (root : Name) (proofs : Bool) : IO Json := do
   let c ← towerCache.modifyGet fun c => (c, {})
@@ -1444,6 +1758,19 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let walkTrees := trees.filter fun t => selected (cmdRange? t)
   let (_, st) ← timed "walk" <| (walkTrees.forM (walk none {})).run { tagged }
   let tactics := markReaderLevel st.tactics
+  -- links found by walking terms may name an fvar of an internal goal no step shows (a field
+  -- `rcases … ⟨v, rfl⟩` substitutes away at once): drop those
+  let shown : Std.HashSet String := st.goals.fold (init := {}) fun acc _ g => g.hyps.foldl (·.insert ·) acc
+  let tactics := tactics.map fun t =>
+    { t with replaces := t.replaces.filter fun r => shown.contains r.newFVar && shown.contains r.oldFVar }
+  -- a same-name guess confirmed by an exact link at another step (an inner one) takes its basis
+  let exactPairs : Std.HashMap (String × String) String := tactics.foldl (init := {}) fun m t =>
+    t.replaces.foldl (init := m) fun m r =>
+      if r.basis == "sameName" then m else m.insert (r.newFVar, r.oldFVar) r.basis
+  let tactics := tactics.map fun t => { t with replaces := t.replaces.map fun (r : Replace) =>
+    match r.basis, exactPairs[(r.newFVar, r.oldFVar)]? with
+    | "sameName", some b => { r with basis := b, heuristic := false }
+    | _, _ => r }
   let nOverrides := st.goals.fold (init := 0) (fun n _ g => n + (g.hypOverrides?.map (·.size) |>.getD 0))
     + st.terms.foldl (init := 0) (fun n t => n + (t.ctxOverrides?.map (·.size) |>.getD 0))
   let tenv : TowerEnv := match full? with

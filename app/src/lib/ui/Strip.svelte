@@ -243,9 +243,9 @@
 							y1={ty(s.from)}
 							x2={x}
 							y2={ty(s.to)}
-							stroke={on ? 'var(--gold)' : 'var(--teal)'}
-							stroke-width={on ? 1.6 : 1}
-							opacity={lit.size && !on ? 0.3 : 0.85}
+							stroke={on ? 'var(--gold)' : '#8fb3af'}
+							stroke-width={on ? 1.6 : 0.8}
+							opacity={on ? 1 : lit.size ? 0.3 : 0.6}
 						/>
 					{/if}
 				{/each}

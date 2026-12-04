@@ -1,4 +1,4 @@
-import type { Declaration, LeanFile, Range, Span } from './schema';
+import type { Declaration, LeanFile, Range, Span, Term } from './schema';
 
 /** What a step does, read from its measured effect and refined by its syntax kind. */
 export type Move =
@@ -39,6 +39,8 @@ export type Choice = 'witness' | 'definition' | 'splitOn' | 'induction' | 'reduc
 export interface Formula {
 	text: string;
 	spans?: Span[];
+	/** The tagged pieces of the text (schema 3), when the extractor gave them for exactly this text. */
+	terms?: Term[];
 }
 
 /** A compact `name : type` line for a local the step added. */

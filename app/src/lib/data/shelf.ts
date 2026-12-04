@@ -1,0 +1,61 @@
+import { loadFile, summarize, type DeclSummary } from './load.js';
+
+type Fetch = typeof fetch;
+
+/** One entry of `static/data/gallery/index.json`, as the extractor's gallery script writes it. */
+export interface GalleryEntry {
+	slug: string;
+	title: string;
+	names: string[];
+	file: string;
+	lineRange: [number, number];
+	note?: string;
+	tower?: Record<string, { all: { total: number }; statement: { total: number } }>;
+}
+
+/** A book on the welcome shelf: everything its spine and its card show, computed at build time. */
+export interface Book {
+	slug: string;
+	title: string;
+	/** The library area the source file sits in: a Mathlib directory, or the Archive. */
+	area: string;
+	/** The source file, as Mathlib names it. */
+	path: string;
+	/** Steps of every declaration of the entry, the app's own count. */
+	steps: number;
+	/** The declaration that stands for the entry: the one standing on the most results. */
+	main: DeclSummary;
+	/** How many results the main declaration stands on, itself included (`tower.all.total`). */
+	standsOn: number | null;
+	note: string | null;
+}
+
+/** `Mathlib/NumberTheory/Wilson.lean` → `NumberTheory`; anything under `Archive/` → `Archive`. */
+export function areaOf(path: string): string {
+	const parts = path.split('/');
+	if (parts[0] === 'Mathlib' && parts.length > 2) return parts[1];
+	return parts[0];
+}
+
+export async function loadShelf(fetch: Fetch): Promise<Book[]> {
+	const res = await fetch('/data/gallery/index.json');
+	if (!res.ok) throw new Error(`Could not load the gallery index (${res.status}).`);
+	const entries = (await res.json()) as GalleryEntry[];
+	const books: Book[] = [];
+	for (const e of entries) {
+		const summary = summarize(e.slug, await loadFile(fetch, e.slug));
+		const total = (name: string) => e.tower?.[name]?.all.total ?? -1;
+		const main = summary.decls.reduce((a, b) => (total(b.name) > total(a.name) ? b : a));
+		books.push({
+			slug: e.slug,
+			title: e.title,
+			area: areaOf(e.file),
+			path: e.file,
+			steps: summary.steps,
+			main,
+			standsOn: total(main.name) >= 0 ? total(main.name) : null,
+			note: e.note?.trim() || null
+		});
+	}
+	return books.sort((a, b) => a.steps - b.steps || a.title.localeCompare(b.title));
+}

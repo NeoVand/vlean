@@ -1,0 +1,400 @@
+/**
+ * The pieces of a printed formula, from the extractor's tagged terms
+ * (`targetTerms`, `typeTerms`): which part of Lean's text is a variable, a
+ * constant, a literal or a compound piece with its head. And the typeset
+ * layout of the same text, driven only by those heads.
+ *
+ * Nothing is reprinted: every character on screen is one of Lean's, except
+ * `*`, drawn as `·` in the typeset layout, and the parentheses that only
+ * grouped an exponent, a radicand, a numerator or a denominator, which the
+ * layout itself shows.
+ */
+import type { Span, Term } from './schema';
+
+/** Division and subtraction that are not the school operations. */
+export type OpMark = 'natDiv' | 'natSub' | 'intDiv';
+
+export interface PText {
+	kind: 'text';
+	s: number;
+	e: number;
+	text: string;
+	/** Lean's diff marked it changed. */
+	tint?: boolean;
+	mark?: OpMark;
+}
+
+export interface PNode {
+	kind: 'node';
+	s: number;
+	e: number;
+	/** Index of the term in the formula's term list. */
+	index: number;
+	term: Term;
+	text: string;
+	kids: (PNode | PText)[];
+}
+
+export interface PRoot {
+	kind: 'root';
+	text: string;
+	kids: (PNode | PText)[];
+	nodes: PNode[];
+}
+
+const NAT = new Set(['ℕ']);
+const INT = new Set(['ℤ']);
+/** Division drawn as a fraction only at these types. */
+export const FIELD_TYPES = new Set(['ℝ', 'ℚ', 'ℂ', 'ℝ≥0', 'ℚ≥0']);
+
+function opMark(t: Term): OpMark | undefined {
+	if (t.k !== 'sub' || !t.type) return undefined;
+	if (t.head === 'HDiv.hDiv' && NAT.has(t.type)) return 'natDiv';
+	if (t.head === 'HDiv.hDiv' && INT.has(t.type)) return 'intDiv';
+	if (t.head === 'HSub.hSub' && NAT.has(t.type)) return 'natSub';
+	return undefined;
+}
+
+/**
+ * Nest the terms by their ranges (outer first, as the extractor lists them)
+ * and fill the gaps with Lean's text. A term that crosses a neighbour or falls
+ * outside the text is dropped. Two terms with the same range nest, the first
+ * outside. Text runs are split where Lean's diff spans begin and end.
+ */
+export function pieceTree(text: string, terms: Term[] = [], spans: Span[] = []): PRoot {
+	const cps = Array.from(text);
+	const n = cps.length;
+	const tint = new Uint8Array(n);
+	for (const sp of spans) for (let i = Math.max(0, sp.s); i < Math.min(n, sp.e); i++) tint[i] = 1;
+	const order = terms
+		.map((t, index) => ({ t, index }))
+		.filter(({ t }) => t.s >= 0 && t.e <= n && t.s < t.e)
+		.sort((a, b) => a.t.s - b.t.s || b.t.e - a.t.e || a.index - b.index);
+
+	interface Open {
+		s: number;
+		e: number;
+		node: PNode | null;
+		inner: Open[];
+	}
+	const root: Open = { s: 0, e: n, node: null, inner: [] };
+	const stack: Open[] = [root];
+	const nodes: PNode[] = [];
+	for (const { t, index } of order) {
+		while (stack.length > 1 && t.s >= stack[stack.length - 1].e) stack.pop();
+		const top = stack[stack.length - 1];
+		if (t.e > top.e) continue;
+		const node: PNode = {
+			kind: 'node',
+			s: t.s,
+			e: t.e,
+			index,
+			term: t,
+			text: cps.slice(t.s, t.e).join(''),
+			kids: []
+		};
+		nodes.push(node);
+		const o: Open = { s: t.s, e: t.e, node, inner: [] };
+		top.inner.push(o);
+		stack.push(o);
+	}
+
+	const fill = (o: Open): (PNode | PText)[] => {
+		const out: (PNode | PText)[] = [];
+		let at = o.s;
+		const mark = o.node ? opMark(o.node.term) : undefined;
+		const gap = (from: number, to: number) => {
+			for (const piece of split(cps, from, to, tint)) {
+				if (mark) out.push(...markOp(piece, mark));
+				else out.push(piece);
+			}
+		};
+		for (const c of o.inner) {
+			if (c.s > at) gap(at, c.s);
+			const node = c.node as PNode;
+			node.kids = fill(c);
+			out.push(node);
+			at = c.e;
+		}
+		if (at < o.e) gap(at, o.e);
+		return out;
+	};
+	return { kind: 'root', text, kids: fill(root), nodes };
+}
+
+function split(cps: string[], from: number, to: number, tint: Uint8Array): PText[] {
+	const out: PText[] = [];
+	let a = from;
+	for (let i = from + 1; i <= to; i++) {
+		if (i === to || tint[i] !== tint[a]) {
+			out.push({ kind: 'text', s: a, e: i, text: cps.slice(a, i).join(''), tint: tint[a] === 1 });
+			a = i;
+		}
+	}
+	return out;
+}
+
+/** Split the operator out of a gap of a marked node, so it can carry its mark. */
+function markOp(t: PText, mark: OpMark): PText[] {
+	const op = mark === 'natSub' ? '-' : '/';
+	const m = new RegExp(`(^|\\s)\\${op}(\\s|$)`).exec(t.text);
+	if (!m) return [t];
+	const i = m.index + m[1].length;
+	const cps = Array.from(t.text.slice(0, i)).length;
+	const parts: PText[] = [];
+	const before = t.text.slice(0, i);
+	const after = t.text.slice(i + 1);
+	if (before) parts.push({ ...t, e: t.s + cps, text: before });
+	parts.push({ kind: 'text', s: t.s + cps, e: t.s + cps + 1, text: op, tint: t.tint, mark });
+	if (after) parts.push({ ...t, s: t.s + cps + 1, text: after });
+	return parts;
+}
+
+/** The typeset layout: a tree the renderer turns into MathML. */
+export type M =
+	| { t: 'text'; text: string; mark?: OpMark; tint?: boolean; fence?: boolean }
+	/** An operator drawn with another glyph: `*` as `·`. */
+	| { t: 'op'; text: string; lean: string }
+	/** A piece of the formula: a handle, wrapping its layout. */
+	| { t: 'node'; p: PNode; kids: M[] }
+	| { t: 'sup'; base: M[]; exp: M[] }
+	| { t: 'frac'; num: M[]; den: M[] }
+	| { t: 'sqrt'; arg: M[] }
+	| { t: 'under'; sign: string; under: M[]; body: M[] };
+
+type Kid = PNode | PText;
+
+/** Whether the node's own text is wrapped in one pair of parentheses that match each other. */
+function wrapped(n: PNode): boolean {
+	const k = n.kids;
+	if (k.length < 2) return false;
+	const first = k[0];
+	const last = k[k.length - 1];
+	if (first.kind !== 'text' || last.kind !== 'text') return false;
+	if (!first.text.startsWith('(') || !last.text.endsWith(')')) return false;
+	let depth = 0;
+	const cps = Array.from(n.text);
+	for (let i = 0; i < cps.length; i++) {
+		if (cps[i] === '(') depth++;
+		else if (cps[i] === ')') depth--;
+		if (depth === 0 && i < cps.length - 1) return false;
+	}
+	return true;
+}
+
+/** The node's kids without its outer parentheses. */
+function unwrap(n: PNode): Kid[] {
+	const k = [...n.kids];
+	const first = k[0] as PText;
+	const last = k[k.length - 1] as PText;
+	k[0] = { ...first, text: first.text.slice(1), s: first.s + 1 };
+	const lt = (k[k.length - 1] as PText).text;
+	k[k.length - 1] = { ...(k[k.length - 1] as PText), text: lt.slice(0, -1), e: last.e - 1 };
+	return k.filter((x) => x.kind === 'node' || x.text.length > 0);
+}
+
+/** `A op B` with nothing else than spaces around the operator. */
+function binary(kids: Kid[], op: string): [PNode, PNode] | null {
+	const sig = kids.filter((k) => k.kind === 'node' || k.text.trim() !== '');
+	if (sig.length !== 3) return null;
+	const [a, o, b] = sig;
+	if (a.kind !== 'node' || b.kind !== 'node' || o.kind !== 'text') return null;
+	return o.text.trim() === op ? [a, b] : null;
+}
+
+function textM(t: PText): M {
+	return { t: 'text', text: t.text, mark: t.mark, tint: t.tint };
+}
+
+/**
+ * Lay out a formula. Returns null when the formula spans several lines (it is
+ * then shown as Lean prints it) or has no pieces.
+ */
+export function layout(root: PRoot): M[] | null {
+	if (root.text.includes('\n') || !root.nodes.length) return null;
+	return root.kids.flatMap((k) => (k.kind === 'text' ? [textM(k)] : lay(k, false)));
+}
+
+/** Lay out a list of kids as they are. */
+function plain(kids: Kid[]): M[] {
+	return kids.flatMap((k) => (k.kind === 'text' ? [textM(k)] : lay(k, false)));
+}
+
+/**
+ * One piece. `grouped`: its place in the layout already groups it (an
+ * exponent, a radicand, a numerator, a denominator), so parentheses Lean
+ * printed only to group it are not drawn.
+ */
+function lay(n: PNode, grouped: boolean): M[] {
+	const paren = wrapped(n);
+	const kids = paren ? unwrap(n) : n.kids;
+	const core = layCore(n, kids);
+	const open: M[] = paren && !grouped ? [{ t: 'text', text: '(', fence: true }] : [];
+	const close: M[] = paren && !grouped ? [{ t: 'text', text: ')', fence: true }] : [];
+	return [{ t: 'node', p: n, kids: [...open, ...core, ...close] }];
+}
+
+function layCore(n: PNode, kids: Kid[]): M[] {
+	const head = n.term.k === 'sub' ? n.term.head : undefined;
+	if (head === 'HPow.hPow') {
+		const ab = binary(kids, '^');
+		if (ab) return [{ t: 'sup', base: lay(ab[0], false), exp: lay(ab[1], true) }];
+	}
+	if (head === 'HDiv.hDiv' && n.term.type && FIELD_TYPES.has(n.term.type)) {
+		const ab = binary(kids, '/');
+		if (ab) return [{ t: 'frac', num: lay(ab[0], true), den: lay(ab[1], true) }];
+	}
+	if (head === 'HMul.hMul') {
+		const ab = binary(kids, '*');
+		if (ab) {
+			const op = kids.find((k): k is PText => k.kind === 'text' && k.text.trim() === '*');
+			return [
+				...lay(ab[0], false),
+				{ t: 'op', text: '·', lean: op?.text ?? ' * ' },
+				...lay(ab[1], false)
+			];
+		}
+	}
+	if (head === 'Real.sqrt') {
+		const sig = kids.filter((k) => k.kind === 'node' || k.text.trim() !== '');
+		if (
+			sig.length === 2 &&
+			sig[0].kind === 'text' &&
+			sig[0].text.trim() === '√' &&
+			sig[1].kind === 'node'
+		)
+			return [{ t: 'sqrt', arg: lay(sig[1], true) }];
+	}
+	if (head === 'Finset.sum' || head === 'Finset.prod') {
+		const big = bigOp(kids);
+		if (big) return [big];
+	}
+	return plain(kids);
+}
+
+/** `∑ k ∈ s, f k`: everything between the sign and the first comma at this level goes under the sign. */
+function bigOp(kids: Kid[]): M | null {
+	const first = kids[0];
+	if (!first || first.kind !== 'text') return null;
+	const m = /^\s*([∑∏])\s*/u.exec(first.text);
+	if (!m) return null;
+	const rest: Kid[] = [{ ...first, text: first.text.slice(m[0].length) }, ...kids.slice(1)];
+	const under: Kid[] = [];
+	const body: Kid[] = [];
+	let found = false;
+	for (const k of rest) {
+		if (found) {
+			body.push(k);
+			continue;
+		}
+		if (k.kind === 'text') {
+			const i = k.text.indexOf(',');
+			if (i >= 0) {
+				found = true;
+				if (i > 0) under.push({ ...k, text: k.text.slice(0, i) });
+				const after = k.text.slice(i + 1).replace(/^\s+/, '');
+				if (after) body.push({ ...k, text: after });
+				continue;
+			}
+		}
+		under.push(k);
+	}
+	if (!found) return null;
+	return {
+		t: 'under',
+		sign: m[1],
+		under: plain(under.filter((k) => k.kind === 'node' || k.text.length)),
+		body: plain(body)
+	};
+}
+
+/** The Lean text of a laid-out list, for checks: what the layout keeps of Lean's characters. */
+export function leanOf(ms: M[]): string {
+	return ms
+		.map((m) => {
+			switch (m.t) {
+				case 'text':
+					return m.text;
+				case 'op':
+					return m.lean;
+				case 'node':
+					return leanOf(m.kids);
+				case 'sup':
+					return `${leanOf(m.base)} ^ ${leanOf(m.exp)}`;
+				case 'frac':
+					return `${leanOf(m.num)} / ${leanOf(m.den)}`;
+				case 'sqrt':
+					return `√${leanOf(m.arg)}`;
+				case 'under':
+					return `${m.sign} ${leanOf(m.under)}, ${leanOf(m.body)}`;
+			}
+		})
+		.join('');
+}
+
+/**
+ * Every printed text of the file the extractor tagged (goal targets,
+ * hypothesis types and values), with its pieces. A text printed in several
+ * places is kept only if every place gave it the same pieces (heads, kinds
+ * and types); the variable ids are kept only if those agree too, otherwise a
+ * variable piece is known by its name alone.
+ */
+export function termIndex(data: {
+	goals: Record<string, { type: string; targetTerms?: Term[]; targetTermsText?: string }>;
+	hyps: Record<
+		string,
+		{
+			type: string;
+			value?: string;
+			typeTerms?: Term[];
+			valueTerms?: Term[];
+			typeTermsText?: string;
+			valueTermsText?: string;
+		}
+	>;
+}): Map<string, Term[]> {
+	const seen = new Map<string, { terms: Term[]; shape: string; refs: string; ok: boolean }>();
+	const shapeOf = (ts: Term[]) =>
+		JSON.stringify(ts.map((t) => [t.s, t.e, t.k, t.k === 'fvar' ? '' : t.ref, t.head, t.type]));
+	const refsOf = (ts: Term[]) => JSON.stringify(ts.map((t) => (t.k === 'fvar' ? t.ref : '')));
+	const add = (text: string | undefined, terms: Term[] | undefined, other: string | undefined) => {
+		if (!text || !terms?.length || other !== undefined) return;
+		const shape = shapeOf(terms);
+		const refs = refsOf(terms);
+		const e = seen.get(text);
+		if (!e) seen.set(text, { terms, shape, refs, ok: true });
+		else if (e.shape !== shape) e.ok = false;
+		else if (e.refs !== refs)
+			e.terms = e.terms.map((t) => (t.k === 'fvar' ? { ...t, ref: undefined } : t));
+	};
+	for (const g of Object.values(data.goals)) add(g.type, g.targetTerms, g.targetTermsText);
+	for (const h of Object.values(data.hyps)) {
+		add(h.type, h.typeTerms, h.typeTermsText);
+		add(h.value, h.valueTerms, h.valueTermsText);
+	}
+	const out = new Map<string, Term[]>();
+	for (const [text, e] of seen) if (e.ok) out.set(text, e.terms);
+	return out;
+}
+
+/**
+ * `name : type` as one formula, the type's pieces and diff spans moved along,
+ * and the name itself a variable piece (the local's id when known).
+ */
+export function named(
+	name: string,
+	f: { text: string; spans?: Span[]; terms?: Term[] },
+	fvarId?: string
+): { text: string; spans?: Span[]; terms?: Term[] } {
+	const k = Array.from(name).length + 3;
+	return {
+		text: `${name} : ${f.text}`,
+		spans: f.spans?.map((sp) => ({ ...sp, s: sp.s + k, e: sp.e + k })),
+		terms: f.terms
+			? [
+					{ s: 0, e: k - 3, k: 'fvar', ref: fvarId },
+					...f.terms.map((t) => ({ ...t, s: t.s + k, e: t.e + k }))
+				]
+			: undefined
+	};
+}

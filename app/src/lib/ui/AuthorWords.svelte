@@ -1,0 +1,158 @@
+<!--
+	The authors' own words — a docstring, a module doc, a comment — shown as
+	theirs: upright, in secondary ink, behind a thin rule, with a small label
+	saying where they come from. Read as Markdown (headings, paragraphs, lists,
+	emphasis, code); anything else stays the literal text the author wrote. A
+	code span that is exactly a known constant's name opens its name card.
+-->
+<script lang="ts">
+	import { parseMarkdown, resolveName, type Inline } from '#lib/derive/markdown.js';
+	import NameCard from './NameCard.svelte';
+	import Name from './Name.svelte';
+	import { getNames } from './context';
+
+	interface Props {
+		text: string;
+		/** Where the words come from, e.g. "from the source". */
+		label?: string;
+		/** Inside a card: no label, no name cards, tighter type. */
+		compact?: boolean;
+		/** A heading over a run of rows. */
+		heading?: boolean;
+		/** Namespaces to resolve names in, when they differ from the page's. */
+		namespaces?: string[];
+	}
+
+	let { text, label, compact = false, heading = false, namespaces }: Props = $props();
+
+	const names = getNames();
+	const blocks = $derived(parseMarkdown(text));
+
+	function constant(code: string): string | null {
+		if (compact || !names) return null;
+		const known = names.current;
+		return resolveName(code, (n) => n in known, namespaces ?? names.namespaces);
+	}
+</script>
+
+{#snippet inl(
+	xs: Inline[]
+)}{#each xs as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}{@const full = constant(
+				x.s
+			)}{#if full}<NameCard {full}>
+					<code class="name"><Name name={x.s} /></code>
+				</NameCard>{:else}<code>{x.s}</code>{/if}{:else if x.t === 'em'}<em>
+				{@render inl(x.kids)}
+			</em>{:else}<strong>{@render inl(x.kids)}</strong>{/if}{/each}{/snippet}
+
+<div class={['words', compact && 'compact', heading && 'heading']}>
+	{#if label && !compact}<div class="label">{label}</div>{/if}
+	{#each blocks as b, i (i)}
+		{#if b.t === 'h'}
+			<div class="h h{Math.min(b.level, 3)}" role="heading" aria-level={Math.min(b.level + 2, 6)}>
+				{@render inl(b.kids)}
+			</div>
+		{:else if b.t === 'p'}
+			<p>{@render inl(b.kids)}</p>
+		{:else if b.t === 'ul'}
+			<ul>
+				{#each b.items as it, j (j)}<li>{@render inl(it)}</li>{/each}
+			</ul>
+		{:else if b.t === 'ol'}
+			<ol start={b.start}>
+				{#each b.items as it, j (j)}<li>{@render inl(it)}</li>{/each}
+			</ol>
+		{:else if b.t === 'pre'}
+			<pre><code>{b.s}</code></pre>
+		{:else}
+			<hr />
+		{/if}
+	{/each}
+</div>
+
+<style>
+	.words {
+		display: flow-root;
+		padding: 0.05rem 0 0.1rem 0.8rem;
+		border-left: 1.5px solid var(--hairline-strong);
+		font-family: var(--serif);
+		font-style: normal;
+		font-size: 0.98rem;
+		line-height: 1.5;
+		color: var(--ink-2);
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.compact {
+		padding-left: 0.6rem;
+		font-size: 0.92rem;
+		line-height: 1.42;
+	}
+	.label {
+		margin-bottom: 0.15rem;
+		font-family: var(--sans);
+		font-size: 0.7rem;
+		letter-spacing: 0.04em;
+		color: var(--ink-3);
+	}
+	p,
+	ul,
+	ol,
+	pre,
+	.h {
+		margin: 0 0 0.45em;
+	}
+	:is(p, ul, ol, pre, .h):last-child {
+		margin-bottom: 0;
+	}
+	ul,
+	ol {
+		padding-left: 1.3em;
+	}
+	.h {
+		font-weight: 600;
+		color: var(--ink);
+	}
+	.h1 {
+		font-size: 1.25em;
+	}
+	.h2 {
+		font-size: 1.08em;
+	}
+	.heading {
+		color: var(--ink);
+	}
+	em {
+		/* the author's emphasis, kept: the words around it are upright */
+		font-style: italic;
+	}
+	strong {
+		font-weight: 600;
+		color: var(--ink);
+	}
+	code {
+		font-family: var(--mono);
+		font-size: 0.84em;
+		padding: 0 0.2em;
+		border-radius: 3px;
+		background: #f1eee6;
+		color: var(--ink);
+	}
+	code.name {
+		box-shadow: inset 0 -1px 0 var(--hairline-strong);
+	}
+	pre {
+		overflow-x: auto;
+		white-space: pre;
+	}
+	pre code {
+		display: block;
+		padding: 0.4em 0.6em;
+	}
+	hr {
+		border: 0;
+		border-top: 1px solid var(--hairline);
+		margin: 0.5em 0;
+		width: 3rem;
+	}
+</style>

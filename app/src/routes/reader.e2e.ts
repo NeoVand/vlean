@@ -5,19 +5,39 @@ const PROOFS = [
 	['Euclid', 'Nat.vlean_exists_infinite_primes'],
 	['TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel'],
 	['AIGenerated', 'induction_sumkexp3eqsumksq'],
-	['Bertrand', 'Bertrand.real_main_inequality'],
-	['Vitali', 'Vitali.exists_disjoint_covering_ae']
+	['bertrand', 'Bertrand.real_main_inequality'],
+	['vitali', 'Vitali.exists_disjoint_covering_ae']
 ] as const;
 
-test('welcome lists the development files', async ({ page }) => {
+test('the shelf holds 16 books, smallest first, and Read opens one', async ({ page }) => {
+	const requests: string[] = [];
+	page.on('request', (r) => requests.push(new URL(r.url()).pathname));
 	await page.goto('/');
 	await expect(page.locator('h1')).toHaveText('vlean');
-	await expect(page.locator('.card').first()).toBeVisible();
+	const books = page.locator('.book');
+	await expect(books).toHaveCount(16);
+	const steps = await page
+		.locator('.book .count')
+		.evaluateAll((els) => els.map((e) => Number((e.textContent ?? '').replace(/\D/g, ''))));
+	expect(steps).toEqual([...steps].sort((a, b) => a - b));
+	// the welcome page does not download the proofs
+	expect(requests.filter((p) => p.startsWith('/data/'))).toEqual([]);
+
+	await books.nth(3).focus();
+	const card = page.locator('.book-card');
+	await expect(card).toBeVisible();
+	await card.getByRole('link', { name: 'Read' }).click();
+	await expect(page).toHaveURL(/\/read\/[a-z0-9-]+$/);
+	await expect(page.locator('main h1')).toBeVisible();
 });
 
 for (const [file, decl] of PROOFS) {
 	test(`${file}: ${decl} reads`, async ({ page, request }) => {
-		const data = await request.get(`/data/${file}.json`);
+		const data = await request.get(
+			file === 'Euclid' || file === 'TacticHeavy' || file === 'AIGenerated'
+				? `/data/${file}.json`
+				: `/data/gallery/${file}.json`
+		);
 		test.skip(!data.ok(), `${file}.json is not in static/data`);
 
 		const errors: string[] = [];
@@ -97,4 +117,56 @@ test('a URL with #L… opens on that row', async ({ page }) => {
 	await expect(sel).toHaveCount(1);
 	await expect(sel).toContainText('hns');
 	await expect(sel).toBeInViewport();
+});
+
+test('Typeset: the Bertrand inequality has a fraction and a radical, and copies as Lean', async ({
+	page
+}) => {
+	const lean = 'x * (2 * x) ^ √(2 * x) * 4 ^ (2 * x / 3) ≤ 4 ^ x';
+	await page.goto('/read/bertrand/Bertrand.real_main_inequality');
+	await expect(page.locator('[role=treeitem]').first()).toBeVisible();
+	await page.getByRole('button', { name: 'Typeset', exact: true }).click();
+	const board = page.getByRole('complementary', { name: 'Board' });
+	const math = board.locator(`math[data-lean="${lean}"]`);
+	await expect(math).toBeVisible();
+	await expect(math.locator('mfrac')).toHaveCount(1);
+	await expect(math.locator('msqrt')).toHaveCount(1);
+
+	const copied = await math.evaluate((m) => {
+		const range = document.createRange();
+		range.selectNodeContents(m.closest('section') ?? m);
+		const sel = window.getSelection()!;
+		sel.removeAllRanges();
+		sel.addRange(range);
+		const dt = new DataTransfer();
+		document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true }));
+		return dt.getData('text/plain');
+	});
+	expect(copied).toContain(lean);
+	expect(copied).not.toContain('·');
+});
+
+test("pointing at '' in Schröder–Bernstein opens the Set.image card", async ({ page }) => {
+	await page.goto('/read/schroeder-bernstein/Function.Embedding.schroeder_bernstein_of_rel');
+	await page.getByRole('button', { name: 'Unfold all', exact: true }).click();
+	const formula = page.locator('.pieces').filter({ hasText: "''" }).first();
+	await formula.scrollIntoViewIfNeeded();
+	const at = await formula.evaluate((root) => {
+		const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+			const i = n.data.indexOf("''");
+			if (i < 0) continue;
+			const r = document.createRange();
+			r.setStart(n, i);
+			r.setEnd(n, i + 2);
+			const b = r.getBoundingClientRect();
+			return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+		}
+		return null;
+	});
+	expect(at).not.toBeNull();
+	await page.mouse.move(at!.x, at!.y);
+	const card = page.getByRole('tooltip');
+	await expect(card).toContainText('Set.image');
+	await expect(card).toContainText('definition');
 });

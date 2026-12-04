@@ -18,6 +18,8 @@
 		[['Enter'], 'fold or unfold the selected block'],
 		[['l'], 'show or hide the Lean source'],
 		[['t'], 'show or hide the threads'],
+		[['m'], 'typeset formulas, or show them as Lean prints them'],
+		[['←', '→'], 'in a focused formula: move among its pieces'],
 		[['/', 'Ctrl K'], 'find a fact, a step, a name'],
 		[['?'], 'show or hide these keys'],
 		[['Esc'], 'close, let go of the fact, or clear the selection']

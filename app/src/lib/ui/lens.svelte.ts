@@ -7,11 +7,19 @@ const KEY = 'vlean.lens';
 interface Saved {
 	threads: boolean;
 	lean: boolean;
+	/** Formulas laid out as mathematics (MathML) rather than as Lean prints them. */
+	typeset: boolean;
+	/** Statements as Lean states them, rather than as their shape. */
+	asLean: boolean;
 }
+
+const NAMES: (keyof Saved)[] = ['threads', 'lean', 'typeset', 'asLean'];
 
 class Lens {
 	threads = $state(false);
 	lean = $state(false);
+	typeset = $state(false);
+	asLean = $state(false);
 	/** Whether the saved state has been read (after the first render, so hydration matches). */
 	loaded = false;
 
@@ -20,8 +28,7 @@ class Lens {
 		this.loaded = true;
 		try {
 			const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
-			this.threads = !!s.threads;
-			this.lean = !!s.lean;
+			for (const k of NAMES) this[k] = !!s[k];
 		} catch {
 			// a damaged entry is the same as none
 		}
@@ -30,7 +37,7 @@ class Lens {
 	save() {
 		if (typeof localStorage === 'undefined') return;
 		try {
-			localStorage.setItem(KEY, JSON.stringify({ threads: this.threads, lean: this.lean }));
+			localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(NAMES.map((k) => [k, this[k]]))));
 		} catch {
 			// storage may be unavailable (private windows); the lens still works for this page
 		}

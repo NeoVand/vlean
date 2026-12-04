@@ -46,20 +46,23 @@ for g in list(G.values()) + [{"hypOverrides": t.get("ctxOverrides", [])} for t i
         ov["userName only" if "userName" in o else "full"] += 1
 print(f"hyps: {len(H)}; stored overrides: {dict(ov) or 'none'}")
 
-# 4. An assigned goal is not worked on again outside the assigning step's subtree.
+# 4. An assigned goal is not worked on again outside the assigning step's subtree, unless the
+#    assigning step is an attempt Lean backtracked out of (`discarded`: a failed `first` branch).
 def ancestors(s):
     out = set()
     while s["parentTacticId"] is not None:
         out.add(s["parentTacticId"]); s = byid[s["parentTacticId"]]
     return out
 anc = {s["id"]: ancestors(s) for s in steps}
-viol = 0
+viol = 0; ndisc = sum(1 for x in steps if x.get("discarded"))
 for x in steps:
+    if x.get("discarded"): continue
     for m in x["assigned"]:
         for s in steps:
             if s["id"] > x["id"] and x["id"] not in anc[s["id"]] and any(base(k) == m for k in s["goalsBefore"]):
                 viol += 1
-print(f"assigned goals reappearing later outside the assigning step's subtree: {viol}"); problems += viol
+print(f"assigned goals reappearing later outside the assigning step's subtree: {viol} "
+      f"(discarded attempts skipped: {ndisc} steps)"); problems += viol
 
 # 5. usedFVars of each tactic anatomy are hypotheses of the assigned goal's context.
 exc = defaultdict(int); total = 0
@@ -89,15 +92,33 @@ for s in steps:
             if x["kind"] == "hyp" and x["ref"] not in ctx: badref += 1
 print(f"anatomy arguments with a bad newGoal/hyp reference: {badref}"); problems += badref
 
-# 7. replaces: old fvar in some before-goal context, new fvar in some after-goal context.
+# 7. replaces: old fvar in some before-goal context; new fvar in some after-goal context, or
+#    (links read off the step's term: a `cases … with` branch) in a goal of the step's subtree;
+#    the old fvar is gone from that goal.
+sub = defaultdict(set)                     # step id -> goal keys of its strict descendants
+for s in sorted(steps, key=lambda s: -s["id"]):
+    p = s["parentTacticId"]
+    if p is not None: sub[p] |= sub[s["id"]] | set(s["goalsBefore"]) | set(s["goalsAfter"])
 rp = defaultdict(int); rbad = 0
 for s in steps:
     bctx = {f for k in s["goalsBefore"] for f in G[k]["hyps"]}
     actx = {f for k in s["goalsAfter"] for f in G[k]["hyps"]}
     for r in s["replaces"]:
         rp[(r["basis"], r["heuristic"])] += 1
-        if r["oldFVar"] not in bctx or r["newFVar"] not in actx: rbad += 1
+        if r["oldFVar"] not in bctx: rbad += 1; continue
+        if r["newFVar"] in actx: continue
+        homes = [k for k in sub[s["id"]] if r["newFVar"] in G[k]["hyps"]]
+        if not homes or any(r["oldFVar"] in G[k]["hyps"] for k in homes): rbad += 1
 print(f"replaces links by basis: {dict(rp) or 'none'}; inconsistent: {rbad}"); problems += rbad
+
+# 7b. Direct uses: directFVars are hypotheses of the step's goals; namedFVars among them.
+dbad = nd = nn = 0
+for s in steps:
+    ctx = {f for k in s["goalsBefore"] for f in G[k]["hyps"]}
+    nd += len(s["directFVars"]); nn += len(s["namedFVars"])
+    dbad += sum(1 for f in s["directFVars"] if f not in ctx)
+    dbad += sum(1 for f in s["namedFVars"] if f not in s["directFVars"])
+print(f"direct uses: {nd}, named {nn}, silent {nd - nn}; bad: {dbad}"); problems += dbad
 
 # 8. Reader-level flags.
 items = sum(s["isSeqItem"] for s in steps); cont = sum(s["isContainer"] for s in steps)
@@ -115,6 +136,7 @@ def check_terms(terms, text, ctx):
         if t["k"] == "fvar" and t["ref"] not in ctx: tref += 1
         if t["k"] == "const" and t["ref"] not in C: tconst += 1
         if t["k"] == "sub" and "head" in t and t["head"] not in C: tconst += 1
+        if "impl" in t and t["impl"] not in C: tconst += 1
 for g in G.values():
     ctx = set(g["hyps"])
     check_terms(g.get("targetTerms"), g.get("targetTermsText", g["type"]), ctx)
@@ -149,5 +171,21 @@ for c in d.get("comments", []):
     if not (raw.startswith(o) and raw.endswith(e) and raw[len(o):len(raw) - len(e)] == c["text"]): cbad += 1
 print(f"constants without kind: {nokind}; comments: {len(d.get('comments', []))}, not matching the source: {cbad}")
 problems += nokind + cbad
+
+# 11. Tower profiles (`--tower`): row i counts the constants at layer i, one column per area;
+#     the rows sum to `total`, there are `layers` rows, the root alone is in the last one, and
+#     each column sums to that area's count.
+pbad = npro = 0
+for dec in d["declarations"]:
+    for t in (dec.get("tower") or {}).values():
+        p = t.get("profile")
+        if p is None: continue
+        npro += 1
+        rows = p["rows"]; cols = [sum(r[i] for r in rows) for i in range(len(p["areas"]))]
+        if sum(map(sum, rows)) != t["total"] or len(rows) != t["layers"]: pbad += 1
+        elif rows and sum(rows[-1]) != 1: pbad += 1
+        elif cols != [n for _, n in t["areas"]] or p["areas"] != [a for a, _ in t["areas"]]: pbad += 1
+if npro: print(f"tower profiles: {npro}, inconsistent: {pbad}")
+problems += pbad
 
 sys.exit(1 if problems else 0)

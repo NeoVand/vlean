@@ -89,7 +89,10 @@ refer to it by id. One table entry or array element per line.
                                     rendered differently (in practice: its case tag changed)
   hyps:         { fvarId: Hyp }
   constants:    { name: { type, binders: [[name, binderInfo, type]], kind, doc?, module? } }
-                -- heads of anatomies, and every constant named in a typed span
+                -- every constant an anatomy uses (its `constants`, not only its heads), every
+                -- constant named in a typed span, and every `impl`
+                -- doc: a `module` file's exported view of its imports carries no docstrings,
+                --   so they are read from the full import (as for kinds)
                 -- kind: theorem / definition / axiom / opaque / quot / inductive / structure /
                 --   class / constructor / recursor / projection / instance
                 -- module absent: declared in this file
@@ -115,7 +118,7 @@ Hyp  = { userName (as the infoview shows it, ✝ for inaccessible or shadowed), 
          type, value? (let only), isProp, isInstImplicit, isImplementationDetail, isAuxDecl,
          typeTerms?: [ Term ], valueTerms?: [ Term ], typeTermsText?, valueTermsText? }
 
-Term = { s, e, k, ref?, head?, type? }   -- one tagged piece of a printed formula, outer first;
+Term = { s, e, k, ref?, head?, type?, impl? }  -- one tagged piece of a printed formula, outer first;
          [s, e) codepoint offsets into the printed text. k:
          fvar   a hypothesis or variable of the context: ref = its id in `hyps`
          bound  a variable bound inside the formula (∀, ∃, fun, ∑ ...): ref = its name
@@ -126,6 +129,11 @@ Term = { s, e, k, ref?, head?, type? }   -- one tagged piece of a printed formul
          sub    compound subterm: head = its head constant, if any (`∣` is Dvd.dvd)
          type = the subterm's type, printed, for bound/lit/mvar/sub nested at most
          --type-depth deep
+         impl = for a sub with head HDiv.hDiv, HSub.hSub or HMod.hMod at type ℕ or ℤ: the
+         function that computes it, found by unfolding instances (`HDiv.hDiv` → `Div.div` →
+         …) until the head is no longer a projection. In v4.36: ℕ `/` Nat.div, `-` Nat.sub,
+         `%` Nat.mod; ℤ `/` Int.ediv, `-` Int.sub, `%` Int.emod. ℤ division is Euclidean
+         (`Int.ediv`): `⌊x / y⌋` for y > 0, `⌈x / y⌉` for y < 0, so `-7 / 2 = -4`; x / 0 = 0
 
 Skeleton -- the logical shape of a proposition, read off the connectives Lean prints; leaves
          -- are printed text; no definition is unfolded
@@ -139,10 +147,21 @@ Skeleton -- the logical shape of a proposition, read off the connectives Lean pr
 
 Tower (`--tower`) = { all: T, statement: T }   -- statement: theorems' proofs not followed
   T = { total, theorems, definitions, other, axioms: [name], layers,
-        areas: [[area, count]] }   -- everything reachable through types and values, the
-        declaration itself included (as in tools/Tower.lean); layers = longest dependency
-        chain counted in constants; area = first two module components (Mathlib.Topology),
-        Init/Std/Lean = "Lean core", declarations of this file = "this file"
+        areas: [[area, count]], profile: { areas: [area], rows: [[count]] } }
+        -- everything reachable through types and values (statement: theorems' values not
+        followed), the declaration itself included (as in tools/Tower.lean); area = first two
+        module components (Mathlib.Topology), Init/Std/Lean = "Lean core", declarations of
+        this file = "this file"
+        Layer, exactly: depth(c) = 1 + max depth of the constants c refers to (in its type,
+        and in its value as above), 0 for a reference the environment does not have; so a
+        constant that refers to nothing has depth 1. depth(c) is the number of constants on
+        the longest dependency chain from c down, c included (tools/Tower.lean computes the
+        same). layers = depth(declaration). The layer of c is depth(c) - 1: the number of
+        constants on the longest chain strictly below c.
+        profile.rows[i][j] = how many reachable constants sit at layer i in area
+        profile.areas[j] (areas in the order of `areas`). There are `layers` rows, they sum
+        to `total`, the declaration alone fills the last row, and column j sums to the count
+        of area j (tools/check_links.py checks all four)
 
 TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in pre-order
   id, parentId, parentTacticId, depth, range, original, kind, elaborator
@@ -152,6 +171,28 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
   produced[]      goalsAfter ids not in goalsBefore
   anatomy[]       one anatomy index per assigned goal
   replaces[]      [ { newFVar, oldFVar, basis, heuristic } ]   see below
+  discarded?      true: an attempt Lean backtracked out of (a failed `first` alternative,
+                  a `try` that failed, …). The info tree keeps such attempts, but their work
+                  was undone: the outermost tactic node's final metavariable context has lost
+                  a goal this step assigned (unassigned again) or produced (not even declared;
+                  declarations are only ever removed by restoring a saved state). Descendants
+                  inherit it. Not detected: an alternative whose assignment was undone and
+                  then redone by the next alternative (still assigned at the end)
+  directFVars[]   context fvars the step's own term mentions, nested tactic blocks left out:
+                  the assigned term instantiated in the step's mctxAfter with the goals of
+                  nested blocks left unassigned. A nested block = the first original tactic
+                  node, strictly below the step, whose syntax is a tactic sequence, a `by`
+                  term, or the bare `by` token (`have h : T := by tac` runs `tac` through a
+                  synthetic `case` under it); a step that is itself such a node keeps the
+                  chain of block wrappers directly below it (`by` → `tacticSeq` →
+                  `tacticSeq1Indented`). For `exact f (by simp [h])`, `h` is not a direct use
+                  of the `exact`; for `rw [← hns]`, `hns` is
+  namedFVars[]    those of directFVars whose user name is written as an identifier (or the
+                  prefix of a dotted one: `hns.symm`) in the step's own syntax, outside nested
+                  blocks (for the bare `by` token: the syntax of the block it opens). The
+                  others are silent uses: instance arguments, `simp`'s, `omega`'s, `grind`'s
+                  and `assumption`'s picks, `this` left implicit. Approximate in one
+                  direction: an identifier that names a different, shadowing binder counts
   diff?           index into `diffs`, for nodes whose goal list changed
   isSeqItem       original node whose parent tactic node is tacticSeq1Indented/Bracketed
   isContainer     has a seq item among its descendants
@@ -178,10 +219,30 @@ Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfte
   derived[]      { newFVar, fromFVars[] }: a new hypothesis introduced through a delayed
                  assignment whose value is built from these fvars (read from the term)
 
-replaces.basis   proofTerm   new hypothesis's value built from the vanished one (`derived`)
+replaces.basis   proofTerm   new hypothesis's value built from the vanished one (`derived`,
+                             or found by the walk below)
                  fvarAlias   Lean recorded an FVarAliasInfo
+                 eliminator  case-split copy: `cases n` / `induction n` / `rcases` revert the
+                             hypotheses that depend on `n` and re-introduce them in every
+                             branch; the new one is the old one with `n` instantiated
+                 field       the new hypothesis is a constructor field of the old one, which
+                             was the major premise of a recursor or `casesOn` (`rcases h with
+                             ⟨x, hx⟩`, `obtain h | h := h`)
+                 binding     the new hypothesis was bound to exactly the old one (revert, then
+                             intro)
                  sameName    vanished and new hypothesis share a name (heuristic: true); this
                              is exactly what the infoview's own diff (`diffHypothesesBundle`) does
+                 Every basis but sameName is read from Lean's term (heuristic: false). The walk:
+                 the step's own term (it stops at goals that descendant steps fill), with
+                 arguments applied to lambdas symbolically; at a delayed assignment
+                 `?d a₁ … aₖ` (how intro records new hypotheses) each new fvar of ?d is linked
+                 to the context fvars aᵢ came from, if they are gone from the goal it lives
+                 in. An argument past an eliminator's arity (any constant whose type ends in
+                 one of its own binders, the motive, applied) goes to the trailing binders of
+                 each minor premise, after the fields: by parametricity in the motive that is
+                 the only place it can go. Links whose fvars appear in no goal shown are
+                 dropped. A sameName link that some step confirms exactly takes that basis.
+                 The infoview's own diff (`diffHypothesesBundle`) works by name only
 
 Diff = { before: [GoalDiff], after: [GoalDiff] }   -- the infoview's own goal diff
 GoalDiff = { mvarId, inserted?, removed?, type, spans: [{s, e, tag}],
@@ -195,6 +256,12 @@ TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffic
   ctx[], ctxOverrides?    local context (fvar ids into `hyps`)
   anatomy                 index; `?_` and `by` holes in the source stay holes
 ```
+
+Index (`tools/gallery.py`, `app/static/data/gallery/index.json`): one entry per gallery
+proof, with `title` from the sources: the title of Mathlib's `docs/100.yaml` (Freek
+Wiedijk's 100 theorems) if one of the entry's declarations is listed there, with its number as
+`hundred` (titleSource "100"); else the first `#` heading of the file's module doc
+(titleSource "moduleDoc"); else the first declaration's name (titleSource "name").
 
 Ids: `mvarId` and `fvarId` are Lean's internal unique names (`_uniq.N`). They are
 deterministic for a given file and toolchain (two runs give byte-identical JSON), not stable

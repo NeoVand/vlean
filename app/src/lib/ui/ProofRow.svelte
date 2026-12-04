@@ -8,14 +8,15 @@
 	import type { Snippet } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import type { Choice, FactLine, Row } from '#lib/derive/index.js';
+	import type { Choice, FactLine, Row, RowWords } from '#lib/derive/index.js';
 	import { WORDS } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
+	import AuthorWords from './AuthorWords.svelte';
 	import Formula from './Formula.svelte';
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
 	import NameCard from './NameCard.svelte';
-	import { getReader } from './context';
+	import { getReader, setRowFocus } from './context';
 	import { indentOf } from './format';
 
 	interface Props {
@@ -35,6 +36,8 @@
 		onSide?: (row: Row) => void;
 		/** The rows of this row's open side proofs. */
 		side?: Snippet;
+		/** The author's comments placed on this row. */
+		words?: RowWords[];
 	}
 
 	let {
@@ -49,11 +52,17 @@
 		onSelect,
 		onLean,
 		onSide,
-		side
+		side,
+		words = []
 	}: Props = $props();
 
 	const box = getReader();
 	const reader = $derived(box.current);
+	setRowFocus({
+		get selected() {
+			return selected;
+		}
+	});
 	const depth = $derived(row.depth - base);
 
 	/** The fact a name on this row refers to. */
@@ -197,6 +206,11 @@
 	</span>
 
 	<div class="body">
+		{#each words as w, i (i)}
+			<div class={['words', w.heading && 'heading']}>
+				<AuthorWords text={w.text} label={WORDS.fromSource} heading={w.heading} />
+			</div>
+		{/each}
 		<div class="line">
 			{#if (row.role === 'header' && row.caseTag) || row.arm}
 				<span class="case">{row.arm ?? row.caseTag}</span>
@@ -440,6 +454,16 @@
 		font-family: var(--serif);
 		font-size: 1.0625rem;
 		line-height: 1.6rem;
+	}
+	.words {
+		margin: 0.15rem 0 0.35rem;
+		max-width: 40rem;
+		font-size: 0.95rem;
+		line-height: 1.45;
+	}
+	.words.heading {
+		margin-top: 0.6rem;
+		font-size: 1.02rem;
 	}
 	/* The row's line flows like a sentence: Lean's text wraps where it must. */
 	.line > :global(*) {

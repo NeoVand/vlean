@@ -12,6 +12,7 @@ import type {
 	LeanFile,
 	Range,
 	TacticStep,
+	Term,
 	TermStep
 } from './schema';
 
@@ -23,6 +24,13 @@ export interface Local {
 	value?: string;
 	isProp: boolean;
 	isInst: boolean;
+	/** The pieces of `type`, when they index this very text. */
+	terms?: Term[];
+}
+
+/** The pieces of a goal's target, when they index its printed text. */
+export function goalTerms(g: Goal): Term[] | undefined {
+	return g.targetTermsText === undefined ? g.targetTerms : undefined;
 }
 
 const encoder = new TextEncoder();
@@ -112,7 +120,8 @@ export class FileIndex {
 				type: h.type,
 				value: h.value,
 				isProp: h.isProp,
-				isInst: h.isInstImplicit
+				isInst: h.isInstImplicit,
+				terms: h.typeTermsText === undefined ? h.typeTerms : undefined
 			});
 		}
 		return out;
