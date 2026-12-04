@@ -4298,6 +4298,17 @@ partial def bindersIn (fm : FileMap) (sb eb : Nat) : InfoTree → Array FVarId
       | _ => #[]
     cs.foldl (init := own) fun acc c => acc ++ bindersIn fm sb eb c
 
+/-- The command contexts nested in a command's tree (a command another expands to, such as
+the `theorem b` of `theorem A.b` inside `namespace A`), with their ranges. -/
+partial def innerCmdCtxs (fm : FileMap) : InfoTree → Array (Range × CommandContextInfo)
+  | .context (.commandCtx cci) t@(.node i _) =>
+    (match stxRange? fm i.stx with | some r => #[(r, cci)] | none => #[]) ++ innerCmdCtxs fm t
+  | .context _ t => innerCmdCtxs fm t
+  | .node i cs => match i with
+    | .ofTermInfo _ | .ofTacticInfo _ => #[]   -- inside an elaboration: no commands below
+    | _ => cs.foldl (init := #[]) fun acc c => acc ++ innerCmdCtxs fm c
+  | .hole _ => #[]
+
 /-- Statement and proof of an `example` command, if the tree is one. -/
 def exampleOf (fm : FileMap) (t : InfoTree) :
     IO (Option (Range × String × Array TermSpan × Option Json × Array Name × Array Name × Bool × Bool)) := do
@@ -4578,6 +4589,13 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let cmdCtxs : Array (Option Range × CommandContextInfo × Syntax) := trees.filterMap fun
     | .context (.commandCtx cci) (.node i _) => some (stxRange? fm i.stx, cci, i.stx)
     | _ => none
+  -- round 10: `theorem Nat.Prime.factorization' …` is elaborated as `namespace Nat.Prime`,
+  -- `theorem factorization' …`, `end`: its statement's context is that inner command's (the
+  -- namespace `Nat.Prime` current), not the outer one's
+  let innerCtxs : Array (Range × CommandContextInfo) := trees.foldl (init := #[]) fun acc t =>
+    match t with
+    | .context (.commandCtx _) (.node _ cs) => cs.foldl (init := acc) fun acc c => acc ++ innerCmdCtxs fm c
+    | _ => acc
   let allLocal ← finalEnv.getLocalConstantInfos
   -- universe names the source writes (round 9b), for `universes`
   let writtenLevels := (#[header] ++ s.commands).foldl (init := #[]) fun acc c => acc ++ levelIdents c
@@ -4594,7 +4612,13 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     let cmd? := cmdCtxs.find? fun (cr, _) => match cr with
       | some cr => cr.sb ≤ r.sb && r.eb ≤ cr.eb
       | none => false
-    let cci := cmd?.map (·.2.1)
+    let inner? := innerCtxs.foldl (init := none) fun best (cr, cci) =>
+      if cr.sb ≤ r.sb && r.eb ≤ cr.eb then
+        match best with
+        | some (br, _) => if cr.sb ≥ br.sb && cr.eb ≤ br.eb then some (cr, cci) else best
+        | none => some (cr, cci)
+      else best
+    let cci := (inner?.map (·.2)) <|> cmd?.map (·.2.1)
     -- the declaration's own scope: its command's context (namespace, open declarations,
     -- options, and the notation in force there: local and scoped notation applies exactly as in
     -- the command's goals), over the final environment (every constant of the file)
