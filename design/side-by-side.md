@@ -232,6 +232,30 @@ at most n it would divide both n! and n! + 1"). Marked as ours, never
 mixed with what Lean says, and absent from files nobody has written notes
 for. To be shown to the owner on one proof before any more are written.
 
+### How the teaching is made (decided 2026-12-04, while the first version was built)
+
+- **A chapter of the tutorial is one Lean file** (`spike/Learn/`). Its prose
+  is in its module docs, its examples are real declarations, and Lean
+  checks all of it; `spike/tools/learn.py` writes nothing for a file with
+  an error. The page draws it with the reader's own blocks and columns.
+  The lines before the first module doc (header, import, namespace) are
+  not part of the chapter's text; the foot of the chapter says it is a
+  Lean file and links to the whole of it.
+- **A module doc is drawn as prose across both columns**, in every file,
+  not as code beside a copy of itself. On a shelf file it is the author's
+  words. In the "Lean only" view it is the comment as written.
+- **To read alone.** At a chapter's end the Lean is open and each reading
+  is folded behind "Show the reading". This is the one place where a press
+  reveals something, and it is the exercise: the reader tries first.
+- **A guide's notes** are a small file per proof
+  (`app/src/lib/reading/guides/<slug>.json`): a line, a title, a few
+  sentences. First on Euclid's theorem only.
+- **Library facts in the tutorial are chosen for how they print.** A fact
+  whose statement Lean prints with `m.succ` or five bracketed conditions
+  is not used in the first chapters when another says the same plainly
+  (`Nat.le_add_right_of_le` and not `Nat.le_succ_of_le`). Chapter 9 is
+  where the bracketed conditions are explained.
+
 ## The welcome page
 
 It must do three things before the first scroll: say what this is in one
