@@ -45,11 +45,26 @@ test('a line picked with the pointer; down from the last line goes to the next r
 	await page.goto(`${AI}#L35.10`);
 	const row = page.locator('[role=treeitem][aria-selected=true]');
 	await row.locator('.chain-toggle').click();
-	// The fonts swap in late (`font-display: swap`) and move the lines. A click between the two
-	// lands elsewhere: seen once in seven full runs, cause not confirmed.
-	await page.evaluate(() => document.fonts.ready);
-	await page.locator('[data-chain-line="3"]').click();
-	await expect(page.locator('[data-chain-line="3"]')).toHaveAttribute('aria-current', 'step');
+	await page.evaluate(() => {
+		const log: string[] = ((window as unknown as { __log: string[] }).__log = []);
+		const d = (e: Event) => {
+			const t = e.target as HTMLElement;
+			const s = getSelection();
+			log.push(`${e.type} ${t.tagName}.${String(t.className).slice(0, 40)} line=${t.closest?.('[data-chain-line]')?.getAttribute('data-chain-line')} collapsed=${s?.isCollapsed} sel="${String(s).slice(0, 30)}" fonts=${document.fonts.status} t=${Math.round(performance.now())}`);
+		};
+		for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) addEventListener(k, d, true);
+		document.fonts.addEventListener('loadingdone', () => log.push('fontsdone ' + Math.round(performance.now())));
+	});
+	const l3 = page.locator('[data-chain-line="3"]');
+	const box1 = await l3.evaluate((e) => JSON.stringify([...e.children].map((c) => c.getBoundingClientRect()).map((r) => [r.x, r.y, r.width, r.height].map(Math.round))));
+	await l3.click();
+	try {
+		await expect(l3).toHaveAttribute('aria-current', 'step', { timeout: 3000 });
+	} catch (e) {
+		const box2 = await l3.evaluate((e) => JSON.stringify([...e.children].map((c) => c.getBoundingClientRect()).map((r) => [r.x, r.y, r.width, r.height].map(Math.round))));
+		console.log('FAIL\n', box1, '\n', box2, '\n', await page.evaluate(() => (window as unknown as { __log: string[] }).__log.join('\n')), await page.evaluate(() => [location.hash, document.querySelector('[role=treeitem][aria-selected=true]')?.getAttribute('data-row'), document.querySelector('.lines')?.className, document.fonts.status]));
+		throw e;
+	}
 	// the address follows the line before the next key
 	await expect(page).not.toHaveURL(/#L35\.10$/);
 	await page.keyboard.press('ArrowDown');

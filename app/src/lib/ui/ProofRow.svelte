@@ -129,9 +129,10 @@
 		const sel = window.getSelection();
 		if (sel && !sel.isCollapsed) return;
 		const t = e.target as HTMLElement;
-		// Rows of side proofs sit inside this row; they select themselves.
+		// Rows of side proofs sit inside this row; they select themselves. An open chain
+		// handles its own clicks: a line or a reason selects a state, the rest nothing.
 		if (
-			t.closest('button, [data-fact], .name-card, [data-chain-line]') ||
+			t.closest('button, [data-fact], .name-card, [data-chain]') ||
 			t.closest('[data-row]') !== e.currentTarget
 		)
 			return;

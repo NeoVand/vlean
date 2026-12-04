@@ -15,8 +15,11 @@
 <script lang="ts">
 	import type { SetsPicture, SetArrow, SetRegion, Source } from '#lib/derive/stage/index.js';
 	import { WORDS, type Formula as FormulaT } from '#lib/derive/index.js';
+	import { tick } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import Formula from './Formula.svelte';
 	import { getReader } from './context';
+	import { lens } from './lens.svelte.js';
 
 	interface Props {
 		sets: SetsPicture;
@@ -35,7 +38,9 @@
 	/** The widest a shape gets, and the gap the arrows run through. */
 	const W_MAX = 250;
 	const W_MIN = 112;
-	const H = $derived(compact ? 64 : 112);
+	/** A shape's height: its own, or more when its tallest region's labels need it. */
+	let tallest = $state(0);
+	const H = $derived(Math.max(compact ? 64 : 112, tallest));
 	const LANE = 22;
 	/** Under a shape: its type, chips and hollow dots. */
 	const FOOT = 24;
@@ -80,10 +85,64 @@
 	}
 
 	const cps = (s: string) => Array.from(s);
-	const cut = (s: string) => {
+	/** The shortening rule: the first and last `keep` characters around an ellipsis. */
+	const cut = (s: string, keep = 8) => {
 		const c = cps(s);
-		return c.length > LONG ? `${c.slice(0, 8).join('')}…${c.slice(-8).join('')}` : s;
+		return c.length > 2 * keep + 2 ? `${c.slice(0, keep).join('')}…${c.slice(-keep).join('')}` : s;
 	};
+	/**
+	 * Labels measured too wide for their region, as drawn (the typeset face is
+	 * wider than the plain): shortened by the rule, keeping fewer characters
+	 * each time, the full text on pointing.
+	 */
+	const keepOf = new SvelteMap<string, number>();
+	const MIN_KEEP = 2;
+
+	/**
+	 * Measures what is drawn: a label that runs past its region is shortened;
+	 * a shape grows to its tallest region's labels. Again when the picture,
+	 * its width or the face changes, and once the fonts are in.
+	 */
+	function fit(node: HTMLElement) {
+		void sets;
+		void W;
+		void lens.typeset;
+		let live = true;
+		const run = () => {
+			if (!live) return;
+			let tall = 0;
+			for (const reg of node.querySelectorAll<HTMLElement>('.region')) {
+				const box = reg.getBoundingClientRect();
+				const cs = getComputedStyle(reg);
+				const right = box.right - parseFloat(cs.paddingRight);
+				for (const nm of reg.querySelectorAll<HTMLElement>('[data-fit]')) {
+					if (nm.getBoundingClientRect().right <= right + 0.5) continue;
+					const k = nm.dataset.fit!;
+					const text = nm.dataset.text ?? '';
+					const now = keepOf.get(k) ?? Math.ceil(cps(text).length / 2);
+					const next = Math.min(now - 1, Math.floor((cps(text).length - 3) / 2));
+					if (next >= MIN_KEEP) keepOf.set(k, next);
+				}
+				if (reg.classList.contains('half') || reg.classList.contains('whole')) {
+					const names = reg.querySelector<HTMLElement>('.names');
+					// the labels, the padding, and a row for the dots under them
+					if (names) tall = Math.max(tall, names.offsetHeight + 12 + 30);
+				}
+			}
+			if (tall !== tallest) tallest = tall;
+		};
+		void tick().then(run);
+		void document.fonts?.ready.then(() => tick()).then(run);
+		return () => {
+			live = false;
+		};
+	}
+	$effect(() => {
+		// a new picture or face starts from the full labels
+		void sets;
+		void lens.typeset;
+		keepOf.clear();
+	});
 
 	function factLit(id: string | null): boolean {
 		if (!id) return false;
@@ -259,9 +318,15 @@
 		(!!a.surjective && factLit(a.surjective.fvarId));
 </script>
 
-{#snippet label(f: FormulaT)}
-	{#if cps(f.text).length > LONG}<span class="cut" data-lean-root data-lean={f.text} title={f.text}>
-			{cut(f.text)}
+{#snippet label(f: FormulaT, fitKey?: string)}
+	{@const keep = fitKey ? keepOf.get(fitKey) : undefined}
+	{#if keep !== undefined || cps(f.text).length > LONG}<span
+			class="cut"
+			data-lean-root
+			data-lean={f.text}
+			title={f.text}
+		>
+			{cut(f.text, keep)}
 		</span>{:else}<Formula {f} />{/if}
 {/snippet}
 
@@ -291,8 +356,15 @@
 		onkeydown={(e) => choose(r.sources, e)}
 	>
 		<span class={['names', !cls.startsWith('half') && 'inline']}>
-			{#each r.labels.slice(0, 3) as l, i (i)}<span class="name">
-					{#if i}<span class="eq">=</span>{/if}{@render label(l.formula)}
+			{#each r.labels.slice(0, 3) as l, i (i)}<span
+					class="name"
+					data-fit="{cls}/{r.labels[0]?.text}/{i}"
+					data-text={l.formula.text}
+				>
+					{#if i}<span class="eq">=</span>{/if}{@render label(
+						l.formula,
+						`${cls}/${r.labels[0]?.text}/${i}`
+					)}
 				</span>{/each}
 			{#if r.labels.length > 3}<span class="name"><span class="eq">= …</span></span>{/if}
 		</span>
@@ -300,7 +372,7 @@
 {/snippet}
 
 <div class="sets" bind:clientWidth={room}>
-	<div class="picture" style:width="{width}px" style:height="{height}px">
+	<div class="picture" style:width="{width}px" style:height="{height}px" {@attach fit}>
 		<svg class="strokes" {width} {height} aria-hidden="true">
 			<defs>
 				<marker

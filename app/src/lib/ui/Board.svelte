@@ -132,10 +132,10 @@
 			<!-- a state inside the row: the rule it follows (or precedes), as the author wrote it -->
 			<span class="label">{board.at.state.side === 'after' ? WORDS.after : WORDS.before}</span>
 			<span class="phrase">
+				{#if board.at.place}{@const p = board.at.place}<span class="word">
+						{WORDS.ruleAt(board.at.state.side, p.k, p.of, p.source, p.hyp)},
+					</span>{/if}
 				<code class="code">{board.at.text}</code>
-				{#if board.row}<span class="word">{WORDS.inRow}</span>{#if board.row.role === 'step'}<Mark
-							move={board.row.move}
-						/>{/if}{/if}
 			</span>
 		{:else if board.row}
 			<span class="label">{WORDS.after}</span>
