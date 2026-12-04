@@ -1,0 +1,20 @@
+{
+	"about": "One sentence of ours for each proof on the shelf: what the theorem says, for a reader who has not met it. Written for vlean and checked against the Lean statement of the entry's main theorem. They are ours, not Lean's and not the authors'.",
+	"says": {
+		"infinitely-many-primes": "There are infinitely many prime numbers: at or above any number you choose, there is a prime.",
+		"cantor": "No function from a set to the collection of its subsets reaches every subset. A set always has more subsets than it has elements.",
+		"sqrt-two-irrational": "The square root of 2 cannot be written as a fraction of two whole numbers.",
+		"gauss-sum": "The numbers 0, 1, 2 and so on up to n − 1 add up to n(n − 1)/2.",
+		"two-squares": "A prime number that does not leave the remainder 3 when divided by 4 is a sum of two squares.",
+		"wilson": "If p is a prime number, then (p − 1)! + 1 is divisible by p.",
+		"schroeder-bernstein": "If each of two sets can be mapped one-to-one into the other, then the two sets can be matched up exactly, element for element.",
+		"fermat-little": "If p is a prime number and a is not divisible by p, then a raised to the power p − 1 leaves the remainder 1 when divided by p.",
+		"four-squares": "Every natural number is a sum of four squares.",
+		"birthday": "Among 23 people it is more likely than not that two share a birthday, and among 22 it is not.",
+		"konigsberg": "No walk through Königsberg crosses each of its seven bridges exactly once.",
+		"bertrand": "For every natural number n other than 0, there is a prime number p with n < p ≤ 2n.",
+		"imo-1988-q6": "If a and b are positive whole numbers and ab + 1 divides a² + b², then the quotient is a perfect square.",
+		"vitali": "From a family of balls that covers a set finely, one can choose balls that do not overlap and still cover almost all of the set.",
+		"sensitivity": "Take more than half of the corners of an n-dimensional cube. Then one of them has at least √n neighbouring corners that were also taken."
+	}
+}
