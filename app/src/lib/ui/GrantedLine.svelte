@@ -87,7 +87,9 @@
 	in:arrive={l.added}
 >
 	<FactHandle thread={reader.threads.byFVar.get(l.fvarId) ?? null}>
-		<Formula f={also.length ? namedMany(all, type) : named(l.name, type, l.fvarId)} />
+		<Formula
+			f={also.length ? namedMany(all, type) : l.inst ? type : named(l.name, type, l.fvarId)}
+		/>
 	</FactHandle>
 	{#if lit && !l.used && l.named}<span class="name-only-words">{WORDS.namedHere}</span>{/if}
 </li>

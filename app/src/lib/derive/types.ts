@@ -69,6 +69,8 @@ export interface FactLine {
 	type: Formula;
 	value?: string;
 	isProp: boolean;
+	/** An instance argument that is a proposition: a condition, shown without its made-up name. */
+	inst?: boolean;
 	/** Name of the hypothesis this one replaces (changes), when the data links them and the name is kept. */
 	replaces?: string;
 	/**
@@ -113,6 +115,8 @@ export interface FactChip {
 	notInTerm?: boolean;
 	/** A lemma reached from this one by field notation (`.symm`), with its own card. */
 	suffix?: { text: string; full: string };
+	/** A rewrite with a definition's own equations: which ones it used (Lean's `X.eq_N`). */
+	equations?: string[];
 }
 
 /** A step the author wrote; the header of a branch block; the header of a side proof. */
@@ -149,6 +153,8 @@ export interface Row {
 	opens?: boolean;
 	/** Hint terms given to automation, or rewrite rules, as written. */
 	hints: string[];
+	/** A rewrite's rules, one per hint when Lean's per-rule nodes match them: the constant each names. */
+	hintRules?: (FactChip | null)[];
 	/** A rewrite opened into a derivation: one chain per thing it changed (`design/chain.md`). */
 	chains?: Chain[];
 	/** How many rules the rewrite applied, from the per-rule nodes. */

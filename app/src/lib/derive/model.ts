@@ -23,7 +23,7 @@ export function indexOf(data: LeanFile): FileIndex {
 }
 
 /** Where the declaration's own text starts: after its docstring. */
-function declStart(f: FileIndex, decl: Declaration): { byte: number; line: number } {
+export function declStart(f: FileIndex, decl: Declaration): { byte: number; line: number } {
 	const text = f.text(decl.range);
 	let i = 0;
 	if (text.startsWith('/-')) {
@@ -149,12 +149,14 @@ function givenOf(locals: ReturnType<FileIndex['locals']>): GivenRow {
 		name: l.name,
 		type: { text: l.type },
 		value: l.value,
-		isProp: l.isProp
+		isProp: l.isProp,
+		...(l.isInst ? { inst: true } : {})
 	});
+	// an instance argument that is a proposition (`[Fact (Nat.Prime p)]`) is a condition
 	return {
 		objects: locals.filter((l) => !l.isProp && !l.isInst).map(line),
-		facts: locals.filter((l) => l.isProp && !l.isInst).map(line),
-		instances: locals.filter((l) => l.isInst).length,
+		facts: locals.filter((l) => l.isProp).map(line),
+		instances: locals.filter((l) => l.isInst && !l.isProp).length,
 		lean: '',
 		range: null
 	};

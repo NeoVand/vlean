@@ -1,13 +1,22 @@
 /**
  * Reference pictures (design/polish.md, "Tests that pin it"): a few components
- * cut out, and four whole pages, in both themes, so that an unintended change
+ * cut out, and whole pages (four proofs' and five that are not proofs), in both themes, so that an unintended change
  * to how anything looks shows. After an intended change:
  * `npm run test:e2e -- pictures --update-snapshots`.
  */
 import { expect, test } from '@playwright/test';
-import { PAGES, prepare, visit } from '../../audit/pages.ts';
+import { PAGES, prepare, visit, type AuditPage } from '../../audit/pages.ts';
 
-const page = (name: string) => PAGES.find((p) => p.name === name)!;
+const MIL = '/read/mil-discrete-inductive-types-solutions';
+/** Pages of Lean that is not a proof (design/not-a-proof.md): pictured here, not in the audit's list. */
+const NOT_PROOFS: AuditPage[] = [
+	{ name: 'reverse', url: `${MIL}/MyListSpace3.reverse`, pick: null },
+	{ name: 'bintree', url: `${MIL}/BinTree`, pick: null },
+	{ name: 'halve', url: '/read/Kinds/Kinds.halve', pick: null },
+	{ name: 'pospoint', url: '/read/Kinds/Kinds.PosPoint', pick: null },
+	{ name: 'instance', url: '/read/sensitivity/Sensitivity.Q.instUniqueOfNatNat', pick: null }
+];
+const page = (name: string) => [...PAGES, ...NOT_PROOFS].find((p) => p.name === name)!;
 
 /** Components: the page, the state, the element. */
 const CUTS = [
@@ -18,7 +27,7 @@ const CUTS = [
 	{ name: 'row', at: 'euclid', sel: '[role=treeitem][aria-selected=true]' },
 	{ name: 'header', at: 'euclid', sel: 'header.site' }
 ];
-const WHOLE = ['welcome', 'file', 'euclid', 'gauss'];
+const WHOLE = ['welcome', 'file', 'euclid', 'gauss', ...NOT_PROOFS.map((p) => p.name)];
 
 for (const theme of ['light', 'dark'] as const) {
 	test.describe(theme, () => {

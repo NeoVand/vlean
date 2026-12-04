@@ -150,6 +150,19 @@ const RELATIONS = new Set([
 ]);
 
 /** The per-rule nodes under a rewriting step, in order. */
+/** A rewrite's chips with the equations of a definition each rule used (`rule.equations`). */
+export function withEquations(f: FileIndex, s: TacticStep, chips: FactChip[]): FactChip[] {
+	const rules = ruleNodes(f, s);
+	return chips.map((c) => {
+		const eqs = rules.flatMap((n) =>
+			((n.namedConstants as string[] | undefined) ?? [])[0] === c.full
+				? ((n.rule as { equations?: string[] } | undefined)?.equations ?? [])
+				: []
+		);
+		return eqs.length ? { ...c, equations: [...new Set(eqs)] } : c;
+	});
+}
+
 export function ruleNodes(f: FileIndex, s: TacticStep): TacticStep[] {
 	const out: TacticStep[] = [];
 	const walk = (p: TacticStep) => {
@@ -237,6 +250,8 @@ function reasonOf(f: FileIndex, node: TacticStep, namespaces: string[]): ChainRe
 	if (consts.length) {
 		const full = consts[0];
 		r.lemma = { full, name: shorten(full, namespaces) };
+		const eqs = (node.rule as { equations?: string[] } | undefined)?.equations;
+		if (eqs?.length) r.lemma.equations = eqs;
 	} else {
 		// a hypothesis used as a rule: the first proposition the rule names
 		const id = fvars.find((v) => f.hyp(v)?.isProp);

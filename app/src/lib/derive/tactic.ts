@@ -3,7 +3,7 @@
  * is its nearest sequence-item ancestor through `parentTacticId`.
  */
 import { calcPhrase, linkOf, linkRow, linkSteps, relationFormula, under } from './calc';
-import { nestedChain, rewriteChains, ruleNodes } from './chain';
+import { nestedChain, rewriteChains, ruleNodes, withEquations } from './chain';
 import { tacticEffect, ownText, type Effect } from './effect';
 import { fedTo } from './fed';
 import {
@@ -13,6 +13,7 @@ import {
 	firstToken,
 	inWrittenOrder,
 	recordedFacts,
+	shorten,
 	statesType,
 	stepNames,
 	writtenFields,
@@ -571,10 +572,20 @@ function classify(
 	// field notation: from the term steps, and from the names written (`Finset.mem_Icc.mpr`)
 	const written = [...fields, ...writtenFields(own.match(NAME_TOKENS) ?? [], namedConsts)];
 	const chips = () =>
-		inWrittenOrder(
-			recordedFacts(namedConsts, new Set(eff.constants), eff.head, f.data.constants, cx.namespaces),
-			own,
-			written
+		withEquations(
+			f,
+			s,
+			inWrittenOrder(
+				recordedFacts(
+					namedConsts,
+					new Set(eff.constants),
+					eff.head,
+					f.data.constants,
+					cx.namespaces
+				),
+				own,
+				written
+			)
 		);
 	const setUsing = () => {
 		if (hasChildren) return;
@@ -656,6 +667,19 @@ function classify(
 			row.chains = chains;
 			row.rewrites = ruleNodes(f, s).length;
 		}
+		// each rule written, with the constant Lean's node for it names (and the equations it used)
+		const rules = ruleNodes(f, s);
+		if (rules.length === row.hints.length && rules.length)
+			row.hintRules = rules.map((n) => {
+				const full = ((n.namedConstants as string[] | undefined) ?? [])[0];
+				if (!full) return null;
+				const eqs = (n.rule as { equations?: string[] } | undefined)?.equations;
+				return {
+					full,
+					name: shorten(full, cx.namespaces),
+					...(eqs?.length ? { equations: eqs } : {})
+				};
+			});
 		return;
 	}
 

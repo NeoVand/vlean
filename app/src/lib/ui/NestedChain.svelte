@@ -30,7 +30,9 @@
 
 {#snippet name(r: ChainReason)}
 	{#if r.lemma}
-		<NameCard full={r.lemma.full}><code class="rule" data-box="chip">{r.text}</code></NameCard>
+		<NameCard full={r.lemma.full} equations={r.lemma.equations}>
+			<code class="rule" data-box="chip">{r.text}</code>
+		</NameCard>
 	{:else if r.fact}
 		{@const fact = r.fact}
 		<FactHandle thread={reader.threads.byFVar.get(fact.fvarId) ?? null}>

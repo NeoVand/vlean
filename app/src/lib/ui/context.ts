@@ -4,7 +4,7 @@
  * next declaration replaces the reader inside it.
  */
 import { createContext } from 'svelte';
-import type { ConstantInfo, Hyp, Term } from '#lib/derive/index.js';
+import type { CasesTable, ConstantInfo, Forms, Hyp, Term } from '#lib/derive/index.js';
 import type { DeclExercise } from '#lib/data/book.js';
 import type { Reader } from './reader.svelte';
 
@@ -40,7 +40,16 @@ export interface NamesBox {
 	readonly namespaces?: string[];
 	/** A name declared in this file: its kind, its first line, and its page. */
 	here?(full: string): { kind: string; line: number; href: string } | null;
+	/** A definition or type of this file: its table of cases or its forms, for its card. */
+	view?(full: string): DefnCard | null;
 }
+
+/** What a card shows of a definition or a type of this file, small. */
+export type DefnCard =
+	| { k: 'cases'; table: CasesTable; name: string }
+	| { k: 'forms'; forms: Forms; name: string }
+	/** Left with `sorry`: an exercise of a book's text, or unfinished elsewhere. */
+	| { k: 'sorry'; exercise: boolean };
 
 const [getNamesBox, setNames] = createContext<NamesBox>();
 

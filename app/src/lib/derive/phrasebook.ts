@@ -99,6 +99,7 @@ export const WORDS = {
 	instances: (n: number) => (n === 1 ? '1\u00a0instance' : `${n}\u00a0instances`),
 	steps: (n: number) => (n === 1 ? '1\u00a0step' : `${n}\u00a0steps`),
 	more: (n: number) => `show ${n}\u00a0more`,
+	fewer: 'show fewer',
 	// threads
 	threads: 'Threads',
 	lean: 'Lean',
@@ -145,14 +146,30 @@ export const WORDS = {
 	mentionMark: 'named, not in the proof Lean built',
 	deadMark: 'not in the proof Lean built',
 	// the file from far away: results as threads, definitions as the file's cast
-	notUsedInFile: 'Not used in this file',
+	notUsedInFile: 'not used in this file',
+	/** At a row's right on a file's page: how many later declarations mention it, of any kind. */
+	usedBelow: (n: number) => (n === 0 ? 'not used in this file' : `used by ${n}\u00a0below`),
+	/** How that number splits, said when pointing at it. */
+	usedBelowSplit: (about: number, proof: number) =>
+		[about ? `${about} in its statement` : '', proof ? `${proof} only in its proof` : '']
+			.filter(Boolean)
+			.join(', '),
+	/** A result's: used in a later proof Lean built, or named in its text only. */
+	usedBelowSplitResult: (inTerm: number, nameOnly: number) =>
+		[
+			inTerm ? `${inTerm} in its proof` : '',
+			nameOnly ? `${nameOnly} named in its proof, not in the proof Lean built` : ''
+		]
+			.filter(Boolean)
+			.join(', '),
+	/** Under a file's title, when every declaration of it shares one namespace. */
+	namespace: 'namespace',
 	statedAtLine: 'stated at line',
 	usedIn: 'used in',
 	silentIn: (n: number) => (n === 1 ? 'silent use in' : 'silent uses in'),
 	namedNotInTermIn: 'named, not in the proof Lean built, in',
 	usesOf: 'Uses of',
-	castHead: 'Defined here',
-	castNote: 'with the number of later declarations that mention each',
+
 	castAbout: 'in the statement of',
 	castProofOnly: 'only in the proof of',
 	notMentioned: 'no later declaration mentions it',
@@ -204,6 +221,121 @@ export const WORDS = {
 	or: 'or',
 	iff: 'if and only if',
 	not: 'not',
+	// Lean that is not a proof (design/not-a-proof.md): a definition has a thing to build and
+	// things given; its page never says proof, show, claim or step
+	defn: {
+		/** The header's words for each kind, and the Lean word beside them. */
+		heads: {
+			cases: 'Definition',
+			expression: 'Definition',
+			type: 'A type and its forms',
+			record: 'A record',
+			class: 'A structure a type can have',
+			instance: 'Gives a type a structure',
+			notation: 'Notation',
+			/** A type whose values are proofs (its sort is Prop). */
+			rules: 'A statement and its rules',
+			example: 'Example',
+			theorem: 'Theorem',
+			part: 'Part of a type'
+		} as Record<string, string>,
+		given: 'given',
+		toBuild: 'to build',
+		/** When the data gives no place to cut what it is given from what it builds. */
+		itsType: 'its type',
+		/** The section on why the calls of a recursive function end. */
+		whyEnd: 'why the calls end',
+		/** The rows of a definition's steps, for a screen reader. */
+		stepsLabel: 'Steps',
+		/** A table of cases: what each column and arrow is, for a screen reader. */
+		casesLabel: (name: string) => `${name}, case by case`,
+		formColumn: (n: number, of: number) =>
+			of === 1 ? 'when the argument is' : `argument\u00a0${n} is`,
+		resultColumn: 'the result',
+		mapsTo: 'gives',
+		/** Under a call of the function inside its own table. */
+		callAt: 'at',
+		partOf: 'which is part of',
+		callSelf: 'the function calls itself here, at a smaller place',
+		callOther: 'calls a function defined with this one',
+		newThings: 'new here',
+		/** A pattern's card: "a :: as is the form List.cons: head a, tail as". */
+		isTheForm: 'is the form',
+		/** Why the calls of a recursive function end. */
+		structural: 'Calls are on smaller parts.',
+		wellFounded: 'The calls end because each one is smaller in',
+		/** After the dot a call of itself carries in its table: what the dot is. */
+		selfSmaller: 'the definition used inside itself, each time on a smaller part of the argument',
+		selfMeasure: 'the definition used inside itself. Lean was told why this ends:',
+		checkedBy: 'which Lean checks by',
+		together: 'defined together with',
+		asWritten: 'as written',
+		/** A definition by one expression: the data has its value only as written. */
+		valueAsWritten: 'its value, as written',
+		// a type and its forms
+		forms: (n: number) => (n === 1 ? '1\u00a0form' : `${n}\u00a0forms`),
+		rules: (n: number) => (n === 1 ? '1\u00a0rule' : `${n}\u00a0rules`),
+		/** A type's indices: what it takes besides what it is given. */
+		takes: 'takes',
+		/** Where a declaration is, for one that is a single line (a notation). */
+		atLine: (n: number) => `line ${n}`,
+		formsLabel: (name: string) => `The forms of ${name}`,
+		ofItself: (name: string) => `a ${name} inside a ${name}`,
+		writtenAs: 'written',
+		/** Under a name a notation stands for: "also written with ≼, from line 35 on". */
+		alsoWrittenWith: 'also written with',
+		fromLineOn: (n: number) => `from line\u00a0${n} on`,
+		condition: 'condition',
+		leanAdds: (n: number) =>
+			n === 1 ? 'Lean adds 1\u00a0thing for this type' : `Lean adds ${n}\u00a0things for this type`,
+		derives: 'Lean also derives',
+		// a record
+		data: 'Data',
+		laws: 'Laws',
+		extends: 'extends',
+		byDefault: 'by default',
+		from: 'from',
+		// giving a type a structure
+		gives: 'Gives',
+		theStructure: 'the structure',
+		fieldsFilled: 'filled in',
+		byDeriving: 'Lean made it from the type’s deriving clause.',
+		byTerm: 'given as one expression',
+		byTactic: 'built by these steps:',
+		law: 'law',
+		lawAsked: 'as the structure asks it',
+		lawInLean: 'proved in the Lean text',
+		// a part of a type
+		formOf: 'a form of',
+		madeFor: 'made by Lean for',
+		/** On the file's page: the sign in the margin, said in words. */
+		sign: {
+			theorem: 'theorem',
+			example: 'example',
+			cases: 'definition by cases',
+			expression: 'definition',
+			type: 'type',
+			record: 'record',
+			class: 'structure',
+			instance: 'instance',
+			notation: 'notation',
+			part: 'part'
+		} as Record<string, string>,
+
+		/** Beside a declaration that is not a proof: where it stands in its file. */
+		inFile: {
+			heading: 'In this file',
+			builtFrom: 'Built from',
+			definedWith: 'Defined with it',
+			structures: 'Its structures',
+			/** A class's page: the types it is given to. */
+			givenTo: 'Given to',
+			facts: 'Facts about it',
+			alsoUsedIn: 'Also used in',
+			unused: 'Nothing later in this file mentions it',
+			derived: 'derived'
+		}
+	},
 	// the shelf
 	standsOn: (n: number) => `stands on ${n.toLocaleString('en')} results`,
 	read: 'Read',
@@ -274,6 +406,8 @@ export const WORDS = {
 	leftAsExercise: 'left as an exercise',
 	solutionFromBook: 'a solution from the book',
 	noSolution: 'the book’s solutions file has none paired with it',
+	/** A declaration that is not a proof, left with `sorry` outside a book's text (no exercise). */
+	unfinished: ['Not finished: the author left', 'sorry', 'here.'] as const,
 	solves: 'solves the exercise',
 	solvesIn: 'from the text file',
 	// Lean's own words: the card on a row's Lean tag (design/lean-words.md)

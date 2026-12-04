@@ -43,6 +43,10 @@ export interface SkeletonBinder {
 	binder?: string;
 	prop: boolean;
 	bound?: string;
+	/** false: Lean's print does not show the name (`[Fact p]`, `∃ (_ : a ∈ s)`); it is never shown. */
+	nameShown?: boolean;
+	/** Round 9b: Lean made the name up (the `inst` of `[Size α]`): the one test of whose name it is. */
+	inaccessible?: boolean;
 }
 
 export interface Comment {
@@ -347,9 +351,14 @@ export function asLeanFile(raw: unknown): LeanFile {
 		termSteps: [],
 		stats: {},
 		...d,
-		// a `notation` is elaborated into a parser declaration: faithful, but not something to read
+		// a `notation` is elaborated into a parser declaration: kept when the data says which
+		// command made it (its page is the Lean text), else not something to read
 		declarations: (d.declarations ?? [])
-			.filter((x) => !NOTATION_TYPES.has(x.type))
+			.filter(
+				(x) =>
+					!NOTATION_TYPES.has(x.type) ||
+					!!(x.info as { syntaxCommand?: string } | undefined)?.syntaxCommand
+			)
 			// in source order: the extractor lists unnamed examples after the named declarations
 			.sort((a, b) => a.range[2] - b.range[2]),
 		// steps of an abandoned attempt are not rows (for now; how to show them is open)

@@ -18,6 +18,12 @@
 		lineAtAddress,
 		stateAddress,
 		weave,
+		signOf,
+		notationText,
+		casesOf,
+		formsOf,
+		inThisFile,
+		foldDecls,
 		type FactLine,
 		type FindEntry,
 		type Row
@@ -30,7 +36,7 @@
 	import type { UseGroup } from '#lib/ui/uses.js';
 	import Find from '#lib/ui/Find.svelte';
 	import ThreadGutter from '#lib/ui/ThreadGutter.svelte';
-	import { setNames, setPieces, setReader } from '#lib/ui/context.js';
+	import { setNames, setPieces, setReader, type DefnCard } from '#lib/ui/context.js';
 	import { lens } from '#lib/ui/lens.svelte.js';
 	import Formula from '#lib/ui/Formula.svelte';
 	import KeysDialog from '#lib/ui/KeysDialog.svelte';
@@ -47,15 +53,35 @@
 	import Strip from '#lib/ui/Strip.svelte';
 	import Tower from '#lib/ui/Tower.svelte';
 	import ExerciseNote from '#lib/ui/ExerciseNote.svelte';
+	import NotProof from '#lib/ui/defn/NotProof.svelte';
+	import InThisFile from '#lib/ui/defn/InThisFile.svelte';
 	import { exerciseOf } from '#lib/data/book.js';
 	import { setExercise } from '#lib/ui/context.js';
-	import { binderText, declLabel, plural, splitName } from '#lib/ui/format.js';
+	import {
+		binderText,
+		declLabel,
+		factText,
+		plural,
+		rowName,
+		sharedPrefix,
+		splitName
+	} from '#lib/ui/format.js';
 	import { Reader, type Item } from '#lib/ui/reader.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const model = $derived(data.model);
+	/** What the declaration is, by the data: a proof's page, or one for Lean that is not a proof. */
+	const sign = $derived(signOf(data.data, data.model.decl));
+	const proofPage = $derived(sign === 'theorem' || sign === 'example');
+	/** A proof with steps: the board, the strip, find, threads and the stage are for it alone. */
+	const proofy = $derived(proofPage && data.model.mode !== 'none');
+	/** Steps a definition has (its `decreasing_by`, tactics), drawn as rows without a board. */
+	const defnRows = $derived(!proofPage && data.model.mode === 'tactic');
+	/** Where a declaration that is not a proof stands in its file: beside it from 1100 px, under it below. */
+	const inFile = $derived(proofPage ? null : inThisFile(data.data, data.model.decl));
+	const twoCols = new MediaQuery('min-width: 1100px');
 	const reader = $derived(new Reader(data.model));
 	setReader({
 		get current() {
@@ -86,14 +112,40 @@
 				])
 		)
 	);
+	/** The constants table, and the file's own declarations it does not list (their cards in "In this file"). */
+	const named = $derived.by(() => {
+		const out = { ...data.data.constants };
+		for (const d of data.data.declarations)
+			if (!out[d.name] && declLabel(d.name) === d.name)
+				out[d.name] = { type: d.type, binders: [], kind: d.kind, doc: d.doc };
+		return out;
+	});
 	setNames({
 		get current() {
-			return data.data.constants;
+			return named;
 		},
 		get namespaces() {
 			return namespacesOf(data.model.decl.name);
 		},
-		here: (full: string) => declaredHere.get(full) ?? null
+		here: (full: string) => declaredHere.get(full) ?? null,
+		view: (full: string): DefnCard | null => {
+			const d = data.data.declarations.find((x) => x.name === full);
+			if (!d) return null;
+			const s = signOf(data.data, d);
+			const last = splitName(full).last;
+			// what Lean did not check is never drawn as done: no table for a definition left with sorry
+			if (d.sorry === true && s !== 'theorem' && s !== 'example')
+				return { k: 'sorry', exercise: exerciseOf(data.book, full, true).exercise };
+			if (s === 'cases') {
+				const table = casesOf(data.data, d);
+				return table ? { k: 'cases', table, name: last } : null;
+			}
+			if (s === 'type' || s === 'record' || s === 'class') {
+				const forms = formsOf(data.data, d);
+				return forms ? { k: 'forms', forms, name: last } : null;
+			}
+			return null;
+		}
 	});
 	const exercise = $derived(exerciseOf(data.book, model.decl.name, model.decl.sorry === true));
 	setExercise({
@@ -102,6 +154,16 @@
 		}
 	});
 	const name = $derived(splitName(model.decl.name));
+	/** A notation is named by its command as written, never by Lean's generated name. */
+	const commandOf = (full: string) => {
+		const d = data.data.declarations.find((x) => x.name === full);
+		return d ? notationText(data.data, d) : null;
+	};
+	const command = $derived(notationText(data.data, model.decl));
+	const prevCmd = $derived(data.prev ? commandOf(data.prev) : null);
+	/** The neighbours are named as the file's rows name them: without the file's shared namespace. */
+	const prefix = $derived(sharedPrefix(foldDecls(data.data.declarations).tops.map((d) => d.name)));
+	const nextCmd = $derived(data.next ? commandOf(data.next) : null);
 	const comments = $derived(commentsOf(model));
 	/** The author's comment before the first step: the plan, at the head of the rows. */
 	const plan = $derived(planOf(model));
@@ -121,7 +183,7 @@
 	 * folded to its one-line head (the board's sheet has the stage too).
 	 */
 	const bandStage = $derived.by(() => {
-		if (!lens.stage || model.mode === 'none') return null;
+		if (!lens.stage || !proofy) return null;
 		// a proof whose stage has nothing at any row shows no band
 		if (stageNeverDraws(reader.model)) return null;
 		const g = reader.goal;
@@ -166,7 +228,7 @@
 	const conclusion = $derived(model.conclusion ?? model.statement);
 
 	/** Threads lens: only offered when the proof has facts to draw. */
-	const hasThreads = $derived(model.mode !== 'none' && reader.threads.list.length > 0);
+	const hasThreads = $derived(proofy && reader.threads.list.length > 0);
 	const threadsOn = $derived(lens.threads && hasThreads);
 	const only = $derived.by(() => {
 		if (roomy.current) return undefined;
@@ -354,7 +416,7 @@
 	}
 
 	function onKey(e: KeyboardEvent) {
-		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && model.mode !== 'none') {
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && proofy) {
 			e.preventDefault();
 			reader.finding = !reader.finding;
 			return;
@@ -400,7 +462,7 @@
 				lens.toggle('stage');
 				break;
 			case '/':
-				if (model.mode === 'none') break;
+				if (!proofy) break;
 				e.preventDefault();
 				reader.finding = true;
 				break;
@@ -461,10 +523,26 @@
 </script>
 
 <svelte:head>
-	<title>{name.last} · vlean</title>
+	<title>{command ?? name.last} · vlean</title>
 </svelte:head>
 
 <svelte:window onscroll={track} onresize={track} onkeydown={onKey} />
+
+{#snippet spine()}
+	<div
+		class="spine"
+		role="tree"
+		aria-label={proofPage ? 'Proof' : WORDS.defn.stepsLabel}
+		bind:clientHeight={spineH}
+	>
+		{#if threadsOn && gutter.strands.length}
+			<ThreadGutter strands={gutter.strands} lanes={gutter.lanes} visible={reader.visible} />
+		{/if}
+		{#each reader.items as item (item.row.id)}
+			{@render rowView(item, 0)}
+		{/each}
+	</div>
+{/snippet}
 
 {#snippet rowView(item: Item, base: number)}
 	{@const row = item.row}
@@ -503,11 +581,13 @@
 <SiteHeader
 	crumbs={[
 		{ label: data.title ?? data.file, href: resolve('/read/[file]', { file: data.file }) },
-		{ label: declLabel(model.decl.name), mono: declLabel(model.decl.name) === model.decl.name }
+		command
+			? { label: command, mono: true }
+			: { label: declLabel(model.decl.name), mono: declLabel(model.decl.name) === model.decl.name }
 	]}
 >
 	{#snippet actions()}
-		{#if model.mode !== 'none'}
+		{#if proofy}
 			<button
 				class="find-button"
 				data-box="control"
@@ -566,16 +646,16 @@
 			>
 				{WORDS.typeset}
 			</button>
-			<button
-				class={['head-button', 'lens', lens.stage && 'on']}
-				data-box="control"
-				data-size={phone.current ? 'small' : undefined}
-				aria-pressed={lens.stage}
-				title="Stage (s)"
-				onclick={() => lens.toggle('stage')}
-			>
-				{WORDS.stage}
-			</button>
+			{#if proofy}<button
+					class={['head-button', 'lens', lens.stage && 'on']}
+					data-box="control"
+					data-size={phone.current ? 'small' : undefined}
+					aria-pressed={lens.stage}
+					title="Stage (s)"
+					onclick={() => lens.toggle('stage')}
+				>
+					{WORDS.stage}
+				</button>{/if}
 			<button
 				class={['head-button', 'lens', lens.lean && 'on']}
 				data-box="control"
@@ -603,14 +683,14 @@
 <div class="sticky" bind:clientHeight={barH}>
 	<div class="layout bar-row">
 		<div class="page-col">
-			<StillToShow
-				statement={conclusion}
-				chain={reader.chain}
-				onJump={jump}
-				now={reader.board.at && !reader.board.closed
-					? reader.board.goals[0]?.target.text
-					: undefined}
-			/>
+			{#if proofPage}<StillToShow
+					statement={conclusion}
+					chain={reader.chain}
+					onJump={jump}
+					now={reader.board.at && !reader.board.closed
+						? reader.board.goals[0]?.target.text
+						: undefined}
+				/>{/if}
 			{#if reader.factThread}
 				<FactBar thread={reader.factThread} onJump={jump} />
 			{/if}
@@ -630,92 +710,117 @@
 	</div>
 </div>
 
+{#snippet unfinished()}
+	{#if model.decl.sorry === true && !exercise.exercise}
+		<p class="unfinished">
+			{WORDS.unfinished[0]} <code>{WORDS.unfinished[1]}</code>
+			{WORDS.unfinished[2]}
+		</p>
+	{/if}
+	<ExerciseNote {exercise} />
+{/snippet}
+
 <div
-	class={['layout', threadsOn && 'threads-on']}
+	class={['layout', threadsOn && 'threads-on', !proofPage && 'defn']}
 	style:--gutter-w={`${gutterW}px`}
 	style:--far-w={far && far.lanes ? `${far.lanes * 2 + 4}px` : '0px'}
 >
 	<main class="page-col">
-		<header class="statement">
-			<p class="kind">{model.decl.kind}</p>
-			<h1 class="decl-name">
-				{#if name.ns}<span class="ns"><Name name={name.ns} /></span>{/if}<span class="last">
-					<Name name={name.last} />
-				</span>
-			</h1>
-			{#if model.decl.doc}
-				<div class="doc">
-					<AuthorWords text={model.decl.doc} label={WORDS.fromSource} />
+		{#if !proofPage}
+			<NotProof
+				data={data.data}
+				decl={model.decl}
+				href={(full) => declaredHere.get(full)?.href ?? null}
+				steps={defnRows ? spine : undefined}
+				note={model.decl.sorry === true || exercise.solves.length ? unfinished : undefined}
+			/>
+			{#if inFile && !twoCols.current}
+				<div class="in-file-under">
+					<InThisFile view={inFile} href={(full) => declaredHere.get(full)?.href ?? null} />
 				</div>
 			{/if}
+		{:else}
+			<header class="statement">
+				<p class="kind">{sign === 'example' ? WORDS.defn.heads.example : model.decl.kind}</p>
+				<h1 class="decl-name">
+					{#if name.ns}<span class="ns"><Name name={name.ns} /></span>{/if}<span class="last">
+						<Name name={name.last} />
+					</span>
+				</h1>
+				{#if model.decl.doc}
+					<div class="doc">
+						<AuthorWords text={model.decl.doc} label={WORDS.fromSource} />
+					</div>
+				{/if}
 
-			{#if model.decl.skeleton}
-				<div class="shape-statement">
-					<Shape statement={model.statement} skeleton={model.decl.skeleton} />
-				</div>
-			{:else}
-				{#if given}
-					<div class="given">
-						{#if given.objects.length}
-							<div class="given-line">
-								<span class="gmark"><Mark move="take" /></span>
-								<span class="gword">{WORDS.takeAny}</span>
-								<span class="gexpr"><Formula f={{ text: binderText(given.objects) }} /></span>
-							</div>
-						{/if}
-						{#if given.facts.length}
-							<div class="given-line">
-								<span class="gmark"><Mark move="suppose" /></span>
-								<span class="gword">{WORDS.suppose}</span>
-								{#if given.facts.length === 1}
-									<span class="gexpr">
-										<Formula f={{ text: `${given.facts[0].name} : ${given.facts[0].type.text}` }} />
-									</span>
-								{/if}
-							</div>
-							{#if given.facts.length > 1}
-								<div class="given-facts">
-									{#each factsShown as l (l.name)}
-										<div><Formula f={{ text: `${l.name} : ${l.type.text}` }} /></div>
-									{/each}
-									{#if given.facts.length > GIVEN_CAP}
-										<button class="more" onclick={() => (givenAll = !givenAll)}>
-											{givenAll ? 'show fewer' : WORDS.more(given.facts.length - GIVEN_CAP)}
-										</button>
-									{/if}
+				{#if model.decl.skeleton}
+					<div class="shape-statement">
+						<Shape statement={model.statement} skeleton={model.decl.skeleton} />
+					</div>
+				{:else}
+					{#if given}
+						<div class="given">
+							{#if given.objects.length}
+								<div class="given-line">
+									<span class="gmark"><Mark move="take" /></span>
+									<span class="gword">{WORDS.takeAny}</span>
+									<span class="gexpr"><Formula f={{ text: binderText(given.objects) }} /></span>
 								</div>
 							{/if}
+							{#if given.facts.length}
+								<div class="given-line">
+									<span class="gmark"><Mark move="suppose" /></span>
+									<span class="gword">{WORDS.suppose}</span>
+									{#if given.facts.length === 1}
+										<span class="gexpr">
+											<Formula f={{ text: factText(given.facts[0]) }} />
+										</span>
+									{/if}
+								</div>
+								{#if given.facts.length > 1}
+									<div class="given-facts">
+										{#each factsShown as l, i (i)}
+											<div><Formula f={{ text: factText(l) }} /></div>
+										{/each}
+										{#if given.facts.length > GIVEN_CAP}
+											<button class="more" onclick={() => (givenAll = !givenAll)}>
+												{givenAll ? 'show fewer' : WORDS.more(given.facts.length - GIVEN_CAP)}
+											</button>
+										{/if}
+									</div>
+								{/if}
+							{/if}
+							{#if given.instances}
+								<div class="given-inst">{WORDS.instances(given.instances)}</div>
+							{/if}
+						</div>
+						<p class="to-show">{WORDS.toShow}</p>
+					{/if}
+					<p class="claim"><Formula f={{ text: conclusion }} /></p>
+					{#if model.conclusion !== null}
+						<button class="as-lean" aria-expanded={asLean} onclick={() => (asLean = !asLean)}>
+							{WORDS.asLeanStates}
+						</button>
+						{#if asLean}
+							<p class="lean-statement"><Formula f={{ text: model.statement }} /></p>
 						{/if}
-						{#if given.instances}
-							<div class="given-inst">{WORDS.instances(given.instances)}</div>
-						{/if}
-					</div>
-					<p class="to-show">{WORDS.toShow}</p>
-				{/if}
-				<p class="claim"><Formula f={{ text: conclusion }} /></p>
-				{#if model.conclusion !== null}
-					<button class="as-lean" aria-expanded={asLean} onclick={() => (asLean = !asLean)}>
-						{WORDS.asLeanStates}
-					</button>
-					{#if asLean}
-						<p class="lean-statement"><Formula f={{ text: model.statement }} /></p>
 					{/if}
 				{/if}
-			{/if}
-			<p class="meta">
-				{#if model.mode === 'none'}
-					no proof steps recorded
-				{:else}
-					<span class="count" title={WORDS.stepDef}>{WORDS.steps(model.steps)}</span>
-					<span class="dot">·</span>
-					{plural(model.sourceLines, 'line')} of Lean, {model.firstLine}–{model.decl.range[3]}
-					<span class="dot">·</span>
-					{model.mode === 'term' ? 'term-mode proof' : 'tactic proof'}
-				{/if}
-			</p>
-			<ExerciseNote {exercise} />
-			<Tower decl={model.decl} />
-		</header>
+				<p class="meta">
+					{#if model.mode === 'none'}
+						no proof steps recorded
+					{:else}
+						<span class="count" title={WORDS.stepDef}>{WORDS.steps(model.steps)}</span>
+						<span class="dot">·</span>
+						{plural(model.sourceLines, 'line')} of Lean, {model.firstLine}–{model.decl.range[3]}
+						<span class="dot">·</span>
+						{model.mode === 'term' ? 'term-mode proof' : 'tactic proof'}
+					{/if}
+				</p>
+				<ExerciseNote {exercise} />
+				<Tower decl={model.decl} />
+			</header>
+		{/if}
 
 		{#if bandStage && bandLook !== 'none'}
 			<!-- a panel when there is a picture to show; folded, or with nothing to draw, one plain line -->
@@ -739,7 +844,9 @@
 			</div>
 		{/if}
 
-		{#if model.mode === 'none'}
+		{#if !proofPage}
+			<!-- drawn by NotProof -->
+		{:else if model.mode === 'none'}
 			<pre class="bare" data-box="formula">{model.source}</pre>
 		{:else}
 			<div class="controls" role="toolbar" aria-label="Folding">
@@ -763,35 +870,43 @@
 					<AuthorWords text={plan} label={WORDS.authorsPlan} comment />
 				</div>
 			{/if}
-			<div class="spine" role="tree" aria-label="Proof" bind:clientHeight={spineH}>
-				{#if threadsOn && gutter.strands.length}
-					<ThreadGutter strands={gutter.strands} lanes={gutter.lanes} visible={reader.visible} />
-				{/if}
-				{#each reader.items as item (item.row.id)}
-					{@render rowView(item, 0)}
-				{/each}
-			</div>
+			{@render spine()}
 		{/if}
 
 		<nav class="neighbours" aria-label="Other declarations in this file">
 			{#if data.prev}
 				<a href={resolve('/read/[file]/[decl]', { file: data.file, decl: data.prev })}>
 					<span class="dir">previous</span><span class="nm">
-						<Name name={splitName(data.prev).last} />
+						{#if prevCmd}<code class="cmd">{prevCmd}</code>{:else}{@const rn = rowName(
+								data.prev,
+								prefix
+							)}{#if rn.ns}<span class="nns"><Name name={rn.ns} /></span>{/if}<Name
+								name={rn.last}
+							/>{/if}
 					</span>
 				</a>
 			{:else}<span></span>{/if}
 			{#if data.next}
 				<a class="next" href={resolve('/read/[file]/[decl]', { file: data.file, decl: data.next })}>
 					<span class="dir">next</span><span class="nm">
-						<Name name={splitName(data.next).last} />
+						{#if nextCmd}<code class="cmd">{nextCmd}</code>{:else}{@const rn = rowName(
+								data.next,
+								prefix
+							)}{#if rn.ns}<span class="nns"><Name name={rn.ns} /></span>{/if}<Name
+								name={rn.last}
+							/>{/if}
 					</span>
 				</a>
 			{/if}
 		</nav>
 	</main>
 
-	{#if model.mode !== 'none'}
+	{#if inFile && twoCols.current}
+		<div class="in-file-col">
+			<InThisFile view={inFile} href={(full) => declaredHere.get(full)?.href ?? null} />
+		</div>
+	{/if}
+	{#if proofy}
 		{#if wide.current}
 			<aside class="board-col" aria-label="Board">
 				<div class="board-box" data-box="panel">
@@ -819,7 +934,7 @@
 	{/if}
 </div>
 
-{#if model.mode !== 'none' && !wide.current}
+{#if proofy && !wide.current}
 	<section class={['sheet', reader.sheet && 'up']} aria-label="Board">
 		<button
 			class="handle"
@@ -874,6 +989,11 @@
 		syntax: '<length>';
 		inherits: false;
 		initial-value: 0px;
+	}
+	/* a notation's command, named as written */
+	.cmd {
+		font-family: var(--mono);
+		font-size: 0.85rem;
 	}
 	.layout {
 		--strip-w: 2.75rem;
@@ -1342,5 +1462,43 @@
 		.visible {
 			display: none;
 		}
+	}
+	/* a page that is not a proof: the declaration, and beside it where it stands in its file */
+	.in-file-col {
+		grid-column: board;
+		min-width: 0;
+		/* its heading on the line of the declaration's kind: one rule, the same top as the header's */
+		padding-top: var(--head-top);
+	}
+	.in-file-under {
+		margin-top: var(--s-48);
+		padding-top: var(--s-24);
+		border-top: var(--line) solid var(--hairline);
+	}
+	.layout.defn {
+		--head-top: 2.5rem;
+	}
+	/* wide, the page's own grid holds it in the board's column; just under, a column is made for it */
+	@media (min-width: 1100px) and (max-width: 1179px) {
+		.layout.defn {
+			grid-template-columns: [page] minmax(0, 44rem) [board] minmax(0, 22rem);
+			column-gap: 2.5rem;
+		}
+	}
+	.unfinished {
+		margin: 0.5rem 0 0;
+		font-family: var(--sans);
+		font-size: 0.9rem;
+		font-style: italic;
+		color: var(--gold-ink);
+	}
+	.unfinished code {
+		font-family: var(--mono);
+		font-size: 0.85rem;
+		font-style: normal;
+	}
+	/* a neighbour's namespace inside the file's: paler, as on the file's rows */
+	.nns {
+		color: var(--ink-3);
 	}
 </style>

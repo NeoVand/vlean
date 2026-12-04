@@ -131,7 +131,7 @@
 		<span class="why">
 			{#if r.rtl}<span class="word">{WORDS.rightToLeft}</span>{/if}
 			{#if r.lemma}
-				<NameCard full={r.lemma.full}>
+				<NameCard full={r.lemma.full} equations={r.lemma.equations}>
 					<code class="rule" data-box="chip"><RuleText text={unrootName(r.text, known)} /></code>
 				</NameCard>
 			{:else if r.fact}

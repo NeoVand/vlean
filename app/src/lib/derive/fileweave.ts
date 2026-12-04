@@ -122,10 +122,14 @@ function laneUp(threads: ResultThread[]): number {
 }
 
 export function fileWeave(data: LeanFile): FileWeave {
-	const { tops, outer } = foldDecls(data.declarations);
+	// a notation's parser declaration has its own page, but no place in the file's weave
+	const decls = data.declarations.filter(
+		(d) => !(d.info as { syntaxCommand?: string } | undefined)?.syntaxCommand
+	);
+	const { tops, outer } = foldDecls(decls);
 	const idx = new Map(tops.map((t, i) => [t.name, i]));
 	const members = new Map<string, Declaration[]>(tops.map((t) => [t.name, []]));
-	for (const d of data.declarations) {
+	for (const d of decls) {
 		const o = outer.get(d.name);
 		if (o) members.get(o)?.push(d);
 	}

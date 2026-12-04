@@ -2,9 +2,12 @@ import { error } from '@sveltejs/kit';
 import { codeSpans, namespacesOf, resolveName, type ConstantInfo } from '#lib/derive/index.js';
 import { describeFile } from '#lib/data/catalog.js';
 import { creditOf } from '#lib/data/credit.js';
-import { isFileId } from '#lib/data/files.js';
 import { loadFile, summarize } from '#lib/data/load.js';
-import type { PageServerLoad } from './$types';
+import { UNLISTED_BENCHMARKS, isFileId } from '#lib/data/files.js';
+import type { EntryGenerator, PageServerLoad } from './$types';
+
+// the welcome page does not link the unlisted benchmarks: they are entries of their own
+export const entries: EntryGenerator = () => UNLISTED_BENCHMARKS.map((file) => ({ file }));
 
 // Summarised when the site is built, so the chapter page does not download the
 // proof file; the prerender crawler finds every file through the welcome page.

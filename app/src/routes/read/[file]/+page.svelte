@@ -15,13 +15,16 @@
 	import Name from '#lib/ui/Name.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import Formula from '#lib/ui/Formula.svelte';
+	import CasesTable from '#lib/ui/defn/CasesTable.svelte';
+	import Forms from '#lib/ui/defn/Forms.svelte';
+	import KindSign from '#lib/ui/defn/KindSign.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 	import ThreadGutter from '#lib/ui/ThreadGutter.svelte';
 	import UseBar from '#lib/ui/UseBar.svelte';
 	import type { UseGroup } from '#lib/ui/uses.js';
 	import { setNames } from '#lib/ui/context.js';
 	import { FileView } from '#lib/ui/fileview.svelte.js';
-	import { declLabel, splitName } from '#lib/ui/format.js';
+	import { declLabel, rowName, sharedPrefix, splitName } from '#lib/ui/format.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -105,6 +108,23 @@
 	});
 
 	const short = (name: string) => splitName(name).last;
+	/** The namespace every named declaration of the file shares, said once under the title. */
+	const prefix = $derived(sharedPrefix(s.decls.map((d) => d.name)));
+	/** What later declarations mention it: a result's uses, a definition's mentions. */
+	function usedBelow(name: string): { n: number; split: string } | null {
+		const r = resultAt.get(name);
+		if (r) {
+			const inTerm = r.uses.filter((u) => u.inTerm).length;
+			return {
+				n: r.uses.length,
+				split: WORDS.usedBelowSplitResult(inTerm, r.uses.length - inTerm)
+			};
+		}
+		const c = castAt.get(name);
+		if (!c) return null;
+		const about = c.mentions.filter((m) => m.about).length;
+		return { n: c.mentions.length, split: WORDS.usedBelowSplit(about, c.mentions.length - about) };
+	}
 	const place = (at: number) => ({ label: short(s.decls[at].name), title: s.decls[at].name });
 
 	const bar = $derived.by((): { name: string; groups: UseGroup[] } | null => {
@@ -267,6 +287,7 @@
 					{#if data.credit?.authors.length}<span>{WORDS.book.byAll(data.credit.authors)}</span>{/if}
 					{#if data.credit?.licence}<span>{WORDS.book.licenceOf(data.credit.licence)}</span>{/if}
 					<span>Lean {s.leanVersion}</span>
+					{#if prefix}<span><code class="namespace">{WORDS.namespace} {prefix}</code></span>{/if}
 					{#if exercises}<span class="exercises">{WORDS.exercises(exercises)}</span>{/if}
 				</span>
 			</p>
@@ -282,38 +303,17 @@
 			</div>
 		{/if}
 
-		{#if w.cast.length}
-			<section class="cast" aria-label={WORDS.castHead}>
-				<p class="cast-head">
-					<span class="cast-title">{WORDS.castHead}</span>
-					<span class="cast-note">{WORDS.castNote}</span>
-				</p>
-				<ul class="chips">
-					{#each w.cast as c (c.name)}
-						<li>
-							<button
-								data-box="chip"
-								class={['chip', view.cast === c.name && 'on']}
-								aria-pressed={view.castSel === c.name}
-								title={c.name}
-								onmouseenter={() => (view.castHover = c.name)}
-								onmouseleave={() => {
-									if (view.castHover === c.name) view.castHover = null;
-								}}
-								onfocus={() => (view.castHover = c.name)}
-								onblur={() => {
-									if (view.castHover === c.name) view.castHover = null;
-								}}
-								onclick={() => view.selectCast(c.name)}
-							>
-								<span class="chip-kind">{c.kind}</span>
-								<Name name={short(c.name)} />
-								<span class="chip-count">{c.mentions.length}</span>
-							</button>
-						</li>
-					{/each}
-				</ul>
-			</section>
+		{#if s.notations.length}
+			<p class="notations">
+				<span class="cast-title">{WORDS.defn.heads.notation}</span>
+				<span class="nt-list">
+					{#each s.notations as nt (nt.name)}<a
+							href={resolve('/read/[file]/[decl]', { file: s.file, decl: nt.name })}
+						>
+							<code data-box="chip">{nt.text}</code>
+						</a>{/each}
+				</span>
+			</p>
 		{/if}
 
 		<div class="density">
@@ -350,9 +350,13 @@
 			<ol class="decls">
 				{#each s.decls as d, i (d.name)}
 					{@const n = splitName(d.name)}
+					{@const rn = rowName(d.name, prefix)}
+					{@const below = usedBelow(d.name)}
+
 					{@const href = declHref(i)}
 					{@const ex = exerciseOf(book, d.name, d.sorry)}
 					{@const r = resultAt.get(d.name)}
+					{@const c = r ? undefined : castAt.get(d.name)}
 					{@const glow = castGlow.get(i)}
 					{@const parts = w.decls[i]?.parts ?? []}
 					{#each d.sections as sec, k (k)}
@@ -367,7 +371,20 @@
 							</li>
 						{/if}
 					{/each}
+					<!-- pointing at or focusing a definition's row lights the later rows that mention it -->
 					<li
+						onmouseenter={c ? () => (view.castHover = c.name) : undefined}
+						onmouseleave={c
+							? () => {
+									if (view.castHover === c.name) view.castHover = null;
+								}
+							: undefined}
+						onfocusin={c ? () => (view.castHover = c.name) : undefined}
+						onfocusout={c
+							? () => {
+									if (view.castHover === c.name) view.castHover = null;
+								}
+							: undefined}
 						class={[
 							'decl',
 							glow,
@@ -379,10 +396,12 @@
 					>
 						<span class="node" aria-hidden="true"></span>
 						<span class="head">
-							<span class="kind">{d.kind}</span>
+							<span class="kind"><KindSign sign={d.sign} />{d.kind}</span>
 							{#if ex.exercise}<span class="exercise">{WORDS.exercise}</span>{/if}
 							<a class="name" {href}>
-								<span class="ns"><Name name={n.ns} /></span><Name name={n.last} />
+								<span class={['ns', prefix && 'inner']}><Name name={rn.ns} /></span><Name
+									name={rn.last}
+								/>
 							</a>
 							{#if view.density === 'outline'}
 								<span class="one-line"><Formula f={{ text: d.statement }} clip /></span>
@@ -399,9 +418,20 @@
 									onmouseleave={() => {
 										if (view.hoverFact === r.name) view.hoverFact = null;
 									}}
+									title={below?.split || undefined}
 								>
-									{WORDS.usedIn}
-									{r.uses.length}
+									{WORDS.usedBelow(r.uses.length)}
+								</button>
+							{:else if c && below?.n}
+								<button
+									data-box="control"
+									data-size="small"
+									class={['uses', view.castSel === c.name && 'on']}
+									aria-pressed={view.castSel === c.name}
+									title={below.split || undefined}
+									onclick={() => view.selectCast(c.name)}
+								>
+									{WORDS.usedBelow(below.n)}
 								</button>
 							{/if}
 							<span class="line">line {d.firstLine}</span>
@@ -414,8 +444,25 @@
 									namespaces={namespacesOf(d.name)}
 								/>
 							{/if}
-							<div class="stmt"><Shape statement={d.statement} skeleton={d.skeleton} /></div>
-							{#if d.mode !== 'none'}
+							{#if d.sign === 'theorem' || d.sign === 'example'}
+								<div class="stmt"><Shape statement={d.statement} skeleton={d.skeleton} /></div>
+							{:else}
+								<!-- not a statement: its type, as Lean prints it, without the words of one -->
+								<div class="stmt type"><Formula f={{ text: d.statement }} /></div>
+							{/if}
+							{#if d.cases}
+								<div class="view"><CasesTable table={d.cases} name={n.last} small /></div>
+							{:else if d.forms}
+								<div class="view">
+									<Forms
+										forms={d.forms}
+										name={n.last}
+										small
+										href={(full) => resolve('/read/[file]/[decl]', { file: s.file, decl: full })}
+									/>
+								</div>
+							{/if}
+							{#if d.mode !== 'none' && (d.sign === 'theorem' || d.sign === 'example')}
 								<a class="proof" {href}>
 									{WORDS.bodyOf(d.kind)}, <span title={WORDS.stepDef}>{WORDS.steps(d.steps)}</span>
 								</a>
@@ -427,7 +474,9 @@
 						{#if view.density === 'full' && parts.length}
 							<details class="parts">
 								<summary>
-									{WORDS.parts(partGroups(parts).map(([k, ps]) => [k, ps.length]))}
+									{d.adds
+										? WORDS.defn.leanAdds(d.adds)
+										: WORDS.parts(partGroups(parts).map(([k, ps]) => [k, ps.length]))}
 								</summary>
 								<ul>
 									{#each partGroups(parts) as [kind, ps] (kind)}
@@ -591,17 +640,7 @@
 		max-width: 40rem;
 	}
 
-	/* the file's cast: definitions, structures, instances */
-	.cast {
-		margin: 0 0 1.5rem;
-	}
-	.cast-head {
-		margin: 0 0 0.5rem;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		column-gap: 0.6rem;
-	}
+	/* a label before a list of chips (the file's notations) */
 	.cast-title {
 		font-family: var(--sans);
 		font-size: 0.72rem;
@@ -609,51 +648,6 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-3);
-	}
-	.cast-note {
-		font-family: var(--serif);
-		font-style: italic;
-		font-size: 0.9rem;
-		color: var(--ink-3);
-	}
-	.chips {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem;
-	}
-	/* a chip (app.css, data-box): the name, its kind before it and its count after */
-	.chip {
-		border-color: var(--hairline);
-		background: var(--cast-bg);
-		color: var(--ink);
-		cursor: pointer;
-	}
-	.chip > * + * {
-		margin-left: var(--s-6);
-	}
-	.chip:hover,
-	.chip.on {
-		border-color: var(--gold-line);
-		background: var(--gold-bg);
-	}
-	.chip[aria-pressed='true'] {
-		box-shadow: inset 0 0 0 1px var(--gold-line);
-	}
-	.chip-kind {
-		font-family: var(--sans);
-		font-size: 0.65rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--ink-3);
-	}
-	.chip-count {
-		font-family: var(--sans);
-		font-size: 0.75rem;
-		color: var(--ink-2);
-		font-variant-numeric: tabular-nums;
 	}
 
 	.density {
@@ -737,7 +731,44 @@
 		flex: none;
 	}
 	.outline .kind {
-		width: 5.5rem;
+		width: 6.6rem;
+	}
+	/* the label, and its entries in a column of their own: a wrapped entry hangs under the first */
+	.notations {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: baseline;
+		column-gap: 0.75rem;
+		margin: 0 0 1.25rem;
+	}
+	.nt-list {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.4rem 0.5rem;
+		min-width: 0;
+	}
+	.nt-list a {
+		max-width: 100%;
+	}
+	.notations a {
+		text-decoration: none;
+		color: var(--ink);
+	}
+	.notations a:focus-visible {
+		outline: 2px solid var(--violet);
+		outline-offset: 2px;
+		border-radius: 3px;
+	}
+
+	.view {
+		min-width: 0;
+	}
+	.stmt.type {
+		font-family: var(--serif);
+		font-size: 1.1rem;
+		line-height: 1.55;
+		color: var(--ink-2);
 	}
 	.name {
 		font-family: var(--serif);
@@ -898,7 +929,7 @@
 			width: auto;
 		}
 		/* the namespace is the file's; on a phone the outline keeps the last part */
-		.outline .ns {
+		.outline .ns:not(.inner) {
 			display: none;
 		}
 		/* a long name and its "used in" do not fit one line on a phone: the button goes under it */

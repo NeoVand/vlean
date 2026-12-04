@@ -9,22 +9,31 @@
 	import AuthorWords from './AuthorWords.svelte';
 	import Formula from './Formula.svelte';
 	import Name from './Name.svelte';
-	import { WORDS } from '#lib/derive/index.js';
+	import { WORDS, equationIndex } from '#lib/derive/index.js';
 	import { getNames } from './context';
+	import CasesTable from './defn/CasesTable.svelte';
+	import Forms from './defn/Forms.svelte';
 
 	interface Props {
 		/** The constant's full name. */
 		full: string;
+		/** A rewrite with the definition's own equations: the rule it used is lit in its table. */
+		equations?: string[];
+		/** The name is a link to this page: it takes focus, and the card shows on focus and hover. */
+		href?: string;
 		children: Snippet;
 	}
 
-	let { full, children }: Props = $props();
+	let { full, equations, href, children }: Props = $props();
 
 	const names = getNames();
 	const info = $derived(names?.current[full]);
 	/** Declared in this file: the card leads to its proof. */
 	const here = $derived(names?.here?.(full) ?? null);
 	let shown = $state(false);
+	/** A definition or type of this file: its cases or its forms, small. */
+	const view = $derived(shown ? (names?.view?.(full) ?? null) : null);
+	const lit = $derived(equations?.length ? equationIndex(full, equations[0]) : null);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	function show() {
@@ -57,30 +66,53 @@
 	<!-- Hover on the wrapper is a pointer convenience; the anchor inside takes keyboard focus. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<span class="name-card" onmouseenter={show} onmouseleave={hide}>
-		<span
-			class="anchor"
-			tabindex="0"
-			role="button"
-			aria-expanded={shown}
-			aria-describedby={shown ? cardId : undefined}
-			onfocus={() => {
-				clearTimeout(timer);
-				shown = true;
-			}}
-			onblur={hide}
-			onclick={() => (shown = !shown)}
-			onkeydown={(e) => {
-				if (e.key === 'Escape' && shown) {
-					e.stopPropagation();
-					shown = false;
-				} else if (e.key === 'Enter' || e.key === ' ') {
-					e.preventDefault();
-					shown = !shown;
-				}
-			}}
-		>
-			{@render children()}
-		</span>
+		{#if href}
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- the caller passes hrefs built with resolve() -->
+			<a
+				class="anchor link"
+				{href}
+				aria-describedby={shown ? cardId : undefined}
+				onfocus={() => {
+					clearTimeout(timer);
+					shown = true;
+				}}
+				onblur={hide}
+				onkeydown={(e) => {
+					if (e.key === 'Escape' && shown) {
+						e.stopPropagation();
+						shown = false;
+					}
+				}}
+			>
+				{@render children()}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{:else}
+			<span
+				class="anchor"
+				tabindex="0"
+				role="button"
+				aria-expanded={shown}
+				aria-describedby={shown ? cardId : undefined}
+				onfocus={() => {
+					clearTimeout(timer);
+					shown = true;
+				}}
+				onblur={hide}
+				onclick={() => (shown = !shown)}
+				onkeydown={(e) => {
+					if (e.key === 'Escape' && shown) {
+						e.stopPropagation();
+						shown = false;
+					} else if (e.key === 'Enter' || e.key === ' ') {
+						e.preventDefault();
+						shown = !shown;
+					}
+				}}
+			>
+				{@render children()}
+			</span>
+		{/if}
 		{#if shown}
 			<span class="card" data-box="panel" id={cardId} role="tooltip" {@attach fit}>
 				<span class="head">
@@ -92,8 +124,21 @@
 					</code>
 				</span>
 				<span class="type"><Formula f={{ text: info.type }} /></span>
+				{#if view?.k === 'cases'}
+					<span class="view"><CasesTable table={view.table} name={view.name} {lit} small /></span>
+				{:else if view?.k === 'forms'}
+					<span class="view"><Forms forms={view.forms} name={view.name} small /></span>
+				{:else if view?.k === 'sorry'}
+					<span class="sorry">
+						{#if view.exercise}<span class="ex">{WORDS.exercise}</span>
+							{WORDS.leftAsExercise}{:else}{WORDS.unfinished[0]} <code>{WORDS.unfinished[1]}</code>
+							{WORDS.unfinished[2]}{/if}
+					</span>
+				{/if}
 				{#if info.doc}<span class="doc"><AuthorWords text={info.doc} compact /></span>{/if}
-				{#if here}
+				{#if here && href}
+					<!-- the name is itself the link to its page -->
+				{:else if here}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the page passes hrefs built with resolve() -->
 					<a class="here" href={here.href}>
 						{here.kind === 'theorem' || here.kind === 'lemma'
@@ -104,6 +149,9 @@
 			</span>
 		{/if}
 	</span>
+{:else if href}
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the caller passes hrefs built with resolve() -->
+	<a class="link" {href}>{@render children()}</a>
 {:else}
 	{@render children()}
 {/if}
@@ -122,6 +170,11 @@
 		baseline-source: first;
 		border-radius: 4px;
 		cursor: help;
+	}
+	.link {
+		cursor: pointer;
+		color: inherit;
+		text-decoration: none;
 	}
 	.anchor:focus-visible {
 		outline: 2px solid var(--violet);
@@ -172,6 +225,12 @@
 		line-height: 1.45rem;
 		color: var(--ink);
 	}
+	.view {
+		display: block;
+		max-width: 100%;
+		padding-top: 0.35rem;
+		border-top: 1px solid var(--hairline);
+	}
 	.doc {
 		display: block;
 		max-height: 14rem;
@@ -184,5 +243,25 @@
 		font-family: var(--sans);
 		font-size: 0.8rem;
 		color: var(--ink-3);
+	}
+	.sorry {
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		font-style: italic;
+		color: var(--gold-ink);
+	}
+	.sorry .ex {
+		margin-right: 0.3rem;
+		padding: 0 0.4rem;
+		border-radius: 3px;
+		background: var(--gold-bg);
+		font-size: 0.72rem;
+		font-style: normal;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+	}
+	.sorry code {
+		font-family: var(--mono);
+		font-style: normal;
 	}
 </style>

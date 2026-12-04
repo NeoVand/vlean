@@ -19,6 +19,12 @@ export const BENCHMARK_LABELS: Record<(typeof BENCHMARKS)[number], string> = {
 	AIGenerated: 'the sum of cubes, a proof written by a machine'
 };
 
+/**
+ * Benchmarks opened by address only, not listed on the welcome page:
+ * `Kinds`, one declaration of each kind that is not a proof (spike/Bench/Kinds.lean).
+ */
+export const UNLISTED_BENCHMARKS = ['Kinds'] as const;
+
 /** The books whose files the reader holds, by the prefix of their file ids. */
 export const BOOKS = ['mil'] as const;
 export type BookId = (typeof BOOKS)[number];
@@ -31,7 +37,7 @@ export type FileRef =
 	| { kind: 'book'; id: string; book: BookId; slug: string; part: 'text' | 'solutions' };
 
 export function isBenchmark(id: string): boolean {
-	return (BENCHMARKS as readonly string[]).includes(id);
+	return ([...BENCHMARKS, ...UNLISTED_BENCHMARKS] as readonly string[]).includes(id);
 }
 
 /** What a file id names. Book slugs never end in `-solutions` (the book's index is checked). */

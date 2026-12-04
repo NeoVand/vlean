@@ -7,7 +7,10 @@
 <script lang="ts">
 	import {
 		WORDS,
+		conditionsOf,
+		factShown,
 		pieceOf,
+		sortBinders,
 		type Formula as FormulaT,
 		type Skeleton,
 		type SkeletonBinder
@@ -60,21 +63,27 @@
 		for (const b of bs) {
 			const last = out[out.length - 1];
 			const implicit = isImplicit(b);
-			if (last && !last.bound && !b.bound && last.type === b.type && !!last.implicit === implicit)
-				last.names += ` ${b.name}`;
-			else out.push({ names: b.name, type: b.type, bound: b.bound, implicit });
+			// a name Lean does not print is never shown: the type stands alone
+			const name = b.nameShown === false ? '' : b.name;
+			if (
+				last &&
+				name &&
+				last.names &&
+				!last.bound &&
+				!b.bound &&
+				last.type === b.type &&
+				!!last.implicit === implicit
+			)
+				last.names += ` ${name}`;
+			else out.push({ names: name, type: b.type, bound: b.bound, implicit });
 		}
 		return out;
 	}
 
 	/** The objects in Lean's order (an implicit one keeps its place: `α` comes before `f : α → …`). */
 	function sorted(bs: SkeletonBinder[]) {
-		const objects = bs.filter((b) => !b.prop && b.binder !== 'instImplicit');
-		return {
-			objects: groups(objects),
-			instances: bs.filter((b) => b.binder === 'instImplicit').length,
-			facts: bs.filter((b) => b.prop && b.binder !== 'instImplicit')
-		};
+		const b = sortBinders(bs);
+		return { ...b, objects: groups(b.objects) };
 	}
 
 	const showShape = $derived(!!skeleton && !lens.asLean);
@@ -89,17 +98,15 @@
 			class={['group', g.implicit && 'pale']}
 		>
 			<!-- the spaces are the text's (copied, read aloud); the gap is the group's -->
-			<Formula f={{ text: `${g.names} : ${g.type}` }} />{#if g.bound}{' '}<span class="w">
+			<Formula f={{ text: g.names ? `${g.names} : ${g.type}` : g.type }} />{#if g.bound}{' '}<span
+					class="w"
+				>
 					{WORDS.bound}
 				</span>{' '}<Formula f={{ text: g.bound }} />{/if}
 		</span>{/each}{/snippet}
 <!-- eslint-enable svelte/no-useless-mustaches -->
 
-{#snippet fact(b: SkeletonBinder)}<Formula
-		f={b.name && !b.name.includes('✝')
-			? pieceOf(whole, `${b.name} : ${b.type}`)
-			: pieceOf(whole, b.type)}
-	/>{/snippet}
+{#snippet fact(b: SkeletonBinder)}<Formula f={pieceOf(whole, factShown(b))} />{/snippet}
 
 {#snippet item(word: string, s: Skeleton)}
 	<div class="item">
@@ -112,26 +119,46 @@
 	{#if s.k === 'leaf'}
 		<div class="leaf"><Formula f={pieceOf(whole, s.text)} /></div>
 	{:else if s.k === 'forall'}
-		{@const b = sorted(s.binders)}
+		{@const c = conditionsOf(s)}
+		{@const b = { ...c.sorted, objects: groups(c.sorted.objects) }}
 		{#if b.objects.length || b.instances}
-			<div class="line">
-				{#if b.objects.length}<span class="w">{WORDS.forEvery}</span>
-				{/if}{@render binders(b.objects)}{#if b.instances}<span class="count">
-						{WORDS.instances(b.instances)}
-					</span>{/if}
+			<!-- a wrapped list of objects hangs under its first object; an object is never split -->
+			<!-- eslint-disable svelte/no-useless-mustaches -- the spaces are the text's, as above -->
+			<div class="line objline">
+				{#if b.objects.length}<span class="w lead">{WORDS.forEvery}</span>{/if}<span class="objs">
+					{#each b.objects as g, i (i)}<span class={['obj', 'group', g.implicit && 'pale']}>
+							<Formula
+								f={{ text: g.names ? `${g.names} : ${g.type}` : g.type }}
+							/>{#if g.bound}{' '}<span class="w">{WORDS.bound}</span>{' '}<Formula
+									f={{ text: g.bound }}
+								/>{/if}{#if i < b.objects.length - 1}<span class="comma">
+									,
+								</span>{:else if b.instances}<span class="count">
+									{WORDS.instances(b.instances)}
+								</span>{/if}
+						</span>{:else}<span class="obj">
+							<span class="count first">{WORDS.instances(b.instances)}</span>
+						</span>{/each}
+				</span>
 			</div>
+			<!-- eslint-enable svelte/no-useless-mustaches -->
 		{/if}
 		<div class={b.objects.length ? 'nest' : ''}>
-			{#each b.facts as f, i (i)}
-				<div class="item">
-					<span class="w lead">{i ? WORDS.and : WORDS.if}</span>
-					<div class="c leaf">{@render fact(f)}</div>
-				</div>
+			<!-- the conditions, binders and premises alike, are one list in Lean's order -->
+			{#each c.conditions as f, i (i)}
+				{#if f.k === 'binder'}
+					<div class="item">
+						<span class="w lead">{i ? WORDS.and : WORDS.if}</span>
+						<div class="c leaf">{@render fact(f.b)}</div>
+					</div>
+				{:else}
+					{@render item(i ? WORDS.and : WORDS.if, f.s)}
+				{/if}
 			{/each}
-			{#if b.facts.length}
-				{@render item(WORDS.then, s.body)}
+			{#if c.conditions.length}
+				{@render item(WORDS.then, c.body)}
 			{:else}
-				{@render node(s.body)}
+				{@render node(c.body)}
 			{/if}
 		</div>
 	{:else if s.k === 'implies'}
@@ -262,8 +289,36 @@
 	.pale {
 		color: var(--ink-3);
 	}
+	.objline {
+		flex-wrap: nowrap;
+	}
+	.objs {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 0.45em;
+		flex: 1;
+		min-width: 0;
+	}
+	/* one object, a flex item: it moves whole to the next line, and wraps inside
+	   itself only when it is wider than the line */
+	.obj {
+		min-width: 0;
+		max-width: 100%;
+	}
+	.comma {
+		color: var(--ink-3);
+	}
+	/* a comma hugs its object: the group's gap is taken back, as on a line (.line > .sep) */
+	.obj > .comma {
+		margin-left: -0.45em;
+	}
+	.count.first {
+		margin-left: 0;
+	}
 	.count {
 		margin-left: 0.5em;
+		white-space: nowrap;
 		font-family: var(--sans);
 		font-size: 0.78em;
 		color: var(--ink-3);

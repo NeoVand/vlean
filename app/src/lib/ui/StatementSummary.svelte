@@ -7,7 +7,7 @@
 	import type { DeclSummary } from '#lib/data/load.js';
 	import { WORDS } from '#lib/derive/index.js';
 	import Formula from './Formula.svelte';
-	import { binderText } from './format';
+	import { binderText, factText } from './format';
 
 	interface Props {
 		decl: DeclSummary;
@@ -15,7 +15,7 @@
 
 	let { decl }: Props = $props();
 
-	const facts = $derived(decl.hypotheses.map((h) => `${h.name} : ${h.type.text}`).join(', '));
+	const facts = $derived(decl.hypotheses.map(factText).join(', '));
 </script>
 
 <span class="summary">

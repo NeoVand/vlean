@@ -17,6 +17,7 @@
 	import Stage from './Stage.svelte';
 	import { lens } from './lens.svelte.js';
 	import Mark from './Mark.svelte';
+	import More from './More.svelte';
 	import Name from './Name.svelte';
 	import NameCard from './NameCard.svelte';
 	import Shape from './Shape.svelte';
@@ -261,9 +262,7 @@
 				<p class="none">nothing yet</p>
 			{/if}
 			{#if !cast && (granted.hidden || all)}
-				<button class="more" onclick={() => (all = !all)}>
-					{all ? 'show fewer' : WORDS.more(granted.hidden)}
-				</button>
+				<More hidden={granted.hidden} open={all} onclick={() => (all = !all)} />
 			{/if}
 			{#if goal.instances}<p class="inst">{WORDS.instances(goal.instances)}</p>{/if}
 			{#if lit && goal.gone?.length}
@@ -330,9 +329,11 @@
 				{/each}
 			</ul>
 			{#if board.open.length > OPEN_CAP}
-				<button class="more" onclick={() => (openAll = !openAll)}>
-					{openAll ? 'show fewer' : WORDS.more(board.open.length - OPEN_CAP)}
-				</button>
+				<More
+					hidden={board.open.length - OPEN_CAP}
+					open={openAll}
+					onclick={() => (openAll = !openAll)}
+				/>
 			{/if}
 		</section>
 	{/if}

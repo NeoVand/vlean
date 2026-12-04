@@ -26,6 +26,11 @@ export interface BoardFact {
 	changed?: boolean;
 	/** The step made it, under a new name, from this fact (Lean's `replaces`; defect 93). */
 	from?: string;
+	/**
+	 * An instance argument that is a proposition (`[Fact (Nat.Prime p)]`): a
+	 * condition, drawn in Lean's text without the name Lean made for it.
+	 */
+	inst?: boolean;
 }
 
 /**
@@ -120,15 +125,17 @@ function goalOf(
 		value: l.value,
 		used: used.has(l.fvarId),
 		named: names.has(l.fvarId),
-		added: added(l)
+		added: added(l),
+		...(l.isInst ? { inst: true } : {})
 	});
+	// an instance argument that is a proposition is a condition (a fact), not counted among instances
 	return {
 		key,
 		tag,
 		target,
 		objects: locals.filter((l) => !l.isProp && !l.isInst).map(fact),
-		facts: locals.filter((l) => l.isProp && !l.isInst).map(fact),
-		instances: locals.filter((l) => l.isInst).length
+		facts: locals.filter((l) => l.isProp).map(fact),
+		instances: locals.filter((l) => l.isInst && !l.isProp).length
 	};
 }
 

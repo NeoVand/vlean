@@ -2,10 +2,18 @@ import {
 	addressOf,
 	asLeanFile,
 	buildFile,
+	casesOf,
 	constantUses,
 	fileWeave,
+	formsOf,
+	infoOf,
 	namesOf,
+	notationText,
+	signOf,
+	type CasesTable,
+	type DeclSign,
 	type FileWeave,
+	type Forms,
 	type LeanFile,
 	type ProofModel,
 	type Skeleton
@@ -51,7 +59,7 @@ export interface DeclSummary {
 	/** Objects of the initial goal's context, as `name : type`. */
 	objects: { name: string; type: { text: string } }[];
 	/** Hypotheses of the initial goal's context. */
-	hypotheses: { name: string; type: { text: string } }[];
+	hypotheses: { name: string; type: { text: string }; inst?: boolean }[];
 	instances: number;
 	steps: number;
 	mode: ProofModel['mode'];
@@ -65,6 +73,13 @@ export interface DeclSummary {
 	sections: string[];
 	/** The value contains `sorry`: in a book's text file, an exercise. */
 	sorry: boolean;
+	/** What it is, by the data (`signOf`): its sign in the outline's margin. */
+	sign: DeclSign;
+	/** A definition by cases: its table; a type: its forms. Drawn small in the full view. */
+	cases: CasesTable | null;
+	forms: Forms | null;
+	/** How many declarations Lean adds for it (a type's `info.generated`). */
+	adds: number;
 }
 
 export interface FileSummary {
@@ -74,6 +89,8 @@ export interface FileSummary {
 	steps: number;
 	/** The first module doc of the file: the author's opening of the chapter. */
 	moduleDoc: string | null;
+	/** The notations the file declares (each has a page: the Lean text), in source order. */
+	notations: { name: string; text: string }[];
 	/** Declarations in source order, each with its parts folded in (constructors, `ext_iff`, …). */
 	decls: DeclSummary[];
 	/** Results as threads and the file's cast; indexes are into `decls`. */
@@ -125,12 +142,17 @@ export function summarize(file: string, data: LeanFile): FileSummary {
 		prevEnd = Math.max(prevEnd, m.decl.range[5]);
 		return summarizeDecl(data, m, sections);
 	});
+
 	return {
 		file,
 		path: data.file,
 		leanVersion: data.leanVersion,
 		steps: decls.reduce((n, d) => n + d.steps, 0),
 		moduleDoc: moduleDoc ? moduleDoc.text.trim() : null,
+		notations: data.declarations.flatMap((d) => {
+			const text = notationText(data, d);
+			return text === null ? [] : [{ name: d.name, text }];
+		}),
 		decls,
 		weave,
 		links
@@ -138,6 +160,7 @@ export function summarize(file: string, data: LeanFile): FileSummary {
 }
 
 function summarizeDecl(data: LeanFile, m: ProofModel, sections: string[]): DeclSummary {
+	const sign = signOf(data, m.decl);
 	return {
 		name: m.decl.name,
 		kind: m.decl.kind,
@@ -153,6 +176,10 @@ function summarizeDecl(data: LeanFile, m: ProofModel, sections: string[]): DeclS
 		docstring: docstringOf(data, m),
 		skeleton: m.decl.skeleton ?? null,
 		sections,
-		sorry: m.decl.sorry === true
+		sorry: m.decl.sorry === true,
+		sign,
+		cases: sign === 'cases' ? casesOf(data, m.decl) : null,
+		forms: sign === 'type' || sign === 'record' || sign === 'class' ? formsOf(data, m.decl) : null,
+		adds: infoOf(m.decl).generated?.count ?? 0
 	};
 }

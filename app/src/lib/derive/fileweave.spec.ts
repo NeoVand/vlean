@@ -13,7 +13,8 @@ const load = (file: string): LeanFile =>
  * The counts `design/file-scale.md` gives, checked against
  * `design/tools/file_weave_svg.py` on the same data. The script counts the
  * declarations a `notation` command makes (Sensitivity has five); the reader
- * drops them when it reads a file (`asLeanFile`), so 38 (40), as the design says.
+ * leaves them out of the weave (`fileWeave`; each still has its page), so 38 (40), as
+ * the design says.
  */
 describe('a file seen from far away', () => {
 	it('Bertrand: 8 declarations, 8 results, 3 lanes', () => {

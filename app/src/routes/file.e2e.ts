@@ -11,7 +11,8 @@ test('a file from far away: Sensitivity in outline, its results as threads, its 
 		'true'
 	);
 	await expect(page.locator('.gutter .strand')).toHaveCount(25);
-	await expect(page.locator('.cast .chip')).toHaveCount(13);
+	// the rows are the cast: no chips under the title (polish 103)
+	await expect(page.locator('.cast')).toHaveCount(0);
 
 	// f_zero: named in f_squared's text, not in the proof Lean built
 	await page
@@ -39,11 +40,13 @@ test('a result nothing in the file uses, and the density remembered', async ({ p
 		'aria-checked',
 		'true'
 	);
-	// a definition's link reads as a definition's
+	// a definition's row has no link of a proof's (its name is its link): design/not-a-proof.md
 	await page.getByRole('radio', { name: 'Full' }).click();
 	await page.goto('/read/konigsberg');
 	await expect(page.locator('.decl')).toHaveCount(11);
-	await expect(page.locator('.proof', { hasText: /^definition, / }).first()).toBeVisible();
+	await expect(
+		page.locator('.decl:has(svg.sign.cases) .proof, .decl:has(svg.sign.expression) .proof')
+	).toHaveCount(0);
 });
 
 test('the keys panel lists the marks the welcome page lists', async ({ page }) => {

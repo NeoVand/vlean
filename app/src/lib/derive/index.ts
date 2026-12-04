@@ -72,3 +72,13 @@ export {
 	type Stop
 } from './selection';
 export { wasOf, partAt } from './was';
+export {
+	sortBinders,
+	conditionsOf,
+	factShown,
+	nameDrawn,
+	type Condition,
+	type SortedBinders
+} from './shape';
+export * from './defn';
+export * from './infile';

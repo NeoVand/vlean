@@ -46,11 +46,35 @@ export function declLabel(name: string): string {
 	return m ? `example, line ${m[1]}` : name;
 }
 
+/** The namespace every named declaration of a file shares (polish 105), or null. */
+export function sharedPrefix(names: string[]): string | null {
+	const named = names.filter((n) => declLabel(n) === n);
+	if (!named.length) return null;
+	let p = splitName(named[0]).ns;
+	for (const n of named) while (p && !n.startsWith(p)) p = splitName(p.slice(0, -1)).ns;
+	return p ? p.slice(0, -1) : null;
+}
+
+/** A declaration's name as a file's rows show it: without the file's shared namespace. */
+export function rowName(full: string, prefix: string | null): { ns: string; last: string } {
+	return prefix && full.startsWith(`${prefix}.`)
+		? splitName(full.slice(prefix.length + 1))
+		: splitName(full);
+}
+
 /** The last segment of a dotted Lean name, and the namespace before it. */
 export function splitName(name: string): { ns: string; last: string } {
 	if (declLabel(name) !== name) return { ns: '', last: declLabel(name) };
 	const i = name.lastIndexOf('.');
 	return i < 0 ? { ns: '', last: name } : { ns: name.slice(0, i + 1), last: name.slice(i + 1) };
+}
+
+/**
+ * A granted fact as written: `h : type`, or the type alone for a condition
+ * Lean takes as an instance argument (`Fact (Nat.Prime p)`), whose name Lean made up.
+ */
+export function factText(l: { name: string; type: { text: string }; inst?: boolean }): string {
+	return l.inst ? l.type.text : `${l.name} : ${l.type.text}`;
 }
 
 /** `x y : α, f : α → β` — consecutive locals of the same type grouped, in Lean's binder notation. */

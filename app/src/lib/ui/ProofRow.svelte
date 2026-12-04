@@ -319,7 +319,7 @@
 				<span class="suffix">{fact.suffix.text}</span>
 			</NameCard>
 		</code>
-	{:else}<NameCard full={fact.full}>
+	{:else}<NameCard full={fact.full} equations={fact.equations}>
 			<code
 				data-box="chip"
 				class={['chip', fact.notInTerm && 'name-only', reader.uses?.name === fact.full && 'lit']}
@@ -511,17 +511,23 @@
 						{@render seg(run[0])}&#x2060;{@render check()}
 					</span>{:else}{@render seg(run[0])}{/if}
 			{/each}
+			{#snippet hintChip(h: string, i: number)}
+				{@const rule = row.hintRules?.[i]}
+				{#if rule}<NameCard full={rule.full} equations={rule.equations}>
+						<code class="chip hint" data-box="chip">
+							<RuleText text={unrootName(h, known)} />
+						</code>
+					</NameCard>{:else}<code class="chip hint" data-box="chip">
+						<RuleText text={unrootName(h, known)} />
+					</code>{/if}
+			{/snippet}
 			{#if row.hints.length}
 				<span class="chips">
 					{#each hints as h, i (i)}{#if tickWith === 'hints' && i === hints.length - 1}<span
 								class="nobr"
 							>
-								<code class="chip hint" data-box="chip">
-									<RuleText text={unrootName(h, known)} />
-								</code>&#x2060;{@render check()}
-							</span>{:else}<code class="chip hint" data-box="chip">
-								<RuleText text={unrootName(h, known)} />
-							</code>{/if}{/each}
+								{@render hintChip(h, i)}&#x2060;{@render check()}
+							</span>{:else}{@render hintChip(h, i)}{/if}{/each}
 					{#if row.hints.length > HINT_CAP}
 						<button class="more-args" onclick={() => (hintsAll = !hintsAll)}>
 							{hintsAll ? 'fewer' : WORDS.moreArgs(row.hints.length - 2)}
