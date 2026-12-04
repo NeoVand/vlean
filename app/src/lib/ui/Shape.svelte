@@ -250,4 +250,16 @@
 		outline: 2px solid var(--teal);
 		outline-offset: 1px;
 	}
+	/* narrow screens: shallower steps, so deep shapes keep room for their leaves */
+	@media (max-width: 600px) {
+		.nest {
+			padding-left: 0.6em;
+		}
+		.item {
+			gap: 0 0.3em;
+		}
+		.lead {
+			min-width: 0;
+		}
+	}
 </style>
