@@ -51,7 +51,11 @@ GALLERY = [
     ("vitali", "Mathlib/MeasureTheory/Covering/Vitali.lean",
      ["Vitali.exists_disjoint_covering_ae"], ""),
 ]
-LIMIT = 5_000_000
+# A file above this size is moved out of the gallery folder (and out of the reader's shelf).
+# Raised from 5 MB on 2026-12-04: the sensitivity theorem stood 3.6 KB under it, and a round
+# that adds a field would have dropped it from the shelf without a word. The hosts in
+# design/platform-options.md take 25 MB a file.
+LIMIT = 6_000_000
 # Main declaration of a whole-file entry that the 100-theorems page does not name (see `main_of`)
 MAIN = {"imo-1988-q6": "imo1988_q6", "sensitivity": "Sensitivity.huang_degree_theorem"}
 
@@ -181,7 +185,7 @@ def main():
             dest = os.environ.get("VLEAN_SCRATCH")
             if dest:
                 os.replace(out, os.path.join(dest, f"{slug}.json"))
-            e["omitted"] = "over 5 MB, not kept in the gallery folder"
+            e["omitted"] = f"over {LIMIT // 1_000_000} MB, not kept in the gallery folder"
         index[slug] = e
         order = [g[0] for g in GALLERY]
         json.dump(sorted(index.values(), key=lambda e: order.index(e["slug"])),

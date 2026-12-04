@@ -175,6 +175,25 @@ extractor round.
 - The stand-in reader of the reading test, on `reverse`, can say what
   `reverse [1, 2, 3]` is and why, from the page.
 
+## A notation declared after its type (decided 2026-12-04)
+
+`inductive Le3 … | refl (n : ℕ) : Le3 n n`, and on the next line
+`infix " ≼ " => Le3`. The usual order in Lean: the notation cannot exist
+before the type does. Every statement is printed in the scope of its own
+declaration, so on the type's page the constructors read `Le3 n n`, as the
+author wrote them, and every later theorem reads `n ≼ m`. (Until the
+extractor's round 9a they were printed with whatever was in force at the
+end of the file, which showed `n ≼ n` where the author could not have
+written it.)
+
+A newcomer must not meet `≼` two declarations later without having been
+told. The type's page says, under its name, "also written `n ≼ m`, from
+line 35 on", with the notation's own line one press away. This needs one
+thing from the data that is not there yet: which declaration a notation
+command stands for. Asked of the extractor; until it is there the line is
+not shown, and the notation's own row on the file's page is the only
+place that says it.
+
 ## Not in this
 
 - Running a function on values ("try it": `reverse [1, 2, 3]` step by
