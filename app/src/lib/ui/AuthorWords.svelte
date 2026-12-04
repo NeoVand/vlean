@@ -155,8 +155,14 @@
 	}
 	/* Lean in the authors' words: a chip in a sentence (app.css, data-box), a formula box as a block */
 	code {
+		max-width: 100%;
 		background: var(--code-bg);
 		color: var(--ink);
+	}
+	/* the one place a name may break: Lean quoted in prose, longer than a phone's
+	   line, breaks rather than push the page sideways */
+	.words code {
+		overflow-wrap: anywhere;
 	}
 	code.name {
 		border-bottom-color: var(--hairline-strong);
