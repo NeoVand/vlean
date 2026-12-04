@@ -39,15 +39,19 @@
 		{@const indent = lead(ps)}
 		<div class="line">
 			<span class="no" aria-hidden="true">{n}</span>
-			<span class="text" style:--lead="{indent}ch"
-				>{#each indent ? ps.slice(1) : ps as p, k (k)}{#if p.paint === 'library' && p.full}<button
+			<span class="text" style:--lead="{indent}ch">
+				{#each indent ? ps.slice(1) : ps as p, k (k)}{#if p.paint === 'library' && p.full}<button
 							type="button"
 							class="p-library"
 							aria-expanded={open.has(key(n, p.full))}
 							title={open.has(key(n, p.full)) ? S.statementClose(p.full) : S.statementOpen(p.full)}
-							onclick={() => toggle(key(n, p.full!))}>{p.text}</button
-						>{:else}<span class="p-{p.paint}">{p.text}</span>{/if}{/each}{#if !ps.length}&#8203;{/if}</span
-			>
+							onclick={() => toggle(key(n, p.full!))}
+						>
+							{p.text}
+						</button>{:else}<span class="p-{p.paint}">
+							{p.text}
+						</span>{/if}{/each}{#if !ps.length}&#8203;{/if}
+			</span>
 		</div>
 		{#each ps as p, k (k)}
 			{#if p.paint === 'library' && p.full && open.has(key(n, p.full)) && ps.findIndex((x) => x.full === p.full) === k}

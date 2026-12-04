@@ -36,8 +36,11 @@
 				onclick={() => {
 					prefs.view = x.v;
 					prefs.save();
-				}}><I size={15} aria-hidden="true" /> {x.word}</button
+				}}
 			>
+				<I size={15} aria-hidden="true" />
+				{x.word}
+			</button>
 		{/each}
 	</div>
 	<div class="group" role="group" aria-label={S.explain}>
@@ -49,21 +52,27 @@
 				onclick={() => {
 					prefs.explain = on;
 					prefs.save();
-				}}>{on ? S.on : S.off}</button
+				}}
 			>
+				{on ? S.on : S.off}
+			</button>
 		{/each}
 	</div>
 	<div class="group" role="group" aria-label={S.symbols}>
 		<span class="label">{S.symbols}</span>
-		<button type="button" aria-pressed={lens.typeset} onclick={() => setTypeset(true)}>{S.typeset}</button>
-		<button type="button" aria-pressed={!lens.typeset} onclick={() => setTypeset(false)}>{S.asTyped}</button>
+		<button type="button" aria-pressed={lens.typeset} onclick={() => setTypeset(true)}>
+			{S.typeset}
+		</button>
+		<button type="button" aria-pressed={!lens.typeset} onclick={() => setTypeset(false)}>
+			{S.asTyped}
+		</button>
 	</div>
 	<div class="group" role="group" aria-label={S.theme}>
 		<span class="label">{S.theme}</span>
 		{#each themes as x (x.t)}
-			<button type="button" aria-pressed={prefs.theme === x.t} onclick={() => prefs.setTheme(x.t)}
-				>{x.word}</button
-			>
+			<button type="button" aria-pressed={prefs.theme === x.t} onclick={() => prefs.setTheme(x.t)}>
+				{x.word}
+			</button>
 		{/each}
 	</div>
 </div>

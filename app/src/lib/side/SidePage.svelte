@@ -28,10 +28,12 @@
 		foot?: Snippet;
 		/** The module docs are the authors' (a shelf file) rather than the page's own text (a chapter). */
 		authors?: boolean;
-		/** How a declaration is named on the page (a chapter drops its namespace). */
+		/** The reading of a block, when the page draws it its own way (a chapter's "to read alone"). */
 		reading?: Snippet<[ReadBlock]>;
+		/** A chapter of the tutorial: a measure for reading. */
+		learn?: boolean;
 	}
-	let { data, items, head, foot, authors = true, reading }: Props = $props();
+	let { data, items, head, foot, authors = true, reading, learn = false }: Props = $props();
 
 	const painter = $derived(new Painter(data));
 	const declOf = $derived(new Map(data.declarations.map((d) => [d.name, d])));
@@ -44,7 +46,7 @@
 </script>
 
 <Bar />
-<main class="page" data-view={prefs.view}>
+<main class="page" class:learn data-view={prefs.view}>
 	{@render head?.()}
 	<div class="sheet">
 		{#each items as it, i (i)}
@@ -70,7 +72,8 @@
 						{#if it.names.length}
 							<p class="foldnames">
 								{S.foldNames}
-								{#each it.names.slice(0, 12) as n, k (k)}<code>{n}</code>{k < Math.min(12, it.names.length) - 1
+								{#each it.names.slice(0, 12) as n, k (k)}<code>{n}</code>{k <
+									Math.min(12, it.names.length) - 1
 										? ', '
 										: it.names.length > 12
 											? ' '
@@ -99,7 +102,13 @@
 					style:--depth={b.depth}
 				>
 					<div class="lean-cell">
-						<LeanCode text={b.text} from={b.from} {painter} {data} decl={b.decl ? declOf.get(b.decl) : undefined} />
+						<LeanCode
+							text={b.text}
+							from={b.from}
+							{painter}
+							{data}
+							decl={b.decl ? declOf.get(b.decl) : undefined}
+						/>
 					</div>
 					<div class="read-cell">
 						{#if reading}{@render reading(it)}{:else}<Reading r={it} />{/if}
@@ -116,6 +125,13 @@
 		max-width: 1500px;
 		margin: 0 auto;
 		padding: 1.5rem 1.25rem 4rem;
+	}
+	.learn {
+		max-width: 1240px;
+	}
+	.learn .prose-row {
+		max-width: 68ch;
+		font-size: 1.04rem;
 	}
 	.sheet {
 		display: flex;

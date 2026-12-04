@@ -6,9 +6,9 @@
 	let { say }: { say: Say } = $props();
 </script>
 
-{#each say as p, i (i)}{#if p.t === 'text'}{p.s}{:else if p.t === 'code'}<code
-			class="code">{p.s}</code
-		>{:else}<span class="math"><Formula f={p.f} /></span>{/if}{/each}
+{#each say as p, i (i)}{#if p.t === 'text'}{p.s}{:else if p.t === 'code'}<code class="code">
+			{p.s}
+		</code>{:else}<span class="math"><Formula f={p.f} /></span>{/if}{/each}
 
 <style>
 	.code {

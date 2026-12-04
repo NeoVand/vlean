@@ -24,13 +24,17 @@
 			{#if g.objects.length}
 				<p class="label">{S.knownObjects}</p>
 				<ul>
-					{#each g.objects as o (o.fvarId)}<li><Say say={knownLine(o.name, o.type, o.inst)} /></li>{/each}
+					{#each g.objects as o (o.fvarId)}<li>
+							<Say say={knownLine(o.name, o.type, o.inst)} />
+						</li>{/each}
 				</ul>
 			{/if}
 			<p class="label">{S.knownFacts}</p>
 			{#if g.facts.length}
 				<ul>
-					{#each g.facts as o (o.fvarId)}<li><Say say={knownLine(o.name, o.type, o.inst)} /></li>{/each}
+					{#each g.facts as o (o.fvarId)}<li>
+							<Say say={knownLine(o.name, o.type, o.inst)} />
+						</li>{/each}
 				</ul>
 			{:else}
 				<p>{S.knownNone}</p>

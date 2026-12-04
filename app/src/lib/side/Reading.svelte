@@ -31,12 +31,14 @@
 
 {#snippet icon(kind: keyof typeof KIND_ICONS)}
 	{@const I = KIND_ICONS[kind]}
-	<span class="icon" title={KIND_WORDS[kind]}><I size={16} strokeWidth={1.75} aria-hidden="true" /></span>
+	<span class="icon" title={KIND_WORDS[kind]}>
+		<I size={16} strokeWidth={1.75} aria-hidden="true" />
+	</span>
 {/snippet}
 
 <div class="reading">
 	{#each r.guide as g, i (i)}
-		<div class="voice guide">
+		<div class="voice guide" data-guide>
 			<p class="who"><Compass size={15} strokeWidth={1.75} aria-hidden="true" /> {S.guideNote}</p>
 			<p class="gtitle">{g.title}</p>
 			<Prose text={g.text} small />
@@ -45,12 +47,18 @@
 
 	{#if b.kind === 'doc' && b.comment}
 		<div class="voice author">
-			<p class="who"><MessageSquareText size={15} strokeWidth={1.75} aria-hidden="true" /> {S.authorsDescription}</p>
+			<p class="who">
+				<MessageSquareText size={15} strokeWidth={1.75} aria-hidden="true" />
+				{S.authorsDescription}
+			</p>
 			<Prose text={commentWords(b.comment.text)} />
 		</div>
 	{:else if b.kind === 'comment' && b.comment}
 		<div class="voice author">
-			<p class="who"><MessageSquareText size={15} strokeWidth={1.75} aria-hidden="true" /> {S.authorsWords}</p>
+			<p class="who">
+				<MessageSquareText size={15} strokeWidth={1.75} aria-hidden="true" />
+				{S.authorsWords}
+			</p>
 			<Prose text={commentWords(b.comment.text)} small />
 		</div>
 	{/if}
@@ -67,8 +75,29 @@
 		{#each r.statement.start ?? [] as s, i (i)}
 			<p class="changed"><Say say={s} /></p>
 		{/each}
+		{#if r.statement.proof}
+			{@const p = r.statement.proof}
+			<div class="step">
+				<p class="sentence">
+					{@render icon(p.kind)}<strong><Say say={p.lead} /></strong><Say say={p.say} />
+				</p>
+				{#if p.why.length}
+					<div class="why">
+						<p class="label">{S.why}</p>
+						<ul>
+							{#each p.why as f (f.full)}
+								<li><code class="name" title={f.full}>{f.name}</code>: <Say say={f.say} /></li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+			</div>
+		{/if}
 		{#if b.bodyUnread}
-			<p class="unread"><CircleDashed size={15} strokeWidth={1.75} aria-hidden="true" /> {S.unreadBody}</p>
+			<p class="unread" data-unread>
+				<CircleDashed size={15} strokeWidth={1.75} aria-hidden="true" />
+				{S.unreadBody}
+			</p>
 		{/if}
 	{/if}
 
@@ -105,10 +134,10 @@
 					aria-expanded={shown.has(`known:${s.row.id}`)}
 					onclick={() => flip(`known:${s.row.id}`)}
 				>
-					{#if shown.has(`known:${s.row.id}`)}<ChevronDown size={14} aria-hidden="true" />{:else}<ChevronRight
+					{#if shown.has(`known:${s.row.id}`)}<ChevronDown
 							size={14}
 							aria-hidden="true"
-						/>{/if}
+						/>{:else}<ChevronRight size={14} aria-hidden="true" />{/if}
 					{S.known}
 				</button>
 				{#if shown.has(`known:${s.row.id}`)}
@@ -120,7 +149,10 @@
 
 	{#each r.comments as c, i (i)}
 		<div class="voice author">
-			<p class="who"><MessageSquareText size={15} strokeWidth={1.75} aria-hidden="true" /> {S.authorsWords}</p>
+			<p class="who">
+				<MessageSquareText size={15} strokeWidth={1.75} aria-hidden="true" />
+				{S.authorsWords}
+			</p>
 			<Prose text={commentWords(c)} small />
 		</div>
 	{/each}
@@ -138,7 +170,10 @@
 	{#if prefs.explain}
 		{#each r.words as w (w.word)}
 			<div class="voice word">
-				<p class="who"><GraduationCap size={15} strokeWidth={1.75} aria-hidden="true" /> {S.leanWord}<code>{w.word}</code></p>
+				<p class="who">
+					<GraduationCap size={15} strokeWidth={1.75} aria-hidden="true" />
+					{S.leanWord}<code>{w.word}</code>
+				</p>
 				<Prose text={w.plain} small />
 				{#if w.lean}
 					<button
@@ -158,7 +193,10 @@
 	{/if}
 
 	{#if r.unread}
-		<p class="unread"><CircleDashed size={15} strokeWidth={1.75} aria-hidden="true" /> {S.noReading}</p>
+		<p class="unread" data-unread>
+			<CircleDashed size={15} strokeWidth={1.75} aria-hidden="true" />
+			{S.noReading}
+		</p>
 	{/if}
 </div>
 

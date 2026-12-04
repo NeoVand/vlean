@@ -5,7 +5,7 @@
  * word is first met, which lines fold away).
  */
 import { blocksOf, type Block } from '#lib/derive/blocks.js';
-import { boardAtStart } from '#lib/derive/index.js';
+import { boardAfter, boardAtStart } from '#lib/derive/index.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
 import type { Formula, ProofModel, Row } from '#lib/derive/index.js';
 import { tokenize } from './lean-tokens';
@@ -16,11 +16,14 @@ import {
 	changedSay,
 	commandSay,
 	factSay,
+	leftSay,
 	libraryOf,
 	onTheWay,
 	startSay,
 	statementSay,
 	stepSay,
+	localConclusion,
+	termSay,
 	type ReadKind,
 	type Say
 } from './sentences';
@@ -64,7 +67,14 @@ export interface GuideNote {
 export interface ReadBlock {
 	block: Block;
 	/** The declaration, for a statement. */
-	statement?: { kind: ReadKind; lead: Say; say: Say; start?: Say[] };
+	statement?: {
+		kind: ReadKind;
+		lead: Say;
+		say: Say;
+		start?: Say[];
+		/** A proof written as one term the data has no steps for, read from its text. */
+		proof?: { kind: ReadKind; lead: Say; say: Say; why: WhyFact[] };
+	};
 	steps: StepReading[];
 	/** A command's sentence, the first time its kind appears. */
 	command?: Say;
@@ -110,7 +120,10 @@ export function commentWords(text: string): string {
 	const inner = t.replace(/^\/-[-!]?/u, '').replace(/-\/$/u, '');
 	const lines = inner.split('\n');
 	const indent = Math.min(
-		...lines.slice(1).filter((l) => l.trim()).map((l) => /^\s*/u.exec(l)![0].length),
+		...lines
+			.slice(1)
+			.filter((l) => l.trim())
+			.map((l) => /^\s*/u.exec(l)![0].length),
 		Infinity
 	);
 	return lines
@@ -119,14 +132,16 @@ export function commentWords(text: string): string {
 		.trim();
 }
 
-const WORD_KEYS = Object.keys(WORDS as Record<string, { plain: string }>);
+const WORD_KEYS = Object.keys(WORDS);
 const DECL_NAME =
 	/(?:^|\s)(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|alias|opaque|axiom|irreducible_def)\s+([^\s:({[]+)/u;
 
 /** The Lean words of the list that a piece of code holds, in order of appearance. */
 function wordsIn(text: string): string[] {
 	const found: { k: string; at: number }[] = [];
-	const toks = tokenize(text).filter((t) => t.kind !== 'comment' && t.kind !== 'doc' && t.kind !== 'string');
+	const toks = tokenize(text).filter(
+		(t) => t.kind !== 'comment' && t.kind !== 'doc' && t.kind !== 'string'
+	);
 	const bare = toks.map((t) => t.text).join('');
 	// `rfl` in a pattern (`rintro ⟨q, rfl⟩`) substitutes; it is not the proof `rfl`
 	const patternRfl = /\b(?:rintro|obtain|rcases)\b[^\n]*\brfl\b/u.test(text);
@@ -140,7 +155,7 @@ function wordsIn(text: string): string[] {
 			const m = /^[ \t]*·/mu.exec(text);
 			if (m) found.push({ k, at: m.index });
 		} else {
-			const at = k === '_' ? toks.find((x) => x.text === '_')?.start ?? -1 : bare.indexOf(k);
+			const at = k === '_' ? (toks.find((x) => x.text === '_')?.start ?? -1) : bare.indexOf(k);
 			if (at >= 0) found.push({ k, at });
 		}
 	}
@@ -188,7 +203,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	// runs of blocks around declarations the data does not read fold away
 	const items: (Block | Fold)[] = [];
 	const quiet = new Set(['other', 'command', 'comment', 'doc']);
-	for (let i = 0; i < blocks.length; ) {
+	for (let i = 0; i < blocks.length;) {
 		if (!quiet.has(blocks[i].kind)) {
 			items.push(blocks[i++]);
 			continue;
@@ -250,6 +265,32 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const st = statementSay(decl);
 			out.statement = { ...st };
 			if (model?.mode === 'tactic') out.statement.start = startSay(boardAtStart(model));
+			if (b.bodyUnread) {
+				const named = (decl.namedConstants as string[] | undefined) ?? [];
+				const at = b.text.indexOf(':=');
+				const body = at >= 0 ? b.text.slice(at + 2).replace(/--.*$/gmu, '') : '';
+				const full = (w: string) => {
+					const f = painter.resolve(w, decl);
+					return f && named.includes(f) ? f : null;
+				};
+				const p =
+					body.trim() && !/^by\b/u.test(body.trim()) ? termSay(body, (w) => !!full(w)) : null;
+				if (p) {
+					const seen = new Set<string>();
+					const why = body
+						.trim()
+						.split(/\s+/u)
+						.flatMap((w) => {
+							const f = full(w);
+							const c = f ? data.constants[f] : undefined;
+							if (!f || !c || seen.has(f) || f === 'rfl') return [];
+							seen.add(f);
+							return [{ name: w, full: f, say: factSay(c.type, c.kind) }];
+						});
+					out.statement.proof = { kind: p.kind, lead: p.lead, say: p.say, why };
+					out.block = { ...b, bodyUnread: false };
+				}
+			}
 		}
 		const why = (r: Row): WhyFact[] => {
 			const seen = new Set<string>();
@@ -277,11 +318,32 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			});
 		};
 		for (const r of b.rows) {
-			const s = stepSay(r, model ? partsAfter(model, r) : []);
+			const lone = /^exact\s+([^\s()]+)$/u.exec(r.lean.trim())?.[1];
+			const s =
+				lone && r.closes && painter.isLocal(lone) && !painter.resolve(lone, decl)
+					? localConclusion(lone)
+					: stepSay(r, model ? partsAfter(model, r) : []);
 			const w = why(r);
 			const whyNote: Say[] = [];
 			if (w.length && !s.saidUsing) whyNote.push(appliedTo(r.using, w.length));
 			if (r.from?.length && s.kind !== 'contradiction') whyNote.push(onTheWay(r.from));
+			const changed = changedSay(r, s);
+			// a tactic step that leaves one goal: say what is left, from Lean's record of the state after it
+			if (
+				model &&
+				r.origin === 'tactic' &&
+				r.role === 'step' &&
+				!r.closes &&
+				!s.saidGoal &&
+				!r.after.length
+			) {
+				try {
+					const g = boardAfter(model, r).goals;
+					if (g.length === 1) changed.push(leftSay(g[0].target));
+				} catch {
+					// no record of the state: nothing is said
+				}
+			}
 			out.steps.push({
 				row: r,
 				kind: s.kind,
@@ -289,7 +351,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				say: s.say,
 				why: w,
 				whyNote: whyNote.filter((x) => x.length),
-				changed: changedSay(r, s)
+				changed
 			});
 		}
 		out.unread = b.kind === 'other' || (b.kind === 'step' && !out.steps.length);
@@ -307,7 +369,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				if (metNames.has(f)) continue;
 				metNames.add(f);
 				const c = data.constants[f];
-				if (c?.doc && c.module) out.docs.push({ full: f, library: libraryOf(c.module), doc: c.doc });
+				if (c?.doc && c.module)
+					out.docs.push({ full: f, library: libraryOf(c.module), doc: c.doc });
 			}
 			for (const w of wordsIn(b.text)) {
 				if (metWords.has(w)) continue;

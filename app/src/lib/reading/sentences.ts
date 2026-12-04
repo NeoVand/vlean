@@ -164,6 +164,24 @@ export const S = {
 	welcomeEuclid: 'Euclid’s theorem',
 	welcomeCantor: 'Cantor’s theorem',
 	welcomeSqrt2: 'the irrationality of √2',
+	welcomeLearn: 'And the first chapters of a tutorial:',
+	welcomeLearnLink: 'Learn to read Lean',
+	// the tutorial
+	learnTitle: 'Learn to read Lean',
+	/** Chapter 1's own words, from its last section. */
+	learnAbout:
+		'The chapters are short. Each one has real Lean in it, checked by Lean, with its reading beside it.',
+	chapterNumber: (n: number) => `Chapter ${n}`,
+	notWritten: 'Not written yet.',
+	footChecked: (version: string) =>
+		`This chapter is a Lean file. Lean ${version} checked it without an error.`,
+	footWhole: 'See the whole file, with the lines this page leaves out',
+	previous: 'Previous chapter:',
+	next: 'Next chapter:',
+	nextUnwritten: (n: number, title: string) => `Chapter ${n}, ${title}, is not written yet.`,
+	contentsLink: 'All chapters',
+	showReading: 'Show the reading',
+	hideReading: 'Hide the reading',
 	// the icon sheet
 	sheetTitle: 'The kinds of reading, each with its icon and its word',
 	// libraries
@@ -175,7 +193,10 @@ export const S = {
 // ---------------------------------------------------------------- helpers
 
 const text = (s: string): Part => ({ t: 'text', s });
-const math = (s: string | Formula): Part => ({ t: 'math', f: typeof s === 'string' ? { text: s } : s });
+const math = (s: string | Formula): Part => ({
+	t: 'math',
+	f: typeof s === 'string' ? { text: s } : s
+});
 const code = (s: string): Part => ({ t: 'code', s });
 
 /** `a`, `a and b`, `a, b and c`, each item already parts. */
@@ -230,11 +251,11 @@ function fact(s: string | Formula): Say {
 
 /** Types a reader knows by a name: ℕ is "natural number". */
 export const TYPE_WORDS: Record<string, [string, string]> = {
-	'ℕ': ['natural number', 'natural numbers'],
-	'ℤ': ['integer', 'integers'],
-	'ℚ': ['rational number', 'rational numbers'],
-	'ℝ': ['real number', 'real numbers'],
-	'ℂ': ['complex number', 'complex numbers'],
+	ℕ: ['natural number', 'natural numbers'],
+	ℤ: ['integer', 'integers'],
+	ℚ: ['rational number', 'rational numbers'],
+	ℝ: ['real number', 'real numbers'],
+	ℂ: ['complex number', 'complex numbers'],
 	Prop: ['statement', 'statements']
 };
 
@@ -289,7 +310,9 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[] } {
 	while (i < bs.length) {
 		const b = bs[i];
 		if (b.prop) {
-			ifs.push(b.nameShown === false || b.inaccessible ? [math(b.type)] : fact(`${b.name} : ${b.type}`));
+			ifs.push(
+				b.nameShown === false || b.inaccessible ? [math(b.type)] : fact(`${b.name} : ${b.type}`)
+			);
 			i++;
 			continue;
 		}
@@ -300,7 +323,8 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[] } {
 		}
 		// objects of one type in a row: "every m, n : ℕ"
 		let j = i;
-		while (j < bs.length && !bs[j].prop && bs[j].binder !== 'instImplicit' && bs[j].type === b.type) j++;
+		while (j < bs.length && !bs[j].prop && bs[j].binder !== 'instImplicit' && bs[j].type === b.type)
+			j++;
 		const group = bs.slice(i, j).map((x) => x.name);
 		objects.push([text(group.length > 1 ? 'all ' : 'every '), ...objectsOf(group, b.type)]);
 		i = j;
@@ -393,9 +417,17 @@ export function statementSay(d: {
 		return {
 			kind,
 			lead: [text(`${KIND_WORDS[kind]}.`)],
-			say: [text('This gives '), math(d.type), text('. Lean finds it on its own wherever it is needed.')]
+			say: [
+				text('This gives '),
+				math(d.type),
+				text('. Lean finds it on its own wherever it is needed.')
+			]
 		};
-	return { kind, lead: [text(`${KIND_WORDS[kind]}.`)], say: [code(short), text(' : '), math(d.type)] };
+	return {
+		kind,
+		lead: [text(`${KIND_WORDS[kind]}.`)],
+		say: [code(short), text(' : '), math(d.type)]
+	};
 }
 
 // ---------------------------------------------------------------- library facts
@@ -468,10 +500,12 @@ export interface StepSay {
 	saidUsing?: boolean;
 }
 
-const SIMPLIFIERS = /^(?:simp|simpa|simp_all|dsimp|field_simp|simp_rw|norm_cast|push_cast|exact_mod_cast)\b/u;
+const SIMPLIFIERS =
+	/^(?:simp|simpa|simp_all|dsimp|field_simp|simp_rw|norm_cast|push_cast|exact_mod_cast)\b/u;
 const CALCULATORS =
 	/^(?:norm_num|ring|ring_nf|linarith|nlinarith|polyrith|omega|decide|positivity|norm_num1|linear_combination|gcongr|bound|native_decide|simp_arith)\b/u;
-const SEARCHERS = /^(?:aesop|tauto|itauto|trivial|assumption|exact\?|apply\?|grind|fun_prop|continuity|measurability)\b/u;
+const SEARCHERS =
+	/^(?:aesop|tauto|itauto|trivial|assumption|exact\?|apply\?|grind|fun_prop|continuity|measurability)\b/u;
 
 /** The parts a splitting step leaves, from the headers that take them up. */
 export function partsSay(parts: Formula[]): Say {
@@ -480,7 +514,10 @@ export function partsSay(parts: Formula[]): Say {
 		text(
 			` What is left to prove splits into ${parts.length === 2 ? 'two parts' : parts.length === 3 ? 'three parts' : `${parts.length} parts`}, each proved below: `
 		),
-		...list(parts.map((p, i) => [text(`(${i + 1}) `), math(p)]), ';'),
+		...list(
+			parts.map((p, i) => [text(`(${i + 1}) `), math(p)]),
+			';'
+		),
 		text('.')
 	];
 }
@@ -546,7 +583,9 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 			kind: 'calculation',
 			lead: [text('Calculation.')],
 			say: end([
-				text(` In ${n === 1 ? 'one step' : `${n} steps`}, each written on its own line below, this proves `),
+				text(
+					` In ${n === 1 ? 'one step' : `${n} steps`}, each written on its own line below, this proves `
+				),
 				math(r.calc.proves)
 			])
 		};
@@ -578,7 +617,12 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 			const kind: ReadKind = r.move === 'known' ? 'fact' : 'claim';
 			const f = e[0] ?? r.label;
 			const nt = f ? nameAndType(f.text) : null;
-			if (!nt) return { kind, lead: [text(`${KIND_WORDS[kind]}.`)], say: f ? end([text(' '), math(f)]) : [] };
+			if (!nt)
+				return {
+					kind,
+					lead: [text(`${KIND_WORDS[kind]}.`)],
+					say: f ? end([text(' '), math(f)]) : []
+				};
 			if (nt[0] === 'this')
 				return {
 					kind,
@@ -593,7 +637,10 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 		}
 		case 'take': {
 			const from = r.phrase.findIndex((s) => s.k === 'word' && /^from$/iu.test(s.s));
-			const objects = e.filter((x, i) => from < 0 || r.phrase.indexOf(r.phrase.find((s) => s.k === 'expr' && s.f === x)!) < from);
+			const objects = e.filter(
+				(x) =>
+					from < 0 || r.phrase.indexOf(r.phrase.find((s) => s.k === 'expr' && s.f === x)!) < from
+			);
 			const got: Say[] = [
 				...objects.map((o) => object(o.text)),
 				...r.lines.map((l) => fact(`${l.name} : ${l.type.text}`))
@@ -601,7 +648,8 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 			if (from >= 0 || tag === 'obtain' || tag === 'rcases' || r.opens) {
 				const source = codes(r)[0] ?? names(r)[0] ?? r.using[0];
 				const proves = r.phrase.findIndex((s) => s.k === 'word' && /which proves/iu.test(s.s));
-				const what = proves >= 0 ? r.phrase.slice(proves + 1).find((s) => s.k === 'expr') : undefined;
+				const what =
+					proves >= 0 ? r.phrase.slice(proves + 1).find((s) => s.k === 'expr') : undefined;
 				return {
 					kind: 'from',
 					lead: [text('From')],
@@ -630,17 +678,23 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 				saidAdded: true
 			};
 		}
-		case 'suppose':
+		case 'suppose': {
+			const said = e.length
+				? e.map((x) => fact(x))
+				: r.lines.map((l) => fact(`${l.name} : ${l.type.text}`));
 			return {
 				kind: 'suppose',
 				lead: [text('Suppose')],
-				say: end([text(' '), ...list(e.map((x) => fact(x)))]),
-				saidAdded: true
+				say: said.length ? end([text(' '), ...list(said)]) : [],
+				saidAdded: !!said.length
 			};
+		}
 		case 'choose': {
 			const say: Say = [text(' '), ...list(e.map((x) => [math(x)])), text('.')];
 			if (r.closes && r.label) {
-				const using = r.using.length ? [text(' With '), ...list(r.using.map((u) => [code(u)])), text(', this')] : [text(' This')];
+				const using = r.using.length
+					? [text(' With '), ...list(r.using.map((u) => [code(u)])), text(', this')]
+					: [text(' This')];
 				say.push(...using, text(' proves '), math(r.label), text(', which was to be proved.'));
 				return { kind: 'conclusion', lead: [text('Choose')], say, saidGoal: true, saidUsing: true };
 			}
@@ -667,7 +721,9 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 					text(' '),
 					by ? code(by) : code(lean),
 					text(
-						r.after.length > 1 ? ', it is enough to prove each of these: ' : ', it is enough to prove '
+						r.after.length > 1
+							? ', it is enough to prove each of these: '
+							: ', it is enough to prove '
 					),
 					...list(r.after.map((a) => [math(a)])),
 					text('.')
@@ -685,7 +741,13 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 						? [text(' '), code(r.using[0]), text(' cannot be true.')]
 						: [text(' What we know cannot all be true.')];
 			say.push(text(' So what was supposed is false.'));
-			return { kind: 'contradiction', lead: [text('Contradiction.')], say, saidGoal: true, saidUsing: true };
+			return {
+				kind: 'contradiction',
+				lead: [text('Contradiction.')],
+				say,
+				saidGoal: true,
+				saidUsing: true
+			};
 		}
 		case 'split': {
 			const word = tag === 'induction' || /^induction\b/u.test(lean) ? 'induction' : 'cases';
@@ -716,7 +778,11 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 						? 'by searching for a proof'
 						: 'on its own';
 			const word = /^[\w?!]+/u.exec(lean)?.[0] ?? tag;
-			const say: Say = [text(` ${r.closes ? 'this' : 'part of this'} ${how} (`), code(word), text(')')];
+			const say: Say = [
+				text(` ${r.closes ? 'this' : 'part of this'} ${how} (`),
+				code(word),
+				text(')')
+			];
 			if (r.hints.length) say.push(text(', using '), ...list(r.hints.map((h) => [code(h)])));
 			say.push(text('.'));
 			return { kind: 'checks', lead: [text('Lean checks')], say };
@@ -727,7 +793,11 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 			break;
 	}
 	// anything else: the step's Lean word, then what changed
-	return { kind: 'step', lead: [text('The step '), code(/^\S+/u.exec(lean)?.[0] ?? tag), text('.')], say: [] };
+	return {
+		kind: 'step',
+		lead: [text('The step '), code(/^\S+/u.exec(lean)?.[0] ?? tag), text('.')],
+		say: []
+	};
 }
 
 /**
@@ -738,9 +808,50 @@ function conclusion(lean: string): StepSay {
 	const t = lean.replace(/^exact\s+/u, '').trim();
 	const m = /^([^\s()⟨⟩]+)((?:\s+[^\s()⟨⟩]+)+)$/u.exec(t);
 	const say: Say = m
-		? [text(' This is '), code(m[1]), text(', used for '), ...list(m[2].trim().split(/\s+/u).map((a) => [code(a)])), text('.')]
+		? [
+				text(' This is '),
+				code(m[1]),
+				text(', used for '),
+				...list(
+					m[2]
+						.trim()
+						.split(/\s+/u)
+						.map((a) => [code(a)])
+				),
+				text('.')
+			]
 		: [text(' This is '), code(t), text('.')];
 	return { kind: 'conclusion', lead: [text('Conclusion.')], say, saidGoal: true };
+}
+
+/**
+ * A proof written as one term that the data records no steps for, read from
+ * its text and the names Lean resolved in it: `rfl`, or a fact applied to
+ * plain arguments. Null when it is anything else.
+ */
+export function termSay(body: string, isFact: (name: string) => boolean): StepSay | null {
+	const t = body.trim();
+	if (t === 'rfl')
+		return {
+			kind: 'checks',
+			lead: [text('Lean checks')],
+			say: [text(' this by working out both sides: they are the same ('), code('rfl'), text(').')],
+			saidGoal: true
+		};
+	const words = t.split(/\s+/u);
+	if (!words.every((w) => /^[^\s()⟨⟩[\]{},]+$/u.test(w)) || !isFact(words[0])) return null;
+	return conclusion(t);
+}
+
+/** "This is exactly what `h` says." for a proof that is one fact we know. */
+export function localConclusion(name: string): StepSay {
+	return {
+		kind: 'conclusion',
+		lead: [text('Conclusion.')],
+		say: [text(' This is exactly what '), code(name), text(' says.')],
+		saidGoal: true,
+		saidUsing: true
+	};
 }
 
 /** What changed, when the sentence has not said it. */
@@ -748,12 +859,20 @@ export function changedSay(r: Row, s: StepSay): Say[] {
 	const out: Say[] = [];
 	const added = r.lines.filter((l) => l.isProp || l.value === undefined);
 	if (!s.saidAdded && added.length)
-		out.push(end([text('Now we also know '), ...list(added.map((l) => fact(`${l.name} : ${l.type.text}`)))]));
+		out.push(
+			end([
+				text('Now we also know '),
+				...list(added.map((l) => fact(`${l.name} : ${l.type.text}`)))
+			])
+		);
 	if (!s.saidGoal && r.after.length)
 		out.push(
 			end([
 				text(r.after.length > 1 ? 'Left to prove, in parts: ' : 'Left to prove: '),
-				...list(r.after.map((a) => [math(a)]), ';')
+				...list(
+					r.after.map((a) => [math(a)]),
+					';'
+				)
 			])
 		);
 	if (!s.saidGoal && r.closes && s.kind === 'step')
@@ -777,15 +896,25 @@ export function commandSay(line: string): { key: string; say: Say } | null {
 		case 'module':
 			return {
 				key: 'module',
-				say: [text('This line marks the file as a module, which decides what other files may see of it.')]
+				say: [
+					text(
+						'This line marks the file as a module, which decides what other files may see of it.'
+					)
+				]
 			};
 		case 'import':
 			return {
 				key: 'import',
-				say: [text('The file builds on the library files named here: what they define and prove can be used below.')]
+				say: [
+					text(
+						'The file builds on the library files named here: what they define and prove can be used below.'
+					)
+				]
 			};
 		case 'open': {
-			const ns = rest(words[0] === 'open' ? 1 : 2).filter((x) => x[0].t === 'code' && x[0].s !== 'in');
+			const ns = rest(words[0] === 'open' ? 1 : 2).filter(
+				(x) => x[0].t === 'code' && x[0].s !== 'in'
+			);
 			return {
 				key: 'open',
 				say: end([
@@ -813,23 +942,33 @@ export function commandSay(line: string): { key: string; say: Say } | null {
 			};
 		}
 		case 'section':
-			return { key: 'section', say: [text('A section begins. Settings made inside it, such as variables, end with it.')] };
+			return {
+				key: 'section',
+				say: [text('A section begins. Settings made inside it, such as variables, end with it.')]
+			};
 		case 'end':
 			return { key: 'end', say: [text('This closes the namespace or section of that name.')] };
 		case 'variable':
 			return {
 				key: 'variable',
 				say: [
-					text('These objects and assumptions are stated once here; each declaration below that mentions them takes them as its own.')
+					text(
+						'These objects and assumptions are stated once here; each declaration below that mentions them takes them as its own.'
+					)
 				]
 			};
 		case 'universe':
 			return {
 				key: 'universe',
-				say: [text('Names for the sizes of types, so that what follows holds for types of any size.')]
+				say: [
+					text('Names for the sizes of types, so that what follows holds for types of any size.')
+				]
 			};
 		case 'set_option':
-			return { key: 'set_option', say: [text('A setting for how Lean works on this file. It does not change what is proved.')] };
+			return {
+				key: 'set_option',
+				say: [text('A setting for how Lean works on this file. It does not change what is proved.')]
+			};
 		case 'noncomputable':
 			return {
 				key: 'noncomputable',
@@ -838,13 +977,21 @@ export function commandSay(line: string): { key: string; say: Say } | null {
 		case 'attribute':
 			return {
 				key: 'attribute',
-				say: [text('This gives names declared elsewhere a property, for example that a simplifier may use them.')]
+				say: [
+					text(
+						'This gives names declared elsewhere a property, for example that a simplifier may use them.'
+					)
+				]
 			};
 		case 'assert_not_exists':
 		case 'assert_not_imported':
 			return {
 				key: 'assert',
-				say: [text('A check for the library’s own upkeep: Lean makes sure this file does not depend on what is named here.')]
+				say: [
+					text(
+						'A check for the library’s own upkeep: Lean makes sure this file does not depend on what is named here.'
+					)
+				]
 			};
 		default:
 			return null;
@@ -862,9 +1009,16 @@ export function startSay(b: Board): Say[] {
 		...g.facts.map((f) => (f.inst ? [math(f.type)] : fact(`${f.name} : ${f.type.text}`)))
 	];
 	return [
-		known.length ? end([text('At the start we know '), ...list(known)]) : [text('At the start nothing is given.')],
+		known.length
+			? end([text('At the start we know '), ...list(known)])
+			: [text('At the start nothing is given.')],
 		end([text('Left to prove: '), math(g.target)])
 	];
+}
+
+/** "Left to prove: X." after a step that leaves one goal the sentence has not named. */
+export function leftSay(target: Formula): Say {
+	return end([text('Left to prove: '), math(target)]);
 }
 
 /** One line of what is known: an object with its type, a fact with its statement. */

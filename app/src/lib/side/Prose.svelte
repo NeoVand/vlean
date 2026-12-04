@@ -12,15 +12,21 @@
 	const blocks = $derived(parseMarkdown(text));
 </script>
 
-{#snippet inl(xs: Inline[])}{#each xs as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}<code
-				>{x.s}</code
-			>{:else if x.t === 'em'}<em>{@render inl(x.kids)}</em>{:else if x.t === 'strong'}<strong
-				>{@render inl(x.kids)}</strong
-			>{:else if x.t === 'link' && /^https?:\/\//u.test(x.href)}<a
+{#snippet inl(
+	xs: Inline[]
+)}{#each xs as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}<code>
+				{x.s}
+			</code>{:else if x.t === 'em'}<em>
+				{@render inl(x.kids)}
+			</em>{:else if x.t === 'strong'}<strong>
+				{@render inl(x.kids)}
+			</strong>{:else if x.t === 'link' && /^https?:\/\//u.test(x.href)}<a
 				href={x.href}
 				rel="noopener noreferrer external"
-				target="_blank">{@render inl(x.kids)}</a
-			>{:else}{@render inl(x.kids)}{/if}{/each}{/snippet}
+				target="_blank"
+			>
+				{@render inl(x.kids)}
+			</a>{:else}{@render inl(x.kids)}{/if}{/each}{/snippet}
 
 <div class="prose" class:small>
 	{#each blocks as b, i (i)}
@@ -40,7 +46,7 @@
 			</ol>
 		{:else if b.t === 'pre'}
 			<pre class="lean">{#each tokenize(b.s) as t, k (k)}<span class="t-{t.kind}">{t.text}</span
-				>{/each}</pre>
+					>{/each}</pre>
 		{:else}
 			<hr />
 		{/if}

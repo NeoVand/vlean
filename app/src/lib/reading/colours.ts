@@ -46,6 +46,11 @@ export class Painter {
 		for (const d of data.declarations) this.ownNames.add(d.name);
 	}
 
+	/** A name of a hypothesis or object somewhere in the file's proofs. */
+	isLocal(name: string): boolean {
+		return this.locals.has(name);
+	}
+
 	/** The constant a name written in `decl` stands for, if the data knows it. */
 	resolve(text: string, decl?: Declaration): string | null {
 		const named = (decl?.namedConstants as string[] | undefined) ?? null;

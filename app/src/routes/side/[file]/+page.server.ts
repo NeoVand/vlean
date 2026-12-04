@@ -12,7 +12,8 @@ export const entries: EntryGenerator = () => {
 	for (const book of BOOKS)
 		ids.push(
 			...json(`books/${book}`).map(
-				(f) => `${book}-${f.endsWith('.solutions.json') ? `${f.slice(0, -15)}-solutions` : f.slice(0, -5)}`
+				(f) =>
+					`${book}-${f.endsWith('.solutions.json') ? `${f.slice(0, -15)}-solutions` : f.slice(0, -5)}`
 			)
 		);
 	ids.push(...json('learn').map((f) => `learn-${f.slice(0, -5)}`));

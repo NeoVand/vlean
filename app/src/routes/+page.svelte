@@ -9,6 +9,7 @@
 	import Skyline from '#lib/ui/Skyline.svelte';
 	import type { AssetPath } from '$app/types';
 	import type { PageProps } from './$types';
+	import { S } from '#lib/reading/sentences.js';
 
 	let { data }: PageProps = $props();
 
@@ -122,6 +123,14 @@
 	<title>vlean — a visual reader for Lean proofs</title>
 </svelte:head>
 
+<p class="side-notice">
+	{S.welcomeNotice}
+	<a href={resolve('/side/[file]', { file: 'infinitely-many-primes' })}>{S.welcomeEuclid}</a> ·
+	<a href={resolve('/side/[file]', { file: 'cantor' })}>{S.welcomeCantor}</a> ·
+	<a href={resolve('/side/[file]', { file: 'sqrt-two-irrational' })}>{S.welcomeSqrt2}</a>.
+	{S.welcomeLearn}
+	<a href={resolve('/learn')}>{S.welcomeLearnLink}</a>.
+</p>
 <SiteHeader />
 
 <main>
@@ -817,5 +826,14 @@ lake exe extract Path/To/File.lean out/File.json</code
 			right: 0.5rem;
 			color: var(--cloth-text);
 		}
+	}
+	.side-notice {
+		margin: 0;
+		padding: 0.6rem 1.25rem;
+		background: var(--paper-2);
+		border-bottom: var(--line) solid var(--hairline);
+		font-size: 0.92rem;
+		line-height: 1.5;
+		text-align: center;
 	}
 </style>
