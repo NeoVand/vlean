@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sanity checks that ids in an extractor JSON (schema vlean-spike/2) link up.
+"""Sanity checks that ids in an extractor JSON (schema vlean-spike/3) link up.
 Usage: python3 tools/check_links.py out/X.json"""
 import json, sys
 from collections import defaultdict
@@ -102,4 +102,39 @@ print(f"replaces links by basis: {dict(rp) or 'none'}; inconsistent: {rbad}"); p
 # 8. Reader-level flags.
 items = sum(s["isSeqItem"] for s in steps); cont = sum(s["isContainer"] for s in steps)
 print(f"isSeqItem: {items} of {len(steps)} nodes; isContainer: {cont}")
+# 9. Typed spans (schema 3): inside the text; fvar refs are hypotheses of that context;
+#    const refs and heads are in the constants table.
+C = d["constants"]
+tb = tref = tconst = ntm = 0
+def check_terms(terms, text, ctx):
+    global tb, tref, tconst, ntm
+    n = len(text)
+    for t in terms or []:
+        ntm += 1
+        if not (0 <= t["s"] < t["e"] <= n): tb += 1
+        if t["k"] == "fvar" and t["ref"] not in ctx: tref += 1
+        if t["k"] == "const" and t["ref"] not in C: tconst += 1
+        if t["k"] == "sub" and "head" in t and t["head"] not in C: tconst += 1
+for g in G.values():
+    ctx = set(g["hyps"])
+    check_terms(g.get("targetTerms"), g.get("targetTermsText", g["type"]), ctx)
+    for f in g["hyps"]:
+        h = H[f]
+        check_terms(h.get("typeTerms"), h.get("typeTermsText", h["type"]), ctx)
+        if "value" in h: check_terms(h.get("valueTerms"), h.get("valueTermsText", h["value"]), ctx)
+print(f"typed spans: {ntm}; out of range {tb}, fvar not in context {tref}, constant missing from table {tconst}")
+problems += tb + tref + tconst
+
+# 10. Constants have a kind; comments slice the source with the right delimiters.
+nokind = sum(1 for c in C.values() if not c.get("kind"))
+src = d["source"].encode()
+delim = {"line": ("--", ""), "block": ("/-", "-/"), "doc": ("/--", "-/"), "moduleDoc": ("/-!", "-/")}
+cbad = 0
+for c in d.get("comments", []):
+    raw = src[c["range"][2]:c["range"][5]].decode()
+    o, e = delim[c["kind"]]
+    if not (raw.startswith(o) and raw.endswith(e) and raw[len(o):len(raw) - len(e)] == c["text"]): cbad += 1
+print(f"constants without kind: {nokind}; comments: {len(d.get('comments', []))}, not matching the source: {cbad}")
+problems += nokind + cbad
+
 sys.exit(1 if problems else 0)
