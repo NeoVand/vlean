@@ -210,3 +210,19 @@ test('the header opens, and each of the three views shows what it says', async (
 		expect(await pair.locator('.reading').first().isVisible()).toBe(!!reading);
 	}
 });
+
+test('a formula in a sentence is set as the same formula under “Left to prove”', async ({
+	page
+}) => {
+	await open(page, '/side/bertrand');
+	const pair = page.locator('section.pair', {
+		has: page.locator('.lean-cell', { hasText: 'theorem real_main_inequality' })
+	});
+	// both the statement's sentence and "Left to prove" raise the powers
+	const raised = pair.locator('.reading .formula.typeset', { has: page.locator('msup') });
+	expect(await raised.count()).toBeGreaterThanOrEqual(2);
+	const define = page.locator('section.pair', {
+		has: page.locator('.lean-cell', { hasText: 'let f' })
+	});
+	await expect(define.locator('.reading').first()).toContainText('the function that sends');
+});

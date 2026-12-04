@@ -700,7 +700,12 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 				return {
 					kind: 'define',
 					lead: [text('Define')],
-					say: end([text(' '), math(parts[0]), text(' to be '), math(parts.slice(1).join(' := '))])
+					say: end([
+						text(' '),
+						math(parts[0]),
+						text(' to be '),
+						...valueSay(parts.slice(1).join(' := '))
+					])
 				};
 			return { kind: 'define', lead: [text('Define')], say: f ? end([text(' '), math(f)]) : [] };
 		}
@@ -1132,6 +1137,26 @@ export function leftSay(target: Formula): Say {
 /** One line of what is known: an object with its type, a fact with its statement. */
 export function knownLine(name: string, type: Formula, inst?: boolean): Say {
 	return inst ? [math(type)] : [code(name), text(' : '), math(type)];
+}
+
+/**
+ * A value as words where Lean's own spelling is not mathematics: a function
+ * `fun x => body` is "the function that sends x to body".
+ */
+function valueSay(v: string): Say {
+	const m = /^fun\s+([^=]+?)\s*(?:=>|↦)\s*([\s\S]+)$/u.exec(v.trim());
+	if (!m) return [math(v)];
+	const names = m[1]
+		.replace(/[(){}]|:[^)]*$/gu, ' ')
+		.split(/\s+/u)
+		.filter(Boolean);
+	if (/:/u.test(m[1]) || !names.length) return [math(v)];
+	return [
+		text(`the function that sends `),
+		...list(names.map((n) => [math(n)])),
+		text(' to '),
+		math(m[2])
+	];
 }
 
 /** A known fact on its line: "pp: p is prime", or Lean's statement where there are no words for it. */

@@ -22,6 +22,7 @@
 	code {
 		font-family: var(--mono);
 		font-size: 0.9em;
-		overflow-wrap: anywhere;
+		overflow-wrap: anywhere; /* a code face's space is as wide as a letter: in running text, `n ≠ 1` keeps the gaps of prose */
+		word-spacing: -0.3em;
 	}
 </style>

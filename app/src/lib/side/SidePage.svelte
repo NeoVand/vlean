@@ -11,6 +11,8 @@
 	import { commentWords, type Item, type ReadBlock } from '#lib/reading/read.js';
 	import { S } from '#lib/reading/sentences.js';
 	import { lens } from '#lib/ui/lens.svelte.js';
+	import { setPieces } from '#lib/ui/context.js';
+	import { subtermIndex } from './pieces.js';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Bar from './Bar.svelte';
 	import LeanCode from './LeanCode.svelte';
@@ -38,6 +40,17 @@
 	const painter = $derived(new Painter(data));
 	const declOf = $derived(new Map(data.declarations.map((d) => [d.name, d])));
 	const opened = new SvelteSet<number>();
+
+	// every formula of the reading finds its pieces, so one typesetter sets them all
+	const pieceIndex = $derived(subtermIndex(data));
+	setPieces({
+		terms: (text) => pieceIndex.get(text),
+		hyp: (id) => data.hyps[id],
+		pointVar: () => {},
+		get pointed() {
+			return null;
+		}
+	});
 
 	onMount(() => {
 		lens.load();
