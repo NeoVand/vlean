@@ -141,7 +141,7 @@
 			<span class="label">{WORDS.after}</span>
 			<span class="phrase">
 				{#if board.row.role === 'step'}<Mark move={board.row.move} />{/if}
-				{#if board.row.role === 'header' && board.row.caseTag}<span class="case">
+				{#if board.row.role === 'header' && board.row.caseTag}<span class="case" data-box="chip">
 						{board.row.caseTag}
 					</span>{/if}
 				{#each board.row.phrase as seg, i (i)}
@@ -165,6 +165,8 @@
 			{#each board.goals as g, i (g.key)}
 				<button
 					role="tab"
+					data-box="control"
+					data-size="small"
 					aria-selected={tab === i}
 					class={['tab', tab === i && 'on']}
 					onclick={() => (reader.goalTab = i)}
@@ -181,22 +183,34 @@
 		<section class="granted" aria-label={WORDS.granted}>
 			<h3>
 				{WORDS.granted}
+				<!-- the counts, in words where the line has room for them and the switch; as numbers where not -->
 				<span class="n">
-					{total}{#if lit && factsUsed}<span class="dot">·</span>{WORDS.factsUsed(
-							factsUsed
-						)}{/if}{#if lit && objectsUsed}<span class="dot">·</span>{WORDS.objectsMentioned(
-							objectsUsed
-						)}{/if}
+					{total}{#if lit && factsUsed}<span class="dot">·</span><span class="long">
+							{WORDS.factsUsed(factsUsed)}
+						</span><span class="short">
+							{WORDS.factsUsedShort(factsUsed)}
+						</span>{/if}{#if lit && objectsUsed}<span class="dot">·</span><span class="long">
+							{WORDS.objectsMentioned(objectsUsed)}
+						</span><span class="short">{WORDS.objectsMentionedShort(objectsUsed)}</span>{/if}
 				</span>
 				{#if typed}
-					<span class="switch" role="group" aria-label="Arrange">
+					<span
+						class="switch"
+						role="group"
+						aria-label="Arrange"
+						data-box="control"
+						data-size="small"
+						data-joined
+					>
 						<button
+							data-segment
 							aria-pressed={byObject}
 							class={[byObject && 'on']}
 							onclick={() => lens.inOrder && lens.toggle('inOrder')}
 						>
 							{WORDS.byObject}
 						</button><button
+							data-segment
 							aria-pressed={!byObject}
 							class={[!byObject && 'on']}
 							onclick={() => !lens.inOrder && lens.toggle('inOrder')}
@@ -228,7 +242,7 @@
 		<section class={['show', board.closed && 'done']} aria-label={WORDS.toShow}>
 			<h3>{board.closed ? WORDS.closedGoal : 'To show'}</h3>
 			{#key `${key}:${goal.key}`}
-				<div class="target" in:change>
+				<div class="target" data-box="formula" data-groups in:change>
 					{#if board.closed}
 						<svg class="tick" width="16" height="16" viewBox="0 0 13 13" aria-hidden="true">
 							<path
@@ -262,7 +276,7 @@
 			<ul>
 				{#each openAll ? board.open : board.open.slice(0, OPEN_CAP) as g, i (i)}
 					<li>
-						{#if g.tag}<span class="case">{g.tag}</span>{/if}
+						{#if g.tag}<span class="case" data-box="chip">{g.tag}</span>{/if}
 						<Formula f={{ text: g.target }} />
 					</li>
 				{/each}
@@ -277,10 +291,10 @@
 
 	{#if board.row}
 		<div class="tools">
-			<button onclick={() => copy('link')} aria-live="polite">
+			<button data-box="control" onclick={() => copy('link')} aria-live="polite">
 				{copied === 'link' ? WORDS.copied : WORDS.copyLink}
 			</button>
-			<button onclick={() => copy('lean')} aria-live="polite">
+			<button data-box="control" onclick={() => copy('lean')} aria-live="polite">
 				{copied === 'lean' ? WORDS.copied : WORDS.copyLean}
 			</button>
 		</div>
@@ -291,16 +305,17 @@
 	.board {
 		display: flex;
 		flex-direction: column;
-		gap: 0.9rem;
+		gap: var(--s-12);
 		font-family: var(--serif);
 		color: var(--ink);
 	}
+	/* a heading, and on its line the counts and the switch: the switch never drops to a line of its own */
 	h3 {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.5rem;
-		margin: 0 0 0.4rem;
+		align-items: center;
+		gap: var(--s-8);
+		margin: 0 0 var(--s-8);
+		line-height: 1;
 		font-family: var(--sans);
 		font-size: 0.72rem;
 		font-weight: 600;
@@ -308,24 +323,41 @@
 		text-transform: uppercase;
 		color: var(--ink-3);
 	}
+	.granted {
+		container-type: inline-size;
+	}
 	.n {
+		min-width: 0;
+		white-space: nowrap;
 		font-weight: 400;
 		letter-spacing: 0;
 		text-transform: none;
 		font-variant-numeric: tabular-nums;
 	}
 	.dot {
-		margin: 0 0.3rem;
+		margin: 0 var(--s-4);
 		color: var(--hairline-strong);
+	}
+	.short {
+		display: none;
+	}
+	@container (max-width: 380px) {
+		.long {
+			display: none;
+		}
+		.short {
+			display: inline;
+		}
 	}
 	.move {
 		display: flex;
 		flex-direction: column;
-		gap: 0.2rem;
-		padding-bottom: 0.7rem;
-		border-bottom: 1px solid var(--hairline);
+		gap: var(--s-4);
+		padding-bottom: var(--s-12);
+		border-bottom: var(--line) solid var(--hairline);
 	}
 	.label {
+		line-height: 1;
 		font-family: var(--sans);
 		font-size: 0.72rem;
 		font-weight: 600;
@@ -359,26 +391,23 @@
 	.lead {
 		color: var(--teal);
 	}
+	/* a case tag: a chip (app.css, data-box) */
 	.case {
-		font-family: var(--mono);
-		font-size: 0.7rem;
 		color: var(--case-ink);
 		background: var(--case-bg);
-		border-radius: 4px;
-		padding: 0 0.35rem;
-		margin-right: 0.35rem;
+		margin-right: var(--s-6);
 	}
 	.tabs {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.3rem;
 	}
+	/* a goal's tab: a small control (app.css, data-box) holding a case name, in the mono face */
 	.tab {
+		--sink: var(--sink-mono);
 		font-family: var(--mono);
 		font-size: 0.75rem;
-		padding: 0.1rem 0.5rem;
-		border: 1px solid var(--hairline-strong);
-		border-radius: 4px;
+		border: var(--line) solid var(--hairline-strong);
 		background: var(--surface);
 		color: var(--ink-2);
 		cursor: pointer;
@@ -393,29 +422,23 @@
 		margin: 0;
 		padding: 0;
 	}
+	/* joined small controls (app.css, data-box): one outline */
 	.switch {
+		flex: none;
 		margin-left: auto;
-		display: inline-flex;
-		border: 1px solid var(--hairline-strong);
-		border-radius: 4px;
-		overflow: hidden;
+		border: var(--line) solid var(--hairline-strong);
 		letter-spacing: 0;
 		text-transform: none;
 		font-weight: 400;
 	}
 	.switch button {
-		white-space: nowrap;
-		border: 0;
 		background: var(--surface);
-		padding: 0 0.45rem;
-		font-family: var(--sans);
 		font-size: 0.75rem;
-		line-height: 1.25rem;
 		color: var(--ink-2);
 		cursor: pointer;
 	}
 	.switch button + button {
-		border-left: 1px solid var(--hairline-strong);
+		border-left: var(--line) solid var(--hairline-strong);
 	}
 	.switch button.on {
 		background: var(--ink);
@@ -442,19 +465,19 @@
 		cursor: pointer;
 	}
 	.show {
-		padding-top: 0.7rem;
-		border-top: 1px solid var(--hairline);
+		padding-top: var(--s-12);
+		border-top: var(--line) solid var(--hairline);
 	}
+	/* a formula box (app.css, data-box) */
 	.target {
 		display: flex;
 		align-items: baseline;
-		gap: 0.45rem;
+		gap: var(--s-6);
 		font-size: 1.1rem;
-		line-height: 1.55rem;
-		padding: 0.35rem 0.55rem;
+		/* whole pixels, the one where the capitals centre (the box audit) */
+		line-height: 25px;
 		background: var(--surface);
-		border: 1px solid var(--hairline);
-		border-radius: 6px;
+		border: var(--line) solid var(--hairline);
 	}
 	.done .target {
 		background: var(--green-bg);
@@ -483,17 +506,15 @@
 	.tools {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
-		padding-top: 0.7rem;
-		border-top: 1px solid var(--hairline);
+		gap: var(--s-8);
+		padding-top: var(--s-12);
+		border-top: var(--line) solid var(--hairline);
 	}
+	/* regular controls (app.css, data-box), sharing the line */
 	.tools button {
-		min-width: 9.5rem;
-		padding: 0.3rem 0.7rem;
-		border: 1px solid var(--hairline-strong);
-		border-radius: 5px;
+		flex: 1 1 0;
+		border: var(--line) solid var(--hairline-strong);
 		background: var(--surface);
-		font-family: var(--sans);
 		font-size: 0.85rem;
 		color: var(--ink-2);
 		cursor: pointer;

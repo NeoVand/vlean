@@ -43,11 +43,14 @@
 		e.stopPropagation();
 		opened = new Set([...opened, key]);
 	}
-	const SPAN = 22;
+	const SPAN = 26;
 	const BAND = 24;
 	const RAIL = 46;
 	/** A label longer than this (code points) is cut in the middle. */
 	const LONG = 16;
+	/** A label is a formula box, a tag a tag: their heights (polish.md, the kinds). */
+	const LABEL_H = 37;
+	const TAG_H = 22;
 
 	const spans = $derived(axis.spans);
 	const above = $derived(axis.bands.filter((b) => b.above));
@@ -107,7 +110,7 @@
 	const axisY = $derived(aboveTop + above.length * BAND + 14);
 	const labelTop = $derived(axisY + 8);
 	const belowTop = $derived(
-		labelTop + Math.max(24 + Math.max(15, maxTags * 16), tallest(true) + 6) + 4
+		labelTop + Math.max(LABEL_H + Math.max(15, maxTags * TAG_H), tallest(true) + 6) + 4
 	);
 	const railTop = $derived(belowTop + below.length * BAND + (below.length ? 6 : 0));
 	/** A bar's row: its marks, and the signs and names under them. */
@@ -131,17 +134,17 @@
 			const chars = shown.reduce((n, l) => n + Math.min(LONG, cps(l.text).length), 0);
 			// the text, the `=` between labels and the `= …` of hidden ones, the padding
 			const labels =
-				chars * 9.6 + (shown.length - 1) * 17 + (m.labels.length > shown.length ? 60 : 0) + 12;
+				chars * 9.6 + (shown.length - 1) * 17 + (m.labels.length > shown.length ? 60 : 0) + 22;
 			const tags = Math.max(
 				0,
 				...m.tags.slice(0, 2).map((t) => Math.min(LONG, cps(t.text).length))
 			);
-			need = Math.max(need, labels, tags * 7.6 + 12);
+			need = Math.max(need, labels, tags * 7.6 + 14);
 		}
 		// as drawn, when it is wider than the estimate
 		need = Math.max(need, drawn.w);
-		// and room for the sign between two neighbours
-		return Math.round(Math.min(COL_MAX + 60, Math.max(COL_MIN, need + 16)));
+		// and room for the sign between two neighbours (a formula box: its padding too)
+		return Math.round(Math.min(COL_MAX + 80, Math.max(COL_MIN, need + 36)));
 	});
 	const pct = (x: number) => ((x + 0.5) / axis.width) * 100;
 	const xOf = (key: string | undefined) => {
@@ -153,7 +156,9 @@
 	/** Below a main-rail mark's labels and tags: where a dotted vertical to a bar starts. */
 	const under = (key: string) => {
 		const m = byKey.get(key);
-		return labelTop + Math.max(24 + Math.min(2, m?.tags.length ?? 0) * 16, drawn.h.get(key) ?? 0);
+		return (
+			labelTop + Math.max(LABEL_H + Math.min(2, m?.tags.length ?? 0) * TAG_H, drawn.h.get(key) ?? 0)
+		);
 	};
 	/** A bar's ends, in percent: a missing bound fades out past the last mark. */
 	const barEnds = (b: LineBar): [number, number] => {
@@ -227,6 +232,7 @@
 
 {#snippet sign(s: LineSign, x: number, y: number, between = true)}
 	<span
+		data-box="formula"
 		class={[
 			'sign',
 			s.claim && 'claim',
@@ -315,6 +321,7 @@
 
 	{#each spans as s, i (i)}
 		<span
+			data-box="tag"
 			class={['span-tag', factLit(s.source.fvarId) && 'lit', s.source.added && 'added']}
 			style:left="{s.lo ? xOf(s.lo) : 0.5}%"
 			style:top="{spanTop + i * SPAN}px"
@@ -412,7 +419,7 @@
 			onclick={(e) => choose(m.sources, e)}
 			onkeydown={(e) => choose(m.sources, e)}
 		>
-			<span class="labels">
+			<span class="labels" data-box="formula">
 				{#each shownLabels(m) as l, i (l.key)}{#if i}<span class="eq">=</span>{/if}{@render text(
 						l.formula
 					)}{/each}{#if m.labels.length > shownLabels(m).length}<button
@@ -427,11 +434,13 @@
 					</button>{/if}
 			</span>
 			{#each m.tags.slice(0, 2) as t, i (i)}
-				<span class={['tag', t.claim && 'claim', factLit(t.fvarId) && 'lit']}>
+				<span data-box="tag" class={['tag', t.claim && 'claim', factLit(t.fvarId) && 'lit']}>
 					{@render text({ text: t.text })}
 				</span>
 			{/each}
-			{#if m.tags.length > 2}<span class="tag">{WORDS.moreArgs(m.tags.length - 2)}</span>{/if}
+			{#if m.tags.length > 2}<span class="tag" data-box="tag">
+					{WORDS.moreArgs(m.tags.length - 2)}
+				</span>{/if}
 		</span>
 	{/each}
 
@@ -645,12 +654,20 @@
 		white-space: nowrap;
 		align-items: baseline;
 		gap: 0.25rem;
-		padding: 0 0.3rem;
 		font-size: 1.1rem;
-		line-height: 1.4rem;
+		/* whole pixels, the one where the capitals centre (the box audit) */
+		line-height: 23px;
 		background: var(--surface);
-		border: 1px solid transparent;
-		border-radius: 4px;
+		border: var(--line) solid transparent;
+	}
+	/* a strut: the label's line is 23 px and its baseline the text's, whatever a
+	   typeset formula in it measures (the gap after it taken back) */
+	.labels::before {
+		content: '\200b';
+		margin-right: -0.25rem;
+	}
+	.labels:has(:global(math)) {
+		--sink: var(--sink-math);
 	}
 	.mark.added .labels {
 		border-color: var(--gold-line);
@@ -660,7 +677,7 @@
 	}
 	.mark.witness .labels {
 		color: var(--gold-ink);
-		border: 1.4px dashed var(--gold-line);
+		border: var(--line) dashed var(--gold-line);
 	}
 	.eq {
 		color: var(--ink-2);
@@ -669,12 +686,8 @@
 		white-space: nowrap;
 	}
 	.tag {
-		font-size: 0.84rem;
-		line-height: 1rem;
-		padding: 0 0.2rem;
 		color: var(--ink-2);
 		background: var(--surface);
-		border-radius: 3px;
 	}
 	.tag.claim {
 		color: var(--gold-ink);
@@ -744,14 +757,13 @@
 		align-items: center;
 		transform: translateX(-50%);
 		cursor: pointer;
-		border-radius: 4px;
-		padding: 0 0.2rem;
+		border: var(--line) solid transparent;
 		transition: left 200ms ease;
 		animation: appear 200ms ease both;
 	}
 	.op {
 		font-size: 1.1rem;
-		line-height: 1.4rem;
+		line-height: 23px;
 	}
 	.sign .who {
 		font-size: 0.78rem;
@@ -764,27 +776,21 @@
 	}
 	.sign.claim {
 		color: var(--gold-ink);
-		outline: 1.4px dashed var(--gold-line);
-		outline-offset: -1px;
+		border: var(--line) dashed var(--gold-line);
 	}
 	.sign.lit {
 		background: var(--gold-bg);
 	}
 	.sign.added {
-		box-shadow: 0 0 0 1px var(--gold-line);
+		border-color: var(--gold-line);
 	}
 	.span-tag {
 		position: absolute;
 		display: inline-flex;
 		align-items: baseline;
 		gap: 0.3rem;
-		font-size: 0.78rem;
-		line-height: 1rem;
-		padding: 0 0.25rem;
-		white-space: nowrap;
 		color: var(--ink-2);
 		cursor: pointer;
-		border-radius: 3px;
 	}
 	.span-tag .who {
 		font-style: italic;
@@ -794,7 +800,7 @@
 		color: var(--ink);
 	}
 	.span-tag.added {
-		box-shadow: 0 0 0 1px var(--gold-line);
+		border-color: var(--gold-line);
 	}
 	[role='button']:focus-visible {
 		outline: 2px solid var(--teal);

@@ -40,7 +40,9 @@
 				<span class="glyph"><Mark move={m} /></span><span>{MOVE_NAMES[m]}</span>
 				{#if used.length}
 					<span class="tactics">
-						{#each used as t (t.name)}<code title={WORDS.steps(t.count)}>{t.name}</code>{/each}
+						{#each used as t (t.name)}<code data-box="chip" title={WORDS.steps(t.count)}>
+								{t.name}
+							</code>{/each}
 					</span>
 				{/if}
 			</li>
@@ -113,11 +115,7 @@
 		margin-left: 0.25rem;
 	}
 	.tactics code {
-		font-family: var(--mono);
-		font-size: 0.72rem;
 		color: var(--ink);
-		padding: 0 0.3rem;
-		border-radius: 3px;
 		background: color-mix(in srgb, var(--ink) 7%, transparent);
 	}
 	.lane {

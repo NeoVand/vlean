@@ -131,15 +131,15 @@
 			{#if r.rtl}<span class="word">{WORDS.rightToLeft}</span>{/if}
 			{#if r.lemma}
 				<NameCard full={r.lemma.full}>
-					<code class="rule">{unrootName(r.text, known)}</code>
+					<code class="rule" data-box="chip">{unrootName(r.text, known)}</code>
 				</NameCard>
 			{:else if r.fact}
 				{@const fact = r.fact}
 				<FactHandle thread={reader.threads.byFVar.get(fact.fvarId) ?? null}>
-					<code class="rule fact">{r.text}</code>
+					<code class="rule fact" data-box="chip">{r.text}</code>
 				</FactHandle>
 			{:else}
-				<code class="rule">{unrootName(r.text, known)}</code>
+				<code class="rule" data-box="chip">{unrootName(r.text, known)}</code>
 			{/if}
 		</span>
 	</div>
@@ -158,6 +158,7 @@
 				lit(i) && 'lit',
 				on && 'sel'
 			]}
+			data-groups
 		>
 			<Formula f={sliceFormula(l.f, l.rel.lhs, sp)} />
 		</span>
@@ -170,11 +171,12 @@
 				lit(i) && 'lit',
 				on && 'sel'
 			]}
+			data-groups
 		>
 			<Formula f={sliceFormula(l.f, l.rel.rhs, sp)} />
 		</span>
 	{:else}
-		<span class={['cell', 'whole', lit(i) && 'lit', on && 'sel']}>
+		<span class={['cell', 'whole', lit(i) && 'lit', on && 'sel']} data-groups>
 			<Formula f={{ ...l.f, spans: sp }} />
 		</span>
 	{/if}
@@ -232,7 +234,9 @@
 				{#if chain.end.k === 'same'}
 					<span class="word">{WORDS.bothSame}</span>
 				{:else if chain.end.k === 'rfl'}
-					<span class="word">{WORDS.closedBy}</span><code class="rule plain">rfl</code>
+					<span class="word">{WORDS.closedBy}</span><code class="rule plain" data-box="chip">
+						rfl
+					</code>
 				{:else if chain.end.k === 'which'}
 					{@const end = chain.end}
 					<span class="word">{WORDS.whichIs}</span>
@@ -378,15 +382,10 @@
 		color: var(--violet);
 		font-size: 0.8rem;
 	}
+	/* geometry: a chip (app.css, data-box) */
 	.rule {
-		font-family: var(--mono);
-		font-size: 0.75rem;
-		line-height: 1.2rem;
-		padding: 0 0.375rem;
-		border-radius: 4px;
 		background: var(--violet-bg);
 		color: var(--violet-ink);
-		overflow-wrap: anywhere;
 	}
 	.rule.fact {
 		background: var(--teal-bg);
@@ -397,7 +396,7 @@
 		color: var(--ink);
 	}
 	.reason.hot .rule {
-		box-shadow: inset 0 0 0 1px currentColor;
+		border-color: currentColor;
 	}
 	.gap {
 		padding: 0.1rem 0;

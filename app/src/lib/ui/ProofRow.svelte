@@ -244,6 +244,7 @@
 		}
 	]}
 	style:--x={indentOf(depth)}
+	data-box="row"
 	data-row={row.id}
 	role="treeitem"
 	aria-level={row.depth + 1}
@@ -266,8 +267,10 @@
 	</span>
 	<span class="node">
 		{#if isBlock}
+			<!-- the paper hides the thread behind the icon: a mask, not a box -->
 			<button
 				class="fold"
+				data-mask
 				aria-label={open ? 'Fold' : 'Unfold'}
 				aria-expanded={open}
 				onclick={() => onToggle(row.id)}
@@ -280,7 +283,11 @@
 		{#if row.role === 'step'}<Mark move={row.move} />{/if}
 	</span>
 
-	<div class="body">
+	<div
+		class="body"
+		data-box={row.role === 'header' ? 'formula' : undefined}
+		data-texture={row.move === 'machine' ? '' : undefined}
+	>
 		{#each words as w, i (i)}
 			<div class={['words', w.heading && 'heading']}>
 				<AuthorWords text={w.text} label={WORDS.fromSource} heading={w.heading} />
@@ -292,7 +299,7 @@
 				<span class="link-rhs"><Formula f={row.link.rhs} /></span>
 			{/if}
 			{#if (row.role === 'header' && row.caseTag) || row.arm}
-				<span class="case">{row.arm ?? row.caseTag}</span>
+				<span class="case" data-box="chip">{row.arm ?? row.caseTag}</span>
 			{/if}
 			{#if row.role === 'side'}<span class="word">{WORDS.sideProof}</span>{/if}
 			{#each row.phrase as seg, i (i)}
@@ -327,7 +334,9 @@
 			{/each}
 			{#if row.hints.length}
 				<span class="chips">
-					{#each hints as h, i (i)}<code class="chip hint">{unrootName(h, known)}</code>{/each}
+					{#each hints as h, i (i)}<code class="chip hint" data-box="chip">
+							{unrootName(h, known)}
+						</code>{/each}
 					{#if row.hints.length > HINT_CAP}
 						<button class="more-args" onclick={() => (hintsAll = !hintsAll)}>
 							{hintsAll ? 'fewer' : WORDS.moreArgs(row.hints.length - 2)}
@@ -345,6 +354,7 @@
 					{#each row.facts as fact (fact.full)}{#if fact.suffix}
 							<!-- a lemma reached by field notation: one chip as written, a card on each part -->
 							<code
+								data-box="chip"
 								class={[
 									'chip',
 									fact.notInTerm && 'name-only',
@@ -360,6 +370,7 @@
 							</code>
 						{:else}<NameCard full={fact.full}>
 								<code
+									data-box="chip"
 									class={[
 										'chip',
 										fact.notInTerm && 'name-only',
@@ -398,6 +409,7 @@
 				<span class="inline">
 					{#if !row.facts.length}<span class="word">{WORDS.by}</span>{/if}
 					<button
+						data-box="chip"
 						class={['proof', inlineChild.move === 'machine' && 'hatched']}
 						title="Show this proof"
 						onclick={() => onToggle(row.id)}
@@ -409,6 +421,7 @@
 			{/if}
 			{#if sideCount}
 				<button
+					data-box="chip"
 					class={['proof', 'side-chip', sideOpen && 'on']}
 					aria-expanded={sideOpen}
 					title={WORDS.sideProofs(sideCount)}
@@ -451,8 +464,8 @@
 		{#if row.cases.length && !(isBlock && open)}
 			<div class="cases">
 				{#each row.cases as c, i (i)}
-					<div class="case-line">
-						{#if c.tag}<span class="case">{c.tag}</span>{/if}
+					<div class="case-line" data-groups>
+						{#if c.tag}<span class="case" data-box="chip">{c.tag}</span>{/if}
 						{#if c.added.length}
 							{#each c.added as l, j (j)}<span class="case-fact">
 									<FactHandle thread={factOf(l.name)}>
@@ -485,7 +498,7 @@
 		{:else if row.after.length}
 			<div class="after">
 				{#each row.after as a, i (i)}
-					<div class="goal"><span class="turnstile">⊢</span><Formula f={a} /></div>
+					<div class="goal" data-groups><span class="turnstile">⊢</span><Formula f={a} /></div>
 				{/each}
 			</div>
 		{/if}
@@ -507,6 +520,7 @@
 		{/if}
 		<TacticCard {row} words={tacticWords_} count={kindCount}>
 			<button
+				data-box="chip"
 				class={['tag', leanShown && 'on']}
 				aria-expanded={leanShown}
 				title="Show this step's Lean"
@@ -520,7 +534,7 @@
 
 {#if leanShown}
 	<div class="lean" style:--x={indentOf(depth)}>
-		<pre><code
+		<pre data-box="formula"><code
 				>{#each leanLines as line, i (i)}<span class="ln">{leanStart + i}</span>{line}
 				{/each}</code
 			></pre>
@@ -533,8 +547,7 @@
 		display: grid;
 		grid-template-columns: var(--x) 2.25rem minmax(0, 1fr) auto;
 		align-items: start;
-		padding: 0.3rem 0.5rem 0.3rem 0;
-		border-radius: var(--radius);
+		/* padding and radius: a row (app.css, data-box), selected or not, so that selecting moves nothing */
 		cursor: default;
 	}
 	.row:focus-visible {
@@ -565,7 +578,7 @@
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		left: calc(var(--at) + 1.75rem - 7px);
+		left: calc(var(--s-8) + var(--at) + 1.75rem - 7px);
 		width: 1px;
 		background: var(--hairline);
 		opacity: 0.55;
@@ -578,7 +591,7 @@
 	.gutter {
 		position: absolute;
 		left: -1.5rem;
-		top: 0.3rem;
+		top: var(--s-4);
 		width: 1.25rem;
 		height: 1.6rem;
 		display: flex;
@@ -605,7 +618,7 @@
 		border: 0;
 		background: var(--paper);
 		color: var(--ink-2);
-		border-radius: 3px;
+		border-radius: var(--r-small);
 		cursor: pointer;
 	}
 	.fold:hover {
@@ -709,17 +722,10 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
+	/* geometry: a chip (app.css, data-box) */
 	.chip {
-		font-family: var(--mono);
-		font-size: 0.75rem;
-		line-height: 1.25rem;
-		padding: 0.05rem 0.375rem;
-		border-radius: 4px;
 		background: var(--teal-bg);
 		color: var(--teal);
-		white-space: normal;
-		display: inline-block;
-		max-width: 100%;
 	}
 	/* Named by the step, not in the proof term it built: an outline of dots, no fill. */
 	.chip.name-only {
@@ -744,12 +750,11 @@
 	.chip.hint {
 		background: var(--surface);
 		color: var(--ink);
-		box-shadow: inset 0 0 0 1px var(--hairline-strong);
-		overflow-wrap: anywhere;
+		border-color: var(--hairline-strong);
 	}
 	.rewrite .chip.hint {
 		background: var(--violet-bg);
-		box-shadow: none;
+		border-color: transparent;
 		color: var(--violet-ink);
 	}
 	.chain-toggle {
@@ -867,23 +872,16 @@
 	.inline > :global(*:last-child) {
 		margin-right: 0;
 	}
+	/* the Lean of a proof at the row's edge: a chip (app.css, data-box), outlined */
 	.proof {
-		display: inline-block;
-		max-width: 100%;
-		border: 0;
-		border-radius: 4px;
-		padding: 0 0.4rem;
-		font-family: var(--mono);
-		font-size: 0.75rem;
-		line-height: 1.25rem;
 		color: var(--ink);
 		background: var(--surface);
-		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		border-color: var(--hairline-strong);
 		cursor: pointer;
 		text-align: left;
 	}
 	.proof code {
-		overflow-wrap: anywhere;
+		font: inherit;
 	}
 	.proof.hatched {
 		color: var(--ink-2);
@@ -894,15 +892,14 @@
 		);
 	}
 	.proof:hover {
-		box-shadow: inset 0 0 0 1px var(--ink-3);
+		border-color: var(--ink-3);
 		color: var(--ink);
 	}
 	.side-chip {
 		color: var(--ink-2);
-		border-left: 3px double var(--hairline-strong);
 	}
 	.side-chip.on {
-		box-shadow: inset 0 0 0 1px var(--ink-3);
+		border-color: var(--ink-3);
 	}
 	.plus {
 		color: var(--ink-3);
@@ -948,15 +945,11 @@
 		color: var(--ink-3);
 		margin-right: 0.45rem;
 	}
+	/* a case tag: a chip (app.css, data-box) */
 	.case {
-		font-family: var(--mono);
-		font-size: 0.72rem;
 		color: var(--case-ink);
 		background: var(--case-bg);
-		border-radius: 4px;
-		padding: 0 0.35rem;
-		line-height: 1.2rem;
-		margin-right: 0.15rem;
+		margin-right: var(--s-2);
 		align-self: center;
 	}
 	.case-line {
@@ -990,15 +983,10 @@
 		color: var(--ink);
 		font-weight: 600;
 	}
+	/* the Lean word at the row's edge: a chip (app.css, data-box) */
 	.tag {
-		font-family: var(--mono);
-		font-size: 0.72rem;
-		line-height: 1.2rem;
 		color: var(--ink-3);
 		background: transparent;
-		border: 0;
-		border-radius: 4px;
-		padding: 0 0.35rem;
 		cursor: pointer;
 		white-space: nowrap;
 		max-width: 7rem;
@@ -1030,12 +1018,11 @@
 	}
 
 	/* Block headers: a quiet band naming what the block proves. */
+	/* a formula box (app.css, data-box), its text on the line of the rows' text */
 	.row.header .body {
 		background: var(--surface);
-		box-shadow: inset 0 0 0 1px var(--hairline);
-		border-radius: 5px;
-		padding: 0 0.5rem;
-		margin-left: -0.5rem;
+		border: var(--line) solid var(--hairline);
+		margin-left: calc(-1 * (var(--inset) + var(--line)));
 	}
 
 	.row.side .body {
@@ -1049,12 +1036,12 @@
 	.lean {
 		margin: 0.15rem 0.5rem 0.5rem calc(var(--x) + 2.25rem);
 	}
+	/* a formula box (app.css, data-box) in the mono face */
 	.lean pre {
+		--sink: var(--sink-mono);
 		margin: 0;
-		padding: 0.6rem 0.75rem;
 		background: var(--surface);
-		border: 1px solid var(--hairline);
-		border-radius: var(--radius);
+		border: var(--line) solid var(--hairline);
 		font-family: var(--mono);
 		font-size: 0.78rem;
 		line-height: 1.25rem;
@@ -1076,7 +1063,7 @@
 			grid-template-columns: var(--x) 2rem minmax(0, 1fr) auto;
 		}
 		.rail {
-			left: calc(var(--at) + 1.5rem - 7px);
+			left: calc(var(--s-8) + var(--at) + 1.5rem - 7px);
 		}
 		.body {
 			font-size: 1rem;

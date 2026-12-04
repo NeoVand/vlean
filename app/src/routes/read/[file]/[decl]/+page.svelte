@@ -430,7 +430,13 @@
 >
 	{#snippet actions()}
 		{#if model.mode !== 'none'}
-			<button class="find-button" onclick={() => (reader.finding = true)} title="Find (/)">
+			<button
+				class="find-button"
+				data-box="control"
+				data-size={phone.current ? 'small' : undefined}
+				onclick={() => (reader.finding = true)}
+				title="Find (/)"
+			>
 				<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
 					<circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5" /><path
 						d="M10.5 10.5 14 14"
@@ -440,13 +446,15 @@
 					/>
 				</svg>
 				<span class="find-label">{WORDS.find}</span>
-				<kbd>/</kbd>
+				<kbd data-box="chip">/</kbd>
 			</button>
 		{/if}
 		<span class="lenses" role="group" aria-label="Lenses">
 			{#if hasThreads}
 				<button
 					class={['head-button', 'lens', threadsOn && 'on']}
+					data-box="control"
+					data-size={phone.current ? 'small' : undefined}
 					aria-pressed={threadsOn}
 					title="Threads (t)"
 					onclick={() => lens.toggle('threads')}
@@ -471,6 +479,8 @@
 			{/if}
 			<button
 				class={['head-button', 'lens', lens.typeset && 'on']}
+				data-box="control"
+				data-size={phone.current ? 'small' : undefined}
 				aria-pressed={lens.typeset}
 				title="Typeset formulas (m)"
 				onclick={() => lens.toggle('typeset')}
@@ -479,6 +489,8 @@
 			</button>
 			<button
 				class={['head-button', 'lens', lens.stage && 'on']}
+				data-box="control"
+				data-size={phone.current ? 'small' : undefined}
 				aria-pressed={lens.stage}
 				title="Stage (s)"
 				onclick={() => lens.toggle('stage')}
@@ -487,6 +499,8 @@
 			</button>
 			<button
 				class={['head-button', 'lens', lens.lean && 'on']}
+				data-box="control"
+				data-size={phone.current ? 'small' : undefined}
 				aria-pressed={lens.lean}
 				title="Lean source (l)"
 				onclick={() => lens.toggle('lean')}
@@ -496,6 +510,8 @@
 		</span>
 		<button
 			class={['head-button', reader.keys && 'on']}
+			data-box="control"
+			data-size={phone.current ? 'small' : undefined}
 			aria-pressed={reader.keys}
 			title="Keys (?)"
 			onclick={() => (reader.keys = !reader.keys)}
@@ -623,7 +639,7 @@
 		</header>
 
 		{#if bandStage}
-			<div class="stage-band" style:top="{barH}px" bind:clientHeight={bandH}>
+			<div class="stage-band" data-box="panel" style:top="{barH}px" bind:clientHeight={bandH}>
 				<Stage
 					stage={bandStage}
 					glow={reader.glow}
@@ -635,7 +651,7 @@
 		{/if}
 
 		{#if model.mode === 'none'}
-			<pre class="bare">{model.source}</pre>
+			<pre class="bare" data-box="formula">{model.source}</pre>
 		{:else}
 			<div class="controls" role="toolbar" aria-label="Folding">
 				{#if reader.canFold}
@@ -686,7 +702,7 @@
 	{#if model.mode !== 'none'}
 		{#if wide.current}
 			<aside class="board-col" aria-label="Board">
-				<div class="board-box">
+				<div class="board-box" data-box="panel">
 					<Board board={reader.board} />
 				</div>
 			</aside>
@@ -787,14 +803,15 @@
 		padding-bottom: 6rem;
 	}
 	/* The stage's band: as wide as the rows, in the flow under the statement, sticky under the bar. */
+	/* a panel (app.css, data-box) over the rows */
 	.stage-band {
 		position: sticky;
 		z-index: 9;
 		max-height: 40vh;
 		overflow: hidden;
-		margin: 0 0 0.6rem;
-		padding: 0.35rem 0 0;
-		background: var(--paper);
+		margin: 0 0 var(--s-12);
+		background: var(--surface);
+		border: var(--line) solid var(--hairline);
 		/* the paper reaches into the margins, so that the rows' marks pass under it */
 		box-shadow: -4rem 0 0 var(--paper);
 	}
@@ -807,11 +824,9 @@
 		top: 4.25rem;
 		max-height: calc(100vh - 5.25rem);
 		overflow-y: auto;
-		margin-top: 2.5rem;
-		padding: 1rem 1.1rem 1.1rem;
+		margin-top: var(--s-48);
 		background: var(--surface);
-		border: 1px solid var(--hairline);
-		border-radius: 8px;
+		border: var(--line) solid var(--hairline);
 		overscroll-behavior: contain;
 	}
 	.strip-col {
@@ -993,40 +1008,29 @@
 	}
 
 	.bare {
-		margin: 0.15rem 0 0.75rem;
-		padding: 0.6rem 0.75rem;
+		--sink: var(--sink-mono);
+		margin: var(--s-2) 0 var(--s-12);
 		background: var(--surface);
-		border: 1px solid var(--hairline);
-		border-radius: var(--radius);
+		border: var(--line) solid var(--hairline);
 		font-family: var(--mono);
 		font-size: 0.78rem;
 		line-height: 1.25rem;
 		overflow-x: auto;
 	}
 
+	/* the header's controls (app.css, data-box): regular, small on a phone */
 	.head-button {
-		font-family: var(--mono);
-		font-size: 0.8rem;
-		min-width: 2rem;
-		padding: 0.25rem 0.6rem;
-		border: 1px solid var(--hairline-strong);
-		border-radius: 5px;
+		font-size: 0.85rem;
+		min-width: 30px;
+		border: var(--line) solid var(--hairline-strong);
 		background: var(--surface);
 		color: var(--ink);
 		cursor: pointer;
 	}
 	.lenses {
 		display: inline-flex;
-		gap: 0.35rem;
-		margin: 0 0.4rem;
-	}
-	.lens {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		padding: 0.25rem 0.7rem;
-		font-family: var(--sans);
-		font-size: 0.85rem;
+		gap: var(--s-6);
+		margin: 0 var(--s-6);
 	}
 	.head-button.lens.on {
 		background: var(--teal-bg);
@@ -1034,15 +1038,9 @@
 		border-color: var(--teal);
 	}
 	.find-button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
 		min-width: 0;
-		padding: 0.25rem 0.4rem 0.25rem 0.6rem;
-		border: 1px solid var(--hairline-strong);
-		border-radius: 6px;
+		border: var(--line) solid var(--hairline-strong);
 		background: var(--surface);
-		font-family: var(--sans);
 		font-size: 0.85rem;
 		color: var(--ink-3);
 		cursor: pointer;
@@ -1060,12 +1058,9 @@
 		white-space: nowrap;
 		text-overflow: ellipsis;
 	}
+	/* a key: a chip (app.css, data-box), outlined */
 	kbd {
-		font-family: var(--mono);
-		font-size: 0.75rem;
-		padding: 0 0.35rem;
-		border: 1px solid var(--hairline-strong);
-		border-radius: 3px;
+		border-color: var(--hairline-strong);
 		color: var(--ink-2);
 	}
 	.head-button:hover {
@@ -1187,16 +1182,10 @@
 		kbd {
 			display: none;
 		}
-		.find-button {
-			padding: 0.3rem 0.45rem;
-		}
-		.lens {
-			padding: 0.25rem 0.45rem;
-		}
 		/* the header's controls share one line on a phone */
 		.lenses {
 			margin: 0;
-			gap: 0.25rem;
+			gap: var(--s-4);
 		}
 		.strip-box {
 			margin-top: 1rem;

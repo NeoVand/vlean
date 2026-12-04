@@ -126,7 +126,7 @@
 
 	<section class="shelf-section" aria-labelledby="proofs">
 		<h2 id="proofs">Famous proofs <span class="by">smallest first</span></h2>
-		<ol class="shelf">
+		<ol class="shelf" data-texture>
 			{#each data.books as b, i (b.slug)}
 				{@const pulled = open === b.slug}
 				<!-- Hover over the whole slot keeps the card open while the pointer moves onto it;
@@ -170,6 +170,7 @@
 				>
 					<a
 						class="book"
+						data-picture
 						href={resolve('/read/[file]', { file: b.slug })}
 						aria-describedby={pulled ? `card-${b.slug}` : undefined}
 						onclick={(e) => {
@@ -184,7 +185,7 @@
 					</a>
 					<span class="count" title={WORDS.stepDef}>{WORDS.steps(b.steps)}</span>
 					{#if pulled}
-						<div class="book-card" id="card-{b.slug}">
+						<div class="book-card" data-box="panel" id="card-{b.slug}">
 							<div class="card-title">{b.title}</div>
 							<div class="card-name"><Name name={b.main.name} /></div>
 							<div class="card-stmt">
@@ -195,7 +196,9 @@
 								{#if b.standsOn !== null}<span class="dot">·</span>{WORDS.standsOn(b.standsOn)}{/if}
 							</div>
 							{#if b.note}<div class="card-note">{b.note}</div>{/if}
-							<a class="read" href={resolve('/read/[file]', { file: b.slug })}>{WORDS.read}</a>
+							<a class="read" data-box="control" href={resolve('/read/[file]', { file: b.slug })}>
+								{WORDS.read}
+							</a>
 						</div>
 					{/if}
 				</li>
@@ -204,7 +207,7 @@
 		<p class="cloth-key">
 			{WORDS.clothIs}
 			{#each areas as a, i (a)}<span class="swatch-item">
-					<span class="swatch" style:background={clothOf(a)}></span>{areaName(a)}
+					<span class="swatch" data-picture style:background={clothOf(a)}></span>{areaName(a)}
 				</span>{#if i < areas.length - 1}<span class="sep">, </span>{/if}{/each}
 		</p>
 	</section>
@@ -219,10 +222,10 @@
 
 	<section class="book-shelf" id="book-{mil.id}" aria-labelledby="book-title">
 		<h2 id="book-title">{mil.title} <span class="by">{WORDS.book.by(mil.authors)}</span></h2>
-		<ol class="sections">
+		<ol class="sections" data-texture>
 			{#each mil.sections as s (s.section)}
 				<li class="volume">
-					<a class="vol" href={resolve('/read/[file]', { file: s.text.id })}>
+					<a class="vol" data-picture href={resolve('/read/[file]', { file: s.text.id })}>
 						<span class="num">{s.section}</span>
 						<span class="vol-title">{s.title}</span>
 						<span class="chapter">{s.chapterTitle}</span>
@@ -260,6 +263,7 @@
 	</section>
 
 	<section
+		data-box="panel"
 		class={['drop', dragging && 'over']}
 		aria-label="Your own Lean"
 		ondragover={(e) => {
@@ -559,11 +563,9 @@ lake exe extract Path/To/File.lean out/File.json</code
 		max-height: 31rem;
 		overflow: auto;
 		display: grid;
-		gap: 0.55rem;
-		padding: 0.95rem 1.1rem 1rem;
+		gap: var(--s-8);
 		background: var(--surface);
-		border: 1px solid var(--hairline-strong);
-		border-radius: 10px;
+		border: var(--line) solid var(--hairline-strong);
 		box-shadow: 0 14px 36px color-mix(in srgb, var(--shadow) 16%, transparent);
 	}
 	.late .book-card {
@@ -602,13 +604,11 @@ lake exe extract Path/To/File.lean out/File.json</code
 		line-height: 1.4;
 		color: var(--ink-3);
 	}
+	/* a regular control (app.css, data-box) */
 	.read {
 		justify-self: start;
-		padding: 0.35rem 1.1rem;
-		border-radius: 6px;
 		background: var(--ink);
 		color: var(--paper);
-		font-family: var(--sans);
 		font-size: 0.9rem;
 		font-weight: 600;
 		text-decoration: none;
@@ -645,10 +645,8 @@ lake exe extract Path/To/File.lean out/File.json</code
 	}
 
 	.drop {
-		margin-top: 2.5rem;
-		padding: 1.1rem 1.25rem;
-		border: 1.5px dashed var(--hairline-strong);
-		border-radius: 8px;
+		margin-top: var(--s-48);
+		border: var(--line) dashed var(--hairline-strong);
 		font-family: var(--sans);
 		font-size: 0.95rem;
 		color: var(--ink-2);

@@ -30,14 +30,14 @@
 
 {#snippet name(r: ChainReason)}
 	{#if r.lemma}
-		<NameCard full={r.lemma.full}><code class="rule">{r.text}</code></NameCard>
+		<NameCard full={r.lemma.full}><code class="rule" data-box="chip">{r.text}</code></NameCard>
 	{:else if r.fact}
 		{@const fact = r.fact}
 		<FactHandle thread={reader.threads.byFVar.get(fact.fvarId) ?? null}>
-			<code class="rule fact">{r.text}</code>
+			<code class="rule fact" data-box="chip">{r.text}</code>
 		</FactHandle>
 	{:else}
-		<code class={['rule', r.code && 'plain']}>{r.text}</code>
+		<code class={['rule', r.code && 'plain']} data-box="chip">{r.text}</code>
 	{/if}
 	{#each r.args ?? [] as a, i (i)}<code class="arg">{a}</code>{/each}
 {/snippet}
@@ -139,15 +139,12 @@
 		color: var(--ink-3);
 		font-size: 0.8rem;
 	}
-	.rule,
+	/* an argument after a rule: mono, no box */
 	.arg {
 		font-family: var(--mono);
-		font-size: 0.75rem;
-		line-height: 1.2rem;
-		padding: 0 0.375rem;
-		border-radius: 4px;
-		overflow-wrap: anywhere;
+		font-size: 12px;
 	}
+	/* geometry: a chip (app.css, data-box) */
 	.rule {
 		background: var(--teal-bg);
 		color: var(--teal);
@@ -155,7 +152,7 @@
 	.rule.fact {
 		background: var(--teal-bg);
 		color: var(--teal);
-		box-shadow: inset 0 0 0 1px currentColor;
+		border-color: currentColor;
 	}
 	.rule.plain {
 		background: var(--surface);
@@ -163,6 +160,5 @@
 	}
 	.arg {
 		color: var(--ink-2);
-		padding: 0;
 	}
 </style>

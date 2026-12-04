@@ -47,6 +47,7 @@
 </script>
 
 <li
+	data-box={tag ? 'tag' : 'formula'}
 	class={[
 		'fact',
 		tag && 'tag',
@@ -73,20 +74,24 @@
 </li>
 
 <style>
+	/*
+	 * Every fact is a formula box (app.css, data-box), its border there and clear
+	 * until the fact is added or pointed at: boxed or not, its text sits on the
+	 * same line down the panel, and a fact that gains a border moves nothing.
+	 * Marks hang on the box's left edge, inside it.
+	 */
 	.fact {
-		font-size: 0.95rem;
-		line-height: 1.35rem;
-		padding: 0.1rem 0.4rem;
-		margin: 0 -0.4rem 0.1rem;
-		border-radius: 4px;
-		border: 1px solid transparent;
+		border: var(--line) solid transparent;
 		transition: color 180ms ease;
 	}
+	/* a whole number of pixels: a fractional line puts the capitals off centre */
+	.fact:not(.tag) {
+		font-size: 0.95rem;
+		line-height: 22px;
+	}
+	/* under an object: a tag (app.css, data-box) */
 	.fact.tag {
-		font-size: 0.88rem;
-		line-height: 1.25rem;
-		margin: 0 0 0.05rem;
-		padding: 0 0.35rem;
+		max-width: 100%;
 	}
 	.fact.pale {
 		color: var(--ink-4);
@@ -98,10 +103,10 @@
 	.fact.used.silent {
 		box-shadow: inset 2px 0 0 color-mix(in srgb, var(--teal) 45%, transparent);
 	}
+	/* named by the step and not in its term: the mark dotted */
 	.fact.name-only {
 		color: var(--ink-2);
-		border-left: 2px dotted var(--teal);
-		border-radius: 0 4px 4px 0;
+		background: linear-gradient(var(--teal) 50%, transparent 0) left top / 2px 4px repeat-y;
 	}
 	.name-only-words {
 		display: block;

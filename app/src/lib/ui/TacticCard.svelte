@@ -103,6 +103,7 @@
 		{@render children()}
 		{#if shown}
 			<span
+				data-box="panel"
 				class={['card', above && 'above']}
 				id={cardId}
 				role="group"
@@ -111,13 +112,15 @@
 				{@attach place}
 			>
 				<span class="head">
-					<code class="written">{row.tag}</code><span class="kind">{WORDS.tacticKind}</span>
+					<code class="written" data-box="chip">{row.tag}</code><span class="kind">
+						{WORDS.tacticKind}
+					</span>
 				</span>
 				<span class="label">{WORDS.leansDoc}</span>
 				{#if variant}
 					<span class="variant">
 						<span class="word">{WORDS.variantOf}</span>
-						<code class="written small">{variant}</code><span class="word">
+						<code class="written" data-box="chip">{variant}</code><span class="word">
 							, {WORDS.itsDoc}
 						</span>
 					</span>
@@ -174,10 +177,8 @@
 		gap: 0.3rem;
 		width: max-content;
 		max-width: min(30rem, 86vw);
-		padding: 0.6rem 0.8rem 0.7rem;
 		background: var(--surface);
-		border: 1px solid var(--hairline-strong);
-		border-radius: 8px;
+		border: var(--line) solid var(--hairline-strong);
 		box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 12%, transparent);
 		font-family: var(--serif);
 		font-style: normal;
@@ -190,16 +191,10 @@
 		align-items: baseline;
 		gap: 0.5rem;
 	}
+	/* a chip (app.css, data-box) */
 	.written {
-		font-family: var(--mono);
-		font-size: 0.85rem;
 		color: var(--ink);
-		padding: 0.05rem 0.35rem;
-		border-radius: 4px;
 		background: color-mix(in srgb, var(--ink) 7%, transparent);
-	}
-	.written.small {
-		font-size: 0.75rem;
 	}
 	.kind {
 		font-family: var(--mono);

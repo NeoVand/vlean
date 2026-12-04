@@ -157,6 +157,41 @@
 	--sans: 'Source Sans 3', 'vlean STIX Two Math', system-ui, sans-serif;
 	--mono: 'DejaVu Mono', 'vlean STIX Two Math', 'vlean modifier letters', monospace;
 
+	/*
+	 * One scale (design/polish.md). Space: no other distance is written for a
+	 * box. Radius: a highlight inside text, a chip, tag or small control, a
+	 * formula box, button or row, a panel. Lines are 1 px.
+	 */
+	--s-2: 2px;
+	--s-4: 4px;
+	--s-6: 6px;
+	--s-8: 8px;
+	--s-12: 12px;
+	--s-16: 16px;
+	--s-24: 24px;
+	--s-32: 32px;
+	--s-48: 48px;
+	--r-mark: 2px;
+	--r-small: 4px;
+	--r-box: 6px;
+	--r-panel: 8px;
+	--line: 1px;
+	/* the side padding of a formula box, and how far text sits in from a panel's edge (not on the scale: polish.md's own number) */
+	--inset: 10px;
+	/*
+	 * Where the text sits: how far each face puts its capitals above the middle
+	 * of its line, per em, as the box audit measures it in the drawn boxes
+	 * (`npm run audit:boxes`; the font's own metrics say 0.07, 0.02 and 0.02,
+	 * pixel snapping in a 20 or 24 px box takes the rest). A box moves its text
+	 * down by this much, so that the space above the capitals equals the space
+	 * under the baseline.
+	 */
+	--sink-serif: 0.07em;
+	--sink-mono: 0.06em;
+	--sink-sans: 0.06em;
+	/* typeset mathematics (STIX Two Math, a size larger) on a text line: lower still */
+	--sink-math: 0.12em;
+
 	--column: 46rem;
 	--indent: 1.375rem;
 	/* Past six levels, nesting indents by a smaller step. */
@@ -222,4 +257,108 @@ button {
 		transition-duration: 0s !important;
 		animation-duration: 0s !important;
 	}
+}
+
+/*
+ * The six kinds of box (design/polish.md; the numbers are audit/kinds.ts).
+ * Every box says its kind in `data-box` and takes its geometry from here, not
+ * from local numbers. A box of fixed height moves its text down by its face's
+ * sink: twice the sink as padding above, the line in what is left.
+ */
+[data-box] {
+	box-sizing: border-box;
+}
+/*
+ * A name in Lean's type: mono 12, 20 high, one line, never broken; filled or
+ * outlined, the same size. A chip that holds a whole term wider than its line
+ * (a long rewrite rule on a phone) breaks at its spaces only, inside one box:
+ * a name has none, so it is never broken, and stays whole past its line when
+ * the line is narrower than the name.
+ */
+[data-box='chip'] {
+	--sink: var(--sink-mono);
+	display: inline-block;
+	min-height: 20px;
+	padding: calc(2 * var(--sink)) var(--s-6) 0;
+	border: var(--line) solid transparent;
+	border-radius: var(--r-small);
+	font-family: var(--mono);
+	font-size: 12px;
+	font-style: normal;
+	line-height: calc(20px - 2 * var(--line) - 2 * var(--sink));
+	white-space: normal;
+	overflow-wrap: normal;
+	vertical-align: baseline;
+}
+/* A small fact in the serif face hung on something: 22 high, taller only when a typeset formula in it is. */
+[data-box='tag'] {
+	--sink: var(--sink-serif);
+	display: inline-block;
+	min-height: 22px;
+	padding: calc(2 * var(--sink)) var(--s-6) 0;
+	border: var(--line) solid transparent;
+	border-radius: var(--r-small);
+	font-family: var(--serif);
+	font-size: 14px;
+	line-height: calc(22px - 2 * var(--line) - 2 * var(--sink));
+	white-space: nowrap;
+}
+/* A statement set apart: the face and size of its place. */
+[data-box='formula'] {
+	--sink: var(--sink-serif);
+	padding: calc(var(--s-6) + var(--sink)) var(--inset) calc(var(--s-6) - var(--sink));
+	border-radius: var(--r-box);
+}
+/* Something to press. Regular in the header and the tools, small in a panel. */
+[data-box='control'] {
+	--sink: var(--sink-sans);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--s-6);
+	height: 30px;
+	padding: calc(2 * var(--sink)) var(--s-12) 0;
+	border-radius: var(--r-box);
+	font-family: var(--sans);
+	line-height: 1;
+	white-space: nowrap;
+}
+[data-box='control'][data-size='small'] {
+	height: 24px;
+	padding: calc(2 * var(--sink)) var(--s-8) 0;
+	border-radius: var(--r-small);
+}
+/* Joined controls share one outline: the segments inside it are not boxes of their own. */
+[data-box='control'] > [data-segment] {
+	display: inline-flex;
+	align-items: center;
+	align-self: stretch;
+	padding: calc(2 * var(--sink)) var(--s-8) 0;
+	border: 0;
+	border-radius: 0;
+}
+[data-box='control'][data-joined] {
+	padding: 0;
+	overflow: hidden;
+	gap: 0;
+}
+/*
+ * Breaking a formula at the shallowest place first: each sub-term is one piece
+ * that moves to the next line whole when it fits there, and breaks inside only
+ * when it is wider than the line (polish.md, breaking a formula).
+ */
+[data-groups] .pc {
+	display: inline-block;
+	max-width: 100%;
+	vertical-align: baseline;
+}
+/* The board, the stage, a card. */
+[data-box='panel'] {
+	padding: var(--s-16);
+	border-radius: var(--r-panel);
+}
+/* The selected row. */
+[data-box='row'] {
+	padding: var(--s-4) var(--s-8);
+	border-radius: var(--r-box);
 }

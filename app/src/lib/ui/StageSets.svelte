@@ -52,7 +52,6 @@
 	/** The gap the arrows run through: narrower on a phone. */
 	const GAP = $derived(Math.max(48, Math.min(96, room * 0.14)));
 	const W = $derived(Math.max(W_MIN, Math.min(W_MAX, (room - (n - 1) * GAP) / n)));
-	const index = $derived(new Map(sets.shapes.map((s, i) => [s.key, i])));
 	const aboveArrows = $derived(sets.arrows.filter((a) => a.above));
 	const belowArrows = $derived(sets.arrows.filter((a) => !a.above));
 	const top = $derived(aboveArrows.length * LANE + (aboveArrows.length ? 10 : 4));
@@ -275,6 +274,7 @@
 		role="button"
 		tabindex="0"
 		aria-label={regionSaid(r)}
+		data-texture
 		data-region={r.labels.map((l) => l.text).join(' = ')}
 		onpointerenter={() => enter(r.sources, r.fvar, r.labels[0]?.text)}
 		onpointerleave={leave}
@@ -283,7 +283,7 @@
 		onclick={(e) => choose(r.sources, e)}
 		onkeydown={(e) => choose(r.sources, e)}
 	>
-		<span class={['names', !cls.startsWith('half') && 'inline']}>
+		<span data-box="formula" data-groups class={['names', !cls.startsWith('half') && 'inline']}>
 			{#each r.labels.slice(0, 3) as l, i (i)}<span
 					class={[
 						'name',
@@ -406,13 +406,14 @@
 				{@render region(s.second.region, secondBox(s.key), `second ${s.second.relation}`)}
 			{/if}
 			<span class="foot" style:left="{left}px" style:top="{footY}px" style:width="{W}px">
-				<span class="type">{s.label}</span>
-				{#if s.second?.relation === 'unknown'}<span class="note">
+				<span class="type" data-mask>{s.label}</span>
+				{#if s.second?.relation === 'unknown'}<span class="note" data-mask>
 						{#if s.parts[0]?.labels[0]}{`${s.parts[0].labels[0].text} ${WORDS.and} `}{/if}{s.second
 							.region.labels[0]?.text}: {WORDS.relationNotKnown}
 					</span>{/if}
 				{#each s.chips as c (c.key)}
 					<span
+						data-box="tag"
 						class={['chip', lit(c.sources, c.fvar) && 'lit']}
 						role="button"
 						tabindex="0"
@@ -464,7 +465,9 @@
 						</span>
 						{#if d.tags}
 							<!-- memberships that cannot be drawn together: said, not placed -->
-							{#each d.memberships as m, i (i)}<span class="mtag">{m.text}</span>{/each}
+							{#each d.memberships as m, i (i)}<span class="mtag" data-box="tag">
+									{m.text}
+								</span>{/each}
 						{/if}
 					</span>
 				{/if}
@@ -473,6 +476,7 @@
 
 		{#each placed as { a, p } (a.key)}
 			<span
+				data-mask
 				class={['fn', arrowLit(a) && 'lit', !a.touched && 'pale']}
 				style:left="{p.mid}px"
 				style:top="{p.lane}px"
@@ -572,7 +576,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.1rem;
-		padding: 0.35rem 0.5rem;
 		box-sizing: border-box;
 		cursor: pointer;
 		border-radius: 12px;
@@ -602,8 +605,7 @@
 		background: var(--gold-bg);
 	}
 	.region.added .names {
-		box-shadow: 0 0 0 1px var(--gold-line);
-		border-radius: 3px;
+		border-color: var(--gold-line);
 	}
 	.region.pale .names {
 		opacity: 0.5;
@@ -612,9 +614,11 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
+		align-self: flex-start;
 		font-size: 1.05rem;
 		line-height: 1.35rem;
 		white-space: nowrap;
+		border: var(--line) solid transparent;
 	}
 	.names.inline {
 		flex-direction: row;
@@ -637,10 +641,10 @@
 		cursor: help;
 	}
 	/* too wide even shortened: the whole label, broken over lines; its shape grows */
+	/* broken at its spaces, the shallowest first (data-groups), never inside a name */
 	.name.broken {
 		max-width: 100%;
 		white-space: normal;
-		overflow-wrap: anywhere;
 	}
 	/* the caption keeps to its shape's width: its words wrap, and what hangs under it moves down */
 	.foot {
@@ -660,14 +664,11 @@
 	/* an arrow that runs under the shape passes behind the foot's words, not through them */
 	.foot > * {
 		position: relative;
-		background: var(--paper);
-		box-shadow: 0 0 0 2px var(--paper);
+		background: var(--surface);
+		box-shadow: 0 0 0 2px var(--surface);
 	}
 	.chip {
-		padding: 0 0.3rem;
-		font-size: 0.85rem;
-		border: 1px solid var(--hairline-strong);
-		border-radius: 999px;
+		border-color: var(--hairline-strong);
 		cursor: pointer;
 	}
 	.chip.lit {
@@ -724,10 +725,7 @@
 		border-radius: 3px;
 	}
 	.mtag {
-		padding: 0 0.3rem;
-		font-size: 0.85rem;
-		border: 1px solid var(--hairline-strong);
-		border-radius: 4px;
+		border-color: var(--hairline-strong);
 	}
 	.fn {
 		position: absolute;

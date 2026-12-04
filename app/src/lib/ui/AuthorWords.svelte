@@ -51,8 +51,8 @@
 )}{#each xs as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}{@const full = constant(
 				x.s
 			)}{#if full}<NameCard {full}>
-					<code class="name"><Name name={x.s} /></code>
-				</NameCard>{:else}<code>{x.s}</code>{/if}{:else if x.t === 'em'}<em>
+					<code class="name" data-box="chip"><Name name={x.s} /></code>
+				</NameCard>{:else}<code data-box="chip">{x.s}</code>{/if}{:else if x.t === 'em'}<em>
 				{@render inl(x.kids)}
 			</em>{:else if x.t === 'cite'}<span class="cite" title={x.key}>
 				{@render inl(x.kids)}
@@ -81,7 +81,7 @@
 				{#each b.items as it, j (j)}<li>{@render inl(it)}</li>{/each}
 			</ol>
 		{:else if b.t === 'pre'}
-			<pre><code>{b.s}</code></pre>
+			<pre data-box="formula"><code>{b.s}</code></pre>
 		{:else}
 			<hr />
 		{/if}
@@ -153,24 +153,25 @@
 		font-weight: 600;
 		color: var(--ink);
 	}
+	/* Lean in the authors' words: a chip in a sentence (app.css, data-box), a formula box as a block */
 	code {
-		font-family: var(--mono);
-		font-size: 0.84em;
-		padding: 0 0.2em;
-		border-radius: 3px;
 		background: var(--code-bg);
 		color: var(--ink);
 	}
 	code.name {
-		box-shadow: inset 0 -1px 0 var(--hairline-strong);
+		border-bottom-color: var(--hairline-strong);
 	}
 	pre {
+		--sink: var(--sink-mono);
 		overflow-x: auto;
 		white-space: pre;
+		font-family: var(--mono);
+		font-size: 12px;
+		background: var(--code-bg);
 	}
 	pre code {
 		display: block;
-		padding: 0.4em 0.6em;
+		background: none;
 	}
 	hr {
 		border: 0;

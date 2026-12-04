@@ -22,9 +22,10 @@ export interface TextMetrics {
 
 export interface Measured {
 	sig: string;
-	/** The `data-box` attribute, and `data-size`. */
+	/** The `data-box` attribute, `data-size`, and whether it is an outline of joined controls. */
 	box: string | null;
 	size: string | null;
+	joined: boolean;
 	text: string;
 	x: number;
 	y: number;
@@ -39,9 +40,11 @@ export interface Measured {
 	/** Text clipped by its box (overflow hidden, an ellipsis). */
 	cut: boolean;
 	ti: TextMetrics | null;
-	/** Inside a panel: its content edges (px), and whether this box is a block in its flow. */
+	/** Inside a panel: its content edges (page px), and whether this box is a block in its flow. */
 	panel: { left: number; right: number } | null;
 	block: boolean;
+	/** Block-level: as wide as its line, not as its text (its right inset is free). */
+	wide: boolean;
 	/** Nested inside another box (its edges are that box's business). */
 	nested: boolean;
 	/** Within the viewport's width: a bar from edge to edge is page chrome, not a box. */
@@ -92,6 +95,22 @@ export function measurePage(): PageMeasure {
 		const shadow = cs.boxShadow !== 'none';
 		return { cs, bw, border, fill, shadow, radius, rect, any: border || fill || shadow };
 	};
+	/**
+	 * A block in its panel's flow, which must start on the panel's edge: block-level,
+	 * not a flex item in a row (a button among buttons, a switch on a heading
+	 * line), and not placed by coordinates (a label on the stage's picture).
+	 */
+	const inFlow = (el: Element, cs: CSSStyleDeclaration, panelEl: Element | null) => {
+		if (!['block', 'flex', 'grid', 'list-item', 'table'].includes(cs.display)) return false;
+		for (let a: Element | null = el; a && a !== panelEl; a = a.parentElement) {
+			const acs = getComputedStyle(a);
+			if (['absolute', 'fixed'].includes(acs.position)) return false;
+			const pcs = a.parentElement ? getComputedStyle(a.parentElement) : null;
+			if (pcs && pcs.display.endsWith('flex') && !pcs.flexDirection.startsWith('column'))
+				return false;
+		}
+		return true;
+	};
 	const out: Measured[] = [];
 	const all = [...document.querySelectorAll('body *')];
 	const isBox = new Map<Element, boolean>();
@@ -103,6 +122,18 @@ export function measurePage(): PageMeasure {
 		if (cs.display === 'none' || cs.visibility === 'hidden' || cs.display === 'contents') continue;
 		if (rect.width < 6 || rect.height < 6) continue;
 		if (!b.any) continue;
+		// not boxes: a segment of joined controls (the outline is the box), a picture
+		// (a book's spine, a swatch, a disc), a mask that hides lines behind words
+		if (el.closest('[data-segment], [data-picture], [data-mask]')) continue;
+		// a texture over a part of a row (automation's hatching): not a box, what it holds may be
+		if (el.hasAttribute('data-texture')) continue;
+		const empty = !(el.textContent ?? '').trim();
+		if (
+			empty &&
+			(b.radius >= Math.min(rect.width, rect.height) / 2 - 0.5 ||
+				(rect.width <= 16 && rect.height <= 16))
+		)
+			continue;
 		isBox.set(el, true);
 	}
 	for (const el of all) {
@@ -123,10 +154,35 @@ export function measurePage(): PageMeasure {
 		const sig = `${el.tagName.toLowerCase()}${cls ? '.' + cls : ''}  <  ${parent ? parent.tagName.toLowerCase() + (pcls ? '.' + pcls : '') : ''}`;
 		const text = ((el as HTMLElement).innerText || '').trim().replace(/\s+/g, ' ');
 		let ti: TextMetrics | null = null;
-		const range = document.createRange();
-		range.selectNodeContents(el);
-		const rects = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
-		if (rects.length && text && rect.height < 60 && !el.querySelector('div, p, li, table, svg')) {
+		// the text's rectangles, each cut to what a clipping box inside this one shows
+		// (a long formula that fades out at its box's edge is measured as shown)
+		const rects: DOMRect[] = [];
+		const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+			if (!(n.textContent ?? '').trim()) continue;
+			const range = document.createRange();
+			range.selectNodeContents(n);
+			let clip = { left: -Infinity, right: Infinity };
+			for (let a = n.parentElement; a && a !== el; a = a.parentElement) {
+				if (getComputedStyle(a).overflowX === 'visible') continue;
+				const q = a.getBoundingClientRect();
+				clip = { left: Math.max(clip.left, q.left), right: Math.min(clip.right, q.right) };
+			}
+			for (const r of range.getClientRects()) {
+				const left = Math.max(r.left, clip.left);
+				const right = Math.min(r.right, clip.right);
+				if (right - left > 0.5 && r.height > 0.5)
+					rects.push(new DOMRect(left, r.top, right - left, r.height));
+			}
+		}
+		// a joined outline's text is its segments', each placed by its own padding
+		if (
+			rects.length &&
+			text &&
+			rect.height < 60 &&
+			!el.hasAttribute('data-joined') &&
+			!el.querySelector('div, p, li, table, svg')
+		) {
 			const top = Math.min(...rects.map((r) => r.top));
 			const bottom = Math.max(...rects.map((r) => r.bottom));
 			const left = Math.min(...rects.map((r) => r.left));
@@ -137,8 +193,26 @@ export function measurePage(): PageMeasure {
 			const fa = mH.fontBoundingBoxAscent;
 			const fd = mH.fontBoundingBoxDescent;
 			const first = rects[0];
-			const baseline = first.top + (first.height - (fa + fd)) / 2 + fa;
-			const capC = baseline - mH.actualBoundingBoxAscent / 2;
+			let baseline = first.top + (first.height - (fa + fd)) / 2 + fa;
+			let capH = mH.actualBoundingBoxAscent;
+			// typeset mathematics: its pieces' rectangles are not lines of the text face;
+			// the line's baseline is read off an empty inline box put on it for a moment
+			const mathEl = el.querySelector('math');
+			const flow =
+				cs.display.startsWith('inline') ||
+				cs.display === 'block' ||
+				!cs.flexDirection.startsWith('column');
+			if (mathEl && flow) {
+				const mcs = getComputedStyle(mathEl);
+				cv.font = `${mcs.fontStyle} ${mcs.fontWeight} ${mcs.fontSize} ${mcs.fontFamily}`;
+				capH = cv.measureText('H').actualBoundingBoxAscent;
+				const probe = document.createElement('span');
+				probe.style.cssText = 'display:inline-block;width:0;height:0;margin:0;padding:0';
+				el.prepend(probe);
+				baseline = probe.getBoundingClientRect().bottom;
+				probe.remove();
+			}
+			const capC = baseline - capH / 2;
 			const inner = {
 				top: rect.top + bw[0],
 				bottom: rect.bottom - bw[2],
@@ -162,13 +236,19 @@ export function measurePage(): PageMeasure {
 			(clipping && he.scrollWidth > he.clientWidth + 1 && cs.overflowX !== 'auto') ||
 			(cs.textOverflow === 'ellipsis' && he.scrollWidth > he.clientWidth + 1);
 		const panelEl = el.parentElement?.closest('[data-box="panel"]') ?? null;
+		// inside a scroller within the panel (the stage's line): the scroller's edges hold it
+		let scrolled = false;
+		for (let a = el.parentElement; a && a !== panelEl; a = a.parentElement)
+			if (['auto', 'scroll'].includes(getComputedStyle(a).overflowX)) scrolled = true;
 		let panel: Measured['panel'] = null;
-		if (panelEl) {
+		if (panelEl && !scrolled) {
 			const pr = panelEl.getBoundingClientRect();
 			const pcs = getComputedStyle(panelEl);
 			panel = {
-				left: r1(pr.left + parseFloat(pcs.borderLeftWidth) + parseFloat(pcs.paddingLeft)),
-				right: r1(pr.right - parseFloat(pcs.borderRightWidth) - parseFloat(pcs.paddingRight))
+				left: r1(pr.left + scrollX + parseFloat(pcs.borderLeftWidth) + parseFloat(pcs.paddingLeft)),
+				right: r1(
+					pr.right + scrollX - parseFloat(pcs.borderRightWidth) - parseFloat(pcs.paddingRight)
+				)
 			};
 		}
 		let nested = false;
@@ -181,6 +261,7 @@ export function measurePage(): PageMeasure {
 			sig,
 			box: el.getAttribute('data-box'),
 			size: el.getAttribute('data-size'),
+			joined: el.hasAttribute('data-joined'),
 			text: text.slice(0, 60),
 			x: r1(rect.left + scrollX),
 			y: r1(rect.top + scrollY),
@@ -197,7 +278,8 @@ export function measurePage(): PageMeasure {
 			cut,
 			ti,
 			panel,
-			block: ['block', 'flex', 'grid', 'list-item', 'table'].includes(cs.display),
+			block: inFlow(el, cs, panelEl),
+			wide: ['block', 'flex', 'grid', 'list-item', 'table'].includes(cs.display),
 			nested,
 			edgeToEdge: rect.width >= document.documentElement.clientWidth - 1,
 			fill: b.fill,
@@ -220,16 +302,35 @@ export function measurePage(): PageMeasure {
 			const between = document.createRange();
 			between.setStartAfter(marks[i]);
 			between.setEndBefore(marks[i + 1]);
-			if (between.toString() === '' && !between.cloneContents().querySelector('math *, mi, mo, mn'))
+			// joined (data-join): drawn as one shape, the meeting sides square and flush
+			const joined =
+				(marks[i].getAttribute('data-join') ?? '').includes('next') &&
+				(marks[i + 1].getAttribute('data-join') ?? '').includes('prev');
+			if (
+				!joined &&
+				between.toString() === '' &&
+				!between.cloneContents().querySelector('math *, mi, mo, mn')
+			)
 				adjacent.push({ a: marks[i].textContent ?? '', b: marks[i + 1].textContent ?? '' });
 		}
 		for (const m of marks) {
 			const cs = getComputedStyle(m);
-			const padded = parseFloat(cs.paddingLeft) > 0 || parseFloat(cs.paddingRight) > 0;
+			// padding moves the glyphs unless the margin takes it back
+			const pl = parseFloat(cs.paddingLeft);
+			const pr = parseFloat(cs.paddingRight);
+			const padded =
+				Math.abs(pl + parseFloat(cs.marginLeft)) > 0.1 ||
+				Math.abs(pr + parseFloat(cs.marginRight)) > 0.1;
 			const sh = cs.boxShadow;
 			const spread = sh === 'none' ? 0 : parseFloat(sh.split(' ').slice(-1)[0]) || 0;
 			const inset = /(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px/.exec(sh);
-			const reach = inset ? Math.max(spread, Math.abs(parseFloat(inset[1]))) : spread;
+			const join = m.getAttribute('data-join') ?? '';
+			// a joined side does not reach: it meets its neighbour
+			const sides = [join.includes('prev') ? null : pl, join.includes('next') ? null : pr].filter(
+				(x): x is number => x !== null
+			);
+			const pad = sides.length ? Math.min(...sides) : 1;
+			const reach = (inset ? Math.max(spread, Math.abs(parseFloat(inset[1]))) : spread) + pad;
 			highlightReach.push({ text: (m.textContent ?? '').slice(0, 30), reach: r1(reach), padded });
 		}
 	}

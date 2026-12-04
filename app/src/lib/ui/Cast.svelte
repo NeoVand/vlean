@@ -48,7 +48,7 @@
 		{@const items = g.items.filter((i) => show(i.object.fvarId))}
 		{#if items.length}
 			<section class="group" aria-label={WORDS.groups[g.group]}>
-				<h4>{WORDS.groups[g.group]}</h4>
+				<h4><span>{WORDS.groups[g.group]}</span></h4>
 				<ul class="objects">
 					{#each items as item (item.object.fvarId)}
 						{@const tags = item.tags.filter((t) => show(t.fvarId))}
@@ -72,7 +72,7 @@
 
 	{#if cast.between.some((b) => show(b.fact.fvarId))}
 		<section class="group" aria-label={WORDS.between}>
-			<h4>{WORDS.between}</h4>
+			<h4><span>{WORDS.between}</span></h4>
 			<ul>
 				{#each cast.between.filter((b) => show(b.fact.fvarId)) as b (b.fact.fvarId)}
 					<GrantedLine
@@ -89,7 +89,7 @@
 
 	{#if cast.others.some((f) => show(f.fvarId))}
 		<section class="group" aria-label={WORDS.otherFacts}>
-			<h4>{WORDS.otherFacts}</h4>
+			<h4><span>{WORDS.otherFacts}</span></h4>
 			<ul>
 				{#each cast.others.filter((f) => show(f.fvarId)) as f (f.fvarId)}
 					<GrantedLine l={f} {lit} glow={glows(f.fvarId)} />
@@ -116,14 +116,25 @@
 		align-self: stretch;
 		display: flow-root;
 	}
-	/* the group's name sits at the right of its first line: it costs no line of its own */
+	/*
+	 * The group's name sits at the right of its first line: it costs no line of
+	 * its own. It shares that line's baseline: the heading is a line of the facts'
+	 * face, size and height, as far down as their text (border, padding, the
+	 * face's sink), and the small words sit on it; it ends where their text does.
+	 */
 	h4 {
 		float: right;
-		margin: 0.15rem 0 0 0.6rem;
-		line-height: 1rem;
+		margin: calc(var(--line) + var(--s-6) + var(--sink-serif)) calc(var(--line) + var(--inset)) 0
+			var(--s-8);
+		font-family: var(--serif);
+		font-size: 0.95rem;
+		line-height: 1.35rem;
+		font-weight: 400;
+	}
+	h4 span {
+		line-height: 0;
 		font-family: var(--sans);
 		font-size: 0.72rem;
-		font-weight: 400;
 		font-style: italic;
 		color: var(--ink-3);
 	}
@@ -137,15 +148,20 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: 0 1.1rem;
+		gap: 0 var(--s-4);
 	}
 	.object.card {
 		flex: 1 1 100%;
 	}
+	/* an object's tags hang from a line under its text */
 	.tags {
-		margin-left: 0.55rem;
-		padding-left: 0.45rem;
-		border-left: 1px solid var(--hairline);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--s-2);
+		margin: 0 0 var(--s-6) calc(var(--line) + var(--inset));
+		padding-left: var(--s-6);
+		border-left: var(--line) solid var(--hairline);
 	}
 	.more {
 		margin-top: 0.2rem;

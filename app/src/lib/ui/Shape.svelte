@@ -148,6 +148,8 @@
 		<div class="switch" role="group" aria-label="How the statement is shown">
 			<button
 				type="button"
+				data-box="control"
+				data-size="small"
 				aria-pressed={!lens.asLean}
 				onclick={() => lens.asLean && lens.toggle('asLean')}
 			>
@@ -155,6 +157,8 @@
 			</button>
 			<button
 				type="button"
+				data-box="control"
+				data-size="small"
 				aria-pressed={lens.asLean}
 				onclick={() => !lens.asLean && lens.toggle('asLean')}
 			>
@@ -234,17 +238,15 @@
 	}
 	.switch {
 		display: flex;
-		gap: 0.15rem;
-		font-family: var(--sans);
+		gap: var(--s-2);
 		font-size: 0.75rem;
 	}
+	/* small controls (app.css, data-box); the pressed one outlined */
 	.switch button {
-		font: inherit;
+		font-size: inherit;
 		color: var(--ink-3);
 		background: none;
-		border: 1px solid transparent;
-		border-radius: 3px;
-		padding: 0.05rem 0.4rem;
+		border: var(--line) solid transparent;
 		cursor: pointer;
 	}
 	.switch button[aria-pressed='true'] {
