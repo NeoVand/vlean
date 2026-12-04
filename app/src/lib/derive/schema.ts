@@ -1,0 +1,199 @@
+/**
+ * Types for the extractor's JSON, schema `vlean-spike/2` (see `spike/README.md`).
+ *
+ * Every field the reader does not need yet is still typed loosely, and the
+ * index signatures on the top-level objects let a later, richer schema
+ * (`vlean-spike/3`) add optional fields without breaking the loader.
+ */
+
+/** [startLine, startCol, startByte, stopLine, stopCol, stopByte]; lines 1-based, cols in codepoints. */
+export type Range = [number, number, number, number, number, number];
+
+export interface Span {
+	s: number;
+	e: number;
+	tag: string;
+}
+
+export interface Hyp {
+	userName: string;
+	inaccessible: boolean;
+	type: string;
+	value?: string;
+	isProp: boolean;
+	isInstImplicit: boolean;
+	isImplementationDetail: boolean;
+	isAuxDecl: boolean;
+	[extra: string]: unknown;
+}
+
+export type HypOverride = { fvarId: string; userName: string } | { fvarId: string; hyp: Hyp };
+
+export interface Goal {
+	mvarId: string;
+	caseTag?: string;
+	type: string;
+	hyps: string[];
+	hypOverrides?: HypOverride[];
+	targetSpans?: Span[];
+	[extra: string]: unknown;
+}
+
+export interface AnatomyArg {
+	idx: number;
+	binder: string;
+	kind: 'newGoal' | 'hole' | 'hyp' | 'bound' | 'term' | (string & {});
+	ref?: string;
+	text?: string;
+	size?: number;
+	head?: string;
+	headKind?: string;
+	args?: AnatomyArg[];
+	[extra: string]: unknown;
+}
+
+export interface Anatomy {
+	goal?: string;
+	headKind: string;
+	head?: string;
+	args: AnatomyArg[];
+	usedFVars: string[];
+	constants: number[];
+	size: number;
+	text?: string;
+	derived?: { newFVar: string; fromFVars: string[] }[];
+	[extra: string]: unknown;
+}
+
+export interface GoalDiffHyp {
+	fvarIds: string[];
+	names: string[];
+	inserted?: boolean;
+	removed?: boolean;
+	type: string;
+	spans: Span[];
+}
+
+export interface GoalDiff {
+	mvarId: string;
+	inserted?: boolean;
+	removed?: boolean;
+	type: string;
+	spans: Span[];
+	hyps: GoalDiffHyp[];
+}
+
+export interface Diff {
+	before: GoalDiff[];
+	after: GoalDiff[];
+}
+
+export interface Replace {
+	newFVar: string;
+	oldFVar: string;
+	basis: 'proofTerm' | 'fvarAlias' | 'sameName' | (string & {});
+	heuristic: boolean;
+}
+
+export interface TacticStep {
+	id: number;
+	parentId: number | null;
+	parentTacticId: number | null;
+	depth: number;
+	range: Range | null;
+	original: boolean;
+	kind: string;
+	elaborator: string;
+	goalsBefore: string[];
+	goalsAfter: string[];
+	assigned: string[];
+	dropped: string[];
+	produced: string[];
+	anatomy: number[];
+	replaces: Replace[];
+	diff?: number;
+	isSeqItem: boolean;
+	isContainer: boolean;
+	[extra: string]: unknown;
+}
+
+export interface TermStep {
+	id: number;
+	parentId: number | null;
+	parentTacticId: number | null;
+	range: Range | null;
+	original: boolean;
+	kind: string;
+	elaborator: string;
+	expectedType: string | null;
+	type: string;
+	headConst: string | null;
+	ctx: string[];
+	ctxOverrides?: HypOverride[];
+	anatomy: number;
+	[extra: string]: unknown;
+}
+
+export interface Declaration {
+	name: string;
+	kind: string;
+	range: Range;
+	type: string;
+	valueConstants?: string[];
+	typeConstants?: string[];
+	[extra: string]: unknown;
+}
+
+export interface Message {
+	severity: string;
+	pos: [number, number];
+	text: string;
+}
+
+export interface ConstantInfo {
+	type: string;
+	binders: [string, [string, string]][];
+}
+
+export interface LeanFile {
+	schema: string;
+	file: string;
+	leanVersion: string;
+	source: string;
+	stats: Record<string, number>;
+	declarations: Declaration[];
+	messages: Message[];
+	goals: Record<string, Goal>;
+	hyps: Record<string, Hyp>;
+	constants: Record<string, ConstantInfo>;
+	constantNames: string[];
+	anatomies: Anatomy[];
+	diffs: Diff[];
+	fvarAliases?: { id: string; baseId: string; userName: string }[];
+	tacticSteps: TacticStep[];
+	termSteps: TermStep[];
+	[extra: string]: unknown;
+}
+
+export const SUPPORTED_SCHEMAS = ['vlean-spike/2', 'vlean-spike/3'];
+
+/** Checks the few things the reader cannot do without; anything else is optional. */
+export function asLeanFile(raw: unknown): LeanFile {
+	const d = raw as Partial<LeanFile> | null;
+	if (!d || typeof d !== 'object') throw new Error('Not a vlean extractor file.');
+	if (typeof d.schema !== 'string' || !d.schema.startsWith('vlean-spike/'))
+		throw new Error(`Unknown schema ${String(d.schema)}.`);
+	for (const key of ['source', 'declarations', 'goals', 'hyps', 'tacticSteps'] as const) {
+		if (d[key] === undefined) throw new Error(`Missing field "${key}".`);
+	}
+	return {
+		messages: [],
+		constants: {},
+		constantNames: [],
+		anatomies: [],
+		diffs: [],
+		termSteps: [],
+		stats: {},
+		...d
+	} as LeanFile;
+}

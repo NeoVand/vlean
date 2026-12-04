@@ -1,0 +1,67 @@
+import type { Formula, Range } from '#lib/derive/index.js';
+
+export interface Run {
+	text: string;
+	tint: boolean;
+}
+
+/** Split Lean's printed text into runs, tinting the spans Lean's diff marked (codepoint offsets). */
+export function runs(f: Formula): Run[] {
+	const cps = Array.from(f.text);
+	if (!f.spans?.length) return [{ text: f.text, tint: false }];
+	const marks = new Uint8Array(cps.length);
+	for (const s of f.spans)
+		for (let i = Math.max(0, s.s); i < Math.min(cps.length, s.e); i++) marks[i] = 1;
+	const out: Run[] = [];
+	let from = 0;
+	for (let i = 1; i <= cps.length; i++) {
+		if (i === cps.length || marks[i] !== marks[from]) {
+			out.push({ text: cps.slice(from, i).join(''), tint: marks[from] === 1 });
+			from = i;
+		}
+	}
+	return out;
+}
+
+/** Highlight bounds of a range inside one source line (codepoint columns → UTF-16 indices). */
+export function lineCut(line: string, lineNo: number, r: Range): [number, number] | null {
+	if (lineNo < r[0] || lineNo > r[3]) return null;
+	const cps = Array.from(line);
+	const from = lineNo === r[0] ? r[1] : 0;
+	const to = lineNo === r[3] ? r[4] : cps.length;
+	const a = cps.slice(0, from).join('').length;
+	const b = cps.slice(0, Math.max(from, to)).join('').length;
+	return [a, b];
+}
+
+export function plural(n: number, one: string, many = one + 's'): string {
+	return `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+}
+
+/** The last segment of a dotted Lean name, and the namespace before it. */
+export function splitName(name: string): { ns: string; last: string } {
+	const i = name.lastIndexOf('.');
+	return i < 0 ? { ns: '', last: name } : { ns: name.slice(0, i + 1), last: name.slice(i + 1) };
+}
+
+export function declHref(file: string, decl: string): string {
+	return `/read/${encodeURIComponent(file)}/${encodeURIComponent(decl)}`;
+}
+
+/** `x y : α, f : α → β` — consecutive locals of the same type grouped, in Lean's binder notation. */
+export function binderText(locals: { name: string; type: { text: string } }[]): string {
+	const out: string[] = [];
+	let i = 0;
+	while (i < locals.length) {
+		let j = i;
+		while (j + 1 < locals.length && locals[j + 1].type.text === locals[i].type.text) j++;
+		out.push(
+			`${locals
+				.slice(i, j + 1)
+				.map((l) => l.name)
+				.join(' ')} : ${locals[i].type.text}`
+		);
+		i = j + 1;
+	}
+	return out.join(', ');
+}

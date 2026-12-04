@@ -1,0 +1,124 @@
+/**
+ * The phrasebook: every English word the reader shows comes from this table.
+ *
+ * Entries are short and literal. Slots are filled only with Lean's printed
+ * text (expressions, names) or with counts computed from the data. Nothing
+ * here renders a predicate in English: `Nat.Prime p` stays `Nat.Prime p`.
+ */
+import type { FactLine, Formula, Move, Seg } from './types';
+
+export const WORDS = {
+	takeAny: 'Take any',
+	obtain: 'Obtain',
+	suppose: 'Suppose',
+	choose: 'Choose',
+	claim: 'Claim',
+	enough: 'Enough to show',
+	let: 'Let',
+	by: 'By',
+	enoughAfter: 'enough to show',
+	rewriteWith: 'Rewrite with',
+	rewrite: 'Rewrite',
+	contrapose: 'Contrapose',
+	pushNeg: 'Push negation',
+	cases: (n: number) => `${n} cases`,
+	things: (n: number) => (n === 2 ? 'Two things to show' : `${n} things to show`),
+	restate: 'Restate as',
+	contradiction: 'Contradiction',
+	closed: 'closed',
+	using: 'using',
+	with: 'with',
+	instances: (n: number) => (n === 1 ? '1 instance' : `${n} instances`),
+	steps: (n: number) => (n === 1 ? '1 step' : `${n} steps`),
+	more: (n: number) => `show ${n} more`
+} as const;
+
+/** Human names of the moves, for legends and counts. */
+export const MOVE_NAMES: Record<Move, string> = {
+	take: 'take',
+	suppose: 'suppose',
+	choose: 'choose',
+	claim: 'claim',
+	known: 'known',
+	define: 'define',
+	use: 'use',
+	rewrite: 'rewrite',
+	split: 'split',
+	machine: 'automation',
+	restate: 'restate',
+	contradiction: 'contradiction',
+	unknown: 'not yet in the phrasebook'
+};
+
+const w = (s: string): Seg => ({ k: 'word', s });
+const e = (f: Formula | string): Seg => ({ k: 'expr', f: typeof f === 'string' ? { text: f } : f });
+const n = (s: string): Seg => ({ k: 'name', s });
+const c = (s: string): Seg => ({ k: 'code', s });
+
+/** `x y : α` — consecutive objects of the same type, in Lean's binder notation. */
+export function binderGroups(objects: FactLine[]): Seg[] {
+	const out: Seg[] = [];
+	let i = 0;
+	while (i < objects.length) {
+		let j = i;
+		while (j + 1 < objects.length && objects[j + 1].type.text === objects[i].type.text) j++;
+		const names = objects
+			.slice(i, j + 1)
+			.map((o) => o.name)
+			.join(' ');
+		if (out.length) out.push(w(','));
+		out.push(e(`${names} : ${objects[i].type.text}`));
+		i = j + 1;
+	}
+	return out;
+}
+
+export const phrase = {
+	takeAny: (objects: FactLine[]): Seg[] => [w(WORDS.takeAny), ...binderGroups(objects)],
+	obtain: (objects: FactLine[]): Seg[] => [w(WORDS.obtain), ...binderGroups(objects)],
+	suppose: (one?: FactLine): Seg[] =>
+		one
+			? [w(WORDS.suppose), e({ text: `${one.name} : ${one.type.text}`, spans: shift(one) })]
+			: [w(WORDS.suppose)],
+	choose: (witnesses: string[]): Seg[] => [
+		w(WORDS.choose),
+		...witnesses.flatMap((t, i) => (i ? [w(','), e(t)] : [e(t)]))
+	],
+	claim: (name: string | null, type: string): Seg[] => [
+		w(WORDS.claim),
+		e(name ? `${name} : ${type}` : type)
+	],
+	enough: (type: string): Seg[] => [w(WORDS.enough), e(type)],
+	known: (name: string, type: string): Seg[] => [e(`${name} : ${type}`)],
+	define: (name: string, value: string | undefined, type: string): Seg[] =>
+		value !== undefined
+			? [w(WORDS.let), e(`${name} := ${value}`)]
+			: [w(WORDS.let), e(`${name} : ${type}`)],
+	/** "By {fact}"; when no library fact or hypothesis heads the term, the term as written. */
+	byClosing: (fact: string | null, term: string | null = null): Seg[] =>
+		fact ? [w(WORDS.by), n(fact)] : term ? [w(WORDS.by), c(term)] : [w(WORDS.by)],
+	byPremises: (fact: string | null, term: string | null = null): Seg[] => [
+		...phrase.byClosing(fact, term),
+		w(','),
+		w(WORDS.enoughAfter)
+	],
+	rewriteWith: (): Seg[] => [w(WORDS.rewriteWith)],
+	rewrite: (): Seg[] => [w(WORDS.rewrite)],
+	contrapose: (): Seg[] => [w(WORDS.contrapose)],
+	pushNeg: (): Seg[] => [w(WORDS.pushNeg)],
+	cases: (count: number): Seg[] => [w(WORDS.cases(count))],
+	things: (count: number): Seg[] => [w(WORDS.things(count))],
+	machine: (tactic: string): Seg[] => [c(tactic)],
+	restate: (type: string): Seg[] => [w(WORDS.restate), e(type)],
+	contradiction: (): Seg[] => [w(WORDS.contradiction)],
+	unknown: (lean: string): Seg[] => [c(lean)],
+	/** A block header: the target it proves. The case tag is drawn by the row itself. */
+	header: (_tag: string | undefined, target: Formula): Seg[] => [e(target)],
+	combinator: (lean: string): Seg[] => [c(lean)]
+};
+
+/** Spans of a hypothesis type, moved to sit after `name : `. */
+function shift(f: FactLine): Formula['spans'] {
+	const off = [...`${f.name} : `].length;
+	return f.type.spans?.map((s) => ({ ...s, s: s.s + off, e: s.e + off }));
+}
