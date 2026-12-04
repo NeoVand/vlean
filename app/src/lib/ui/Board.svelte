@@ -8,7 +8,7 @@
 	import { fade } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Board, BoardFact, BoardGoal } from '#lib/derive/index.js';
-	import { WORDS, addressOf, sourceText, stateAddress } from '#lib/derive/index.js';
+	import { WORDS, addressOf, joinAdded, sourceText, stateAddress } from '#lib/derive/index.js';
 	import { castOf } from '#lib/derive/stage/index.js';
 	import { stagesAfter } from '#lib/derive/stage/replay.js';
 	import Cast from './Cast.svelte';
@@ -205,14 +205,12 @@
 						<button
 							data-segment
 							aria-pressed={byObject}
-							class={[byObject && 'on']}
 							onclick={() => lens.inOrder && lens.toggle('inOrder')}
 						>
 							{WORDS.byObject}
 						</button><button
 							data-segment
 							aria-pressed={!byObject}
-							class={[!byObject && 'on']}
 							onclick={() => !lens.inOrder && lens.toggle('inOrder')}
 						>
 							{WORDS.inOrder}
@@ -224,8 +222,8 @@
 				<Cast {cast} order={[...goal.objects, ...goal.facts]} {lit} {glow} {onglow} {key} />
 			{:else if granted.shown.length}
 				<ul>
-					{#each granted.shown as l (`${key}:${l.fvarId}`)}
-						<GrantedLine {l} {lit} glow={!!glow?.has(l.fvarId)} />
+					{#each joinAdded(granted.shown) as { l, also } (`${key}:${l.fvarId}`)}
+						<GrantedLine {l} {also} {lit} glow={[l, ...also].some((x) => !!glow?.has(x.fvarId))} />
 					{/each}
 				</ul>
 			{:else}
@@ -423,26 +421,13 @@
 		padding: 0;
 	}
 	/* joined small controls (app.css, data-box): one outline */
+	/* a joined control (app.css, data-joined): its look is shared with the file page's Outline / Full */
 	.switch {
 		flex: none;
 		margin-left: auto;
-		border: var(--line) solid var(--hairline-strong);
 		letter-spacing: 0;
 		text-transform: none;
 		font-weight: 400;
-	}
-	.switch button {
-		background: var(--surface);
-		font-size: 0.75rem;
-		color: var(--ink-2);
-		cursor: pointer;
-	}
-	.switch button + button {
-		border-left: var(--line) solid var(--hairline-strong);
-	}
-	.switch button.on {
-		background: var(--ink);
-		color: var(--surface);
 	}
 	.none,
 	.inst {

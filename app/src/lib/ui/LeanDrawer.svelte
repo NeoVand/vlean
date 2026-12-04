@@ -31,7 +31,14 @@
 	<header>
 		<span class="title">Lean</span>
 		<span class="path">{path}</span>
-		<button class="close" onclick={onClose} aria-label="Close the Lean source">
+		<button
+			class="close"
+			data-box="control"
+			data-size="small"
+			data-icon
+			onclick={onClose}
+			aria-label="Close the Lean source"
+		>
 			<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
 				<path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" />
 			</svg>
@@ -88,20 +95,16 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* an icon control (app.css, data-box, data-icon) */
 	.close {
-		border: 0;
+		border: var(--line) solid var(--hairline);
 		background: transparent;
 		color: var(--ink-2);
-		width: 1.75rem;
-		height: 1.75rem;
-		border-radius: 4px;
-		display: grid;
-		place-items: center;
 		cursor: pointer;
 		align-self: center;
 	}
 	.close:hover {
-		background: color-mix(in srgb, var(--ink) 6%, transparent);
+		border-color: var(--hairline-strong);
 		color: var(--ink);
 	}
 	.scroll {

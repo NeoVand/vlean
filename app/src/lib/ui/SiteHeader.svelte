@@ -77,11 +77,12 @@
 		font-family: var(--mono);
 		font-size: 0.8rem;
 	}
-	/* the page's controls, at the right; on a phone, on a line of their own when the crumbs need the room */
+	/* the page's controls, at the right; on a phone, on a line of their own when the crumbs need the room.
+	   Each child is a group (find; the lenses; the keys; the theme): 16 between groups, 6 inside one */
 	.acts {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: var(--s-16);
 		min-width: 0;
 		margin-left: auto;
 	}
@@ -93,8 +94,9 @@
 			min-height: 3rem;
 			padding: 0.45rem 1rem;
 		}
+		/* seven small controls in one row on a phone: the same rhythm, one step down the scale */
 		.acts {
-			gap: 0.4rem;
+			gap: var(--s-8);
 		}
 	}
 </style>

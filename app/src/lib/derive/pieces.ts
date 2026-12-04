@@ -426,6 +426,29 @@ export function named(
 }
 
 /**
+ * Several names of one type as one formula (`a b c d : ℕ`): each name a
+ * variable piece with its own local's id, the type's pieces moved along.
+ */
+export function namedMany(
+	names: { name: string; fvarId?: string }[],
+	f: { text: string; spans?: Span[]; terms?: Term[] }
+): { text: string; spans?: Span[]; terms?: Term[] } {
+	const head = names.map((n) => n.name).join(' ');
+	const k = Array.from(head).length + 3;
+	let at = 0;
+	const own: Term[] = names.map((n) => {
+		const s = at;
+		at += Array.from(n.name).length + 1;
+		return { s, e: s + Array.from(n.name).length, k: 'fvar', ref: n.fvarId };
+	});
+	return {
+		text: `${head} : ${f.text}`,
+		spans: f.spans?.map((sp) => ({ ...sp, s: sp.s + k, e: sp.e + k })),
+		terms: f.terms ? [...own, ...f.terms.map((t) => ({ ...t, s: t.s + k, e: t.e + k }))] : undefined
+	};
+}
+
+/**
  * Where a typeset formula may break, as nested groups of one-line chunks.
  * Each chunk after the first of a group starts with its operator. The
  * outermost connective (`↔ → ∧ ∨`) breaks first, then the outermost relation,

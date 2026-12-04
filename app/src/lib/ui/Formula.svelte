@@ -310,22 +310,32 @@
 
 <!-- A piece of text: Lean's operation mark, a tint, or plain; a long name is one
      piece that may break after a dot or an underscore only when wider than its line -->
-{#snippet ptext(k: PText)}{#if k.mark}<span class="mk" data-mark={k.mark}>{k.text}</span
-	>{:else if k.tint && tint !== 'none'}<mark>{@render words(k.text)}</mark
-	>{:else}{@render words(k.text)}{/if}{/snippet}
+{#snippet ptext(k: PText)}{#if k.mark}<span class="mk" data-mark={k.mark}>
+			{k.text}
+		</span>{:else if k.tint && tint !== 'none'}<mark>
+			{@render words(k.text)}
+		</mark>{:else}{@render words(k.text)}{/if}{/snippet}
 
-{#snippet words(s: string)}{#each nameRuns(s) as r, i (i)}{#if r.name}<span class="nm"
-				>{@render text(r.pieces)}</span
-			>{:else}{@render text([r.text])}{/if}{/each}{/snippet}
+{#snippet words(s: string)}{#each nameRuns(s) as r, i (i)}{#if r.name}<span class="nm">
+				{@render text(r.pieces)}
+			</span>{:else}{@render text([r.text])}{/if}{/each}{/snippet}
 
 <!-- The break structure (breaks.ts): units move to the next line whole; pieces are handles -->
-{#snippet bitems(list: BItem[], live: boolean)}{#each list as it, i (i)}{#if it.k === 'text'}{@render ptext(
-				it.t
-			)}{:else if it.k === 'unit'}<span class="u">{@render bitems(it.items, live)}</span
-			>{:else if live && it.n.term.k !== 'bracket'}<span
+{#snippet bitems(
+	list: BItem[],
+	live: boolean
+)}{#each list as it, i (i)}{#if it.k === 'text'}{@render ptext(it.t)}{:else if it.k === 'unit'}<span
+				class="u"
+			>
+				{@render bitems(it.items, live)}
+			</span>{:else if it.k === 'glue'}<span class="gl">
+				{@render bitems(it.items, live)}
+			</span>{:else if live && it.n.term.k !== 'bracket'}<span
 				class={['pc', on === it.n.index && 'on', lit.has(it.n.index) && 'same']}
-				data-p={it.n.index}>{@render bitems(it.kids, live)}</span
-			>{:else}{@render bitems(it.kids, live)}{/if}{/each}{/snippet}
+				data-p={it.n.index}
+			>
+				{@render bitems(it.kids, live)}
+			</span>{:else}{@render bitems(it.kids, live)}{/if}{/each}{/snippet}
 
 <!-- Lean's text in the card: a generated name's mark drawn as the dagger here too (the mono cross reads as a plus) -->
 {#snippet plainText(s: string)}{#each inaccParts(s) as q, j (j)}{#if q.inacc}<Inacc
@@ -424,14 +434,17 @@
 		{/if}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
 	</span>
 {:else}
-	<!-- data-ranges="none": the data brought no sub-term ranges for this text (the audit counts them) -->
+	<!-- data-ranges="none": the data brought no sub-term ranges for a text of three words or more (the audit counts them) -->
 	<span
 		class={['formula', clip && 'clip']}
 		title={clip ? f.text : undefined}
-		data-ranges={fallback ? 'none' : undefined}
+		data-ranges={fallback && /\S\s+\S+\s+\S/u.test(f.text) ? 'none' : undefined}
 		{@attach joinMarks}
 	>
-		{#if fallback}{@render bitems(fallback, false)}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
+		{#if fallback}{@render bitems(
+				fallback,
+				false
+			)}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
 	</span>
@@ -444,6 +457,14 @@
 		font-variant-numeric: lining-nums;
 		white-space: pre-wrap;
 		overflow-wrap: normal;
+	}
+	/* a sign and the first word it leads: no break between them; inside what follows, the formula's own */
+	.gl {
+		white-space: nowrap;
+	}
+	/* what follows the sign may wrap inside; the sign itself (an operation mark, a tint) may not break after */
+	.gl > :global(:not(.mk, mark)) {
+		white-space: pre-wrap;
 	}
 	/* a unit of the break structure, and a long name: each moves to the next line whole,
 	   and breaks inside only when it is wider than its line */

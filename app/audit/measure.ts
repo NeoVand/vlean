@@ -25,6 +25,8 @@ export interface Measured {
 	/** The `data-box` attribute, `data-size`, and whether it is an outline of joined controls. */
 	box: string | null;
 	size: string | null;
+	/** A control whose content is one picture (`data-icon`). */
+	icon: boolean;
 	joined: boolean;
 	text: string;
 	x: number;
@@ -72,6 +74,11 @@ export interface PageMeasure {
 		signEnds: string[];
 		/** (c) A connecting word (by, from, using, …) that ends a line. */
 		connectEnds: string[];
+		/**
+		 * (a)–(c) found in a column narrower than NARROW px (a deep row on a phone):
+		 * kept apart, as there the line is too short for any rule to hold.
+		 */
+		narrow: string[];
 		/** Formulas drawn with no ranges from the data (the text-level fallback), by place. */
 		noRanges: Record<string, number>;
 	};
@@ -90,6 +97,8 @@ export function measurePage(): PageMeasure {
 	const isHighlight = (el: Element) =>
 		el.tagName === 'MARK' ||
 		el.classList.contains('tint') ||
+		// a fact's handle lit in gold where the fact is pointed at: the highlight, on a name
+		(el.classList.contains('handle') && el.classList.contains('lit')) ||
 		(el.classList.contains('pc') && (el.classList.contains('on') || el.classList.contains('same')));
 	const boxed = (el: Element) => {
 		const cs = getComputedStyle(el);
@@ -272,6 +281,7 @@ export function measurePage(): PageMeasure {
 			sig,
 			box: el.getAttribute('data-box'),
 			size: el.getAttribute('data-size'),
+			icon: el.hasAttribute('data-icon'),
 			joined: el.hasAttribute('data-joined'),
 			text: text.slice(0, 60),
 			x: r1(rect.left + scrollX),
@@ -354,32 +364,51 @@ export function measurePage(): PageMeasure {
 		while (c && getComputedStyle(c).display.startsWith('inline')) c = c.parentElement;
 		if (!c) return Infinity;
 		const cs = getComputedStyle(c);
-		return c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+		// to the fraction of a pixel (clientWidth rounds)
+		const bw = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+		return (
+			c.getBoundingClientRect().width -
+			bw -
+			parseFloat(cs.paddingLeft) -
+			parseFloat(cs.paddingRight)
+		);
 	};
+	// the width on one line: a copy beside it, nothing inside allowed to wrap
+	const nowrapStyle = document.createElement('style');
+	nowrapStyle.textContent =
+		'.audit-nowrap, .audit-nowrap * { white-space: nowrap !important; max-width: none !important; }';
+	document.head.append(nowrapStyle);
 	const nowrapWidth = (el: HTMLElement) => {
-		const was = el.style.whiteSpace;
-		const max = el.style.maxWidth;
-		el.style.whiteSpace = 'nowrap';
-		el.style.maxWidth = 'none';
-		const r = document.createRange();
-		r.selectNodeContents(el);
-		const w = r.getBoundingClientRect().width;
-		el.style.whiteSpace = was;
-		el.style.maxWidth = max;
+		const copy = el.cloneNode(true) as HTMLElement;
+		copy.classList.add('audit-nowrap');
+		// a <wbr> breaks even in nowrap
+		for (const w of copy.querySelectorAll('wbr')) w.remove();
+		copy.style.position = 'absolute';
+		copy.style.visibility = 'hidden';
+		el.after(copy);
+		const w = copy.getBoundingClientRect().width;
+		copy.remove();
 		return w;
 	};
 	const lineCount = (el: Element) => {
 		const r = document.createRange();
 		r.selectNodeContents(el);
-		// rects on one line overlap in height; a new line starts below the last one's middle
-		const rs = [...r.getClientRects()].filter((x) => x.width > 0.5).sort((a, b) => a.top - b.top);
+		// rects on one line overlap in height (a superscript, a smaller face); a new
+		// line starts where a rect lies wholly below the band of the line before
+		// the text's own rects (an inline block's box would span its lines)
+		const rs: DOMRect[] = [];
+		const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+			r.selectNodeContents(t);
+			rs.push(...[...r.getClientRects()].filter((x) => x.width > 0.5));
+		}
+		rs.sort((a, b) => a.top - b.top);
 		let lines = 0;
-		let mid = -Infinity;
-		for (const x of rs)
-			if (x.top > mid) {
-				lines++;
-				mid = x.top + x.height / 2;
-			}
+		let bottom = -Infinity;
+		for (const x of rs) {
+			if (x.top >= bottom - 1) lines++;
+			bottom = x.top >= bottom - 1 ? x.bottom : Math.max(bottom, x.bottom);
+		}
 		return lines;
 	};
 	for (const n of document.querySelectorAll(
@@ -388,18 +417,24 @@ export function measurePage(): PageMeasure {
 		if (lineCount(n) < 2) continue;
 		// a phrase of Lean in an author's words breaks at its spaces; each name in it is measured
 		if (n.querySelector('.nm')) continue;
-		const own = n.matches('.nm');
-		if (own && nowrapWidth(n as HTMLElement) > lineWidth(n) + 0.5) continue;
+		// a name wider than its whole line may break, after a dot or an underscore
+		if (nowrapWidth(n as HTMLElement) > lineWidth(n) + 0.5) continue;
 		brokenNames.push((n.textContent ?? '').trim().slice(0, 40));
 	}
+
+	// a column narrower than this (a deep row on a phone): findings kept apart
+	const narrow: string[] = [];
+	const NARROW = 120;
 
 	// (a) units of the term tree: on one line when they fit one
 	const splitUnits: string[] = [];
 	for (const u of document.querySelectorAll<HTMLElement>('.formula .u')) {
 		if (u.parentElement?.closest('.u') && lineCount(u.parentElement.closest('.u')!) < 2) continue;
 		if (lineCount(u) < 2) continue;
-		if (nowrapWidth(u) <= lineWidth(u) + 0.5)
-			splitUnits.push((u.textContent ?? '').replace(/\s+/gu, ' ').trim().slice(0, 60));
+		if (nowrapWidth(u) <= lineWidth(u))
+			(lineWidth(u) < NARROW ? narrow : splitUnits).push(
+				`${(u.textContent ?? '').replace(/\s+/gu, ' ').trim().slice(0, 60)} @${Math.round(lineWidth(u))}px`
+			);
 	}
 
 	// (b), (c): the words of each block in reading order, and where its lines end
@@ -410,18 +445,19 @@ export function measurePage(): PageMeasure {
 	const signEnds: string[] = [];
 	const connectEnds: string[] = [];
 	const blocks = new Set<Element>();
-	for (const f of document.querySelectorAll('.formula:not(.typeset), [data-connect]')) {
+	for (const f of document.querySelectorAll('.formula, [data-connect]')) {
 		let c: Element | null = f;
 		while (c && getComputedStyle(c).display.startsWith('inline')) c = c.parentElement;
 		if (c) blocks.add(c);
 	}
 	for (const b of blocks) {
+		const bw = Math.round(b.clientWidth);
 		const words: { t: string; top: number; bottom: number; formula: boolean }[] = [];
 		const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
 		for (let n = walk.nextNode(); n; n = walk.nextNode()) {
 			const el = n.parentElement!;
-			if (el.closest('.card, [role=tooltip], math, pre, .sr-only, [hidden]')) continue;
-			if (el.closest('.formula.typeset')) continue;
+			// typeset formulas count too (rule 7), their MathML text as words
+			if (el.closest('.card, [role=tooltip], pre, .sr-only, [hidden]')) continue;
 			const text = n.textContent ?? '';
 			for (const m of text.matchAll(/\S+/gu)) {
 				const r = document.createRange();
@@ -444,9 +480,10 @@ export function measurePage(): PageMeasure {
 			const around = words
 				.slice(Math.max(0, i - 3), i + 3)
 				.map((x) => x.t)
-				.join(' ');
-			if (w.formula && JOIN.has(w.t)) signEnds.push(around);
-			if (!w.formula && CONNECT.has(w.t)) connectEnds.push(around);
+				.join(' ')
+				.concat(` @${bw}px`);
+			if (w.formula && JOIN.has(w.t)) (bw < NARROW ? narrow : signEnds).push(around);
+			if (!w.formula && CONNECT.has(w.t)) (bw < NARROW ? narrow : connectEnds).push(around);
 		}
 	}
 
@@ -461,11 +498,12 @@ export function measurePage(): PageMeasure {
 		noRanges[place] = (noRanges[place] ?? 0) + 1;
 	}
 
+	nowrapStyle.remove();
 	return {
 		boxes: out,
 		adjacent,
 		highlightReach,
 		brokenNames,
-		breaks: { splitUnits, signEnds, connectEnds, noRanges }
+		breaks: { splitUnits, signEnds, connectEnds, narrow, noRanges }
 	};
 }

@@ -150,7 +150,10 @@ def main():
         if want and slug not in want:
             continue
         out = f"{OUT}/{slug}.json"
-        cmd = ["lake", "exe", "extract", M + path, out, "--tower"]
+        # VLEAN_EXTRACT_BIN: a fixed copy of the extractor (so that editing Extract.lean while a
+        # run goes on does not rebuild it in the middle); run through `lake env` for LEAN_PATH
+        BIN = os.environ.get("VLEAN_EXTRACT_BIN")
+        cmd = (["lake", "env", BIN] if BIN else ["lake", "exe", "extract"]) + [M + path, out, "--tower"]
         for n in decls:
             cmd += ["--decl", n]
         t0 = time.time()
@@ -268,7 +271,7 @@ def main_mil():
             out = f"{MIL_OUT}/{slug}{'' if role == 'text' else '.solutions'}.json"
             t0 = time.time()
             # run from the clone, so that `file` in the JSON is the path inside the book
-            r = subprocess.run([os.path.abspath(".lake/build/bin/extract"), rel, os.path.abspath(out),
+            r = subprocess.run([os.environ.get("VLEAN_EXTRACT_BIN") or os.path.abspath(".lake/build/bin/extract"), rel, os.path.abspath(out),
                                 "--tower"], cwd=repo, env=env, capture_output=True, text=True)
             secs = round(time.time() - t0, 1)
             print(slug, role, secs, "s", r.stderr.strip().splitlines()[-1:] if r.stderr else "", flush=True)

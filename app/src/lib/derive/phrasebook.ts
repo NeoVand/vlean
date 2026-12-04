@@ -277,6 +277,8 @@ export const WORDS = {
 	drawn: 'drawn',
 	tagged: 'tagged',
 	listed: 'listed',
+	/** A stage with nothing drawn and nothing tagged, but facts listed: its one line. */
+	nothingToDraw: 'nothing to draw here',
 	/** The fixed sentence under the stage, built from the clauses that are true of the picture. */
 	scale: {
 		notToScale: 'Not to scale.',

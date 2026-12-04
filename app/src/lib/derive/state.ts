@@ -23,6 +23,27 @@ export interface BoardFact {
 	added: boolean;
 }
 
+/**
+ * Granted lines as drawn: objects one step added that share a type are one
+ * line, written as the step's sentence writes them (`a b c d : ℕ`;
+ * design/polish.md, defect 32). `also` holds the others, in order.
+ */
+export function joinAdded(
+	list: BoardFact[],
+	alone: (l: BoardFact) => boolean = () => false
+): { l: BoardFact; also: BoardFact[] }[] {
+	const out: { l: BoardFact; also: BoardFact[] }[] = [];
+	const same = (a: BoardFact, b: BoardFact) =>
+		a.type.text === b.type.text && a.used === b.used && a.named === b.named;
+	for (const l of list) {
+		const last = out[out.length - 1];
+		if (last && l.added && last.l.added && !alone(l) && !alone(last.l) && same(last.l, l))
+			last.also.push(l);
+		else out.push({ l, also: [] });
+	}
+	return out;
+}
+
 export interface BoardGoal {
 	key: string;
 	tag?: string;

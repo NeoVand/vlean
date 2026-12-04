@@ -53,11 +53,11 @@
 				x.s
 			)}{#if full}<NameCard {full}>
 					<code class="name" data-box="chip"><Name name={x.s} /></code>
-				</NameCard>{:else}<code data-box="chip"
-					>{#each x.s.split(/(\s+)/u) as w, j (j)}{#if j % 2}{w}{:else if w}<span class="nm"
-								>{#each breakable(w) as p, k (k)}{#if k}<wbr />{/if}{p}{/each}</span
-							>{/if}{/each}</code
-				>{/if}{:else if x.t === 'em'}<em>
+				</NameCard>{:else}<code data-box="chip">
+					{#each x.s.split(/(\s+)/u) as w, j (j)}{#if j % 2}{w}{:else if w}<span class="nm">
+								{#each breakable(w) as p, k (k)}{#if k}<wbr />{/if}{p}{/each}
+							</span>{/if}{/each}
+				</code>{/if}{:else if x.t === 'em'}<em>
 				{@render inl(x.kids)}
 			</em>{:else if x.t === 'cite'}<span class="cite" title={x.key}>
 				{@render inl(x.kids)}

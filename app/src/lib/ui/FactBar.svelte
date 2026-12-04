@@ -30,6 +30,9 @@
 <div class="fact-bar" role="group" aria-label="Selected fact">
 	<button
 		class={['pin', pinned && 'on']}
+		data-box="control"
+		data-size="small"
+		data-icon
 		aria-pressed={pinned}
 		title={pinned ? WORDS.unpin : WORDS.pin}
 		onclick={() => reader.togglePin(thread.id)}
@@ -86,7 +89,14 @@
 				</button>{#if i < nameOnly.length - 1}<span class="comma">,</span>{/if}{/each}
 		{/if}
 	</span>
-	<button class="close" title={WORDS.letGo} onclick={() => reader.selectFact(null)}>
+	<button
+		class="close"
+		data-box="control"
+		data-size="small"
+		data-icon
+		title={WORDS.letGo}
+		onclick={() => reader.selectFact(null)}
+	>
 		<span aria-hidden="true">×</span><span class="sr">{WORDS.letGo}</span>
 	</button>
 </div>
@@ -153,17 +163,12 @@
 	.ln:hover {
 		text-decoration-color: currentColor;
 	}
+	/* icon controls (app.css, data-box, data-icon) */
 	.pin,
 	.close {
 		flex: none;
 		align-self: center;
-		display: grid;
-		place-items: center;
-		width: 1.5rem;
-		height: 1.5rem;
-		padding: 0;
-		border: 1px solid transparent;
-		border-radius: 4px;
+		border: var(--line) solid var(--hairline);
 		background: none;
 		color: var(--ink-2);
 		cursor: pointer;

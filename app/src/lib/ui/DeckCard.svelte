@@ -42,7 +42,8 @@
 		}
 	}}
 >
-	<div class="card">
+	<!-- a panel (app.css, data-box), its stacked edges a picture of the cards behind -->
+	<div class="card" data-box="panel">
 		<div class="head">
 			<span class="count">{WORDS.sameWay(members.length)}</span>
 			<button class="all" onclick={() => onExpand(lead.id)}>{WORDS.showAll(members.length)}</button>
@@ -74,10 +75,8 @@
 	}
 	.card {
 		position: relative;
-		padding: 0.5rem 0.75rem 0.6rem;
 		background: var(--surface);
 		border: 1px solid var(--green);
-		border-radius: 6px;
 		box-shadow:
 			3px 3px 0 -1px var(--surface),
 			3px 3px 0 0 var(--green),

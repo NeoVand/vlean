@@ -426,7 +426,8 @@
 							<span class="expr">
 								<FactHandle thread={madeHere(fed.text)}><Formula f={fed} /></FactHandle>
 							</span>
-						</span>{' '}{/each}
+						</span>
+					{/each}
 				</span>
 			{/if}
 			{#if row.using.length}
@@ -438,7 +439,8 @@
 								</span>
 							</span>{:else}<span class="uname">
 								<FactHandle thread={factOf(u)}><Name name={u} /></FactHandle>
-							</span>{/if}{#if i < row.using.length - 1}<span class="sep">,</span>{/if}{' '}{/each}
+							</span>{/if}{#if i < row.using.length - 1}<span class="sep">,</span>{/if}
+					{/each}
 				</span>
 			{/if}
 			{#if inlineChild}
@@ -654,9 +656,9 @@
 		border-radius: var(--r-small);
 		cursor: pointer;
 	}
+	/* a mark, not a box (polish.md, decisions after round 1): pointing changes its colour only */
 	.fold:hover {
 		color: var(--ink);
-		background: color-mix(in srgb, var(--ink) 6%, transparent);
 	}
 	.fold svg {
 		transition: transform 180ms ease;
@@ -874,7 +876,12 @@
 		max-width: 100%;
 		white-space: nowrap;
 	}
-	.glue :global(.formula) {
+	/* the word and what it introduces as far apart as any two things on the line
+	   (0.4rem): the space between them in the markup, and the rest as a margin */
+	.glue > :global(*:first-child) {
+		margin-right: calc(0.4rem - 0.25em);
+	}
+	.glue :global(.formula:not(.clip)) {
 		white-space: pre-wrap;
 	}
 	/* `.symm` after its receiver: the same chip, its own card */

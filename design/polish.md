@@ -35,25 +35,35 @@ sits above the middle, by 0.5 to 1.8 px.
 Space: 2, 4, 6, 8, 12, 16, 24, 32, 48 px, as tokens. No other distance is
 written anywhere. Corner radius: 2 for a highlight inside text, 4 for a chip,
 a tag and a small control, 6 for a formula box, a button and a row, 8 for a
-panel. Lines: 1 px.
+panel. Lines: 1 px. The text inset, 10 px, is on the scale by that name and
+used for nothing else (see "Decisions after round 1"). Line heights are whole
+pixels.
 
-### Six kinds of box
+### Kinds of box
 
 Every box on the page is one of these and says which (an attribute the tests
-read). A box that fits none is a design question, not a seventh kind.
+read). A box that fits none is a design question, not a new kind. (Six kinds
+in round 1; the icon control joined them after it.)
 
 | Kind | What it is | Geometry |
 |---|---|---|
 | **Chip** | A name in Lean's type: a lemma, a hypothesis, a case, a key, the Lean word at the row's edge | Mono 12 px. Height 20. Side padding 6. Radius 4. One line, never broken. Filled or outlined, same outer size |
 | **Tag** | A small fact in the serif face hung on something: `Prime p` under a mark, a fact in the cast | Serif 14 px. Height 22. Side padding 6. Radius 4 |
 | **Formula box** | A statement set apart: still to show, the target, a case's goal, a fact a step added, a label on the stage | The face and size of its place. Padding 6 above and below, 10 at the sides. Radius 6 |
-| **Control** | Something to press | Sans. Small (in a panel): height 24, side padding 8, radius 4. Regular (the header, the tools): height 30, side padding 12, radius 6. Joined controls share one outline |
-| **Panel** | The board, the stage, a card | Padding 16 on all four sides. Radius 8 |
+| **Control** | Something to press | Sans. Small (in a panel): height 24, side padding 8, radius 4. Regular (the header, the tools): height 30, side padding 12, radius 6. Joined controls share one outline, the chosen one filled |
+| **Icon control** | A control whose content is one picture: a dialog's close button, the pin, the theme and find on a phone | A square. Small: side 24, radius 4. Regular: side 30, radius 6 |
+| **Panel** | The board, the stage, a card, the find dialog, a card in the deck | Padding 16 on all four sides. Radius 8 |
 | **Row fill** | The selected row | Padding 4 above and below, 8 at the sides. Radius 6 |
 
 A highlight inside a formula (the part a rewrite changed, the slot of an
 induction) is not a box. It has no padding of its own, radius 2, and reaches
 1 px past the glyphs on each side without moving them.
+
+Not boxes either: a fold triangle is a mark (pointing at it changes its
+colour, never a fill); a text button (the counts on the stage, "show more")
+draws no box in any state, its dotted underline turning solid when pointed
+at; textures (the hatching over automation) and pictures (a book's spine, a
+swatch, a disc, the stage's drawing) are not boxes.
 
 ### Where the text sits
 
@@ -232,6 +242,20 @@ ranges of sub-terms. It is never guessed from the text.
 6. In a sentence, a connecting word (by, from, using, which proves, such
    that) is never the last word of a line. It goes with what it introduces.
 7. The same rules with the Typeset lens on.
+8. A line that continues a formula is indented to show what it belongs to:
+   one step (1 em) for each level of the term tree it is under, at most
+   three. The `= …` of a relation is one step in; a `* …` inside that right
+   side is two; the body under a binder's head is one step in from the head.
+   (Added after looking at round 2's build: with every line starting at the
+   same place, `* (…)` read as a third side of the equation.)
+9. A label stays with its formula: `ih :`, `⊢`, a case's name. The formula
+   starts on the label's line and its further lines hang from where the
+   formula starts. A label stands alone on a line only when the formula's
+   first piece cannot fit beside it.
+10. A closing bracket never stands alone on a line; it ends the last line of
+    what it closes. There is no empty line inside a formula.
+11. A mark that belongs to the end of a sentence (the tick, a count) does
+    not go to a new line alone; it takes the last word with it.
 
 ### Defects found by eye, for round 2
 
@@ -292,7 +316,11 @@ and the sentences of rows stay in the plain form.
 From `reading-test-results.md` (a stand-in reader, two pages). Rules first.
 
 - **A triangle means fold or unfold, and nothing else.** The mark of a step
-  that reaches the goal by a fact ("By") is an arrow with a shaft.
+  that reaches the goal by a fact ("By") is an arrow with a shaft. Drawn in
+  the mark's 14 px square, in the teal it has today: a shaft from 2.2 to 8
+  on the middle line, 1.8 px, round ends; a filled head with its corners at
+  (7.2, 3.3), (12.2, 7), (7.2, 10.7). Chosen from four drawn beside a fold
+  triangle in both themes; an open arrowhead read as a second fold.
 - **Nothing in the board is cut.** A formula there breaks by the rules
   above, with the Typeset lens on as well. Only the one-line strip may end
   in an ellipsis, because the board has the whole of it.
@@ -318,3 +346,59 @@ Defects:
 40. Turning Threads on shifts the page sideways. Back returns to a
     half-scrolled page.
 41. No card on our own signs.
+
+### Seen on round 2's build, before it was accepted
+
+Whole pages at 1440 and 390 px, both themes, Typeset off and on, looked at
+on 2026-12-04. The breaking by Lean's tree works; these are what it still
+gets wrong, and what else showed.
+
+Formulas:
+
+42. An empty line after a binder's head when the body goes under it
+    (`∃ a_1 b_1 c_1 d_1,` in the closed goal of four squares;
+    `∀ {a b c d : ℤ} {k : ℕ},` in `natAbs_iff` on the board).
+43. A closing bracket alone on the last line (`hmin` on the board of
+    `Nat.Prime.sum_four_squares`).
+44. No indentation: every line of a broken formula starts at the same
+    place. Rule 8.
+45. A label alone on a line: `⊢` after a case's name, `ih :` (the cases of
+    `reverse_append` at 390 px). Rule 9.
+46. With Typeset on, a fact that breaks is not typeset at all
+    (`natAbs_iff`) beside facts that are; with 37, the lens has to reach
+    broken formulas.
+47. The tick alone on a line (the last row of four squares at 390 px).
+    Rule 11.
+
+The stage and the margins:
+
+48. On the number line, the ray of a drawn claim runs through its own label
+    (Bertrand, `real_main_inequality`, the claim `h`).
+49. In the picture of sets, a region's label is broken inside a set-builder
+    because the region is narrower than its label (Cantor: `f a / = {a /
+    | ¬a ∈ f a}`). A region is as wide as its label needs, up to the
+    stage's width; only then does the label break.
+50. The counts at the ends of threads are about 7 px tall and sit on the
+    lines. Nothing is drawn smaller than the smallest text (11 px): the
+    count is readable, or it is given on pointing and not drawn.
+51. A case box's fold triangle sits on the box's border with a page-coloured
+    patch behind it. A mark has no fill and nothing crosses a border.
+52. The phone's breadcrumb ends its first line with the slash.
+
+The author's words:
+
+53. A comment that holds Lean (Bertrand's porting note, with the original
+    proof in it) is poured into one paragraph. A comment keeps the author's
+    line breaks; a long one folds after four lines.
+
+The welcome page and a file's page (for round 3):
+
+54. The first book's title is cut on its spine ("All Primes (1 mod 4) Equal
+    the Sum …"). A spine is at least wide enough for its title on two
+    lines.
+55. A file's outline says "Not used in this file" on nearly every line. A
+    sign that says the same on every line says nothing: only "used in 3" is
+    shown.
+56. The strip at the edge of a file with two theorems is a plain tall bar.
+    It should show what the theorem page's strip shows, the rows inside each
+    proof, or not be drawn for so short a file.

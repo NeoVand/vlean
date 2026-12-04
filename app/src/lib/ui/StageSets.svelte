@@ -51,7 +51,8 @@
 	const n = $derived(sets.shapes.length);
 	/** The gap the arrows run through: narrower on a phone. */
 	const GAP = $derived(Math.max(48, Math.min(96, room * 0.14)));
-	const W = $derived(Math.max(W_MIN, Math.min(W_MAX, (room - (n - 1) * GAP) / n)));
+	// two pixels short of the room: the strokes and rounding do not tip it into a scroll
+	const W = $derived(Math.max(W_MIN, Math.min(W_MAX, (room - 2 - (n - 1) * GAP) / n)));
 	const aboveArrows = $derived(sets.arrows.filter((a) => a.above));
 	const belowArrows = $derived(sets.arrows.filter((a) => !a.above));
 	const top = $derived(aboveArrows.length * LANE + (aboveArrows.length ? 10 : 4));
@@ -113,8 +114,8 @@
 				}
 				if (reg.classList.contains('half') || reg.classList.contains('whole')) {
 					const names = reg.querySelector<HTMLElement>('.names');
-					// the labels, the padding, and a row for the dots under them
-					if (names) tall = Math.max(tall, names.offsetHeight + 12 + 30);
+					// the labels, the region's inset above and below, and a row for the dots under them
+					if (names) tall = Math.max(tall, names.offsetHeight + 16 + 30);
 				}
 			}
 			if (tall !== tallest) tallest = tall;
@@ -173,12 +174,16 @@
 	 * label sits on its own lane where no outer arrow's leg crosses it.
 	 */
 	function lay(list: SetArrow[], above: boolean) {
-		const centre = (e: SetArrow['from']) => {
+		// a whole shape cut in two: its leg at a quarter of the width, on the side
+		// of the other end, so that it does not continue the dividing line (defect 31)
+		const centre = (e: SetArrow['from'], other: SetArrow['from']) => {
 			const b = regionBox(e.shape, e.region);
-			return b.x + b.w / 2;
+			const cut = !e.region && !!sets.shapes.find((s) => s.key === e.shape)?.parts.length;
+			if (!cut) return b.x + b.w / 2;
+			return b.x + (x0(other.shape) > x0(e.shape) ? (3 * b.w) / 4 : b.w / 4);
 		};
 		const order = list
-			.map((a) => ({ a, span: Math.abs(centre(a.to) - centre(a.from)) }))
+			.map((a) => ({ a, span: Math.abs(centre(a.to, a.from) - centre(a.from, a.to)) }))
 			.sort((p, q) => p.span - q.span);
 		// legs on one edge, spread: key is the region's edge
 		const edge = (e: SetArrow['from']) => `${e.shape}\u0000${e.region ?? ''}`;
@@ -189,12 +194,12 @@
 		const count = new Map<string, number>();
 		for (const { a } of order)
 			for (const e of [a.from, a.to]) count.set(edge(e), (count.get(edge(e)) ?? 0) + 1);
-		const leg = (e: SetArrow['from']) => {
+		const leg = (e: SetArrow['from'], other: SetArrow['from']) => {
 			const k = edge(e);
 			const i = legs.get(k) ?? 0;
 			legs.set(k, i + 1);
 			const n = count.get(k) ?? 1;
-			return centre(e) + (i - (n - 1) / 2) * 12;
+			return centre(e, other) + (i - (n - 1) / 2) * 12;
 		};
 		const out = order.map(({ a }, i) => {
 			const from = regionBox(a.from.shape, a.from.region);
@@ -202,8 +207,8 @@
 			const lane = above ? top - 10 - i * LANE : belowTop + 8 + i * LANE;
 			const sy = above ? from.y : from.y + from.h;
 			const ty = above ? to.y : to.y + to.h;
-			const sx = leg(a.from);
-			const tx = leg(a.to);
+			const sx = leg(a.from, a.to);
+			const tx = leg(a.to, a.from);
 			const r = 6;
 			const dir = tx > sx ? 1 : -1;
 			const up = above ? -1 : 1;
@@ -247,13 +252,14 @@
 
 {#snippet label(f: FormulaT, fitKey?: string)}
 	{@const keep = fitKey ? keepOf.get(fitKey) : undefined}
-	{#if keep !== undefined || cps(f.text).length > LONG}<span
+	<!-- too wide even shortened (0): the whole label, broken by its term tree (breaks.ts) -->
+	{#if keep !== 0 && (keep !== undefined || cps(f.text).length > LONG)}<span
 			class="cut"
 			data-lean-root
 			data-lean={f.text}
 			title={f.text}
 		>
-			{keep === 0 ? f.text : cut(f, keep)}
+			{cut(f, keep)}
 		</span>{:else}<Formula {f} />{/if}
 {/snippet}
 
@@ -580,6 +586,12 @@
 		cursor: pointer;
 		border-radius: 12px;
 		transition: background 150ms ease;
+	}
+	/* a label sits inside its region: 8 px from the shape's border and from the
+	   dividing line, clear of the rounded corner (design/polish.md, defect 27) */
+	.region.half,
+	.region.whole {
+		padding: var(--s-8);
 	}
 	.region.half0 {
 		border-radius: 13px 0 0 13px;

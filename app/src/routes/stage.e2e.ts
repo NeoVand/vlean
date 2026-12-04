@@ -256,3 +256,77 @@ test('sets: nothing sits on a caption (Vitali, line 368)', async ({ page }) => {
 		expect(overlaps).toBe(0);
 	}
 });
+
+test('a region’s label sits inside its region, the caption’s patch is the colour under it, one border (defects 27–29)', async ({
+	page
+}) => {
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/read/cantor/Function.cantor_surjective#L375.2');
+		await page.reload();
+		const u = page.getByRole('button', { name: 'Unfold the stage' });
+		if (await u.count()) await u.click();
+		const band = page.locator('.stage-band');
+		const region = band.locator('[data-region="f a = {a | ¬a ∈ f a}"]');
+		await expect(region).toBeVisible();
+		const r = (await region.boundingBox())!;
+		const l = (await region.locator('.names').boundingBox())!;
+		// 8 px from the shape's border and from the dividing line (the region is the left half)
+		expect(l.x - r.x).toBeGreaterThan(7.5);
+		expect(l.y - r.y).toBeGreaterThan(7.5);
+		expect(r.x + r.width - (l.x + l.width)).toBeGreaterThan(7.5);
+		expect(r.y + r.height - (l.y + l.height)).toBeGreaterThan(7.5);
+		// the patch behind the caption is the colour of the panel
+		const [patch, under] = await band
+			.locator('.foot > *')
+			.first()
+			.evaluate((p) => {
+				let a = p.parentElement;
+				while (a && getComputedStyle(a).backgroundColor === 'rgba(0, 0, 0, 0)') a = a.parentElement;
+				return [getComputedStyle(p).backgroundColor, a ? getComputedStyle(a).backgroundColor : ''];
+			});
+		expect(patch).toBe(under);
+		// no rule inside the panel, none under it: the panel's border is the one line
+		expect(
+			await band.locator('.stage').evaluate((s) => getComputedStyle(s).borderBottomWidth)
+		).toBe('0px');
+		const next = await band.evaluate((b) => {
+			const n = b.nextElementSibling;
+			return n ? getComputedStyle(n).borderTopColor : 'none';
+		});
+		expect(next === 'none' || next === 'rgba(0, 0, 0, 0)').toBe(true);
+	}
+});
+
+test('a stage with nothing to draw: one plain line, or nothing at all (defect 30)', async ({
+	page
+}) => {
+	// Four squares, the obtain row: nothing drawn, nothing tagged, one fact listed
+	await page.goto('/read/four-squares/Nat.sum_four_squares#L210.4');
+	await page.reload();
+	const band = page.locator('.stage-band');
+	await expect(band).toHaveClass(/line/);
+	await expect(band).not.toHaveAttribute('data-box');
+	await expect(band).toContainText('nothing to draw here');
+	await expect(band.getByRole('button', { name: /listed/ })).toBeVisible();
+	expect((await band.boundingBox())!.height).toBeLessThan(33);
+	// the first row there: all three counts zero, no band at all, at either width
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/read/four-squares/Nat.sum_four_squares#L205.2');
+		await page.reload();
+		await expect(page.locator('[role=treeitem]').first()).toBeVisible();
+		await expect(band).toHaveCount(0);
+	}
+	// on a phone, before a step is chosen: nothing
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/read/infinitely-many-primes/Nat.exists_infinite_primes');
+	await expect(page.locator('[role=treeitem]').first()).toBeVisible();
+	await expect(band).toHaveCount(0);
+	// a folded stage with content: one line of 32 px that scrolls with the page
+	await page.goto('/read/infinitely-many-primes/Nat.exists_infinite_primes#L40.17');
+	await page.reload();
+	await expect(band).toHaveClass(/line/);
+	expect((await band.boundingBox())!.height).toBeLessThan(33);
+	expect(await band.evaluate((b) => getComputedStyle(b).position)).toBe('static');
+});

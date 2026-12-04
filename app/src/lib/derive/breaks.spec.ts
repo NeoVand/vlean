@@ -7,9 +7,16 @@ import type { Term } from './schema';
 function show(items: BItem[]): string {
 	return items
 		.map((it) =>
-			it.k === 'text' ? it.t.text : it.k === 'unit' ? `[${show(it.items)}]` : show(it.kids)
+			it.k === 'text'
+				? it.t.text
+				: it.k === 'unit'
+					? `[${show(it.items)}]`
+					: it.k === 'glue'
+						? show(it.items)
+						: show(it.kids)
 		)
-		.join('');
+		.join('')
+		.replaceAll('\u00a0', ' ');
 }
 const cp = (s: string) => Array.from(s).length;
 /** Terms for the given sub-texts (first occurrence after `from`). */
@@ -23,9 +30,9 @@ function at(text: string, parts: [string, number?][]): Term[] {
 describe('how a formula breaks', () => {
 	it('a relation: the sign leads its right side', () => {
 		const t = 'a + b = c * d';
-		expect(show(breakTree(pieceTree(t, at(t, [['a + b'], ['c * d'], ['a'], ['b'], ['c'], ['d']]))))).toBe(
-			'[[a] [+ b]] [= [c] [* d]]'
-		);
+		expect(
+			show(breakTree(pieceTree(t, at(t, [['a + b'], ['c * d'], ['a'], ['b'], ['c'], ['d']]))))
+		).toBe('[[a] [+ b]] [= [c] [* d]]');
 	});
 	it('a binder keeps its head, the body apart', () => {
 		const t = '∑ i ∈ range n, f i';

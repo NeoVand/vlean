@@ -42,6 +42,7 @@
 	class="theme"
 	data-box="control"
 	data-size={phone.current ? 'small' : undefined}
+	data-icon={phone.current ? '' : undefined}
 	onclick={cycle}
 	title={`${WORDS.theme.label}: ${WORDS.theme[theme]} (${WORDS.theme.next(WORDS.theme[NEXT[theme]])})`}
 	aria-label={`${WORDS.theme.label}: ${WORDS.theme[theme]}`}
@@ -66,7 +67,7 @@
 </button>
 
 <style>
-	/* a regular control (app.css, data-box), small on a phone */
+	/* a regular control (app.css, data-box); on a phone a small icon control, the word left out */
 	.theme {
 		border: var(--line) solid var(--hairline);
 		background: none;
@@ -78,7 +79,7 @@
 		border-color: var(--hairline-strong);
 		color: var(--ink);
 	}
-	@media (max-width: 40rem) {
+	@media (max-width: 600px) {
 		.word {
 			display: none;
 		}

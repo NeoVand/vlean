@@ -2,7 +2,7 @@
  * The rules of `design/polish.md` ("Tests that pin it"), read off one page's
  * measurement. Each violation names its rule, the box and what was found.
  */
-import { KINDS, TOLERANCE, kindOf, type Kind } from './kinds.ts';
+import { KINDS, TOLERANCE, kindOf, type Geometry, type Kind } from './kinds.ts';
 import type { PageMeasure, Measured } from './measure.ts';
 
 export type Rule =
@@ -38,12 +38,13 @@ export function counted(b: Measured): boolean {
 }
 
 function geometry(b: Measured, kind: Kind, out: Violation[]) {
-	const g = KINDS[kind];
+	const g: Geometry = KINDS[kind];
 	const v = (rule: Rule, detail: string) => out.push({ rule, sig: b.sig, text: b.text, detail });
 	const [pt, pr, pb, pl] = b.pad;
 	const [bt, , bb] = b.bw;
 	// joined controls: the segments carry the padding, the outline holds them
-	if (!b.joined && (!near(pl, g.padX) || !near(pr, g.padX)))
+	if (g.width !== undefined && !near(b.w, g.width)) v('height', `width ${b.w}, want ${g.width}`);
+	if (g.padX !== null && !b.joined && (!near(pl, g.padX) || !near(pr, g.padX)))
 		v('padding', `sides ${pl}/${pr}, want ${g.padX}`);
 	if (g.padY !== null && !b.joined && !near(pt + pb, 2 * g.padY))
 		v(
@@ -63,7 +64,7 @@ export function check(m: PageMeasure): Violation[] {
 	for (const b of m.boxes) {
 		if (!counted(b)) continue;
 		const v = (rule: Rule, detail: string) => out.push({ rule, sig: b.sig, text: b.text, detail });
-		const kind = kindOf(b.box, b.size);
+		const kind = kindOf(b.box, b.size, b.icon);
 		if (!kind) v('no kind', b.box ? `data-box="${b.box}" is not a kind` : 'no data-box');
 		else geometry(b, kind, out);
 		const t = b.ti;

@@ -185,6 +185,17 @@ export function stageOf(goal: BoardGoal, memory?: Memory, start = false): Stage 
 }
 
 /** Rails seen on a board's goals, merged (the first goal's wins). */
+/**
+ * How much of a stage shows (design/polish.md, defect 30): a panel when
+ * something is drawn or tagged, one plain line when facts are only listed,
+ * nothing when all three counts are zero.
+ */
+export function stageLook(stage: Stage): 'panel' | 'line' | 'none' {
+	const { drawn, tagged, listed } = stage.counts;
+	if (stage.axes.length || stage.sets || drawn.length || tagged.length) return 'panel';
+	return listed.length ? 'line' : 'none';
+}
+
 export function memoryOf(stages: Stage[]): Memory {
 	const out: Memory = new Map();
 	for (const s of stages)

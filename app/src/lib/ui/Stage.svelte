@@ -4,16 +4,16 @@
 	lights those facts on the board), whether the claim is drawn, then one line
 	per ordered number type that has something to draw, the sets and maps
 	under them, and the fixed sentence, built from the clauses that are true.
-	With nothing to draw the stage is the cast alone (the board), and the
-	counts say so. In the band over the rows a handle folds it to its counts;
-	below 1180 px the band starts folded.
+	With nothing drawn and nothing tagged it is one plain line (the word, that
+	there is nothing to draw, the listed count), and with nothing at all it is
+	not shown (`stageLook`). In the band over the rows a handle folds it to its
+	counts; the page holds the fold (below 1180 px the band starts folded).
 -->
 <script lang="ts">
 	import { WORDS } from '#lib/derive/index.js';
-	import type { Stage } from '#lib/derive/stage/index.js';
+	import { stageLook, type Stage } from '#lib/derive/stage/index.js';
 	import StageLine from './StageLine.svelte';
 	import StageSets from './StageSets.svelte';
-	import { lens } from './lens.svelte.js';
 
 	interface Props {
 		stage: Stage;
@@ -21,19 +21,15 @@
 		onglow: (ids: string[] | null) => void;
 		/** In the band over the rows: it can fold to its counts line. */
 		band?: boolean;
-		/** The band on a narrower screen: folded until opened here, whatever the lens says. */
-		narrow?: boolean;
+		/** Folded to its counts line (the band only; the page holds the state). */
+		folded?: boolean;
+		onfold?: () => void;
 	}
 
-	let { stage, glow, onglow, band = false, narrow = false }: Props = $props();
-	let openNarrow = $state(false);
+	let { stage, glow, onglow, band = false, folded = false, onfold }: Props = $props();
 
 	const kinds = ['drawn', 'tagged', 'listed'] as const;
-	const folded = $derived(band && (narrow ? !openNarrow : lens.stageFolded));
-	function toggleFold() {
-		if (narrow) openNarrow = !openNarrow;
-		else lens.toggle('stageFolded');
-	}
+	const look = $derived(stageLook(stage));
 	let setsAsked = $state(false);
 	const pictured = $derived(stage.axes.length > 0 || !!stage.sets);
 	const claimDrawn = $derived(stage.axes.some((a) => a.claim) || !!stage.sets?.claim);
@@ -63,73 +59,86 @@
 	}
 </script>
 
-<section class="stage" aria-label={WORDS.stage}>
-	<h3>
-		{#if band}
-			<button
-				class="fold"
-				aria-expanded={!folded}
-				aria-label={folded ? WORDS.unfoldStage : WORDS.foldStage}
-				title={folded ? WORDS.unfoldStage : WORDS.foldStage}
-				onclick={toggleFold}
-			>
-				<svg
-					width="10"
-					height="10"
-					viewBox="0 0 10 10"
-					aria-hidden="true"
-					class={[folded && 'shut']}
+{#snippet count(k: (typeof kinds)[number])}<button
+		class={['count', held === k && 'on']}
+		aria-pressed={held === k}
+		data-count={k}
+		disabled={stage.counts[k].length === 0}
+		onpointerenter={() => light(k)}
+		onpointerleave={() => light(null)}
+		onfocus={() => light(k)}
+		onblur={() => light(null)}
+		onclick={() => {
+			held = held === k ? null : k;
+			light(held);
+		}}
+	>
+		{WORDS[k]}
+		<span class="n">{stage.counts[k].length}</span>
+	</button>{/snippet}
+
+{#if look === 'line'}
+	<!-- nothing drawn, nothing tagged: one plain line, no panel -->
+	<p class={['stage', 'line', band && 'band']} aria-label={WORDS.stage}>
+		<span class="word">{WORDS.stage}</span><span class="dot">·</span><span class="none">
+			{WORDS.nothingToDraw}
+		</span><span class="dot">·</span>{@render count('listed')}
+	</p>
+{:else if look === 'panel'}
+	<section class={['stage', band && 'band', folded && 'folded']} aria-label={WORDS.stage}>
+		<h3>
+			{#if band}
+				<button
+					class="fold"
+					aria-expanded={!folded}
+					aria-label={folded ? WORDS.unfoldStage : WORDS.foldStage}
+					title={folded ? WORDS.unfoldStage : WORDS.foldStage}
+					onclick={() => onfold?.()}
 				>
-					<path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
-				</svg>
+					<svg
+						width="10"
+						height="10"
+						viewBox="0 0 10 10"
+						aria-hidden="true"
+						class={[folded && 'shut']}
+					>
+						<path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+					</svg>
+					{WORDS.stage}
+				</button>
+			{:else}
 				{WORDS.stage}
-			</button>
-		{:else}
-			{WORDS.stage}
+			{/if}
+			<span class="counts">
+				{#each kinds as k, i (k)}{#if i}<span class="dot">·</span>{/if}{@render count(
+						k
+					)}{/each}{#if claimDrawn}<span class="dot">·</span><span class="claim-drawn">
+						{WORDS.claimDrawn}
+					</span>{/if}
+			</span>
+		</h3>
+		{#if !folded}
+			{#if stage.axes.length}
+				<div class="lines">
+					{#each stage.axes as a (a.type)}
+						<StageLine axis={a} {glow} {onglow} />
+					{/each}
+				</div>
+			{/if}
+			{#if stage.sets && (stage.sets.touched || setsAsked || !stage.axes.length)}
+				<StageSets sets={stage.sets} {glow} {onglow} compact={stage.axes.length > 0} />
+			{/if}
+			{#if stage.sets && !stage.sets.touched && stage.axes.length}
+				<!-- a sets picture the step does not touch waits behind a button, as untouched numbers do -->
+				<button class="more" aria-expanded={setsAsked} onclick={() => (setsAsked = !setsAsked)}>
+					{setsAsked ? WORDS.hideSets : WORDS.showSets(stage.sets.shapes.length)}
+				</button>
+			{/if}
+			{#if sentence}<p class="scale">{sentence}</p>{/if}
+			{#if stage.cycle.size}<p class="scale">{WORDS.noOrderLine}</p>{/if}
 		{/if}
-		<span class="counts">
-			{#each kinds as k, i (k)}{#if i}<span class="dot">·</span>{/if}<button
-					class={['count', held === k && 'on']}
-					aria-pressed={held === k}
-					data-count={k}
-					disabled={stage.counts[k].length === 0}
-					onpointerenter={() => light(k)}
-					onpointerleave={() => light(null)}
-					onfocus={() => light(k)}
-					onblur={() => light(null)}
-					onclick={() => {
-						held = held === k ? null : k;
-						light(held);
-					}}
-				>
-					{WORDS[k]}
-					<span class="n">{stage.counts[k].length}</span>
-				</button>{/each}{#if claimDrawn}<span class="dot">·</span><span class="claim-drawn">
-					{WORDS.claimDrawn}
-				</span>{/if}
-		</span>
-	</h3>
-	{#if !folded}
-		{#if stage.axes.length}
-			<div class="lines">
-				{#each stage.axes as a (a.type)}
-					<StageLine axis={a} {glow} {onglow} />
-				{/each}
-			</div>
-		{/if}
-		{#if stage.sets && (stage.sets.touched || setsAsked || !stage.axes.length)}
-			<StageSets sets={stage.sets} {glow} {onglow} compact={stage.axes.length > 0} />
-		{/if}
-		{#if stage.sets && !stage.sets.touched && stage.axes.length}
-			<!-- a sets picture the step does not touch waits behind a button, as untouched numbers do -->
-			<button class="more" aria-expanded={setsAsked} onclick={() => (setsAsked = !setsAsked)}>
-				{setsAsked ? WORDS.hideSets : WORDS.showSets(stage.sets.shapes.length)}
-			</button>
-		{/if}
-		{#if sentence}<p class="scale">{sentence}</p>{/if}
-		{#if stage.cycle.size}<p class="scale">{WORDS.noOrderLine}</p>{/if}
-	{/if}
-</section>
+	</section>
+{/if}
 
 <style>
 	.stage {
@@ -138,6 +147,41 @@
 		gap: 0.3rem;
 		padding-bottom: 0.5rem;
 		border-bottom: 1px solid var(--hairline);
+	}
+	/* in the band the stage is the panel's whole content: the panel's border is its only line */
+	.stage.band {
+		padding-bottom: 0;
+		border-bottom: 0;
+	}
+	/* folded, or with nothing to draw: one line of 32 px */
+	.stage.folded {
+		justify-content: center;
+		min-height: 32px;
+	}
+	.stage.line {
+		display: flex;
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: baseline;
+		align-content: center;
+		min-height: 32px;
+		margin: 0;
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-3);
+	}
+	.stage.line:not(.band) {
+		padding-bottom: 0.5rem;
+		border-bottom: 1px solid var(--hairline);
+	}
+	.line .word {
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.line .none {
+		font-style: italic;
 	}
 	h3 {
 		display: flex;
@@ -161,14 +205,15 @@
 		margin: 0 0.3rem;
 		color: var(--hairline-strong);
 	}
+	/* a text button (polish.md, decisions after round 1): no box in any state; its dotted
+	   underline turns solid when pointed at, gold while it holds the light */
 	.count {
 		border: 0;
 		background: none;
-		padding: 0 0.15rem;
+		padding: 0;
 		font: inherit;
 		color: var(--ink-2);
 		cursor: pointer;
-		border-radius: 3px;
 	}
 	.count:disabled {
 		cursor: default;
@@ -180,12 +225,13 @@
 		text-decoration: underline dotted var(--hairline-strong);
 		text-underline-offset: 3px;
 	}
-	.count:not(:disabled):hover .n,
-	.count.on .n {
-		text-decoration-color: var(--gold-line);
+	.count:not(:disabled):hover .n {
+		text-decoration-style: solid;
+		text-decoration-color: var(--ink-3);
 	}
-	.count.on {
-		background: var(--gold-bg);
+	.count.on .n {
+		text-decoration-style: solid;
+		text-decoration-color: var(--gold-line);
 	}
 	.fold {
 		display: inline-flex;

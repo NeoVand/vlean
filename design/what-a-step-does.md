@@ -74,9 +74,9 @@ things to a reader. The first is taken on trust. The second is part of what
 is being read. It gets three things.
 
 - **Its weight, at the row.** After the chip, in the pale sans: "proved
-  above · 82 steps" (or "below"). The number is that proof's count of steps
-  in the data. A row that looks like one line then says how much it stands
-  on.
+  above · 69 steps" (or "below"). The number is that proof's count of
+  steps, as its own page gives it. A row that looks like one line then says
+  how much it stands on.
 - **The way there.** Pressing the words goes to that proof. Back returns to
   this row, at this scroll.
 - **Open it here.** The row unfolds like any row with steps inside, and
@@ -101,7 +101,7 @@ Rules.
 - A link to a step inside an opened proof goes to that proof's own page.
   The opened copy is a view, not a second address.
 - The header line of the theorem says how much of this file it stands on:
-  "on 1 proof of this file · 82 steps", next to the tower's counts.
+  "on 1 proof of this file · 69 steps", next to the tower's counts.
 - The map at the page's edge draws a row with a door as a row with a notch,
   so the heavy lines can be seen from far away.
 

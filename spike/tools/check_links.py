@@ -159,6 +159,12 @@ for g in G.values():
         if "value" in h: check_terms(h.get("valueTerms"), h.get("valueTermsText", h["value"]), ctx)
 print(f"typed spans: {ntm}; out of range {tb}, fvar not in context {tref}, constant missing from table {tconst}")
 problems += tb + tref + tconst
+# Round 8: one printer. Every stored formula is the tagged printer's text, which its terms index:
+# no `…TermsText`, and `termsMismatched` is an assertion that must be 0.
+mm = d["stats"].get("termsMismatched", 0)
+tt = sum(1 for g in G.values() if "targetTermsText" in g) + sum(1 for h in H.values() if "typeTermsText" in h or "valueTermsText" in h)
+print(f"one printer: termsMismatched {mm}, texts with separate terms text {tt}")
+problems += mm + tt
 
 # 9b. Every constant named in an anatomy (its used constants, its heads at any depth) or a term
 #     step's head has an entry in the constants table.

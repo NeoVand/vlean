@@ -9,7 +9,7 @@
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { BoardFact } from '#lib/derive/index.js';
-	import { WORDS, named } from '#lib/derive/index.js';
+	import { WORDS, named, namedMany } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
 	import Formula from './Formula.svelte';
 	import { getPieces, getReader } from './context';
@@ -24,18 +24,22 @@
 		tag?: boolean;
 		onenter?: () => void;
 		onleave?: () => void;
+		/** Objects of the same type the same step added, written on this line after `l`. */
+		also?: BoardFact[];
 	}
 
-	let { l, lit, glow = false, tag = false, onenter, onleave }: Props = $props();
+	let { l, lit, glow = false, tag = false, onenter, onleave, also = [] }: Props = $props();
 
 	const box = getReader();
 	const reader = $derived(box.current);
 	const pieces = getPieces();
+	const all = $derived([l, ...also]);
+	const type = $derived({ ...l.type, terms: l.type.terms ?? pieces?.terms(l.type.text) });
 
 	const pointed = $derived.by(() => {
 		const v = reader.pointed;
 		if (!v) return false;
-		return v.ref ? v.ref === l.fvarId : v.name === l.name;
+		return all.some((x) => (v.ref ? v.ref === x.fvarId : v.name === x.name));
 	});
 
 	function arrive(node: Element, added: boolean) {
@@ -66,9 +70,7 @@
 	in:arrive={l.added}
 >
 	<FactHandle thread={reader.threads.byFVar.get(l.fvarId) ?? null}>
-		<Formula
-			f={named(l.name, { ...l.type, terms: l.type.terms ?? pieces?.terms(l.type.text) }, l.fvarId)}
-		/>
+		<Formula f={also.length ? namedMany(all, type) : named(l.name, type, l.fvarId)} />
 	</FactHandle>
 	{#if lit && !l.used && l.named}<span class="name-only-words">{WORDS.namedHere}</span>{/if}
 </li>

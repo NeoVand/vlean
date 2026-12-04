@@ -26,6 +26,7 @@ export {
 	boardAfter,
 	boardAtStart,
 	boardAtStep,
+	joinAdded,
 	type Board,
 	type BoardFact,
 	type BoardGoal

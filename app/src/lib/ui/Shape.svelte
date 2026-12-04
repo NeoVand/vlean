@@ -14,6 +14,7 @@
 	} from '#lib/derive/index.js';
 	import Formula from './Formula.svelte';
 	import { lens } from './lens.svelte.js';
+	import { getPieces } from './context';
 
 	interface Props {
 		/** The statement as Lean prints it. */
@@ -29,6 +30,18 @@
 	}
 
 	let { statement, skeleton, bare = false, small = false, formula }: Props = $props();
+
+	/**
+	 * The statement with Lean's sub-term ranges: its own, or those of the same
+	 * text printed elsewhere in the file. Each leaf takes its slice of them, so
+	 * that it breaks by the term tree (breaks.ts).
+	 */
+	const pieces = getPieces();
+	const whole = $derived.by((): FormulaT | undefined => {
+		const f = formula ?? { text: statement };
+		const terms = f.terms?.length ? f.terms : pieces?.terms(f.text);
+		return terms?.length ? { ...f, terms } : f;
+	});
 
 	interface Group {
 		names: string;
@@ -76,8 +89,8 @@
 
 {#snippet fact(b: SkeletonBinder)}<Formula
 		f={b.name && !b.name.includes('✝')
-			? pieceOf(formula, `${b.name} : ${b.type}`)
-			: pieceOf(formula, b.type)}
+			? pieceOf(whole, `${b.name} : ${b.type}`)
+			: pieceOf(whole, b.type)}
 	/>{/snippet}
 
 {#snippet item(word: string, s: Skeleton)}
@@ -89,7 +102,7 @@
 
 {#snippet node(s: Skeleton)}
 	{#if s.k === 'leaf'}
-		<div class="leaf"><Formula f={pieceOf(formula, s.text)} /></div>
+		<div class="leaf"><Formula f={pieceOf(whole, s.text)} /></div>
 	{:else if s.k === 'forall'}
 		{@const b = sorted(s.binders)}
 		{#if b.objects.length || b.instances}
@@ -148,25 +161,31 @@
 		<div class="lean"><Formula f={formula ?? { text: statement }} /></div>
 	{/if}
 	{#if skeleton && !bare}
-		<div class="switch" role="group" aria-label="How the statement is shown">
-			<button
-				type="button"
+		<!-- one of two: a joined control (app.css, data-joined), as the board's and the file page's -->
+		<div class="switch">
+			<span
+				role="group"
+				aria-label="How the statement is shown"
 				data-box="control"
 				data-size="small"
-				aria-pressed={!lens.asLean}
-				onclick={() => lens.asLean && lens.toggle('asLean')}
+				data-joined
 			>
-				{WORDS.shape}
-			</button>
-			<button
-				type="button"
-				data-box="control"
-				data-size="small"
-				aria-pressed={lens.asLean}
-				onclick={() => !lens.asLean && lens.toggle('asLean')}
-			>
-				{WORDS.asLeanStates}
-			</button>
+				<button
+					type="button"
+					data-segment
+					aria-pressed={!lens.asLean}
+					onclick={() => lens.asLean && lens.toggle('asLean')}
+				>
+					{WORDS.shape}
+				</button><button
+					type="button"
+					data-segment
+					aria-pressed={lens.asLean}
+					onclick={() => !lens.asLean && lens.toggle('asLean')}
+				>
+					{WORDS.asLeanStates}
+				</button>
+			</span>
 		</div>
 	{/if}
 </div>
@@ -239,28 +258,10 @@
 	}
 	.switch {
 		display: flex;
-		gap: var(--s-2);
-		font-size: 0.75rem;
-	}
-	/* small controls (app.css, data-box); the pressed one outlined */
-	.switch button {
-		font-size: inherit;
-		color: var(--ink-3);
-		background: none;
-		border: var(--line) solid transparent;
-		cursor: pointer;
-	}
-	.switch button[aria-pressed='true'] {
-		color: var(--ink);
-		border-color: var(--hairline-strong);
-		background: var(--surface);
-	}
-	.switch button:hover {
-		color: var(--ink);
 	}
 	.switch button:focus-visible {
 		outline: 2px solid var(--teal);
-		outline-offset: 1px;
+		outline-offset: -2px;
 	}
 	/* narrow screens: shallower steps, so deep shapes keep room for their leaves */
 	@media (max-width: 600px) {

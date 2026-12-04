@@ -37,7 +37,7 @@ for (const width of [1440, 390]) {
 		const want = lines0.map((l) => l.slice(cut));
 		const lines = await pre
 			.locator('.l')
-			.evaluateAll((ls) => ls.map((l) => (l.querySelector('.t')?.textContent ?? '') as string));
+			.evaluateAll((ls) => ls.map((l) => l.querySelector('.t')?.textContent ?? ''));
 		expect(lines).toEqual(want);
 		// nothing printed between the lines: the block's text is the lines and their numbers
 		const text = await pre.evaluate((p) => p.textContent ?? '');
@@ -78,5 +78,6 @@ test('on a phone a long Lean line wraps under no number, hanging past its own st
 	);
 	const wrapped = hangs.filter((h) => h !== null);
 	expect(wrapped.length).toBeGreaterThan(0);
-	for (const h of wrapped) expect(Math.abs(h!.got - h!.want)).toBeLessThan(2);
+	for (const h of wrapped as { want: number; got: number }[])
+		expect(Math.abs(h.got - h.want)).toBeLessThan(2);
 });

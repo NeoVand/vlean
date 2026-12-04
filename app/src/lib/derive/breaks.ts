@@ -22,7 +22,9 @@ import type { Formula } from './types';
 export type BItem =
 	| { k: 'text'; t: PText }
 	| { k: 'node'; n: PNode; kids: BItem[] }
-	| { k: 'unit'; items: BItem[] };
+	| { k: 'unit'; items: BItem[] }
+	/** A sign and what it leads, up to its first word: no break between them. */
+	| { k: 'glue'; items: BItem[] };
 
 /** Signs that join two sides: at a break they lead the next line. */
 const JOINING = new Set([
@@ -76,7 +78,18 @@ const JOINING = new Set([
 const CLOSING = /^(?:[)\]}⟩⌋⌉,;:!]+|=>|↦|:=)$/u;
 
 /** Words that introduce what follows them. */
-const KEYWORDS = new Set(['fun', 'λ', 'if', 'then', 'else', 'let', 'have', 'show', 'match', 'with']);
+const KEYWORDS = new Set([
+	'fun',
+	'λ',
+	'if',
+	'then',
+	'else',
+	'let',
+	'have',
+	'show',
+	'match',
+	'with'
+]);
 
 /** Text that leads what comes after it: a sign or bracket (no letter, no digit), or a keyword. */
 function leads(word: string): boolean {
@@ -214,7 +227,7 @@ export function breakItems(kids: (PNode | PText)[]): BItem[] {
 		e.k === 'node' ? { k: 'node', n: e.n, kids: breakItems(e.n.kids) } : { k: 'text', t: e.t };
 	const out: BItem[] = lead.map(item);
 	// one group alone is its parent's whole content: no unit of its own
-	if (groups.length === 1) out.push(...groups[0].map(item));
+	if (groups.length === 1) out.push(...glued(groups[0], item));
 	else out.push(...nest(groups, between, item));
 	out.push(...tail.map(item));
 	return out;
@@ -231,16 +244,74 @@ function looseness(sign: string): number | null {
 	if (sign === '→') return 2;
 	if (sign === '∨') return 3;
 	if (sign === '∧') return 4;
-	if (['=', '≠', '≤', '<', '≥', '>', '∈', '∉', '∣', '⊆', '⊂', '⊇', '⊃', '≡', '≈', '≃', '≅'].includes(sign))
+	if (
+		['=', '≠', '≤', '<', '≥', '>', '∈', '∉', '∣', '⊆', '⊂', '⊇', '⊃', '≡', '≈', '≃', '≅'].includes(
+			sign
+		)
+	)
 		return 5;
 	if (['+', '-', '∪', '∆', '⊔', '++', '::'].includes(sign)) return 6;
 	if (['*', '/', '%', '•', '∘', '∩', '⊓', '×', '\\'].includes(sign)) return 7;
 	return null;
 }
 
+/**
+ * A group's items, each leading sign glued to what follows it (rule 3: it
+ * never ends a line). The space after the sign is drawn as a no-break space:
+ * a plain space is a break opportunity even inside `white-space: nowrap`
+ * when what follows may wrap. (Copying takes the formula's own text.)
+ */
+function glued(g: El[], itemOf: (e: El) => BItem): BItem[] {
+	const item = (e: El): BItem =>
+		e.k === 'space'
+			? { k: 'text', t: { ...e.t, text: '\u00a0'.repeat(e.t.text.length) } }
+			: itemOf(e);
+	const out: BItem[] = [];
+	for (let j = 0; j < g.length; j++) {
+		const e = g[j];
+		// not before a long name: `∈ Finset.range` wider than a narrow line would stick out of it
+		const next = g[j + 2];
+		const first = next ? (next.k === 'node' ? next.n.text : next.t.text).split(/\s/u)[0] : '';
+		if (
+			e.k === 'tok' &&
+			leads(e.t.text) &&
+			g[j + 1]?.k === 'space' &&
+			next &&
+			Array.from(first).length < 12
+		) {
+			const items: BItem[] = [item(e), item(g[j + 1])];
+			j += 2;
+			// a chain of signs (`= -`, `∑ k`) stays together up to the first word
+			while (
+				g[j].k === 'tok' &&
+				leads((g[j] as { t: PText }).t.text) &&
+				g[j + 1]?.k === 'space' &&
+				g[j + 2]
+			) {
+				items.push(item(g[j]), item(g[j + 1]));
+				j += 2;
+			}
+			items.push(itemOf(g[j]));
+			out.push({ k: 'glue', items });
+		} else if (
+			e.k !== 'space' &&
+			g[j + 1] &&
+			g[j + 1].k !== 'space' &&
+			[e, g[j + 1]].some((x) => x.k === 'node')
+		) {
+			// a piece and the text written against it (`(f '' s)ᶜ`, `¬a`, `n !`): no break between
+			// them, though a unit inside the piece gives one
+			const items: BItem[] = [itemOf(e)];
+			while (g[j + 1] && g[j + 1].k !== 'space') items.push(itemOf(g[++j]));
+			out.push({ k: 'glue', items });
+		} else out.push(itemOf(e));
+	}
+	return out;
+}
+
 function nest(groups: El[][], between: (El | null)[], item: (e: El) => BItem): BItem[] {
 	const unit = (g: El[]): BItem[] => {
-		const items = g.map(item);
+		const items = glued(g, item);
 		return g.length === 1 && g[0].k === 'tok' ? items : [{ k: 'unit', items }];
 	};
 	// a name and its colon (`h :`) head what follows; the rest is cut by its signs

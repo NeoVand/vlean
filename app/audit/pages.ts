@@ -73,10 +73,12 @@ export async function visit(page: Page, base: string, p: AuditPage): Promise<boo
 			const box = await row.boundingBox();
 			if (box)
 				await row
-					.click({ position: { x: Math.min(300, box.width - 4), y: 8 }, timeout: 2000 })
+					.click({ position: { x: Math.min(300, box.width / 2), y: 8 }, timeout: 2000 })
 					.catch(() => {});
 		}
 		await page.waitForTimeout(250);
+		// on a phone the band starts folded, and a stage may first appear with the step
+		if (await unfold.count()) await unfold.first().click();
 	}
 	const toggles = page.locator('.chain-toggle');
 	const nt = await toggles.count();

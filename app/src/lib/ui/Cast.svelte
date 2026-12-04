@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import type { BoardFact } from '#lib/derive/index.js';
-	import { WORDS } from '#lib/derive/index.js';
+	import { WORDS, joinAdded } from '#lib/derive/index.js';
 	import { castShown, type Cast, type CastObject } from '#lib/derive/stage/index.js';
 	import GrantedLine from './GrantedLine.svelte';
 
@@ -40,7 +40,29 @@
 	const show = (id: string) => !shown || shown.has(id);
 
 	const glows = (id: string) => !!glow?.has(id);
-	const hasTags = (o: CastObject) => o.tags.length > 0;
+	type Item = { item: CastObject; also: CastObject['object'][]; block: boolean };
+	/**
+	 * A group's objects as drawn: added ones of one type joined into one line
+	 * (`a b c d : ℕ`); plain ones side by side in runs, and an added one or one
+	 * with tags on a line of its own, its box across the column.
+	 */
+	function runsOf(items: CastObject[], tagsOf: (i: CastObject) => number) {
+		const by = new Map(items.map((i) => [i.object.fvarId, i]));
+		const joined: Item[] = joinAdded(
+			items.map((i) => i.object),
+			(o) => tagsOf(by.get(o.fvarId)!) > 0
+		).map(({ l, also }) => {
+			const item = by.get(l.fvarId)!;
+			return { item, also, block: l.added || tagsOf(item) > 0 };
+		});
+		const runs: { block: boolean; items: Item[] }[] = [];
+		for (const j of joined) {
+			const last = runs[runs.length - 1];
+			if (last && !last.block && !j.block) last.items.push(j);
+			else runs.push({ block: j.block, items: [j] });
+		}
+		return runs;
+	}
 </script>
 
 <div class="cast">
@@ -50,20 +72,36 @@
 			<section class="group" aria-label={WORDS.groups[g.group]}>
 				<h4><span>{WORDS.groups[g.group]}</span></h4>
 				<ul class="objects">
-					{#each items as item (item.object.fvarId)}
-						{@const tags = item.tags.filter((t) => show(t.fvarId))}
-						<li class={['object', hasTags(item) && 'card']}>
-							<ul>
-								<GrantedLine l={item.object} {lit} glow={glows(item.object.fvarId)} />
-							</ul>
-							{#if tags.length}
-								<ul class="tags">
-									{#each tags as f (f.fvarId)}
-										<GrantedLine l={f} {lit} tag glow={glows(f.fvarId)} />
+					{#each runsOf(items, (i) => i.tags.filter( (t) => show(t.fvarId) ).length) as run (run.items[0].item.object.fvarId)}
+						{#if run.block}
+							{@const { item, also } = run.items[0]}
+							{@const tags = item.tags.filter((t) => show(t.fvarId))}
+							<li class="object card">
+								<ul>
+									<GrantedLine
+										l={item.object}
+										{also}
+										{lit}
+										glow={[item.object, ...also].some((o) => glows(o.fvarId))}
+									/>
+								</ul>
+								{#if tags.length}
+									<ul class="tags">
+										{#each tags as f (f.fvarId)}
+											<GrantedLine l={f} {lit} tag glow={glows(f.fvarId)} />
+										{/each}
+									</ul>
+								{/if}
+							</li>
+						{:else}
+							<li class="run">
+								<ul class="side">
+									{#each run.items as { item } (item.object.fvarId)}
+										<GrantedLine l={item.object} {lit} glow={glows(item.object.fvarId)} />
 									{/each}
 								</ul>
-							{/if}
-						</li>
+							</li>
+						{/if}
 					{/each}
 				</ul>
 			</section>
@@ -143,15 +181,16 @@
 		margin: 0;
 		padding: 0;
 	}
-	/* objects without facts of their own sit side by side; an object with tags is a small card */
-	.objects {
+	/*
+	 * Objects without facts of their own sit side by side; an added object, or
+	 * one with tags, is a block whose box spans the column, the group's name
+	 * inside it as in an added fact's (design/polish.md, defect 33).
+	 */
+	.side {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: 0 var(--s-4);
-	}
-	.object.card {
-		flex: 1 1 100%;
 	}
 	/* an object's tags hang from a line under its text */
 	.tags {

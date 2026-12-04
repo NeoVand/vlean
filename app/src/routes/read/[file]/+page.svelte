@@ -310,19 +310,24 @@
 			</section>
 		{/if}
 
-		<div class="density" role="radiogroup" aria-label={WORDS.density}>
-			{#each ['outline', 'full'] as const as d (d)}
-				<button
-					role="radio"
-					data-box="control"
-					data-size="small"
-					aria-checked={view.density === d}
-					class={[view.density === d && 'on']}
-					onclick={() => (view.density = d)}
-				>
-					{d === 'full' ? WORDS.full : WORDS.outline}
-				</button>
-			{/each}
+		<div class="density">
+			<!-- one joined control, as the board's "by object / in order" (app.css, data-joined) -->
+			<span
+				role="radiogroup"
+				aria-label={WORDS.density}
+				data-box="control"
+				data-size="small"
+				data-joined
+			>
+				{#each ['outline', 'full'] as const as d (d)}<button
+						role="radio"
+						data-segment
+						aria-checked={view.density === d}
+						onclick={() => (view.density = d)}
+					>
+						{d === 'full' ? WORDS.full : WORDS.outline}
+					</button>{/each}
+			</span>
 		</div>
 
 		<div class={['spine', view.density]}>
@@ -605,21 +610,7 @@
 	.density {
 		display: flex;
 		justify-content: flex-end;
-		gap: 0.25rem;
 		margin: 0 0 0.5rem;
-	}
-	/* small controls (app.css, data-box) */
-	.density button {
-		border: var(--line) solid var(--hairline);
-		background: none;
-		color: var(--ink-2);
-		font-size: 0.8rem;
-		cursor: pointer;
-	}
-	.density button.on {
-		border-color: var(--hairline-strong);
-		background: var(--surface);
-		color: var(--ink);
 	}
 
 	.spine {

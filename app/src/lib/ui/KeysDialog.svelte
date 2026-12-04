@@ -45,7 +45,14 @@
 >
 	<header>
 		<h2 id="keys-title">Keys</h2>
-		<button class="close" onclick={onClose} aria-label="Close the list of keys">
+		<button
+			class="close"
+			data-box="control"
+			data-size="small"
+			data-icon
+			onclick={onClose}
+			aria-label="Close the list of keys"
+		>
 			<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
 				<path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.5" />
 			</svg>
@@ -104,17 +111,17 @@
 		padding-top: 0.9rem;
 		border-top: 1px solid var(--hairline);
 	}
+	/* an icon control (app.css, data-box, data-icon) */
 	.close {
 		margin-left: auto;
-		display: grid;
-		place-items: center;
-		width: 1.6rem;
-		height: 1.6rem;
-		border: 0;
+		border: var(--line) solid var(--hairline);
 		background: none;
 		color: var(--ink-2);
-		border-radius: 4px;
 		cursor: pointer;
+	}
+	.close:hover {
+		border-color: var(--hairline-strong);
+		color: var(--ink);
 	}
 	dl {
 		display: grid;

@@ -35,7 +35,14 @@
 			{/each}
 		{/each}
 	</span>
-	<button class="close" title={WORDS.letGo} onclick={onClose}>
+	<button
+		class="close"
+		data-box="control"
+		data-size="small"
+		data-icon
+		title={WORDS.letGo}
+		onclick={onClose}
+	>
 		<span aria-hidden="true">×</span><span class="sr">{WORDS.letGo}</span>
 	</button>
 </div>
@@ -104,17 +111,12 @@
 	.ln:hover {
 		text-decoration-color: currentColor;
 	}
+	/* an icon control (app.css, data-box, data-icon) */
 	.close {
 		flex: none;
 		align-self: center;
-		display: grid;
-		place-items: center;
-		width: 1.5rem;
-		height: 1.5rem;
 		margin-left: auto;
-		padding: 0;
-		border: 1px solid transparent;
-		border-radius: 4px;
+		border: var(--line) solid var(--hairline);
 		background: none;
 		color: var(--ink-2);
 		font-size: 1.1rem;

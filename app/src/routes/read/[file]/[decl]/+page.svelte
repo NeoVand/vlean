@@ -41,6 +41,7 @@
 	import Stage from '#lib/ui/Stage.svelte';
 	import StillToShow from '#lib/ui/StillToShow.svelte';
 	import { stageNeverDraws, stagesAfter } from '#lib/derive/stage/replay.js';
+	import { stageLook } from '#lib/derive/stage/index.js';
 	import Strip from '#lib/ui/Strip.svelte';
 	import Tower from '#lib/ui/Tower.svelte';
 	import ExerciseNote from '#lib/ui/ExerciseNote.svelte';
@@ -128,6 +129,12 @@
 			? (stagesAfter(reader.model, reader.board.row, reader.board.at?.state).get(g.key) ?? null)
 			: null;
 	});
+	/** How much of the band shows (`stageLook`), and whether it is folded. */
+	const bandLook = $derived(bandStage ? stageLook(bandStage) : 'none');
+	/** Below 1180 px the band is folded until opened here, whatever the lens says. */
+	let openNarrow = $state(false);
+	const bandFolded = $derived(wide.current ? lens.stageFolded : !openNarrow);
+	const bandLine = $derived(bandLook === 'line' || bandFolded);
 	/** The sticky bar's height: the band sticks right under it. */
 	let barH = $state(0);
 	/** The band's height: rows scrolled to stop below it. */
@@ -434,6 +441,7 @@
 				class="find-button"
 				data-box="control"
 				data-size={phone.current ? 'small' : undefined}
+				data-icon={phone.current ? '' : undefined}
 				onclick={() => (reader.finding = true)}
 				title="Find (/)"
 			>
@@ -638,14 +646,24 @@
 			<Tower decl={model.decl} />
 		</header>
 
-		{#if bandStage}
-			<div class="stage-band" data-box="panel" style:top="{barH}px" bind:clientHeight={bandH}>
+		{#if bandStage && bandLook !== 'none'}
+			<!-- a panel when there is a picture to show; folded, or with nothing to draw, one plain line -->
+			<div
+				class={['stage-band', bandLine && 'line']}
+				data-box={bandLine ? undefined : 'panel'}
+				style:top="{barH}px"
+				bind:clientHeight={bandH}
+			>
 				<Stage
 					stage={bandStage}
 					glow={reader.glow}
 					onglow={(ids: string[] | null) => (reader.glow = ids ? new Set(ids) : null)}
 					band
-					narrow={!wide.current}
+					folded={bandFolded}
+					onfold={() => {
+						if (!wide.current) openNarrow = !openNarrow;
+						else lens.toggle('stageFolded');
+					}}
 				/>
 			</div>
 		{/if}
@@ -670,7 +688,9 @@
 				class="spine"
 				role="tree"
 				aria-label="Proof"
-				style:--above="{barH + (bandStage ? bandH : 0) + 16}px"
+				style:--above="{barH +
+					(bandStage && bandLook !== 'none' && (wide.current || !bandLine) ? bandH : 0) +
+					16}px"
 			>
 				{#if threadsOn && gutter.strands.length}
 					<ThreadGutter strands={gutter.strands} lanes={gutter.lanes} visible={reader.visible} />
@@ -815,6 +835,20 @@
 		/* the paper reaches into the margins, so that the rows' marks pass under it */
 		box-shadow: -4rem 0 0 var(--paper);
 	}
+	/* folded, or nothing to draw: one plain line, no panel; on a phone it scrolls away with the page */
+	.stage-band.line {
+		padding: 0;
+		border: 0;
+		background: var(--paper);
+		box-shadow: none;
+	}
+	@media (max-width: 1179px) {
+		.stage-band.line {
+			position: static;
+			/* nothing scrolls under it here, so it needs no ground of its own */
+			background: none;
+		}
+	}
 
 	.board-col {
 		grid-column: 2;
@@ -951,6 +985,10 @@
 		min-width: 0;
 	}
 	.given-facts,
+	/* the stage's panel is the line between the statement and the rows: no rule under it */
+	.stage-band:not(.line) + .controls {
+		border-top-color: transparent;
+	}
 	.given-inst {
 		padding-left: 1.5rem;
 		font-size: 1rem;
@@ -1027,10 +1065,10 @@
 		color: var(--ink);
 		cursor: pointer;
 	}
+	/* one group in the header (SiteHeader: 16 between groups) */
 	.lenses {
 		display: inline-flex;
 		gap: var(--s-6);
-		margin: 0 var(--s-6);
 	}
 	.head-button.lens.on {
 		background: var(--teal-bg);
@@ -1184,7 +1222,6 @@
 		}
 		/* the header's controls share one line on a phone */
 		.lenses {
-			margin: 0;
 			gap: var(--s-4);
 		}
 		.strip-box {

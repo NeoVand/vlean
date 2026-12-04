@@ -58,7 +58,8 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={onClose}></div>
-<div class="find" role="dialog" aria-modal="true" aria-label="Find">
+<!-- a panel (app.css, data-box); each result a row fill -->
+<div class="find" data-box="panel" role="dialog" aria-modal="true" aria-label="Find">
 	<label class="field">
 		<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
 			<circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5" /><path
@@ -91,6 +92,7 @@
 					role="option"
 					aria-selected={i === at}
 					class={['result', i === at && 'at']}
+					data-box="row"
 					onmousemove={() => (at = i)}
 					onclick={() => go(e)}
 					onkeydown={() => {}}
@@ -130,15 +132,14 @@
 		width: min(40rem, calc(100vw - 1.5rem));
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
-		border-radius: 10px;
 		box-shadow: 0 16px 40px color-mix(in srgb, var(--shadow) 18%, transparent);
 		overflow: hidden;
 	}
 	.field {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		padding: 0.7rem 0.9rem;
+		gap: var(--s-8);
+		padding: 0 var(--s-8) var(--s-12);
 		color: var(--ink-3);
 		border-bottom: 1px solid var(--hairline);
 	}
@@ -155,7 +156,7 @@
 	ul {
 		list-style: none;
 		margin: 0;
-		padding: 0.3rem 0;
+		padding: var(--s-8) 0 0;
 		max-height: min(60vh, 28rem);
 		overflow-y: auto;
 	}
@@ -164,7 +165,6 @@
 		grid-template-columns: 3.4rem minmax(0, 1fr) auto;
 		align-items: baseline;
 		gap: 0.75rem;
-		padding: 0.4rem 0.9rem;
 		cursor: pointer;
 	}
 	.result.at {

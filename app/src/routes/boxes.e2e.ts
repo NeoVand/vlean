@@ -43,6 +43,16 @@ test('the kinds are the design note’s table', () => {
 		expect(num(g, /side padding (\d+)/)).toBe(k.padX);
 		expect(num(g, /radius (\d+)/)).toBe(k.radius);
 	}
+	const icon = row('Icon control');
+	const [iconSmall, iconRegular] = icon.split('Regular');
+	for (const [g, k] of [
+		[iconSmall, KINDS['icon-small']],
+		[iconRegular, KINDS.icon]
+	] as const) {
+		expect(num(g, /side (\d+)/)).toBe(k.height);
+		expect(num(g, /side (\d+)/)).toBe(k.width);
+		expect(num(g, /radius (\d+)/)).toBe(k.radius);
+	}
 	const panel = row('Panel');
 	expect(num(panel, /Padding (\d+)/)).toBe(KINDS.panel.padY);
 	expect(num(panel, /Padding (\d+)/)).toBe(KINDS.panel.padX);
