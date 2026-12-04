@@ -2,7 +2,7 @@
 	The claims enclosing the current row, from the theorem down. Each is a way back.
 -->
 <script lang="ts">
-	import type { Row } from '#lib/derive/index.js';
+	import { crumbRows, type Row } from '#lib/derive/index.js';
 	import Formula from './Formula.svelte';
 
 	interface Props {
@@ -14,7 +14,12 @@
 		now?: string;
 	}
 
-	let { statement, chain, onJump, now }: Props = $props();
+	let { statement, chain: enclosing, onJump, now: at }: Props = $props();
+
+	/** Two crumbs in a row that print the same are one crumb (the outer one). */
+	const chain = $derived(crumbRows(statement, enclosing));
+	const last = $derived(chain.length ? chain[chain.length - 1].label?.text : statement);
+	const now = $derived(at === last ? undefined : at);
 
 	/** Past two enclosing claims, the middle ones fold into "… n" (named on hover); no crumb collapses. */
 	const KEEP = 2;

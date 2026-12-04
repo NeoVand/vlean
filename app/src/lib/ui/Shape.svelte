@@ -33,28 +33,31 @@
 		names: string;
 		type: string;
 		bound?: string;
+		/** Implicit (`{α : Type}`): drawn paler, in its place. */
+		implicit?: boolean;
 	}
 
-	/** Consecutive binders of the same type, written `x y : α` as in Lean. */
+	const isImplicit = (b: SkeletonBinder) =>
+		b.binder === 'implicit' || b.binder === 'strictImplicit';
+
+	/** Consecutive binders of the same type and kind, written `x y : α` as in Lean. */
 	function groups(bs: SkeletonBinder[]): Group[] {
 		const out: Group[] = [];
 		for (const b of bs) {
 			const last = out[out.length - 1];
-			if (last && !last.bound && !b.bound && last.type === b.type) last.names += ` ${b.name}`;
-			else out.push({ names: b.name, type: b.type, bound: b.bound });
+			const implicit = isImplicit(b);
+			if (last && !last.bound && !b.bound && last.type === b.type && !!last.implicit === implicit)
+				last.names += ` ${b.name}`;
+			else out.push({ names: b.name, type: b.type, bound: b.bound, implicit });
 		}
 		return out;
 	}
 
+	/** The objects in Lean's order (an implicit one keeps its place: `α` comes before `f : α → …`). */
 	function sorted(bs: SkeletonBinder[]) {
 		const objects = bs.filter((b) => !b.prop && b.binder !== 'instImplicit');
 		return {
-			explicit: groups(
-				objects.filter((b) => !b.binder || b.binder === 'default' || b.binder === 'explicit')
-			),
-			implicit: groups(
-				objects.filter((b) => b.binder === 'implicit' || b.binder === 'strictImplicit')
-			),
+			objects: groups(objects),
 			instances: bs.filter((b) => b.binder === 'instImplicit').length,
 			facts: bs.filter((b) => b.prop && b.binder !== 'instImplicit')
 		};
@@ -63,10 +66,12 @@
 	const showShape = $derived(!!skeleton && !lens.asLean);
 </script>
 
-{#snippet binders(gs: Group[])}{#each gs as g, i (i)}{#if i}<span class="sep">
-				,
-			</span>{/if}<Formula f={{ text: `${g.names} : ${g.type}` }} />{#if g.bound}
-			<span class="w">{WORDS.bound}</span> <Formula f={{ text: g.bound }} />{/if}{/each}{/snippet}
+{#snippet binders(gs: Group[])}{#each gs as g, i (i)}{#if i}<span class="sep">,</span>{/if}<span
+			class={{ pale: g.implicit }}
+		>
+			<Formula f={{ text: `${g.names} : ${g.type}` }} />{#if g.bound}
+				<span class="w">{WORDS.bound}</span> <Formula f={{ text: g.bound }} />{/if}
+		</span>{/each}{/snippet}
 
 {#snippet fact(b: SkeletonBinder)}<Formula
 		f={{ text: b.name && !b.name.includes('✝') ? `${b.name} : ${b.type}` : b.type }}
@@ -84,17 +89,15 @@
 		<div class="leaf"><Formula f={{ text: s.text }} /></div>
 	{:else if s.k === 'forall'}
 		{@const b = sorted(s.binders)}
-		{#if b.explicit.length || b.implicit.length || b.instances}
+		{#if b.objects.length || b.instances}
 			<div class="line">
-				{#if b.explicit.length || b.implicit.length}<span class="w">{WORDS.forEvery}</span>
-				{/if}{@render binders(b.explicit)}{#if b.implicit.length}<span class="pale">
-						{#if b.explicit.length}<span class="sep">,</span>{/if}{@render binders(b.implicit)}
-					</span>{/if}{#if b.instances}<span class="count">
+				{#if b.objects.length}<span class="w">{WORDS.forEvery}</span>
+				{/if}{@render binders(b.objects)}{#if b.instances}<span class="count">
 						{WORDS.instances(b.instances)}
 					</span>{/if}
 			</div>
 		{/if}
-		<div class={b.explicit.length || b.implicit.length ? 'nest' : ''}>
+		<div class={b.objects.length ? 'nest' : ''}>
 			{#each b.facts as f, i (i)}
 				<div class="item">
 					<span class="w lead">{i ? WORDS.and : WORDS.if}</span>
@@ -116,7 +119,7 @@
 		{@const b = sorted(s.binders)}
 		<div class="line">
 			<span class="w">{WORDS.thereIs}</span>
-			{@render binders([...b.explicit, ...b.implicit])}{#each b.facts as f, i (i)}<span class="sep">
+			{@render binders(b.objects)}{#each b.facts as f, i (i)}<span class="sep">
 					,
 				</span>{@render fact(f)}{/each}
 			<span class="w">{WORDS.suchThat}</span>
@@ -211,6 +214,10 @@
 		margin-right: 0.3em;
 		color: var(--ink-3);
 	}
+	/* a comma sits against what it follows, not a line's gap away */
+	.line > .sep {
+		margin-left: -0.45em;
+	}
 	.pale {
 		color: var(--ink-3);
 	}
@@ -222,6 +229,8 @@
 	}
 	.leaf :global(.formula) {
 		white-space: pre-wrap;
+		/* a name longer than a phone is wide (`PseudoMetricSpace.toUniformSpace…`) breaks rather than scrolls */
+		overflow-wrap: anywhere;
 	}
 	.switch {
 		display: flex;

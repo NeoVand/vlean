@@ -856,12 +856,14 @@
 		.outline .ns {
 			display: none;
 		}
-		.name {
-			max-width: none;
-		}
-		.outline .head {
+		/* a long name and its "used in" do not fit one line on a phone: the button goes under it */
+		.head {
 			flex-wrap: wrap;
 			row-gap: 0;
+		}
+		.name {
+			flex: 0 1 auto;
+			max-width: none;
 		}
 		.outline .one-line {
 			flex-basis: 100%;

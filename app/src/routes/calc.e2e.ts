@@ -16,8 +16,21 @@ test('Gauss: the calc is a block of rows, open, its signs in one column; a link 
 
 	const links = page.locator('[role=treeitem]:has(.line.linked)');
 	await expect(links).toHaveCount(4);
-	// the first line is the first relation's left side, alone
-	await expect(links.first().locator('.link-start')).toHaveText(/\(∑ i ∈ range n, i\) \* 2/);
+	// the first line is the first relation's left side, alone: the block's, not link 1's
+	const start = block.locator('.link-start');
+	await expect(start).toHaveText(/\(∑ i ∈ range n, i\) \* 2/);
+	await expect(links.first().locator('.link-start')).toHaveCount(0);
+	await links.first().locator('.link-rhs').click();
+	await expect(links.first()).toHaveAttribute('aria-selected', 'true');
+	const ground = (await links.first().boundingBox())!;
+	const first = (await start.boundingBox())!;
+	expect(first.y + first.height).toBeLessThanOrEqual(ground.y + 1);
+	// the start's left side sits over the right sides, past the sign column
+	const rhs0 = (await links.first().locator('.link-rhs').boundingBox())!;
+	expect(Math.abs(first.x - rhs0.x)).toBeLessThan(2);
+	// "Still to show": the statement and the block restating it are one crumb
+	const crumbs = page.getByRole('navigation', { name: 'Still to show' }).locator('li');
+	await expect(crumbs).toHaveCount(1);
 	// every sign at the same x: one column
 	const xs = await links
 		.locator('.sign')
@@ -60,6 +73,13 @@ test('Cantor reads as a proof: Suppose, Obtain, and the chain from the inside ou
 	await expect(rows.nth(1)).toContainText('from');
 	await expect(rows.nth(1)).toContainText('hf {a | a ∉ f a}');
 	await expect(rows.nth(1)).toContainText('ha : f a = {a | ¬a ∈ f a}');
+	// one mention of hf: in the term the Obtain takes apart, as a handle
+	await expect(rows.nth(1).locator('.using')).toHaveCount(0);
+	await expect(rows.nth(1).locator('.code .handle')).toHaveText('hf');
+	// folded: the outermost lemma, then what is fed to it, then the disclosure
+	await expect(rows.nth(2).locator('.body > .line')).toHaveText(
+		/^\s*Contradiction\s+by\s+iff_not_self\s+from\s+a ∈ f a ↔ ¬a ∈ f a\s+3 lemmas\s*$/
+	);
 	const toggle = rows.nth(2).locator('.chain-toggle');
 	await expect(toggle).toHaveText(/3 lemmas/);
 	await toggle.click();
@@ -68,17 +88,24 @@ test('Cantor reads as a proof: Suppose, Obtain, and the chain from the inside ou
 	await expect(chain.locator('.line')).toHaveText([
 		/^\s*ha\s+f a = \{a \| ¬a ∈ f a\}\s*$/,
 		/^\s*\(a ∈ f a\) = \(a ∈ \{a \| ¬a ∈ f a\}\)\s*$/,
+		/^\s*\(a ∈ f a\) = ¬a ∈ f a\s*$/,
 		/^\s*a ∈ f a ↔ ¬a ∈ f a\s*$/,
 		/^\s*False\s*$/
 	]);
-	await expect(chain.locator('.accepted')).toHaveText(
-		/accepted by Lean as\s*\(a ∈ f a\) = ¬a ∈ f a/
-	);
+	// "accepted by Lean as" is the reason between two lines of the same size, not a note
+	await expect(chain.locator('.reason').nth(1)).toHaveText(/^\s*↓\s*accepted by Lean as\s*$/);
+	await expect(chain.locator('.reason').nth(1).locator('.rule')).toHaveCount(0);
+	const sizes = await chain
+		.locator('.line > .fact')
+		.evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize));
+	expect(new Set(sizes).size).toBe(1);
 	// the hypothesis fed in is a handle on its thread
 	await expect(chain.locator('.line').first().locator('.handle')).toHaveCount(1);
 });
 
 test('a tactic card: Lean’s words on rwa … at h, by keyboard, under its row', async ({ page }) => {
+	// a window tall enough for the card to fit under the row
+	await page.setViewportSize({ width: 1440, height: 1300 });
 	await page.goto('/read/fermat-little/ZMod.pow_card_sub_one_eq_one');
 	const row = page.locator('[role=treeitem]:has(.tag:text-is("rwa"))');
 	const tag = row.locator('.tag');
@@ -86,10 +113,14 @@ test('a tactic card: Lean’s words on rwa … at h, by keyboard, under its row'
 	const card = row.locator('.tactic-card .card');
 	await expect(card).toBeVisible();
 	await expect(card).toContainText('Lean’s documentation');
-	await expect(card).toContainText('a variant of');
+	// written `rwa`, and this is rwa's documentation: nothing to say about variants
+	await expect(card).not.toContainText('a variant of');
 	await expect(card).toContainText('rwa [rules]');
 	await expect(card).toContainText('how this page reads it');
 	await expect(card.locator('.mark')).toHaveAttribute('data-move', 'rewrite');
+	// the row's own word
+	const word = (await row.locator('.body > .line .word').first().textContent())!.trim();
+	await expect(card.locator('.row-word')).toHaveText(word);
 	// it hangs under its row, never over it
 	const r = await row.locator('.body > .line').boundingBox();
 	const c = await card.boundingBox();
@@ -107,6 +138,48 @@ test('a tactic card: Lean’s words on rwa … at h, by keyboard, under its row'
 	await expect(page.locator('.strip .marked')).toHaveCount(1);
 	await page.keyboard.press('Escape');
 	await expect(card).toHaveCount(0);
+});
+
+test('a tactic card: a variant written under another name says so', async ({ page }) => {
+	// `contrapose!` is declared a variant of `contrapose`, whose documentation the card shows
+	await page.goto('/read/bertrand/Nat.exists_prime_lt_and_le_two_mul_eventually');
+	const row = page.locator('[role=treeitem]:has(.tag:text-is("contrapose!"))').first();
+	await row.locator('.tag').focus();
+	const card = row.locator('.tactic-card .card');
+	await expect(card).toContainText(/a variant of\s*contrapose\s*,/);
+});
+
+test('a tactic card: on Obtain, the row’s word', async ({ page }) => {
+	await page.goto('/read/schroeder-bernstein/Function.Embedding.schroeder_bernstein');
+	const row = page.locator('[role=treeitem]:has(.tag:text-is("obtain"))').first();
+	await row.locator('.tag').focus();
+	const card = row.locator('.tactic-card .card');
+	await expect(card.locator('.row-word')).toHaveText('Obtain');
+});
+
+test('a tactic card is wholly in view: under its row when it fits, above it when not', async ({
+	page
+}) => {
+	const placed = async (height: number) => {
+		await page.setViewportSize({ width: 1440, height });
+		await page.goto('/read/fermat-little/ZMod.pow_card_sub_one_eq_one');
+		// the last row of a short page: as low as the page lets it go
+		const row = page.locator('[role=treeitem]').last();
+		await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+		await row.locator('.tag').focus();
+		const card = row.locator('.tactic-card .card');
+		await expect(card).toBeVisible();
+		await page.waitForTimeout(100);
+		const c = (await card.boundingBox())!;
+		const r = (await row.boundingBox())!;
+		// wholly in the window, and never over its own row
+		expect(c.y).toBeGreaterThanOrEqual(0);
+		expect(c.y + c.height).toBeLessThanOrEqual(height);
+		expect(c.y >= r.y + r.height - 1 || c.y + c.height <= r.y + 1).toBe(true);
+		return c.y >= r.y + r.height - 1 ? 'below' : 'above';
+	};
+	expect(await placed(1300)).toBe('below');
+	expect(await placed(700)).toBe('above');
 });
 
 test('a row whose kind is not a tactic has no card', async ({ page }) => {

@@ -105,6 +105,26 @@ export function ancestors(model: ProofModel, row: Row): Row[] {
 	return out;
 }
 
+/** What a crumb of "Still to show" prints for a row: its case tag (on a case's head) and its claim. */
+function crumbText(r: Row): string {
+	return `${r.role === 'header' && r.caseTag ? `${r.caseTag} ` : ''}${r.label?.text ?? r.tag}`;
+}
+
+/**
+ * The enclosing rows "Still to show" names, below the statement: a row whose
+ * crumb would print the same as the one before it (the statement restated by a
+ * block, a `calc` or a `show`) is that crumb, and the outer one is kept.
+ */
+export function crumbRows(statement: string, chain: Row[]): Row[] {
+	let prev = statement;
+	return chain.filter((r) => {
+		const t = crumbText(r);
+		const keep = t !== prev;
+		prev = t;
+		return keep;
+	});
+}
+
 /** Blocks that are visible but folded: what "unfold one more level" opens. */
 export function nextLevel(
 	model: ProofModel,

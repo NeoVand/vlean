@@ -5,7 +5,16 @@
 import { calcPhrase, linkOf, linkRow, linkSteps, relationFormula, under } from './calc';
 import { rewriteChains, ruleNodes } from './chain';
 import { tacticEffect, ownText, type Effect } from './effect';
-import { bracketArgs, firstToken, recordedFacts, statesType, stepNames } from './facts';
+import {
+	bracketArgs,
+	fieldUse,
+	firstToken,
+	inWrittenOrder,
+	recordedFacts,
+	statesType,
+	stepNames,
+	type FieldUse
+} from './facts';
 import type { FileIndex } from './file';
 import { goalTerms, isSort, start } from './file';
 import {
@@ -250,7 +259,17 @@ function tacticRow(
 		return row;
 	}
 
-	classify(cx, row, s, key, eff, own, kids.length > 0, ownNamedConstants(f, s, cut));
+	classify(
+		cx,
+		row,
+		s,
+		key,
+		eff,
+		own,
+		kids.length > 0,
+		ownNamedConstants(f, s, cut),
+		ownFieldUses(f, s, cut)
+	);
 	inlineProof(row);
 	return row;
 }
@@ -313,7 +332,8 @@ function calcRow(cx: BuildContext, row: Row, s: TacticStep, kids: TacticStep[]):
 	row.role = 'step';
 	row.label = proves;
 	row.target = proves;
-	row.calc = { proves, expected, links: steps.length };
+	const first = links.find((r) => r.link?.k === 1)?.link?.lhs ?? undefined;
+	row.calc = { proves, expected, links: steps.length, start: first };
 	row.phrase = calcPhrase(proves, expected, steps.length);
 	row.children = links;
 	row.side = undefined;
@@ -364,6 +384,21 @@ export function ownNamedConstants(f: FileIndex, s: TacticStep, cut: TacticStep[]
 	const out: string[] = [];
 	const walk = (st: TacticStep | TermStep) => {
 		for (const n of stepNames(st)) if (!out.includes(n)) out.push(n);
+		for (const c of f.childrenOf.get(st.id) ?? []) if (!stop.has(c.id)) walk(c);
+	};
+	walk(s);
+	return out;
+}
+
+/** The lemmas the step's own terms reach by field notation (`h.symm`), as written. */
+function ownFieldUses(f: FileIndex, s: TacticStep, cut: TacticStep[]): FieldUse[] {
+	const stop = new Set(cut.map((k) => k.id));
+	const out: FieldUse[] = [];
+	const walk = (st: TacticStep | TermStep) => {
+		if ('expectedType' in st && st.range) {
+			const u = fieldUse(st.kind, f.text(st.range), (st as TermStep).headConst);
+			if (u) out.push(u);
+		}
 		for (const c of f.childrenOf.get(st.id) ?? []) if (!stop.has(c.id)) walk(c);
 	};
 	walk(s);
@@ -484,7 +519,8 @@ function classify(
 	eff: Effect,
 	own: string,
 	hasChildren: boolean,
-	namedConsts: string[]
+	namedConsts: string[],
+	fields: FieldUse[]
 ) {
 	const { f } = cx;
 	const p0 = eff.produced[0];
@@ -494,7 +530,11 @@ function classify(
 	const anatomy = f.anatomy(s.anatomy[0]);
 	const targetFalse = eff.before?.type.trim() === 'False';
 	const chips = () =>
-		recordedFacts(namedConsts, new Set(eff.constants), eff.head, f.data.constants, cx.namespaces);
+		inWrittenOrder(
+			recordedFacts(namedConsts, new Set(eff.constants), eff.head, f.data.constants, cx.namespaces),
+			own,
+			fields
+		);
 	const setUsing = () => {
 		if (hasChildren) return;
 		row.using = eff.used.filter((l) => l.isProp && !l.isInst).map((l) => l.name);
@@ -711,6 +751,7 @@ function classify(
 			const facts = chips();
 			let lead: string | null = facts[0]?.name ?? null;
 			const leadFull = facts[0]?.full;
+			const leadSuffix = facts[0]?.suffix;
 			if (lead) facts.shift();
 			else if (eff.headKind === 'fvar' && eff.head) {
 				lead = eff.beforeLocals.find((l) => l.fvarId === eff.head)?.name ?? null;
@@ -724,7 +765,12 @@ function classify(
 				move('use', phrase.byPremises(lead, term));
 				row.after = eff.produced.map((p) => p.target);
 			}
-			if (leadFull) for (const sg of row.phrase) if (sg.k === 'name') sg.full = leadFull;
+			if (leadFull)
+				for (const sg of row.phrase)
+					if (sg.k === 'name') {
+						sg.full = leadFull;
+						sg.suffix = leadSuffix;
+					}
 			return;
 		}
 	}

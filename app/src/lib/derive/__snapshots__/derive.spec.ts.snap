@@ -13,11 +13,11 @@ Choose p   using hp, hi  ✓  ◆witness   <exact>"
 exports[`Euclid > reads the term-mode proof as the spec says 1`] = `
 "given n : ℕ
 Let p := (n ! + 1).minFac   ◆definition   <let>
-f1 : n ! + 1 ≠ 1   by ne_of_gt, succ_lt_succ, factorial_pos  ◆claim   <have>
+f1 : n ! + 1 ≠ 1   by ne_of_gt  ◆claim   <have>
 pp : Prime p   by minFac_prime  using f1  ◆claim   <have>
 Claim np : n ≤ p   by le_of_not_ge  ◆claim  ▾ 4   <have>
     Suppose h : p ≤ n      <fun>
-    h₁ : p ∣ n !   by dvd_factorial, minFac_pos  using h  ◆claim   <have>
+    h₁ : p ∣ n !   by dvd_factorial  using h  ◆claim   <have>
     h₂ : p ∣ 1   by dvd_add_iff_right, minFac_dvd  using h₁  ◆claim   <have>
     Contradiction   by Prime.not_dvd_one  using pp, h₂  ✓   <term>
 Choose p   using np, pp  ✓  ◆witness   <⟨⟩>"

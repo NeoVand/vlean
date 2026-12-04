@@ -2,7 +2,9 @@
 	A lemma applied to a lemma, opened under its row and read from the inside
 	out (design/chain.md, "a third source"). One line per fact, innermost
 	first; between two lines the lemma applied, with its other arguments as
-	Lean prints them. Several inner proofs are each their own short chain,
+	Lean prints them. Where Lean accepted a fact in a form that prints
+	differently, that form is the next line, the fixed words "accepted by Lean
+	as" between them. Several inner proofs are each their own short chain,
 	indented, above the line that uses them. No marks and no alignment: the
 	lines are different statements, not one expression rewritten.
 -->
@@ -43,7 +45,8 @@
 {#snippet reason(r: ChainReason)}
 	<div class="reason">
 		<span class="arrow" aria-hidden="true">↓</span>
-		<span class="why">{@render name(r)}</span>
+		{#if r.accepted}<span class="word">{r.text}</span>
+		{:else}<span class="why">{@render name(r)}</span>{/if}
 	</div>
 {/snippet}
 
@@ -70,12 +73,6 @@
 			{#if l.from}<span class="from">{@render name(l.from)}</span>{/if}
 			<span class="fact"><Formula f={l.f} /></span>
 		</div>
-		{#if l.accepted}
-			<div class="accepted">
-				<span class="word">{WORDS.acceptedAs}</span>
-				<span class="fact"><Formula f={l.accepted} /></span>
-			</div>
-		{/if}
 		{#if chain.reasons[i]}{@render reason(chain.reasons[i])}{/if}
 	{/each}
 </div>
@@ -99,25 +96,20 @@
 		font-size: 0.9rem;
 	}
 	.binders,
-	.line,
-	.accepted {
+	.line {
 		display: flex;
 		align-items: baseline;
 		flex-wrap: wrap;
 		column-gap: 0.4rem;
 		min-width: 0;
 	}
-	.line,
-	.accepted {
+	.line {
 		font-size: 0.95rem;
 		line-height: 1.5rem;
 	}
 	.fact {
 		color: var(--ink);
 		min-width: 0;
-	}
-	.accepted {
-		padding-left: 1rem;
 	}
 	.from {
 		display: inline-flex;

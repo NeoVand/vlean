@@ -1169,7 +1169,12 @@
 			padding: 0.3rem 0.45rem;
 		}
 		.lens {
-			padding: 0.25rem 0.5rem;
+			padding: 0.25rem 0.45rem;
+		}
+		/* the header's controls share one line on a phone */
+		.lenses {
+			margin: 0;
+			gap: 0.25rem;
 		}
 		.strip-box {
 			margin-top: 1rem;
