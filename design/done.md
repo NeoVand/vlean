@@ -128,12 +128,13 @@ Measured today, compressed for transfer:
   980 KB down to 360 to 520) did not change it: 2.5 to 4.3 s after the
   cut. The faces were never what the reader waits for. A theorem's page is
   not drawn at build time, and it waits for the whole file's data and for
-  every model to be built before it paints anything. Open: the header,
-  the name and the statement are drawn at build time and painted at once;
-  the data follows, and only the one theorem's part of it.*
+  every model to be built before it paints anything. Open, designed in
+  `data-in-parts.md`: the header, the name and the statement are drawn at
+  build time and painted at once; the data follows in parts, and only the
+  one theorem's.*
 - No file above 25 MB, so that any static host takes it. *Holds for the
   shelf (largest 4.9 MB). The large proof's 35 MB must arrive in parts
-  before it can be shipped.*
+  before it can be shipped (`data-in-parts.md`).*
 
 ### 6. For every hand and eye
 
