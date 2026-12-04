@@ -660,6 +660,11 @@ export function goalWords(f: Formula, decl?: StepContext['decl']): Say {
 	return prop(f);
 }
 
+/** What is left, on a line of its own ("Known here"): the goal in words, begun as a sentence. */
+export function goalLine(f: Formula, decl?: StepContext['decl']): Say {
+	return capital(goalWords(f, decl));
+}
+
 /**
  * The closing `⟨p, np, pp⟩` of a "there is … such that": "Take p. Then n ≤ p,
  * which is np, and p is prime, which is pp. This is what was to be proved."

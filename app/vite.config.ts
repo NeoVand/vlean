@@ -17,7 +17,14 @@ export default defineConfig({
 			// 404.html: an address that was not built as a page of its own still opens the reader,
 			// which then says what is missing in its own words.
 			adapter: adapter({ fallback: '404.html' }),
-			paths: { base }
+			paths: { base },
+			prerender: {
+				// the side-by-side pages are drawn in the browser, so their anchors (`#decl-…`) exist only there
+				handleMissingId: ({ path, id, message }) => {
+					if (path.startsWith(`${base}/side/`) && id.startsWith('decl-')) return;
+					throw new Error(message);
+				}
+			}
 		})
 	],
 	test: {

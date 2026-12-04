@@ -76,7 +76,14 @@
 	{/if}
 {/snippet}
 
-<SidePage data={data.data} {items} authors={false} {reading} learn>
+<SidePage
+	data={data.data}
+	{items}
+	authors={false}
+	{reading}
+	learn
+	movesShown={(d: string) => !alone.has(d) || open.has(d)}
+>
 	{#snippet head()}
 		<p class="kicker">
 			<a href={resolve('/learn')}>{S.learnTitle}</a> · {S.chapterNumber(chapter.number)}

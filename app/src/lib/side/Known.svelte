@@ -1,7 +1,7 @@
 <!-- Everything known after a step, and what is left to prove: Lean's own record of that point. -->
 <script lang="ts">
 	import { boardAfter, type ProofModel, type Row } from '#lib/derive/index.js';
-	import { S, knownFact, knownLine } from '#lib/reading/sentences.js';
+	import { S, goalLine, knownFact, knownLine } from '#lib/reading/sentences.js';
 	import Say from './Say.svelte';
 
 	let { model, row }: { model: ProofModel; row: Row } = $props();
@@ -40,7 +40,7 @@
 				<p>{S.knownNone}</p>
 			{/if}
 			<p class="label">{S.knownGoal}</p>
-			<p><Say say={knownLine('', g.target, true)} /></p>
+			<p><Say say={goalLine(g.target, model.decl)} /></p>
 		{/each}
 	{/if}
 </div>

@@ -26,7 +26,13 @@
 	$effect(() => {
 		void items;
 		const id = decodeURIComponent(location.hash.slice(1));
-		if (id) void tick().then(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
+		if (!id) return;
+		const go = () => document.getElementById(id)?.scrollIntoView({ block: 'start' });
+		// again once the fonts and the pictures above it have taken their size
+		void tick()
+			.then(go)
+			.then(() => document.fonts.ready)
+			.then(() => requestAnimationFrame(() => requestAnimationFrame(go)));
 	});
 </script>
 

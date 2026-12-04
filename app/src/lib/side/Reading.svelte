@@ -18,6 +18,7 @@
 	import { KIND_ICONS } from './kinds.js';
 	import { prefs } from './prefs.svelte.js';
 	import Say from './Say.svelte';
+	import type { Say as SayT } from '#lib/reading/sentences.js';
 	import Prose from './Prose.svelte';
 	import Inline from './Inline.svelte';
 	import Known from './Known.svelte';
@@ -35,6 +36,25 @@
 	function flip(k: string) {
 		if (shown.has(k)) shown.delete(k);
 		else shown.add(k);
+	}
+
+	/**
+	 * A sentence cut before its last word, so that "Known here" goes to a new line
+	 * with that word and never stands alone on one.
+	 */
+	function lastWord(say: SayT): [SayT, SayT] {
+		for (let i = say.length - 1; i >= 0; i--) {
+			const p = say[i];
+			// a formula breaks by its own rules: what follows it (its full stop) keeps the control company
+			if (p.t !== 'text') return [say.slice(0, i + 1), say.slice(i + 1)];
+			const at = p.s.trimEnd().lastIndexOf(' ');
+			if (at >= 0)
+				return [
+					[...say.slice(0, i), { t: 'text', s: p.s.slice(0, at + 1) }],
+					[{ t: 'text', s: p.s.slice(at + 1) }, ...say.slice(i + 1)]
+				];
+		}
+		return [[], say];
 	}
 </script>
 
@@ -118,24 +138,24 @@
 	{/if}
 
 	{#each r.steps as s (s.row.id)}
+		{@const [said, last] = lastWord(s.say)}
 		<div class="step">
 			<p class="head step-head">
 				<span class="sentence">
-					{@render icon(s.kind)}<strong><Say say={s.lead} /></strong><Say say={s.say} />
+					{@render icon(s.kind)}<strong><Say say={s.lead} /></strong><Say say={said} />
+				</span><span class="keep">
+					<span class="sentence"><Say say={last} /></span>{#if r.model}<button
+							type="button"
+							class="quiet known-toggle"
+							aria-expanded={shown.has(`known:${s.row.id}`)}
+							onclick={() => flip(`known:${s.row.id}`)}
+						>
+							{#if shown.has(`known:${s.row.id}`)}<ChevronDown
+									size={13}
+									aria-hidden="true"
+								/>{:else}<ChevronRight size={13} aria-hidden="true" />{/if}{S.known}
+						</button>{/if}
 				</span>
-				{#if r.model}
-					<button
-						type="button"
-						class="quiet known-toggle"
-						aria-expanded={shown.has(`known:${s.row.id}`)}
-						onclick={() => flip(`known:${s.row.id}`)}
-					>
-						{#if shown.has(`known:${s.row.id}`)}<ChevronDown
-								size={13}
-								aria-hidden="true"
-							/>{:else}<ChevronRight size={13} aria-hidden="true" />{/if}{S.known}
-					</button>
-				{/if}
 			</p>
 			{@render why(s.why, `why:${s.row.id}`)}
 			{#each s.changed as c, i (i)}
@@ -201,6 +221,8 @@
 
 <style>
 	.reading {
+		/* the quiet words of the reading (notes, labels, controls): at least 7 to 1 on the page and on a pointed block, both themes */
+		--note-ink: light-dark(#45524f, #bdbaaa);
 		display: flex;
 		flex-direction: column;
 		gap: 0.2rem;
@@ -236,7 +258,7 @@
 		gap: 0.15em;
 		font: inherit;
 		font-size: 0.8rem;
-		color: var(--ink-3);
+		color: var(--note-ink);
 		background: none;
 		border: none;
 		padding: 0;
@@ -253,6 +275,10 @@
 	.step-head .sentence {
 		display: inline;
 	}
+	/* the sentence's last word and "Known here" do not part */
+	.keep {
+		white-space: nowrap;
+	}
 	.known-toggle {
 		margin-left: 0.6em;
 		vertical-align: baseline;
@@ -266,7 +292,7 @@
 	.why .label {
 		font-size: 0.8rem;
 		font-weight: 600;
-		color: var(--ink-3);
+		color: var(--note-ink);
 		padding-top: 0.12rem;
 	}
 	.why ul {
@@ -298,7 +324,7 @@
 		display: flex;
 		gap: 0.4em;
 		font-size: 0.86em;
-		color: var(--ink-3);
+		color: var(--note-ink);
 		line-height: 1.45;
 	}
 	.nicon {
@@ -310,7 +336,7 @@
 		font-size: 0.92em;
 	}
 	.mark {
-		color: var(--ink-4);
+		color: var(--note-ink);
 	}
 	.who {
 		display: flex;
@@ -318,7 +344,7 @@
 		gap: 0.35em;
 		font-size: 0.8em;
 		font-weight: 600;
-		color: var(--ink-3);
+		color: var(--note-ink);
 	}
 	.author {
 		color: var(--ink-2);
@@ -333,7 +359,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.25em;
-		color: var(--ink-3);
+		color: var(--note-ink);
 		font-weight: 600;
 		margin-right: 0.3em;
 	}
@@ -345,7 +371,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.4em;
-		color: var(--ink-3);
+		color: var(--note-ink);
 		font-style: italic;
 	}
 </style>

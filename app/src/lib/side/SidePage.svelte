@@ -19,6 +19,9 @@
 	import Reading from './Reading.svelte';
 	import Prose from './Prose.svelte';
 	import { prefs } from './prefs.svelte.js';
+	import Moves from '#lib/shape/Moves.svelte';
+	import { movesWorth } from '#lib/shape/moves.js';
+	import type { ProofModel } from '#lib/derive/index.js';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 
 	interface Props {
@@ -36,6 +39,8 @@
 		learn?: boolean;
 		/** Drawn inside another page (the welcome page's example): no bar, always side by side. */
 		embedded?: boolean;
+		/** Whether a proof's picture is shown with its reading (a chapter folds it with a reading "to read alone"). */
+		movesShown?: (decl: string) => boolean;
 	}
 	let {
 		data,
@@ -45,8 +50,50 @@
 		authors = true,
 		reading,
 		learn = false,
-		embedded = false
+		embedded = false,
+		movesShown = () => true
 	}: Props = $props();
+
+	/** The width of the sheet the picture stands in: the picture's rule depends on it. */
+	let sheetWidth = $state(0);
+	/** After which item a proof ends: there its picture stands, when the proof is worth one. */
+	const ends = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const out = new Map<number, ProofModel>();
+		// the last block of each proof: comments between its steps belong to no declaration
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const last = new Map<string, number>();
+		items.forEach((it, i) => {
+			if (!('fold' in it) && it.block.decl && it.model) last.set(it.block.decl, i);
+		});
+		for (const i of last.values()) {
+			const it = items[i] as ReadBlock;
+			if (movesWorth(it.model!, sheetWidth ? { width: sheetWidth } : {})) out.set(i, it.model!);
+		}
+		return out;
+	});
+	/** Each step's row id to the first line of the block that reads it. */
+	const blockOfRow = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const out = new Map<string, number>();
+		for (const it of items) {
+			if ('fold' in it) continue;
+			for (const s of it.steps) out.set(s.row.id, it.block.from);
+			for (const r of it.block.rows) if (!out.has(r.id)) out.set(r.id, it.block.from);
+		}
+		return out;
+	});
+	/** The block a press in the picture points to: tinted for a moment. */
+	let picked = $state<number | null>(null);
+	let pickTimer: ReturnType<typeof setTimeout> | undefined;
+	function pick(rowId: string) {
+		const from = blockOfRow.get(rowId);
+		if (from === undefined) return;
+		document.querySelector(`[data-from="${from}"]`)?.scrollIntoView({ block: 'start' });
+		picked = from;
+		clearTimeout(pickTimer);
+		pickTimer = setTimeout(() => (picked = null), 1100);
+	}
 
 	const painter = $derived(new Painter(data));
 	const declOf = $derived(new Map(data.declarations.map((d) => [d.name, d])));
@@ -77,7 +124,7 @@
 	data-view={embedded ? 'side' : prefs.view}
 >
 	{#if head}<div class="edge">{@render head()}</div>{/if}
-	<div class="sheet">
+	<div class="sheet" bind:clientWidth={sheetWidth}>
 		{#each items as it, i (i)}
 			{#if 'fold' in it}
 				<section class="pair fold" data-fold={it.kind}>
@@ -122,6 +169,12 @@
 				{/if}
 			{:else}
 				{@render one(it)}
+				{@const m = ends.get(i)}
+				{#if m && it.block.decl && movesShown(it.block.decl) && (embedded || prefs.view !== 'lean')}
+					<section class="moves-row" data-moves={it.block.decl}>
+						<Moves model={m} onpick={pick} />
+					</section>
+				{/if}
 			{/if}
 		{/each}
 	</div>
@@ -142,8 +195,9 @@
 	{:else}
 		{@const b = it.block}
 		<section
-			class="pair"
+			class={['pair', picked === b.from && 'picked']}
 			id={b.kind === 'statement' && b.decl ? `decl-${b.decl}` : undefined}
+			data-from={b.from}
 			data-kind={b.kind}
 			style:--depth={b.depth}
 		>
@@ -181,6 +235,11 @@
 		margin: 0;
 		padding: 0;
 	}
+	/* a proof's picture: its own measure, the space of a declaration above and below */
+	.moves-row {
+		max-width: 76rem;
+		padding: 1.25rem 0.5rem;
+	}
 	/* the title, notices and foot keep the left edge of the code and the prose */
 	.edge {
 		padding: 0 0.5rem;
@@ -200,10 +259,11 @@
 		padding: 6px 0.5rem;
 		border-radius: var(--r-small, 4px);
 	}
-	.pair[id] {
+	.pair {
 		scroll-margin-top: calc(var(--bar-h, 3rem) + 0.5rem);
 	}
-	.pair:hover {
+	.pair:hover,
+	.pair.picked {
 		background: var(--paper-2);
 	}
 	.read-cell {
