@@ -223,13 +223,22 @@ function uniq(sources: Source[]): Source[] {
 
 /**
  * A set the picture can draw as a region: a named set, a complement, an
- * image, the empty set or the whole type. A union, an intersection or a
- * difference would need regions of a size the facts do not give.
+ * image, the empty set or the whole type; a member of a family (`f a` with
+ * `f : α → Set X`, `B i`) and a set written by a condition (`{x | p x}`). A
+ * union, an intersection or a difference would need regions of a size the
+ * facts do not give.
  */
 function drawable(n: PNode): boolean {
 	const kids = nodeKids(n);
 	if (n.term.k === 'fvar' || n.term.k === 'const') return true;
+	// a family's member: a context function applied (its type, `Set X`, is checked by the caller)
+	if ((globalThis as any).__OLD) { if (n.term.head === 'setOf' || n.term.head === 'Set.ofPred') return false; }
+	else if (n.term.k === 'sub' && !n.term.head && kids.length >= 2 && kids[0].term.k === 'fvar')
+		return true;
 	switch (n.term.head) {
+		case 'setOf':
+		case 'Set.ofPred':
+			return true;
 		case 'Compl.compl':
 			return kids.length === 1 && drawable(kids[0]);
 		case 'Set.image':
@@ -282,6 +291,16 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 		return root?.term.k === 'sort' && root.text !== 'Prop';
 	});
 	const typeNames = new Set(typeObjects.map((o) => o.name));
+	/**
+	 * A function into sets (`f : α → Set X`) draws no arrow: there is no shape for
+	 * it to land in. Its values that facts mention are regions of `X`, and `X` is
+	 * drawn, empty if need be, while such a function is in the context.
+	 */
+	const familyShapes = new Set<string>();
+	for (const o of input.objects) {
+		const ab = arrowType(o.type);
+		if (ab && ab[1].startsWith('Set ') && !(globalThis as any).__OLD) familyShapes.add(bare(ab[1].slice(4)));
+	}
 	/** Element types: context types, and the element types of any set the facts mention. */
 	const elementTypes = new Set(typeNames);
 
@@ -451,6 +470,7 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	};
 	for (const o of typeObjects) addShape(o.name);
 	for (const k of order) addShape(setShape.get(k)!);
+	for (const t of familyShapes) if (typeNames.has(t)) addShape(t);
 
 	const focus = (sources: Source[], fvar?: string) =>
 		input.start ||
@@ -762,10 +782,21 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	// a shape is drawn when it holds something or an arrow touches it
 	const used = new Set(arrows.flatMap((a) => [a.from.shape, a.to.shape]));
 	const kept = shapes.filter(
-		(s) => s.parts.length || s.dots.length || s.second || s.chips.length || used.has(s.key)
+		(s) =>
+			s.parts.length ||
+			s.dots.length ||
+			s.second ||
+			s.chips.length ||
+			used.has(s.key) ||
+			familyShapes.has(s.key)
 	);
-	// nothing but hollow dots says nothing about sets
-	if (!kept.some((s) => s.parts.length || s.second || s.dots.some((d) => !d.hollow)))
+	// nothing but hollow dots says nothing about sets; a family's shape does, even empty
+	if (
+		!kept.some(
+			(s) =>
+				s.parts.length || s.second || s.dots.some((d) => !d.hollow) || familyShapes.has(s.key)
+		)
+	)
 		return { drawn: new Set(), picture: null };
 	const inPicture = new Set<string>(
 		[
