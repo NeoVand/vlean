@@ -1709,8 +1709,11 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
             if dv.newFVar == nfs then acc ++ dv.fromFVars else acc
         -- a vanished fvar that the step re-binds as a copy (`binding`: reverted and
         -- re-introduced around the replaced one) is replaced by its copy, not by this one
-        let rebound (f : FVarId) : Bool := walkLinks.any (fun (n', o, _) => o == f && n' != nf) ||
-          rawDer.any fun dv => dv.fromFVars == #[toString f.name] && dv.newFVar != nfs
+        -- (only a copy that survives the step: an intermediate of a chain of rules is not one)
+        let isNew (s : String) : Bool := newF.any (toString ·.1.name == s)
+        let rebound (f : FVarId) : Bool :=
+          walkLinks.any (fun (n', o, _) => o == f && n' != nf && newF.any (·.1 == n')) ||
+          rawDer.any fun dv => dv.fromFVars == #[toString f.name] && dv.newFVar != nfs && isNew dv.newFVar
         let gone := goneF.filter fun (f, _) => fromTerm.contains (toString f.name) && !rebound f
         if !gone.isEmpty then
           for (of, _) in gone do
