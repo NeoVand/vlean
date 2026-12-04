@@ -1181,6 +1181,7 @@ structure TacticStep where
   directFVars : Array String := #[]  -- context fvars the step's own term mentions (nested blocks left out)
   namedFVars : Array String := #[]   -- those of `directFVars` whose name the step's own syntax writes
   calc? : Option Json := none        -- `calc` (tactic mode): see README
+  closedBy? : Option String := none  -- `rwa … at h`: the rewritten hypothesis that closed the goal
   deriving ToJson, Inhabited
 
 structure TermStep where
@@ -1199,6 +1200,8 @@ structure TermStep where
   anatomy : Nat                 -- index into the `anatomies` table
   namedConstants : Array String := #[]
   isProof : Bool := false       -- its type is a proposition
+  directFVars : Array String := #[]  -- context fvars the term mentions (nested `by` blocks left out)
+  namedFVars : Array String := #[]   -- those of `directFVars` whose name the step's syntax writes
   destructure? : Option Json := none   -- `match` (incl. `let ⟨a, h⟩ := e`): see README
   calc? : Option Json := none          -- `calc` (term mode): see README
   deriving ToJson
@@ -1377,6 +1380,7 @@ structure Down where
   matchRange : Option (Nat × Nat) := none    -- the innermost `match` above (its scaffolding)
   rootMCtx : Option MetavarContext := none   -- mctxAfter of the outermost tactic node above
   discarded : Bool := false
+  origParent : Option Nat := none            -- the nearest step above whose syntax is original
 
 /-- A relation (the statement of a `calc` step, or what a `calc` block proves), printed with
 typed spans as goal targets are, and the spans of its two sides: for `R a b` (an application
@@ -1550,6 +1554,15 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           modify fun s => { s with diffs := s.diffs.push df, diffKeys := s.diffKeys.insert key i }
           pure (some i)
       tacticKindsRef.modify (·.insert (toString ti.stx.getKind) ti.stx.getKind)
+      -- `rwa … at h` closes the goal with the rewritten `h` itself (`closeUsingFVar`, no
+      -- tactic node of its own): the goal created inside the step and assigned that fvar
+      let closedBy? : Option String := if ti.stx.getKind == `Lean.Parser.Tactic.rwaAt then
+          ti.mctxAfter.eAssignment.foldl (init := none) fun acc m e =>
+            if acc.isSome || ti.mctxBefore.decls.contains m then acc
+            else match ti.mctxAfter.findDecl? m, e.consumeMData with
+              | some dcl, .fvar f => if dcl.kind.isSyntheticOpaque then some (toString f.name) else acc
+              | _, _ => acc
+        else none
       modify fun s => { s with tactics := s.tactics.push {
         id, parentId := d.parent, parentTacticId := d.parentTactic, depth := d.depth
         range := r, original := isOriginalStx ti.stx
@@ -1558,7 +1571,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         assigned := assigned.toArray.map (toString ·.name)
         dropped := dropped.toArray.map (toString ·.name)
         produced := produced.toArray.map (toString ·.name)
-        anatomy := anatomyIds, replaces := reps, diff?, directFVars, namedFVars
+        anatomy := anatomyIds, replaces := reps, diff?, directFVars, namedFVars, closedBy?
         discarded? := if discarded then some true else none } }
       -- a `calc` step justified by a `by` block: the block's goal is the step's relation
       if let some rg := r.map fun r => (r.sb, r.eb) then
@@ -1579,13 +1592,19 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                                    match pr? with | some pr => w.insert (pr.sb, pr.eb) | none => w }
       let d' := { parent := some id, parentTactic := some id, depth := d.depth + 1
                   wantTopTerm := termTakingTactics.contains ti.stx.getKind
-                  rootMCtx := some final, discarded }
+                  rootMCtx := some final, discarded
+                  origParent := if isOriginalStx ti.stx then some id else d.origParent }
       for c in children do walk ci d' c
     | .ofTermInfo te =>
       -- an identifier the source writes, resolved by the elaborator to a constant (`exact foo`,
       -- `simp [foo]`, `rw [← foo]`, `h.trans` resolved to `Eq.trans`): what the text names,
       -- whether or not it survives in the term
-      if te.stx.isIdent && isOriginalStx te.stx && !te.isBinder then
+      -- Generalized field notation names a constant too: `pp.not_dvd_one` (an `identProj` node,
+      -- resolved to `Nat.Prime.not_dvd_one`), `.trans_lt` (a `dotIdent` node). Not `.1` or
+      -- other projections by number, which name nothing.
+      let namesStx := te.stx.isIdent || te.stx.getKind == `Lean.Parser.Term.identProj ||
+        te.stx.getKind == `Lean.Parser.Term.dotIdent
+      if namesStx && isOriginalStx te.stx && !te.isBinder then
         if let some n := te.expr.consumeMData.getAppFn.consumeMData.constName? then
           unless isAuxConst n do
             let ns := toString n
@@ -1596,11 +1615,14 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                 | none => { s with constNames := s.constNames.push ns
                                    constIdx := s.constIdx.insert ns s.constNames.size }
               let s := { s with namedAt := s.namedAt.push ((stxRange? fm te.stx).map (·.sb) |>.getD 0, ns) }
-              match d.parent with
-              | some p =>
-                let cur := s.named.getD p #[]
-                if cur.contains ns then s else { s with named := s.named.insert p (cur.push ns) }
-              | none => s
+              -- the step above, and, when that step is an expansion Lean made (the `simp` that
+              -- `simp_rw` runs for each rule), also the nearest step the source writes
+              let targets := [d.parent, if d.origParent != d.parent then d.origParent else none]
+              targets.foldl (init := s) fun s p? => match p? with
+                | some p =>
+                  let cur := s.named.getD p #[]
+                  if cur.contains ns then s else { s with named := s.named.insert p (cur.push ns) }
+                | none => s
       let k := te.stx.getKind
       let r := stxRange? fm te.stx
       let rr := r.map fun r => (r.sb, r.eb)
@@ -1640,7 +1662,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       let key := (r.map (·.sb) |>.getD 0, r.map (·.eb) |>.getD 0, toString k)
       if emit && !(← get).seenTerm.contains key && r.isSome then
         let id ← fresh
-        let (et, ty, hd, hs, hc, ana, ip) ← timed "termStep" <| ci.runMetaM te.lctx do
+        let (et, ty, hd, hs, hc, ana, ip, dir, nm) ← timed "termStep" <| ci.runMetaM te.lctx do
           let san ← sanitized te.lctx
           withLCtx san {} do
             let et ← te.expectedType?.mapM ppE
@@ -1657,7 +1679,19 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
             modifyMCtx fun mctx => holes.foldl (init := mctx) fun mctx m =>
               { mctx with eAssignment := mctx.eAssignment.erase m, dAssignment := mctx.dAssignment.erase m }
             let ana ← anatomyOf te.expr [] none (rawArgs? := some te.expr.consumeMData.getAppArgs)
-            return (et, ty, hd, hs, hc, ana, ip)
+            -- as for tactic steps: the context fvars the term reads (the anatomy keeps `by`
+            -- blocks and `?_` as holes, so what they read is left out), and those of them
+            -- whose name the step's own syntax writes
+            let idents := ownIdents te.stx
+            let mut dir : Array String := #[]
+            let mut nm : Array String := #[]
+            for ld in te.lctx do
+              let f := toString ld.fvarId.name
+              unless ana.1.usedFVars.contains f && !ld.isImplementationDetail do continue
+              dir := dir.push f
+              let un := ld.userName
+              if !un.hasMacroScopes && idents.any (fun i => un.isPrefixOf i) then nm := nm.push f
+            return (et, ty, hd, hs, hc, ana, ip, dir, nm)
         registerConsts ci hc.toList
         registerConsts ci ana.2.1
         registerConsts ci ana.2.2.toList
@@ -1668,7 +1702,8 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           range := r, original := isOriginalStx te.stx
           kind := toString k, elaborator := toString te.elaborator
           expectedType := et, type := ty, headConst := hd, ctx := hs.map (·.1)
-          ctxOverrides? := if ov.isEmpty then none else some ov, anatomy := anaId, isProof := ip } }
+          ctxOverrides? := if ov.isEmpty then none else some ov, anatomy := anaId, isProof := ip
+          directFVars := dir, namedFVars := nm } }
         -- `calc` in term mode: its steps, and what the block proves and was expected to prove
         if k == `Lean.calc then
           let steps := calcStepsOf fm te.stx
@@ -1692,6 +1727,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           | some (_, alts) => alts.foldl (init := #[]) fun acc (ps, _) => acc ++ ps.map fun p => (p.sb, p.eb)
           | none => #[]
         let d' := { d with parent := some id, wantTopTerm := structuralTermKinds.contains k
+                           origParent := if isOriginalStx te.stx then some id else d.origParent
                            patterns := d.patterns ++ pats
                            matchRange := if isMatch then rr else d.matchRange }
         for c in children do walk ci d' c
@@ -2252,6 +2288,8 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     | some full => { full, file := finalEnv.setExporting false }
     | none => { full := finalEnv, file := finalEnv }
   let mut decls := #[]
+  -- the constants table, plus an entry for every axiom a declaration's tower reaches
+  let mut constsOut := st.consts
   let cmdCtxs : Array (Option Range × CommandContextInfo) := trees.filterMap fun
     | .context (.commandCtx cci) (.node i _) => some (stxRange? fm i.stx, cci)
     | _ => none
@@ -2276,6 +2314,13 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     let tower ← if cfg.tower then timed "tower" do
         pure (some (← towersOf tenv c.name))
       else pure none
+    if let some t := tower then
+      let axs := ((t.getObjValD "all").getObjValD "axioms").getArr?.toOption.getD #[]
+      for a in axs do
+        let some an := a.getStr?.toOption | continue
+        unless constsOut.contains an do
+          if let some info ← ci.runMetaM {} (try some <$> constInfoOf an.toName catch _ => pure none) then
+            constsOut := constsOut.insert an info
     let sortNames (ns : Array Name) := ns.map toString |>.qsort (· < ·)
     decls := decls.push {
       name := toString c.name, kind := declKind finalEnv c, range := some r, type := ty
@@ -2323,7 +2368,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
        ("diffs", toJson st.diffs.size), ("anatomies", toJson st.anatomies.size),
        ("termsMismatched", toJson mismatched)]),
     ("declarations", toJson decls), ("messages", toJson msgs), ("comments", toJson comments),
-    ("goals", tableJson st.goals), ("hyps", tableJson st.hyps), ("constants", tableJson st.consts),
+    ("goals", tableJson st.goals), ("hyps", tableJson st.hyps), ("constants", tableJson constsOut),
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies),
     ("tacticSteps", toJson tactics), ("termSteps", toJson terms),
