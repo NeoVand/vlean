@@ -53,7 +53,7 @@ Three ways to run them, in rising worth:
    sets of answers are compared with the proof. It is a stand-in and is
    reported as one. *Not yet run.*
 3. People. A written protocol of one page that the user or anyone can run
-   with a friend in ten minutes. *Not yet written.*
+   with a friend in ten minutes: `reading-test.md`. *Written; not yet run.*
 
 ### 3. Beautiful
 
