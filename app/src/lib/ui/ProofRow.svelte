@@ -110,6 +110,20 @@
 	const isBlock = $derived(row.children.length > 0);
 	const choice = $derived(row.flags.find((f) => f !== 'claim'));
 	const leanStart = $derived(row.range?.[0] ?? 1);
+	/**
+	 * The row's sentence in runs: one of our words with the thing it introduces
+	 * is one run that never breaks between them (polish.md, how a formula breaks, 6).
+	 */
+	const phraseRuns = $derived.by(() => {
+		const out: Seg[][] = [];
+		for (const seg of row.phrase) {
+			const prev = out[out.length - 1];
+			if (prev?.length === 1 && prev[0].k === 'word' && prev[0].s !== ',' && seg.k !== 'word')
+				prev.push(seg);
+			else out.push([seg]);
+		}
+		return out;
+	});
 	const leanLines = $derived(row.lean.split('\n'));
 	/** A line's own indentation, in characters: where its continuation hangs on a phone. */
 	const indentWidth = (line: string) => line.length - line.trimStart().length;
@@ -204,6 +218,38 @@
 		return slide(node, { duration: animate && !prefersReducedMotion.current ? 180 : 0 });
 	}
 </script>
+
+{#snippet seg(seg: Seg)}
+		{#if seg.k === 'word'}
+			<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
+		{:else if seg.k === 'expr'}
+			<span class={['expr', row.restates && 'restated']}>
+				<FactHandle thread={madeHere(seg.f.text)}>
+					<Formula f={seg.f} clip={row.restates} />
+				</FactHandle>
+			</span>
+		{:else if seg.k === 'name'}
+			<span class="lead">
+				{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>
+				{:else}<Name name={seg.s} />{/if}{#if seg.suffix}<NameCard full={seg.suffix.full}>
+						<span class="suffix">{seg.suffix.text}</span>
+					</NameCard>{/if}
+			</span>
+		{:else if row.kind === 'Lean.Parser.Tactic.tacticSorry' && exercise?.current.exercise}
+			<LeftAsExercise solution={exercise.current.solution} />
+		{:else if seg.handles?.length}
+			<code class="code">
+				{#each byNames(seg.s, seg.handles) as p, j (j)}{#if p.name}<FactHandle
+							thread={factOf(p.name)}
+						>
+							{p.s}
+						</FactHandle>{:else}{p.s}{/if}{/each}
+			</code>
+		{:else}
+			<code class="code">{seg.s}</code>
+		{/if}
+{/snippet}
+
 
 {#snippet factLine(l: FactLine)}
 	<div class="fact">
@@ -304,35 +350,9 @@
 				<span class="case" data-box="chip">{row.arm ?? row.caseTag}</span>
 			{/if}
 			{#if row.role === 'side'}<span class="word">{WORDS.sideProof}</span>{/if}
-			{#each row.phrase as seg, i (i)}
-				{#if seg.k === 'word'}
-					<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
-				{:else if seg.k === 'expr'}
-					<span class={['expr', row.restates && 'restated']}>
-						<FactHandle thread={madeHere(seg.f.text)}>
-							<Formula f={seg.f} clip={row.restates} />
-						</FactHandle>
-					</span>
-				{:else if seg.k === 'name'}
-					<span class="lead">
-						{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>
-						{:else}<Name name={seg.s} />{/if}{#if seg.suffix}<NameCard full={seg.suffix.full}>
-								<span class="suffix">{seg.suffix.text}</span>
-							</NameCard>{/if}
-					</span>
-				{:else if row.kind === 'Lean.Parser.Tactic.tacticSorry' && exercise?.current.exercise}
-					<LeftAsExercise solution={exercise.current.solution} />
-				{:else if seg.handles?.length}
-					<code class="code">
-						{#each byNames(seg.s, seg.handles) as p, j (j)}{#if p.name}<FactHandle
-									thread={factOf(p.name)}
-								>
-									{p.s}
-								</FactHandle>{:else}{p.s}{/if}{/each}
-					</code>
-				{:else}
-					<code class="code">{seg.s}</code>
-				{/if}
+			{#each phraseRuns as run, i (i)}{#if run.length > 1}<span class="glue" data-connect
+						>{@render seg(run[0])} {@render seg(run[1])}</span
+					>{:else}{@render seg(run[0])}{/if}
 			{/each}
 			{#if row.hints.length}
 				<span class="chips">
