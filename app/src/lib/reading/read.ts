@@ -207,6 +207,20 @@ function offsetIn(b: Block, line: number, col: number): number {
 }
 
 /** The arguments written after a name at `at` in `t`: atoms (names, `_`, numbers, bracketed groups), then a `<|` rest. */
+/**
+ * Whether the name that starts at `at` is itself an argument of a name before it
+ * (`f g h`: `g` is), so that what follows it is not given to it.
+ */
+function isArgument(t: string, at: number): boolean {
+	const before = t.slice(0, at).trimEnd();
+	return (
+		/[\p{L}\p{N}_'!?)⟩\]]$/u.test(before) &&
+		!/(?:^|\s)(?:by|exact|from|then|else|apply|refine|calc|show|at|using|with|do|fun|·)$/u.test(
+			before
+		)
+	);
+}
+
 function argsAfter(t: string, at: number): string[] {
 	let i = at;
 	const proj = /^\.(?:mpr|mp|1|2)\b/u.exec(t.slice(i));
@@ -486,20 +500,24 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		propBinders?: Set<string>
 	): WhyFact[] {
 		const decl = currentDecl;
-		const pieces = painter.paint(t, line, decl, extra).flat();
+		const painted = painter.paint(t, line, decl, extra);
 		const occ: { name: string; full: string; at: number; local?: string }[] = [];
 		let at = 0;
-		pieces.forEach((p, i) => {
-			if ((p.paint === 'library' || p.paint === 'own') && p.full) {
-				const prev = pieces[i - 1];
-				occ.push({
-					name: p.text.replace(/^\./u, ''),
-					full: p.full,
-					at: at + p.text.length,
-					local: prev?.paint === 'local' && p.text.startsWith('.') ? prev.text : undefined
-				});
-			}
-			at += p.text.length;
+		painted.forEach((row, r) => {
+			// the line break between two painted lines is in `t`, not in the pieces
+			if (r > 0) at += 1;
+			row.forEach((p, i) => {
+				const prev = i > 0 ? row[i - 1] : undefined;
+				if ((p.paint === 'library' || p.paint === 'own') && p.full) {
+					occ.push({
+						name: p.text.replace(/^\./u, ''),
+						full: p.full,
+						at: at + p.text.length,
+						local: prev?.paint === 'local' && p.text.startsWith('.') ? prev.text : undefined
+					});
+				}
+				at += p.text.length;
+			});
 		});
 		const isLocal = (a: string) => painter.isLocal(a) || !!extra?.has(a);
 		// what a fact is given: the proof's own facts (propositions), not its objects
@@ -528,7 +546,12 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			if (seen.has(o.full)) return;
 			seen.add(o.full);
 			const c = data.constants[o.full];
-			const given = [...(o.local ? [o.local] : []), ...argsAfter(t, o.at).filter((a) => isFact(a))];
+			const given = [
+				...(o.local && isFact(o.local) ? [o.local] : []),
+				...(isArgument(t, t.lastIndexOf(o.name, o.at))
+					? []
+					: argsAfter(t, o.at).filter((a) => isFact(a)))
+			];
 			const h = here.get(i);
 			out.push({
 				name: o.name,

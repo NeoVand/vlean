@@ -53,6 +53,12 @@ describe('the reading', () => {
 			(b) => b.block.from <= 103 && b.block.to >= 103 && b.statement
 		)!.statement!.proof!;
 		expect(l3.why.map((f) => f.full)).toEqual(['Nat.le_add_right_of_le', 'Nat.le_trans']);
+		expect(flat(l3.why[1].more)).toBe(' Given hab and hbc.');
+		// a fact that is itself an argument is given nothing: what follows it goes to the fact before
+		const two = blocks('learn/a-first-theorem', 'learn-a-first-theorem').find(
+			(b) => b.block.decl === 'Learn.pos_of_two_le'
+		)!.statement!.proof!;
+		expect(two.why.map((f) => flat(f.more))).toEqual([' Given h.', '']);
 	});
 
 	it('reads a proof that is one term with no steps recorded', () => {
