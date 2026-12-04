@@ -154,7 +154,8 @@ for (const typeset of [true, false]) {
 		);
 		await page.goto('/read/AIGenerated/induction_sumkexp3eqsumksq#L35.10');
 		await page.locator('[role=treeitem][aria-selected=true] .chain-toggle').click();
-		// the line is `display: contents` and cannot be scrolled to itself: its first cell is
+		// the line is `display: contents`, with no box to scroll to: its first cell has one (the
+		// click passed only while the line happened to be in view)
 		await page.locator('[data-chain-line="3"] > *').first().scrollIntoViewIfNeeded();
 		await page.locator('[data-chain-line="3"]').click();
 		await expect(page.locator('[data-chain-line="3"]')).toHaveAttribute('aria-current', 'step');

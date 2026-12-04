@@ -170,7 +170,14 @@
 			if (broken && emWidth(seg.f.text) * parseFloat(cs.fontSize) <= room)
 				tail.setAttribute('data-own', '');
 		};
-		const ro = new ResizeObserver(() => requestAnimationFrame(check));
+		// on a change of width only: the test itself changes the phrase's height
+		let width = -1;
+		const ro = new ResizeObserver(([e]) => {
+			const w = Math.round(e.contentRect.width);
+			if (w === width) return;
+			width = w;
+			requestAnimationFrame(check);
+		});
 		ro.observe(glue);
 		return () => ro.disconnect();
 	};
