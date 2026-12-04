@@ -107,3 +107,83 @@ how the proof goes.
 | 6, 9, 10 | Polish round 3 |
 | 8, 13 | A card for every sign of ours and for notation, from the data's documentation: `what-a-step-does.md`, part 3 |
 | 11, 12 | `what-a-step-does.md`, parts 1 and 2. Part of 11 is a fault in the data (a statement printed twice, differently), in extractor round 8 |
+
+## Counted actions: the mathematician's three tasks (2026-12-04)
+
+`done.md` asks that the mathematician reach a step's exact state, where a
+fact is used, and the Lean text in two actions or fewer from a cold page.
+Counted on round 2's build by a helper that drove the pages as a reader
+would (looking at pictures, not at the code), on four proofs: Euclid's
+theorem (A), Bertrand's main inequality (B), the machine-written proof (C),
+the prime lemma of four squares (D). An action is a click, a key, or a
+hover that is needed. Cells are first try / best found; after the bar, by
+keyboard alone.
+
+| | A step's state | Uses of a fact | One step's Lean | The whole proof's Lean |
+|---|---|---|---|---|
+| A | 1 / 1 · 3 | 1 / 1 · 3 | 1 / 1 · 4 | view 1, copy 3 · 1 |
+| B | 1 / 1 · 3 | 1 / 1 · 3 | 1 / 1 · 4 | view 1, copy 3 or more · 1 |
+| C | 2 / 1 · 4 | 2 / 2, **wrong** · 3, wrong | 1 / 1 · 5 | view 1 · 1 |
+| D | 4 / 3 · 3 | 1 / 1 · 3 | 2 / 2 · 4 | view 1 · 1 |
+
+With a mouse the target is met nearly everywhere. It is not met for copying
+a whole proof, for a step inside a folded case (D), and by keyboard it is
+met only for opening the Lean.
+
+### What it found, most serious first
+
+14. **A wrong answer.** For the induction hypothesis `ih` of the machine
+    proof the page says "made at line 45 · silent use at 69". Lean's record
+    says it comes in with the `succ` case at line 34 and is named by the
+    rewrite at line 35. Reproduced. Every hypothesis that a case of an
+    induction or a case split brings in is affected: its making is put at
+    the first later step that replaces it, and every use before that is
+    dropped. A fault in how the reader finds where a fact is made, not in
+    the data. Being fixed first, with a test over every file that no use
+    Lean records is ever dropped.
+15. No way to copy a whole proof: open the Lean, drag across 10 to 84
+    lines, copy.
+16. Find takes names letter for letter: `h7` does not find `h₇`.
+17. Nothing on a row says which part does what. Pressing a claim's formula
+    chooses the fact, pressing the word "Claim" chooses the step; pressing
+    a case's card chooses the case and does not open it.
+18. The state is not always all there in one action: the board says
+    "granted 16" and shows 12 until "show 4 more" is pressed.
+19. The Lean word at the right of a row (`have`, `rcases`) is a button that
+    opens the step's Lean, and looks like a label.
+20. The state is not always Lean's to the letter: "in order" lists things
+    before facts, which is not Lean's order; a variable made by `let` is
+    shown without its value (`f` in Bertrand, where the data has the value;
+    `p` in Euclid's term proof, where the data lacks it).
+21. The bar that says where a fact is used pushes the page down 36 px when
+    it appears, and a tooltip opens under the pointer.
+22. In the Lean drawer: the shading of the chosen step runs into the start
+    of the next line; the theorem's own lines are not marked; the drawer
+    opens above the proof (lines 10 to 50 shown for a proof at 24 to 79);
+    long lines are cut and scroll sideways.
+23. By keyboard there is no key for a step's Lean, for copying, or for
+    "show more"; the step's Lean button is five Tab presses from a chosen
+    row.
+
+### Decisions
+
+- 17: in a row, the row is what is pressed. A formula belongs to its row
+  and chooses the step. A fact's name (its label, a name chip) is its own
+  target and shows it on pointing. A case's card opens and closes the case
+  like any row with steps inside.
+- 18 and 20: "in order" is Lean's context exactly: its order, every
+  hypothesis, a `let` with its value, nothing folded. It is the
+  mathematician's view. "By object" stays the reader's own grouping and may
+  fold.
+- 15 and 23: a button and a key to copy the chosen step's Lean, and the
+  same for the whole proof; a key that opens the chosen step's Lean in
+  place. All listed in the "?" panel.
+- 16: Find folds what a keyboard cannot type: `h7` finds `h₇`, `hk0` finds
+  `hk₀`, `a'` and `a′` are one.
+- 19: a Lean word at the right of a row has the dotted underline every
+  pressable word has.
+- 21: the bar takes its room without moving what is under the pointer.
+- 22: the drawer opens with the proof's first line at its top, the proof's
+  lines marked, the chosen step's shading ending where the step ends.
+
+14 goes into the round now running. The rest is the round after it.

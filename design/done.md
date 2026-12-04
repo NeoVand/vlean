@@ -46,7 +46,12 @@ Three ways to run them, in rising worth:
 
 1. Counted actions. For the mathematician's three tasks, the number of
    presses or clicks from a cold page, on each benchmark. Target: two or
-   fewer. *Not yet counted.*
+   fewer. *Counted once, on round 2's build (`reading-test-results.md`,
+   the second part): met with a mouse nearly everywhere, not for copying a
+   whole proof, and by keyboard only for opening the Lean. It found one
+   wrong answer (where an induction hypothesis is made and used), which is
+   being fixed first, and nine smaller things with decisions. To be counted
+   again after they are built.*
 2. A stand-in we can run today: a reader that has never seen the proof (a
    fresh model, given only pictures of the page, no Lean) answers the
    newcomer's three questions and says, for each answer, whether the page
