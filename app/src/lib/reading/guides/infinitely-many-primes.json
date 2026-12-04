@@ -1,0 +1,30 @@
+{
+	"about": "A guide's notes on Euclid's theorem as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 35,
+			"title": "What the statement says",
+			"text": "The statement does not use the word “infinite”. It says that at or above every number n there is a prime. That is the same thing: if there were only finitely many primes there would be a largest one, and no prime above it."
+		},
+		{
+			"line": 35,
+			"title": "The idea of the proof",
+			"text": "Take the number n! + 1 and let p be its smallest prime factor. If p were at most n, then p would divide n!, because n! is the product of all the numbers from 1 to n. But p also divides n! + 1. A number that divides both divides their difference, which is 1, and no prime divides 1. So p is not at most n."
+		},
+		{
+			"line": 37,
+			"title": "Why this fact is needed",
+			"text": "Lean's `minFac` is defined for every number, and for 1 it gives 1, which is not a prime. So before the proof may say that p is prime, it has to show that n! + 1 is not 1. The next line uses exactly that."
+		},
+		{
+			"line": 39,
+			"title": "A proof by contradiction, without the word",
+			"text": "These five lines are the heart of the proof. `le_of_not_ge` turns “p ≤ n is impossible” into “n ≤ p”. Then `fun h =>` begins the impossible case: it supposes p ≤ n and calls that h. The three lines under it lead from h to something false."
+		},
+		{
+			"line": 44,
+			"title": "The answer, packed",
+			"text": "The statement asks for three things: a number, a proof that n is at most that number, and a proof that the number is prime. The brackets `⟨p, np, pp⟩` hand over the three, in that order."
+		}
+	]
+}
