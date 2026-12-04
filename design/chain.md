@@ -64,12 +64,42 @@ One rule: no chain, but the marks for what moved still apply.
 
 ## calc
 
-The same drawing. The lines are the steps' right-hand sides under the first
-left-hand side; each step's relation sign stands in the aligned column; each
-step's justification is the reason between the lines (chips for a term, a
-block that unfolds for `by`). At the foot, the relation the block proves as a
-whole, which is the goal Lean had for the block. It is read from the data,
-not composed by us.
+Revised 2026-12-04, when the data for it arrived (`calc.steps` with one
+relation and one justification per step, and what the block proves).
+
+First version of this section: the same drawing as a rewrite, inside one row,
+with each justification as the reason between two lines. Wrong for `calc`,
+for three reasons found by reading the data against Gauss's sum and the
+tactic `calc` blocks in Bertrand and Vitali:
+
+- A rule inside `rw [a, b, c]` is part of one step. A `calc` step is a step:
+  the author wrote it on its own line, Lean had a goal for it (`b = c`), and
+  its justification can be several tactics long.
+- Each step uses its own facts. Drawn inside one row, all their thread marks
+  fall on that row and say only "somewhere in here".
+- A justification that is itself a rewrite has its own chain. A chain cannot
+  sit inside the reason slot of another chain.
+
+So: **a `calc` is a block of rows drawn in the chain's alignment.**
+
+- The block's head says what the block proves, as Lean records it (term mode:
+  the block's type; tactic mode: the goal it closes), with the number of
+  relations. When what it proves and what was expected print differently,
+  "accepted by Lean as" and the second form.
+- Open, its first line is the starting expression alone. Then one row per
+  step: the relation sign in the aligned column, the right-hand side, and the
+  justification drawn as that kind of row is drawn anywhere else (a lemma
+  with its chips; "Rewrite with", which opens its own chain; a block of
+  several steps that unfolds).
+- Selecting a relation row puts the board at that step: to show, the two
+  sides of that one relation.
+- Too wide to align: the block stacks, as a chain does.
+- No marks for what changed between two lines. Lean records none for `calc`,
+  and comparing the sides ourselves is a later question.
+
+What the two have in common is the drawing: a column of expressions with the
+relation sign aligned. A rewrite's chain shows states the author left out; a
+`calc` shows the ones the author wrote.
 
 ## The same drawing, a third source: a lemma applied to a lemma
 
@@ -136,10 +166,18 @@ Rules:
 - Honest about order: Lean's text has these inline, outermost first. The
   chain's head says "written inline; read here from the inside out".
 
-Data this needs, none of it in the files yet: what each inner proof term
-proves (at every depth); whether a term step is a proof; the destructuring
-`let` as a step with the term taken apart and what it introduces. The
-application under Cantor's `let` is missing from the data altogether.
+Data this needs: what each inner proof term proves (at every depth); whether
+a term step is a proof; the destructuring `let` as a step with the term taken
+apart and what it introduces. All of it is in the files since the extractor's
+fourth round, and Cantor's missing application with it (the `match`
+elaborator's scaffolding had hidden it). One thing is still to come: what an
+inner term proves is a plain string, so those lines cannot yet be typeset or
+pointed at. Requested with the structure a goal has.
+
+A match with several alternatives is a split: one case per alternative, its
+pattern as the case's label, what it introduces listed. Lean records no goal
+per alternative; the case shows what its right-hand side was expected to
+prove.
 
 ## After the first build (2026-12-04)
 
