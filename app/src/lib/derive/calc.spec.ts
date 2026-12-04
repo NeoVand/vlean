@@ -210,6 +210,17 @@ describe('term-mode proofs read as proofs', () => {
 		expect(h1.from?.map((x) => x.text)).toEqual(['0 < p']);
 		expect(h1.using).toEqual(['h']);
 	});
+
+	it('a proof handed to simpa reads as a fact: √2', () => {
+		const m = named('gallery/sqrt-two-irrational', 'irrational_sqrt_two');
+		if (!m) return;
+		const [r] = allRows(m);
+		// the lemma is a chip, its field suffix kept; "from" is what the term proves
+		expect(r.facts.map((c) => [c.full, c.suffix?.text, c.suffix?.full])).toEqual([
+			['Nat.prime_two', '.irrational_sqrt', 'Nat.Prime.irrational_sqrt']
+		]);
+		expect(r.from?.map((x) => x.text)).toEqual(['Irrational √↑2']);
+	});
 });
 
 describe('Lean’s own words on a step', () => {

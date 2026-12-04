@@ -84,6 +84,13 @@ for (const [file, decl] of PROOFS) {
 	});
 }
 
+test('a proof of one row has no fold controls, only its count', async ({ page }) => {
+	await page.goto('/read/sqrt-two-irrational/irrational_sqrt_two');
+	const controls = page.getByRole('toolbar', { name: 'Folding' });
+	await expect(controls).toHaveText('1 row shown');
+	await expect(controls.getByRole('button')).toHaveCount(0);
+});
+
 test('the board becomes a sheet on a phone', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/read/Euclid/Nat.vlean_exists_infinite_primes');

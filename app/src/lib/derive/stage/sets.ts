@@ -232,10 +232,10 @@ function drawable(n: PNode): boolean {
 	const kids = nodeKids(n);
 	if (n.term.k === 'fvar' || n.term.k === 'const') return true;
 	// a family's member: a context function applied (its type, `Set X`, is checked by the caller)
-	if ((globalThis as any).__OLD) { if (n.term.head === 'setOf' || n.term.head === 'Set.ofPred') return false; }
-	else if (n.term.k === 'sub' && !n.term.head && kids.length >= 2 && kids[0].term.k === 'fvar')
+	if (n.term.k === 'sub' && !n.term.head && kids.length >= 2 && kids[0].term.k === 'fvar')
 		return true;
 	switch (n.term.head) {
+		// a set written by a condition, `{x | p x}`
 		case 'setOf':
 		case 'Set.ofPred':
 			return true;
@@ -299,7 +299,7 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	const familyShapes = new Set<string>();
 	for (const o of input.objects) {
 		const ab = arrowType(o.type);
-		if (ab && ab[1].startsWith('Set ') && !(globalThis as any).__OLD) familyShapes.add(bare(ab[1].slice(4)));
+		if (ab && ab[1].startsWith('Set ')) familyShapes.add(bare(ab[1].slice(4)));
 	}
 	/** Element types: context types, and the element types of any set the facts mention. */
 	const elementTypes = new Set(typeNames);
@@ -793,8 +793,7 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	// nothing but hollow dots says nothing about sets; a family's shape does, even empty
 	if (
 		!kept.some(
-			(s) =>
-				s.parts.length || s.second || s.dots.some((d) => !d.hollow) || familyShapes.has(s.key)
+			(s) => s.parts.length || s.second || s.dots.some((d) => !d.hollow) || familyShapes.has(s.key)
 		)
 	)
 		return { drawn: new Set(), picture: null };

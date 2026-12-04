@@ -26,7 +26,8 @@ export function unroot(
 		if (!m) continue;
 		// the longest prefix of the name that is a constant (`_root_.Prime.two_le` is `Prime.two_le`)
 		let name = m[0];
-		while (name && !known(name)) name = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : '';
+		while (name && !known(name))
+			name = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : '';
 		if (!name) continue;
 		cuts.push(i);
 		rooted.add(name);
@@ -35,8 +36,9 @@ export function unroot(
 	const n = ROOT.length;
 	const at = (o: number) => {
 		let d = 0;
-		for (const c of cuts) if (o >= c + n) d += n;
-		else if (o > c) d += o - c;
+		for (const c of cuts)
+			if (o >= c + n) d += n;
+			else if (o > c) d += o - c;
 		return o - d;
 	};
 	const text = cps.filter((_, i) => !cuts.some((c) => i >= c && i < c + n)).join('');

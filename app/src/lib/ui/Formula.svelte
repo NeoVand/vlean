@@ -140,9 +140,7 @@
 	}
 
 	const parts = $derived(
-		tree
-			? []
-			: runs(drawn.f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
+		tree ? [] : runs(drawn.f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
 	);
 
 	/** The piece pointed at or reached by keys, and the mark under the pointer. */
@@ -312,14 +310,21 @@
 			</span>
 			<span class="type"><Self f={{ text: info.type }} /></span>
 			{#if drawn.rooted.has(head)}
-				<span class="rooted"
-					>{WORDS.writtenRoot}<code><span class="root">_root_.</span>{head}</code>{WORDS.rootHere}<code
-						>{head}</code
-					>{WORDS.rootNearer}</span
-				>
+				<span class="rooted">
+					{WORDS.writtenRoot}<code>
+						<span class="root">_root_.</span>{head}
+					</code>{WORDS.rootHere}<code>{head}</code>{WORDS.rootNearer}
+				</span>
 			{/if}
 			{#if info.doc}<span class="doc"><AuthorWords text={info.doc} compact /></span>{/if}
-			{#if info.module}<span class="module"><Name name={info.module} /></span>{/if}
+			{@const here = names?.here?.(head)}
+			<!-- this card is a tooltip the pointer does not enter: where, as words; the chip's card carries the link -->
+			{#if here}<span class="module">
+					{here.kind === 'theorem' || here.kind === 'lemma'
+						? WORDS.provedHere(here.line)
+						: WORDS.definedHere(here.line)}
+				</span>
+			{:else if info.module}<span class="module"><Name name={info.module} /></span>{/if}
 		{:else if head}
 			<span class="head"><code class="full"><Name name={head} /></code></span>
 		{/if}

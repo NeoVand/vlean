@@ -202,6 +202,7 @@ test('sets: Cantor, before and after the obtain row', async ({ page }) => {
 
 	// after: one region with both names, a hollow, pointing lights ha
 	await page.goto('/read/cantor/Function.cantor_surjective#L375.2');
+	await page.reload();
 	const region = band.locator('[data-region="f a = {a | ¬a ∈ f a}"]');
 	await expect(region).toBeVisible();
 	await expect(band.locator('[data-region]')).toHaveCount(1);

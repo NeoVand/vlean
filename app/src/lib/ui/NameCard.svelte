@@ -83,11 +83,11 @@
 				{#if info.doc}<span class="doc"><AuthorWords text={info.doc} compact /></span>{/if}
 				{#if here}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the page passes hrefs built with resolve() -->
-					<a class="here" href={here.href}
-						>{here.kind === 'theorem' || here.kind === 'lemma'
+					<a class="here" href={here.href}>
+						{here.kind === 'theorem' || here.kind === 'lemma'
 							? WORDS.provedHere(here.line)
-							: WORDS.definedHere(here.line)}</a
-					>
+							: WORDS.definedHere(here.line)}
+					</a>
 				{:else if info.module}<span class="module"><Name name={info.module} /></span>{/if}
 			</span>
 		{/if}

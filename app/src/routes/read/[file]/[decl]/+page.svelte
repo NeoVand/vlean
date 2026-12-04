@@ -637,7 +637,9 @@
 		{:else}
 			<div class="controls" role="toolbar" aria-label="Folding">
 				{#if reader.canFold}
-					<button onclick={() => reader.foldAll()} disabled={reader.open.size === 0}>Fold all</button>
+					<button onclick={() => reader.foldAll()} disabled={reader.open.size === 0}>
+						Fold all
+					</button>
 					<button onclick={() => reader.unfoldLevel()} disabled={!reader.canUnfold}>
 						Unfold one more level
 					</button>

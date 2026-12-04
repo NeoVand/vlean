@@ -21,7 +21,7 @@ import { TERM_STRUCTURAL, kindKey } from './kinds';
 import { WORDS, phrase } from './phrasebook';
 import type { Anatomy, Range, TacticStep, TermStep } from './schema';
 import { inlineProof, seqTree, tacticRows, witnessTexts, type BuildContext } from './tactic';
-import type { FactChip, FactLine, Formula, Row, Seg } from './types';
+import type { FactChip, FactLine, Row, Seg } from './types';
 
 function isTerm(s: TacticStep | TermStep): s is TermStep {
 	return 'expectedType' in s;
