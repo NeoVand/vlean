@@ -5,17 +5,22 @@
 	added is outlined, the rest is pale. Read from the goals the extractor saved.
 -->
 <script lang="ts">
-	import { fly, fade } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Board, BoardFact, BoardGoal } from '#lib/derive/index.js';
-	import { WORDS, addressOf, named, sourceText } from '#lib/derive/index.js';
-	import FactHandle from './FactHandle.svelte';
+	import { WORDS, addressOf, sourceText } from '#lib/derive/index.js';
+	import { castOf } from '#lib/derive/stage/index.js';
+	import { stagesAfter } from '#lib/derive/stage/replay.js';
+	import Cast from './Cast.svelte';
 	import Formula from './Formula.svelte';
+	import GrantedLine from './GrantedLine.svelte';
+	import Stage from './Stage.svelte';
+	import { lens } from './lens.svelte.js';
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
 	import NameCard from './NameCard.svelte';
 	import Shape from './Shape.svelte';
-	import { getPieces, getReader } from './context';
+	import { getReader } from './context';
 
 	interface Props {
 		board: Board;
@@ -45,13 +50,21 @@
 
 	const goal = $derived<BoardGoal | undefined>(board.goals[tab] ?? board.goals[0]);
 	const lit = $derived(board.row !== null);
-	const pieces = getPieces();
-	/** The line of the variable a formula piece points at. */
-	function pointed(l: BoardFact): boolean {
-		const v = reader.pointed;
-		if (!v) return false;
-		return v.ref ? v.ref === l.fvarId : v.name === l.name;
+
+	/** Facts and objects lit from the stage, a count or a fact between objects (fvar ids). */
+	let glow = $state<ReadonlySet<string> | null>(null);
+	function onglow(ids: string[] | null) {
+		glow = ids ? new Set(ids) : null;
 	}
+	/** Granted by object (the cast) when the data has typed pieces, unless switched to Lean's order. */
+	const typed = $derived(
+		!!goal && [...goal.objects, ...goal.facts].some((l) => (l.type.terms?.length ?? 0) > 0)
+	);
+	const byObject = $derived(typed && !lens.inOrder);
+	const cast = $derived(goal && byObject ? castOf(goal) : null);
+	const stage = $derived(
+		goal && lens.stage && typed ? (stagesAfter(reader.model, board.row).get(goal.key) ?? null) : null
+	);
 	/** A long target with a logical shape is shown as its shape (one switch away from Lean's text). */
 	const targetShape = $derived.by(() => {
 		if (!goal || board.closed) return null;
@@ -104,12 +117,6 @@
 	}
 	const total = $derived(goal ? goal.objects.length + goal.facts.length : 0);
 
-	function arrive(node: Element, added: boolean) {
-		return fly(node, {
-			x: 12,
-			duration: added && !prefersReducedMotion.current ? 220 : 0
-		});
-	}
 	function change(node: Element) {
 		return fade(node, { duration: prefersReducedMotion.current ? 0 : 180 });
 	}
@@ -155,6 +162,8 @@
 		</div>
 	{/if}
 
+	{#if stage}<Stage {stage} {glow} {onglow} />{/if}
+
 	{#if goal}
 		<section class="granted" aria-label={WORDS.granted}>
 			<h3>
@@ -166,36 +175,32 @@
 							objectsUsed
 						)}{/if}
 				</span>
+				{#if typed}
+					<span class="switch" role="group" aria-label="Arrange">
+						<button
+							aria-pressed={byObject}
+							class={[byObject && 'on']}
+							onclick={() => lens.inOrder && lens.toggle('inOrder')}>{WORDS.byObject}</button
+						><button
+							aria-pressed={!byObject}
+							class={[!byObject && 'on']}
+							onclick={() => !lens.inOrder && lens.toggle('inOrder')}>{WORDS.inOrder}</button
+						>
+					</span>
+				{/if}
 			</h3>
-			{#if granted.shown.length}
+			{#if cast}
+				<Cast {cast} order={[...goal.objects, ...goal.facts]} {lit} {glow} {onglow} {key} />
+			{:else if granted.shown.length}
 				<ul>
 					{#each granted.shown as l (`${key}:${l.fvarId}`)}
-						<li
-							class={[
-								'fact',
-								lit && !l.used && !l.added && 'pale',
-								l.added && 'added',
-								l.used && 'used',
-								pointed(l) && 'pointed'
-							]}
-							in:arrive={l.added}
-						>
-							<FactHandle thread={reader.threads.byFVar.get(l.fvarId) ?? null}>
-								<Formula
-									f={named(
-										l.name,
-										{ ...l.type, terms: l.type.terms ?? pieces?.terms(l.type.text) },
-										l.fvarId
-									)}
-								/>
-							</FactHandle>
-						</li>
+						<GrantedLine {l} {lit} glow={!!glow?.has(l.fvarId)} />
 					{/each}
 				</ul>
 			{:else}
 				<p class="none">nothing yet</p>
 			{/if}
-			{#if granted.hidden || all}
+			{#if !cast && (granted.hidden || all)}
 				<button class="more" onclick={() => (all = !all)}>
 					{all ? 'show fewer' : WORDS.more(granted.hidden)}
 				</button>
@@ -275,6 +280,7 @@
 	}
 	h3 {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0.5rem;
 		margin: 0 0 0.4rem;
@@ -370,30 +376,33 @@
 		margin: 0;
 		padding: 0;
 	}
-	.fact {
-		font-size: 0.95rem;
-		line-height: 1.35rem;
-		padding: 0.1rem 0.4rem;
-		margin: 0 -0.4rem 0.1rem;
+	.switch {
+		margin-left: auto;
+		display: inline-flex;
+		border: 1px solid var(--hairline-strong);
 		border-radius: 4px;
-		border: 1px solid transparent;
-		transition: color 180ms ease;
+		overflow: hidden;
+		letter-spacing: 0;
+		text-transform: none;
+		font-weight: 400;
 	}
-	.fact.pale {
-		color: #9aa3a0;
-	}
-	.fact.used {
-		color: var(--ink);
-		box-shadow: inset 2px 0 0 var(--teal);
-	}
-	.fact.pointed {
-		color: var(--ink);
-		background: var(--gold-bg);
-		border-color: var(--gold);
-	}
-	.fact.added {
-		border-color: var(--ink-2);
+	.switch button {
+		white-space: nowrap;
+		border: 0;
 		background: var(--surface);
+		padding: 0 0.45rem;
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		line-height: 1.25rem;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.switch button + button {
+		border-left: 1px solid var(--hairline-strong);
+	}
+	.switch button.on {
+		background: var(--ink);
+		color: var(--surface);
 	}
 	.none,
 	.inst {

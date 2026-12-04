@@ -11,15 +11,21 @@ interface Saved {
 	typeset: boolean;
 	/** Statements as Lean states them, rather than as their shape. */
 	asLean: boolean;
+	/** The stage: a picture of what the proof talks about, at the top of the board. */
+	stage: boolean;
+	/** The board's granted side in Lean's order rather than by object (a switch on the board). */
+	inOrder: boolean;
 }
 
-const NAMES: (keyof Saved)[] = ['threads', 'lean', 'typeset', 'asLean'];
+const NAMES: (keyof Saved)[] = ['threads', 'lean', 'typeset', 'asLean', 'stage', 'inOrder'];
 
 class Lens {
 	threads = $state(false);
 	lean = $state(false);
 	typeset = $state(false);
 	asLean = $state(false);
+	stage = $state(false);
+	inOrder = $state(false);
 	/** Whether the saved state has been read (after the first render, so hydration matches). */
 	loaded = false;
 

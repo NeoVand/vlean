@@ -340,6 +340,12 @@
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
 	}
+	/* An inaccessible name's mark: the text font's dagger, small, in secondary ink, never an operator. */
+	.typeset :global(mtext.inacc) {
+		font-family: 'STIX Two Text', var(--serif);
+		font-style: normal;
+		color: var(--ink-2);
+	}
 	.typeset :global(.tint) {
 		background: var(--violet-bg);
 	}

@@ -1,0 +1,102 @@
+<!--
+	One granted line on the board: `name : type`, a handle on its thread. What
+	the step used is at full contrast, what it added is outlined, the rest is
+	pale; a line is lit while something that names it is pointed at.
+-->
+<script lang="ts">
+	import { fly } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import type { BoardFact } from '#lib/derive/index.js';
+	import { named } from '#lib/derive/index.js';
+	import FactHandle from './FactHandle.svelte';
+	import Formula from './Formula.svelte';
+	import { getPieces, getReader } from './context';
+
+	interface Props {
+		l: BoardFact;
+		/** A row is selected: lines it did not touch are pale. */
+		lit: boolean;
+		/** Lit from elsewhere on the board (the stage, a count, a fact between objects). */
+		glow?: boolean;
+		/** Draw as a tag under an object: smaller, indented. */
+		tag?: boolean;
+		onenter?: () => void;
+		onleave?: () => void;
+	}
+
+	let { l, lit, glow = false, tag = false, onenter, onleave }: Props = $props();
+
+	const box = getReader();
+	const reader = $derived(box.current);
+	const pieces = getPieces();
+
+	const pointed = $derived.by(() => {
+		const v = reader.pointed;
+		if (!v) return false;
+		return v.ref ? v.ref === l.fvarId : v.name === l.name;
+	});
+
+	function arrive(node: Element, added: boolean) {
+		return fly(node, {
+			x: 12,
+			duration: added && !prefersReducedMotion.current ? 220 : 0
+		});
+	}
+</script>
+
+<li
+	class={[
+		'fact',
+		tag && 'tag',
+		lit && !l.used && !l.added && 'pale',
+		l.added && 'added',
+		l.used && 'used',
+		(pointed || glow) && 'pointed'
+	]}
+	data-fvar={l.fvarId}
+	onpointerenter={onenter}
+	onpointerleave={onleave}
+	onfocusin={onenter}
+	onfocusout={onleave}
+	in:arrive={l.added}
+>
+	<FactHandle thread={reader.threads.byFVar.get(l.fvarId) ?? null}>
+		<Formula
+			f={named(l.name, { ...l.type, terms: l.type.terms ?? pieces?.terms(l.type.text) }, l.fvarId)}
+		/>
+	</FactHandle>
+</li>
+
+<style>
+	.fact {
+		font-size: 0.95rem;
+		line-height: 1.35rem;
+		padding: 0.1rem 0.4rem;
+		margin: 0 -0.4rem 0.1rem;
+		border-radius: 4px;
+		border: 1px solid transparent;
+		transition: color 180ms ease;
+	}
+	.fact.tag {
+		font-size: 0.88rem;
+		line-height: 1.25rem;
+		margin: 0 0 0.05rem;
+		padding: 0 0.35rem;
+	}
+	.fact.pale {
+		color: #9aa3a0;
+	}
+	.fact.used {
+		color: var(--ink);
+		box-shadow: inset 2px 0 0 var(--teal);
+	}
+	.fact.pointed {
+		color: var(--ink);
+		background: var(--gold-bg);
+		border-color: var(--gold);
+	}
+	.fact.added {
+		border-color: var(--ink-2);
+		background: var(--surface);
+	}
+</style>
