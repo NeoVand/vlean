@@ -170,5 +170,20 @@ Left as they are, on purpose: the "still to show" bar keeps Lean's one-line
 text under the Typeset lens; a sum's range beneath the sign makes a gap before
 the summand when the range is long (`k ∈ Finset.range (n + 1)`).
 
-Still open: typeset formulas do not wrap, and formulas Lean prints over
-several lines are not typeset.
+Still open: formulas Lean prints over several lines are not typeset.
+
+## Wrapping (decided 2026-12-04, not built)
+
+A formula must never be cut without saying so. Seen: the exponent of the
+claim cut off at the edge of the board.
+
+- A typeset formula that does not fit breaks first at its outermost relation
+  (`=`, `≤`, `<`, `↔`, `∣`, `∈`, `⊆`, `→`). The sign starts the new line,
+  indented one step, as in a hand-written derivation.
+- A side that still does not fit breaks at its outermost `+` or `-`, then at
+  its outermost `·`. The operator starts each new line.
+- A piece with no operator at its top (a fraction, a sum with its range, a
+  root) is never broken. If it alone is too wide the formula scrolls
+  sideways, with a fade at the cut edge so the cut is visible.
+- Copying still yields Lean's text on one line.
+
