@@ -80,7 +80,11 @@ refer to it by id. One table entry or array element per line.
                 given as targetTermsText / typeTermsText / valueTermsText. Seen only in Vitali:
                 96 cases, `IsClosed[inst] s` in plain printing, `IsClosed s` in the infoview)
   declarations: [ { name, kind, range, type, valueConstants[], typeConstants[],
-                    doc?, skeleton?, tower?, namedConstants[], sorry? } ]
+                    doc?, skeleton?, tower?, namedConstants[], sorry?, isProof } ]
+                isProof: the declaration's type is a proposition, so its value is a proof
+                (theorems, most examples, an instance of a Prop-valued class); false for a
+                `def`, `abbrev`, `structure`, an instance of a data class, a `def` whose
+                value is a predicate (`FnUb : (ℝ → ℝ) → ℝ → Prop`)
                 kind: theorem / def / … / example. An `example` has no name in Lean; it is
                 listed as name "example@LINE" (its first line), kind "example", with its range,
                 its statement as `type` (its own binders and the `variable`s it uses, as a ∀),
@@ -134,8 +138,21 @@ own tactic code (`Lean.Parser.Tactic._aux_Init_Tactics___macroRules_…`,
   fvarAliases:  [ { id, baseId, userName } ]   -- Lean's FVarAliasInfo nodes, as recorded
   tacticSteps:  [ TacticStep ]
   termSteps:    [ TermStep ]
-  tactics:      { kind: TacticDoc } }   -- one entry per distinct tacticSteps[].kind, keyed as
+  tactics:      { kind: TacticDoc }     -- one entry per distinct tacticSteps[].kind, keyed as
                                         -- written there; also the `altOf` target of each
+  syntaxDocs:   { kind: SyntaxDoc }     -- one entry per distinct termSteps[].kind
+  props:        [ Relation ]            -- the statements of written proof nodes (Anatomy
+                                        -- propRel / expectedRel), stored once
+}
+
+SyntaxDoc -- Lean's documentation of a term syntax kind (`⟨…⟩`, `fun`, `<|`, `calc`, …)
+  name?, nameSource?  the kind's first token in the `term` category's parser tables, read as
+              Lean's `firstTacticTokens` reads them for tactics (nameSource "firstToken";
+              `⟨` for the anonymous constructor, `<|` for the pipe). Absent when the kind has
+              no leading or trailing token (application, identifier)
+  doc?, docOf?  `findDocString?` on the kind (builtin docstrings included; for a `module`
+              file, the full import's), verbatim; docOf the declaration it was read from (the
+              kind itself). An entry without doc: Lean has no docstring for the kind
 
 TacticDoc -- what Lean itself records about a tactic syntax kind (Lean.Parser.Tactic.Doc,
           -- Lean.Elab.Tactic.Doc in the pinned toolchain); nothing composed by us
@@ -256,8 +273,14 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
                   was undone: the outermost tactic node's final metavariable context has lost
                   a goal this step assigned (unassigned again) or produced (not even declared;
                   declarations are only ever removed by restoring a saved state). Descendants
-                  inherit it. Not detected: an alternative whose assignment was undone and
-                  then redone by the next alternative (still assigned at the end)
+                  inherit it. Also, read from how Lean runs them (Lean/Elab/Tactic/Repeat.lean,
+                  BuiltinTactic.lean): the last iteration under `repeat` (`evalRepeat` loops
+                  until its body throws, then restores the state), and every alternative of
+                  `first` before the last one that has a node (`evalFirst` tries them in
+                  order until one succeeds), with their descendants: attempts that failed
+                  even when they had assigned nothing. Not detected: an alternative whose
+                  assignment was undone and then redone by the next alternative (still
+                  assigned at the end)
   directFVars[]   context fvars the step's own term mentions, nested tactic blocks left out:
                   the assigned term instantiated in the step's mctxAfter with the goals of
                   nested blocks left unassigned. A nested block = the first original tactic
@@ -274,11 +297,24 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
                   and `assumption`'s picks, `this` left implicit. Approximate in one
                   direction: an identifier that names a different, shadowing binder counts
   diff?           index into `diffs`, for nodes whose goal list changed
-  closedBy?       on `rwa … at h` when it closed the goal with the rewritten hypothesis
-                  itself (Lean's `closeUsingFVar`, which leaves no tactic node): that
-                  hypothesis's fvar id (into `hyps`), read off the goal it assigned. Absent
-                  when `rfl` closed it instead (the `rfl` has its own nodes). `rwa` at the
-                  goal closes with `assumption`, which has its own node
+  closedBy?       { how: "rfl" | "hypothesis", fvar? } on an original rewriting step (`rw`,
+                  `rewrite`, `rwa`, `erw`, `nth_rw`, `nth_rewrite`, … , conv `rw` excepted)
+                  that closed its goal: the main goal after its last rule (that rule node's
+                  first goal) is assigned by the end of the step and not among its goals
+                  after. Assigned a hypothesis (the fvar, into `hyps`): `rwa`, through
+                  `assumption` at the goal or `closeUsingFVar` (`rwa … at h`, no node of its
+                  own); anything else: the `rfl` that `rw` and `rwa` try after the rules
+                  (with_reducible rfl: Eq.refl, Iff.refl, HEq.refl, @[refl] lemmas)
+  rule?           on a rule node of `rw`, `rewrite`, `rwa`, `nth_rewrite`, `nth_rw`, `erw`,
+                  `simp_rw`, `grw`, conv `rw` (the `null` node Lean makes per rule, holding
+                  the `rwRule` and its separator): { reversed (`←` written), term (range of
+                  the rule's term, without the arrow and the comma) }
+  occurrences?    on `nth_rewrite` / `nth_rw`: the occurrence numbers written, [n, …]
+  location?       on a step whose syntax has a location clause, whatever the tactic:
+                  { hyps: [fvar id], goal, wildcard }. hyps: the written hypotheses resolved
+                  as Lean resolves them, by user name in the main goal's context (the latest
+                  of that name); goal: `⊢` written; `at *`: wildcard true, goal true, hyps
+                  empty. No clause: absent (the goal is meant)
   calc?           on a tactic `calc` (see TermStep.calc)
   isSeqItem       original node whose parent tactic node is tacticSeq1Indented/Bracketed
   isContainer     has a seq item among its descendants
@@ -316,9 +352,22 @@ Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfte
                  `(a ∈ f a) = (a ∉ f a)`. Implicit arguments are already unified with what was
                  expected, so an application's own prop is in the expected form (Iff.of_eq
                  proves `a ∈ f a ↔ a ∉ f a`)
+  propRel?, expectedRel?  on written proof nodes: indices into `props`, the same statement
+                 (and expected statement) as full Relations with typed spans, printed in the
+                 same local context. A written proof node is one whose expression is what a
+                 TermInfo node of the author's own syntax inside the step elaborated to
+                 (original syntax, in the step's range, not under a nested tactic block of
+                 the author's, through the tactic nodes Lean's macros made); a bare
+                 hypothesis is not one (its statement is in `hyps`). So `⟨h₁, h₂⟩` counts,
+                 and the proof terms Lean generated (a rewrite's motive, `simp`'s, instances)
+                 do not. Only in an anatomy with at least two (with one, its statement is the
+                 step's own goal or type)
 
 replaces.basis   proofTerm   new hypothesis's value built from the vanished one (`derived`,
-                             or found by the walk below)
+                             found by the walk below, or read off the metavariable context
+                             without instantiating it: `rw … at h` with later hypotheses
+                             reverts them and re-introduces them, and the instantiated term
+                             no longer shows `h`'s new value)
                  fvarAlias   Lean recorded an FVarAliasInfo
                  eliminator  case-split copy: `cases n` / `induction n` / `rcases` revert the
                              hypotheses that depend on `n` and re-introduce them in every
@@ -389,8 +438,9 @@ TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffic
     relation.
 Relation = { text, spans: [Span], terms: [Term], head?, lhs?: [s, e], rhs?: [s, e] }
     text, spans, terms as for a goal target (targetSpans, targetTerms); head: the relation's
-    head constant (Eq, LE.le, LT.lt, Iff, …); lhs and rhs: codepoint ranges of its last two
-    arguments (SubExpr positions /0/1 and /1) in text; the sign is the text between them
+    head constant (Eq, LE.le, LT.lt, Iff, …); lhs and rhs: when its last two arguments are
+    explicit, their codepoint ranges in text (SubExpr positions /0/1 and /1), the one printed
+    first as lhs (`a ∈ s` is `Membership.mem s a`); the sign is the text between them
 ```
 
 Index (`tools/gallery.py`, `app/static/data/gallery/index.json`): one entry per gallery

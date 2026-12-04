@@ -309,6 +309,7 @@ structure Goal where
 initialize mismatchRef : IO.Ref Nat ← IO.mkRef 0
 /-- The syntax kind of every tactic step, by the string written in `kind`. -/
 initialize tacticKindsRef : IO.Ref (Std.HashMap String Name) ← IO.mkRef {}
+initialize termKindsRef : IO.Ref (Std.HashMap String Name) ← IO.mkRef {}
 
 /-- Typed spans for `e`, if enabled. They index the tagged rendering (the infoview's); when
 that differs from `text` (the plain `ppExpr` rendering, which is what `type` fields hold; seen
@@ -563,12 +564,12 @@ def goalKeyOf (g : MVarId) (decl : MetavarDecl) (san : LocalContext) (tagged : B
 def goalOf (g : MVarId) (tagged : Bool) : MetaM (Goal × Array (String × Hyp) × Array Name) := do
   let some decl := (← getMCtx).findDecl? g
     | return ({ mvarId := toString g.name, type := "<unknown mvar>", hyps := #[] }, #[], #[])
-  let san ← sanitized decl.lctx
+  let san ← timed "goal.sanitized" <| sanitized decl.lctx
   let key ← timed "goalKey" <| goalKeyOf g decl san tagged
   if let some r := (← lookup goalCache key) then return r
-  let r ← withLCtx san decl.localInstances do
+  let r ← timed "goal.miss" <| withLCtx san decl.localInstances do
     let tag := if decl.userName.isAnonymous then none else some (toString decl.userName.eraseMacroScopes)
-    let (hs, hc) ← hypsOf decl.lctx san
+    let (hs, hc) ← timed "goal.hyps" <| hypsOf decl.lctx san
     let ty ← instantiateMVars decl.type
     let tyS ← ppE ty
     let (spans, terms, ttx, tc) ← termsFor san ty tyS
@@ -611,8 +612,9 @@ structure Anatomy where
   text? : Option String
   derived : Array Derived
   isProof? : Option Bool := none  -- true: the term is a proof (its type is a proposition)
-  prop? : Option Json := none     -- then: the statement it proves (a Relation, replaced by an
-                                  -- index into the top-level `props` table when registered)
+  prop? : Option String := none   -- then: the statement it proves, as Lean prints it
+  propRel? : Option Json := none  -- a written proof node: the statement as a Relation (an index
+                                  -- into the top-level `props` table once registered)
   deriving ToJson, Inhabited
 
 structure ConstInfo where
@@ -652,6 +654,35 @@ where
     | .lam _ t b _ | .forallE _ t b _ => go t; go b
     | .letE _ t v b _ => go t; go v; go b
     | .mdata _ b | .proj _ _ b => go b
+    | _ => pure ()
+
+/-- New hypotheses and what their values are built from, read off the metavariable context
+without instantiating it: from `e`, follow assigned metavariables (beta-reducing their values
+applied to arguments) and, at a delayed-assigned one applied to arguments, record each of its
+binders against the fvars of the argument it receives, then go on into its pending goal.
+Instantiating loses these when the binder occurs only in a nested goal's context (`rw … at h`
+with later hypotheses reverted and re-introduced: `?d (Eq.mp pr h)` becomes
+`(fun h₁ h₂ => ?e h₁ h₂) h₁ h₂`, the new `h` only in `?e`'s context). -/
+partial def rawDerived (e : Expr) (fuel : Nat := 64) : MetaM (Array Derived) := do
+  let r ← (go fuel e).run #[]
+  return r.2
+where
+  go (fuel : Nat) (e : Expr) : StateT (Array Derived) MetaM Unit := do
+    if fuel == 0 then return
+    let e := e.headBeta.consumeMData
+    match e.getAppFn.consumeMData with
+    | .mvar m =>
+      let args := e.getAppArgs
+      if let some d ← getDelayedMVarAssignment? m then
+        for i in [:min d.fvars.size args.size] do
+          if let .fvar nf := d.fvars[i]! then
+            let fs := (collectFVarIds args[i]!).map (toString ·.name)
+            unless (← get).any (fun x => x.newFVar == toString nf.name && x.fromFVars == fs) do
+              modify (·.push { newFVar := toString nf.name, fromFVars := fs })
+        go (fuel - 1) (mkAppN (mkMVar d.mvarIdPending) (args.extract d.fvars.size args.size))
+      else if let some v ← getExprMVarAssignment? m then
+        go (fuel - 1) (mkAppN v args)
+    | .lam .. => lambdaTelescope e fun _ b => go (fuel - 1) b
     | _ => pure ()
 
 /-- Replace each delayed-assigned metavariable application `?d a₁ … aₙ` whose pending goal has
@@ -762,22 +793,32 @@ def relationJson (root : LocalContext) (e : Expr) : MetaM (Json × Array Name) :
   return (Json.mkObj ([("text", toJson txt), ("spans", toJson pos), ("terms", toJson terms)] ++
     (match head with | some h => [("head", toJson h)] | none => []) ++ sides), cs)
 
-/-- `some statement` when `e` is a proof (its type is a proposition), in the current local
-context: the statement as a Relation (`root`: the context whose fvars are hypotheses), its
-printed text, and the constants it names. -/
-def propOf? (root : LocalContext) (e : Expr) : MetaM (Option (Json × String × Array Name)) := do
+/-- `some (statement, type)` when `e` is a proof (its type is a proposition), in the current
+local context: the statement as Lean prints it, and the proposition itself. -/
+def propOf? (e : Expr) : MetaM (Option (String × Expr)) := do
   try
     let ty ← instantiateMVars (← inferType e)
-    if ← isProp ty then
-      let (j, cs) ← relationJson root ty
-      return some (j, (j.getObjValAs? String "text").toOption.getD "", cs)
-    else return none
+    if ← isProp ty then return some (← ppCached ty, ty) else return none
   catch _ => return none
 
-def proofFields (p? : Option (Json × String × Array Name)) : List (String × Option Json) :=
+def proofFields (p? : Option (String × Expr)) : List (String × Option Json) :=
   match p? with
-  | some (p, _, _) => [("isProof", some (toJson true)), ("prop", some p)]
+  | some (p, _) => [("isProof", some (toJson true)), ("prop", some (toJson p))]
   | none => []
+
+/-- A written proof node (`written` holds what the author's own term syntax in the step
+elaborated to): its statement as a full Relation, `propRel`, kept as an object until
+`registerAnatomy` puts it in the `props` table. -/
+def propRelField (root : LocalContext) (written : Std.HashSet SExpr) (e : Expr)
+    (p? : Option (String × Expr)) : StateT (List Name) MetaM (List (String × Option Json)) := do
+  match p? with
+  | some (_, ty) =>
+    if written.contains ⟨e⟩ then
+      let (j, cs) ← relationJson root ty
+      modify (cs.toList ++ ·)
+      return [("propRel", some j)]
+    else return []
+  | none => return []
 
 def objOpt (fs : List (String × Option Json)) : Json :=
   Json.mkObj (fs.filterMap fun (k, v) => v.map (k, ·))
@@ -785,7 +826,8 @@ def objOpt (fs : List (String × Option Json)) : Json :=
 mutual
 /-- Arguments of `fn args`, each classified, small `term`s broken down to `depth`. -/
 partial def argsJson (outer : LocalContext) (fn : Expr) (args : Array Expr) (produced : List MVarId)
-    (rawArgs? : Option (Array Expr)) (depth : Nat) : StateT (List Name) MetaM (Array Json) := do
+    (rawArgs? : Option (Array Expr)) (depth : Nat) (written : Std.HashSet SExpr := {}) :
+    StateT (List Name) MetaM (Array Json) := do
   let finfo ← try some <$> getFunInfoNArgs fn args.size catch _ => pure none
   let mut out := #[]
   for i in [:args.size] do
@@ -813,39 +855,44 @@ partial def argsJson (outer : LocalContext) (fn : Expr) (args : Array Expr) (pro
           else pure ("bound", some (displayName (← f.getUserName)))   -- bound by an enclosing `fun`
         | _ => pure ("term", none)
     let text? ← if kind == "term" || kind == "hole" then ppSmall a else pure none
-    let pr ← propOf? outer a
-    if let some (_, _, cs) := pr then modify (cs.toList ++ ·)
+    let pr ← propOf? a
+    -- a bare hypothesis needs no Relation: its statement is in `hyps`
+    let isWritten := kind != "hyp" && pr.isSome && written.contains ⟨a⟩
     -- what the function expects at this position (its parameter type, instantiated with the
     -- arguments before it), when it prints differently from what the argument proves: Lean
     -- accepted the one as the other (by unfolding, coercion, …)
     let exp? ← match pr with
-      | some (_, p, _) => do
+      | some (p, _) => do
         try
           let t ← instantiateMVars (← instantiateForall (← inferType fn) (args.extract 0 i))
           match t with
           | .forallE _ d _ _ =>
             let d ← instantiateMVars d
-            if (← ppCached d) == p then pure none
-            else
-              let (j, cs) ← relationJson outer d
-              modify (cs.toList ++ ·)
-              pure (some j)
+            let ds ← ppCached d
+            pure (if ds != p then some (ds, d) else none)
           | _ => pure none
         catch _ => pure none
       | none => pure none
     let base := [("idx", some (toJson i)), ("binder", some (toJson binder)), ("kind", some (toJson kind)),
                  ("ref", ref?.map toJson), ("text", text?.map toJson), ("size", some (toJson sz))] ++
-                proofFields pr ++ [("expected", exp?)]
+                proofFields pr ++ [("expected", exp?.map (toJson ·.1))] ++
+                (← if isWritten then propRelField outer written a pr else pure []) ++
+                (← match isWritten, exp? with
+                  | true, some (_, d) => do
+                    let (j, cs) ← relationJson outer d
+                    modify (cs.toList ++ ·)
+                    pure [("expectedRel", some j)]
+                  | _, _ => pure [])
     -- only explicit arguments are broken down (implicit ones are types and instances)
-    let extra ← if kind == "term" then termParts outer a produced (if binder == "explicit" then depth else 0)
+    let extra ← if kind == "term" then termParts outer a produced (if binder == "explicit" then depth else 0) written
       else pure []
     out := out.push (objOpt (base ++ extra))
   return out
 
 /-- For a `term` argument: the goals and fvars it contains, and (if small enough) its
 head/arguments or lambda binders/body. -/
-partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId) (depth : Nat) :
-    StateT (List Name) MetaM (List (String × Option Json)) := do
+partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId) (depth : Nat)
+    (written : Std.HashSet SExpr := {}) : StateT (List Name) MetaM (List (String × Option Json)) := do
   let goals ← (a.collectMVars {}).result.toList.filterMapM fun m => do
     let r ← resolveMVar m
     return if produced.contains r then some (toString r.name) else none
@@ -860,19 +907,16 @@ partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId)
       let fn := b.getAppFn.consumeMData
       let (hk, h) ← headOf outer fn
       if let .const n _ := fn then modify (n :: ·)
-      let args ← if b.isApp then some <$> argsJson outer fn b.getAppArgs produced none (depth - 1) else pure none
+      let args ← if b.isApp then some <$> argsJson outer fn b.getAppArgs produced none (depth - 1) written else pure none
       return common ++ [("lambda", some (toJson names)),
         ("body", some (objOpt ([("headKind", some (toJson hk)), ("head", h.map toJson),
                                ("args", args.map toJson), ("text", (← ppSmall b).map toJson)] ++
-                               (← do
-                                  let pb ← propOf? outer b
-                                  if let some (_, _, cs) := pb then modify (cs.toList ++ ·)
-                                  pure (proofFields pb)))))]
+                               proofFields (← propOf? b))))]
   else if a.isApp then
     let fn := a.getAppFn.consumeMData
     let (hk, h) ← headOf outer fn
     if let .const n _ := fn then modify (n :: ·)
-    let args ← argsJson outer fn a.getAppArgs produced none (depth - 1)
+    let args ← argsJson outer fn a.getAppArgs produced none (depth - 1) written
     return common ++ [("headKind", some (toJson hk)), ("head", h.map toJson), ("args", some (toJson args))]
   else return common
 end
@@ -881,7 +925,8 @@ end
 un-instantiated arguments, so that `?_`-style holes can be recognised. Returns the anatomy,
 the constants appearing as heads (for the constants table) and all constants used. -/
 def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
-    (rawArgs? : Option (Array Expr) := none) : MetaM (Anatomy × List Name × Array Name) := do
+    (rawArgs? : Option (Array Expr) := none) (written : Std.HashSet SExpr := {}) :
+    MetaM (Anatomy × List Name × Array Name) := do
   let e ← timed "ana.expand" <| expandDelayed e
   let e := e.consumeMData
   let size ← timed "ana.size" <| exprSize e
@@ -896,13 +941,17 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
         return ns)) else none
   -- huge automation terms: no argument breakdown
   let outer ← getLCtx
-  let prop? ← timed "ana.prop" <| propOf? outer e
-  let (args, heads) ← timed "ana.args" <| (if e.isApp && size ≤ 5000 then argsJson outer fn e.getAppArgs produced rawArgs? 3
-      else pure #[]).run ((match fn with | .const n _ => [n] | _ => []) ++ (prop?.map (·.2.2.toList) |>.getD []))
+  let prop? ← timed "ana.prop" <| propOf? e
+  let ((args, rootRel), heads) ← timed "ana.args" <| (do
+      let args ← if e.isApp && size ≤ 5000 then argsJson outer fn e.getAppArgs produced rawArgs? 3 written
+        else pure #[]
+      let rootRel ← if e.isFVar then pure [] else propRelField outer written e prop?
+      return (args, rootRel)).run (match fn with | .const n _ => [n] | _ => [])
   let derived ← timed "ana.derived" <| collectDerived e
   let text? ← timed "ana.text" <| ppSmall e 300 300
   return ({ goal?, headKind, head?, lambdaBinders?, args, usedFVars, constants := #[]
-            size, text?, derived, isProof? := prop?.map fun _ => true, prop? := prop?.map (·.1) },
+            size, text?, derived, isProof? := prop?.map fun _ => true, prop? := prop?.map (·.1)
+            propRel? := rootRel.head?.bind (·.2) },
           (← expandAux heads.toArray).toList, consts)
 
 /-! ## Copies made by eliminators (`cases`, `induction`, `rcases`, …)
@@ -1081,6 +1130,7 @@ structure AnatomyKey where
   term : SExpr
   produced : List Name
   opts : String
+  written : UInt64 := 0
   deriving BEq, Hashable
 
 initialize anatomyCache : IO.Ref (Std.HashMap AnatomyKey (Anatomy × List Name × Array Name)) ←
@@ -1223,7 +1273,10 @@ structure TacticStep where
   directFVars : Array String := #[]  -- context fvars the step's own term mentions (nested blocks left out)
   namedFVars : Array String := #[]   -- those of `directFVars` whose name the step's own syntax writes
   calc? : Option Json := none        -- `calc` (tactic mode): see README
-  closedBy? : Option String := none  -- `rwa … at h`: the rewritten hypothesis that closed the goal
+  closedBy? : Option Json := none    -- rewriting tactics: how the goal was closed (see README)
+  rule? : Option Json := none        -- a rewrite rule node: { reversed, term }
+  occurrences? : Option (Array Nat) := none   -- `nth_rewrite` / `nth_rw`: the occurrence numbers
+  location? : Option Json := none    -- a location clause: { hyps, goal, wildcard }
   deriving ToJson, Inhabited
 
 structure TermStep where
@@ -1311,24 +1364,36 @@ def propIndex (j : Json) : M Nat := do
     modify fun s => { s with props := s.props.push j, propKeys := s.propKeys.insert key i }
     return i
 
-/-- Replace the Relations under `prop` and `expected` (at any depth of an anatomy's arguments)
-by their indices in the `props` table. -/
-partial def indexProps (j : Json) : M Json := do
+/-- How many written proof nodes (`propRel`) an anatomy's arguments hold, at any depth. -/
+partial def countRels (j : Json) : Nat :=
+  match j with
+  | .obj kvs => kvs.toArray.foldl (init := 0) fun n (k, v) => n + (if k == "propRel" then 1 else 0) + countRels v
+  | .arr xs => xs.foldl (init := 0) fun n x => n + countRels x
+  | _ => 0
+
+/-- Replace the Relations under `propRel` and `expectedRel` (at any depth of an anatomy's
+arguments) by their indices in the `props` table, or drop them (`keep` false). -/
+partial def indexProps (keep : Bool) (j : Json) : M Json := do
   match j with
   | .obj kvs =>
     let mut out : Array (String × Json) := #[]
     for (k, v) in kvs.toArray do
-      if (k == "prop" || k == "expected") && (v matches .obj _) then
-        out := out.push (k, toJson (← propIndex v))
-      else out := out.push (k, ← indexProps v)
+      if k == "propRel" || k == "expectedRel" then
+        if keep then out := out.push (k, toJson (← propIndex v))
+      else out := out.push (k, ← indexProps keep v)
     return Json.mkObj out.toList
-  | .arr xs => return .arr (← xs.mapM indexProps)
+  | .arr xs => return .arr (← xs.mapM (indexProps keep))
   | _ => return j
 
-/-- Anatomies are stored once: wrapper nodes around a tactic assign the same term. -/
+/-- Anatomies are stored once: wrapper nodes around a tactic assign the same term. Written
+proof nodes keep their Relation only when the anatomy has at least two (with one, its
+statement is the step's own goal or type). -/
 def registerAnatomy (a : Anatomy) (consts : Array Name) : M Nat := do
-  let a := { a with args := ← a.args.mapM indexProps
-                    prop? := ← a.prop?.mapM fun p => do return toJson (← propIndex p) }
+  let n := a.args.foldl (init := (if a.propRel?.isSome then 1 else 0)) fun n x => n + countRels x
+  let keep := n ≥ 2
+  let a := { a with args := ← a.args.mapM (indexProps keep)
+                    propRel? := ← if keep then a.propRel?.mapM fun p => do return toJson (← propIndex p)
+                                   else pure none }
   let consts := consts.map toString
   let mut ids := #[]
   for c in consts do
@@ -1480,6 +1545,62 @@ def matchPartsOf (fm : FileMap) (stx : Syntax) : Array (Option Range) × Array (
     (pats, stxRange? fm a[3])
   (discrs, alts)
 
+/-- The arguments of a tactic's syntax, with optional parts (`null` nodes) opened one level. -/
+def optArgs (stx : Syntax) : Array Syntax :=
+  stx.getArgs.foldl (init := #[]) fun acc a =>
+    if a.getKind == nullKind then acc.push a ++ a.getArgs else acc.push a
+
+/-- A rewrite rule node: the info node `withRWRulesSeq` (and Mathlib's `withSimpRWRulesSeq`)
+make for each rule is a `null` node holding the `rwRule` and its separator. -/
+def isRuleNode (stx : Syntax) : Bool :=
+  stx.getKind == nullKind && stx.getNumArgs ≥ 1 && stx[0].getKind == ``Lean.Parser.Tactic.rwRule
+
+/-- The last tactic node, in order, below `ts` for the rule whose syntax spans `rr`. -/
+partial def lastRuleNode (fm : FileMap) (rr : Range) (ts : PersistentArray InfoTree) : Option TacticInfo :=
+  ts.foldl (init := none) fun acc t => go acc t
+where
+  go (acc : Option TacticInfo) : InfoTree → Option TacticInfo
+    | .context _ t => go acc t
+    | .node i cs =>
+      let acc := match i with
+        | .ofTacticInfo ti =>
+          if isRuleNode ti.stx && (stxRange? fm ti.stx[0]).any (fun r => r.sb == rr.sb && r.eb == rr.eb)
+          then some ti else acc
+        | _ => acc
+      cs.foldl (init := acc) go
+    | .hole _ => acc
+
+/-- What the author's own term syntax inside a step elaborated to: the expressions of the
+TermInfo nodes below the step whose syntax is original and inside the step's range, not
+descending into original tactic nodes (nested `by` blocks, `rw` rules: steps of their own) but
+through the tactic nodes Lean made (a macro's expansion). Binders are left out. -/
+partial def writtenTerms (r? : Option Range) (ts : PersistentArray InfoTree) : Array Expr :=
+  ts.foldl (init := #[]) fun acc t => go acc t
+where
+  go (acc : Array Expr) : InfoTree → Array Expr
+    | .context _ t => go acc t
+    | .node (.ofTermInfo te) cs =>
+      let inside := match r?, te.stx.getPos? (canonicalOnly := true), te.stx.getTailPos? (canonicalOnly := true) with
+        | some r, some b, some e => r.sb ≤ b.byteIdx && e.byteIdx ≤ r.eb
+        | none, some _, some _ => true
+        | _, _, _ => false
+      let acc := if isOriginalStx te.stx && inside && !te.isBinder then acc.push te.expr else acc
+      cs.foldl (init := acc) go
+    | .node (.ofTacticInfo ti) cs => if isOriginalStx ti.stx then acc else cs.foldl (init := acc) go
+    | .node _ cs => cs.foldl (init := acc) go
+    | .hole _ => acc
+
+/-- The written expressions as the anatomy sees them (delayed assignments expanded, in the
+step's metavariable context). -/
+def writtenSet (xs : Array Expr) : MetaM (Std.HashSet SExpr) :=
+  xs.foldlM (init := {}) fun s x => do
+    let x := x.consumeMData
+    if x.isFVar || x.isMVar || x.isSort then return s
+    try return s.insert ⟨(← expandDelayed (← instantiateMVars x)).consumeMData⟩ catch _ => return s
+
+def setHash (s : Std.HashSet SExpr) : UInt64 :=
+  s.fold (init := 7) fun h x => h + hash x   -- order-free
+
 partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
   | .context pci t => walk (pci.mergeIntoOuter? ctx?) d t
   | .hole _ => pure ()
@@ -1512,15 +1633,18 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       let produced := ti.goalsAfter.filter (fun g => !ti.goalsBefore.contains g)
       -- anatomy: each assigned goal's term, instantiated in this step's own mctxAfter
       let ciA := { ci with mctx := ti.mctxAfter }
-      let anas ← timed "tacAnatomy" <| liftM <| ciA.runMetaM {} <| assigned.toArray.mapM fun g => do
+      let wx := writtenTerms r children
+      let anas ← timed "tacAnatomy" <| liftM <| ciA.runMetaM {} <| do
+       let written ← writtenSet wx
+       assigned.toArray.mapM fun g => do
         let some decl := (← getMCtx).findDecl? g | return none
         withLCtx (← sanitized decl.lctx) decl.localInstances do
           -- wrapper nodes assign the same term to the same goal: compute its anatomy once
           let e ← expandDelayed (mkMVar g)
           let key : AnatomyKey := { goal := g.name, term := ⟨e⟩, produced := produced.map (·.name)
-                                    opts := toString (← getOptions) }
+                                    opts := toString (← getOptions), written := setHash written }
           if let some r := (← lookup anatomyCache key) then return some r
-          let r ← anatomyOf e produced (some (toString g.name))
+          let r ← anatomyOf e produced (some (toString g.name)) (written := written)
           anatomyCache.modify (·.insert key r)
           return some r
       let anas := anas.filterMap (fun x => x)
@@ -1560,6 +1684,9 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         for g in assigned do ls := ls ++ (← try copyLinks g stopG catch _ => pure #[])
         return ls
       let anatomyIds ← timed "registerAnatomy" <| anas.mapM fun (a, _, cs) => registerAnatomy a cs
+      let rawDer ← timed "rawDerived" <| liftM <| ciA.runMetaM {} do
+        assigned.toArray.foldlM (init := #[]) fun acc g => do
+          return acc ++ (← try rawDerived (mkMVar g) catch _ => pure #[])
       -- replacements: hypotheses of produced goals that are new, against assigned goals' contexts
       let ctxOf (mctx : MetavarContext) (gs : List MVarId) : Array (FVarId × Name) :=
         gs.foldl (init := #[]) fun acc g => match mctx.findDecl? g with
@@ -1578,10 +1705,18 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         let fromTerm := anatomy.foldl (init := #[]) fun acc a =>
           a.derived.foldl (init := acc) fun acc dv =>
             if dv.newFVar == nfs then acc ++ dv.fromFVars else acc
-        let gone := goneF.filter fun (f, _) => fromTerm.contains (toString f.name)
+        let fromTerm := rawDer.foldl (init := fromTerm) fun acc dv =>
+            if dv.newFVar == nfs then acc ++ dv.fromFVars else acc
+        -- a vanished fvar that the step re-binds as a copy (`binding`: reverted and
+        -- re-introduced around the replaced one) is replaced by its copy, not by this one
+        let rebound (f : FVarId) : Bool := walkLinks.any (fun (n', o, _) => o == f && n' != nf) ||
+          rawDer.any fun dv => dv.fromFVars == #[toString f.name] && dv.newFVar != nfs
+        let gone := goneF.filter fun (f, _) => fromTerm.contains (toString f.name) && !rebound f
         if !gone.isEmpty then
           for (of, _) in gone do
-            reps := reps.push { newFVar := nfs, oldFVar := toString of.name, basis := "proofTerm", heuristic := false }
+            -- the walk's own basis for the same pair when it has one (`binding`: a copy)
+            let basis := ((walkLinks.find? fun (n', o', _) => n' == nf && o' == of).map (·.2.2)).getD "proofTerm"
+            reps := reps.push { newFVar := nfs, oldFVar := toString of.name, basis, heuristic := false }
         else if let some a := aliases.find? (·.id == nfs) then
           reps := reps.push { newFVar := nfs, oldFVar := a.baseId, basis := "fvarAlias", heuristic := false }
         else if let some (of, _) := goneF.find? (fun (_, n) => n == nn) then
@@ -1589,6 +1724,10 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           reps := reps.push { newFVar := nfs, oldFVar := toString of.name, basis := "sameName", heuristic := true }
       for (nf, o, basis) in walkLinks do
         let nfs := toString nf.name; let os := toString o.name
+        -- a value built from a hypothesis that the step re-binds as a copy (reverted and
+        -- re-introduced: `binding` to another new fvar) does not replace it
+        if basis == "proofTerm" && walkLinks.any (fun (n', o', b') => o' == o && n' != nf && b' == "binding") then
+          continue
         if reps.any (fun r => r.newFVar == nfs && r.oldFVar == os && r.basis != "sameName") then continue
         if reps.any (fun r => r.newFVar == nfs && r.oldFVar == os && r.basis == basis) then continue
         reps := reps.push { newFVar := nfs, oldFVar := os, basis, heuristic := false }
@@ -1607,15 +1746,63 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           modify fun s => { s with diffs := s.diffs.push df, diffKeys := s.diffKeys.insert key i }
           pure (some i)
       tacticKindsRef.modify (·.insert (toString ti.stx.getKind) ti.stx.getKind)
-      -- `rwa … at h` closes the goal with the rewritten `h` itself (`closeUsingFVar`, no
-      -- tactic node of its own): the goal created inside the step and assigned that fvar
-      let closedBy? : Option String := if ti.stx.getKind == `Lean.Parser.Tactic.rwaAt then
-          ti.mctxAfter.eAssignment.foldl (init := none) fun acc m e =>
-            if acc.isSome || ti.mctxBefore.decls.contains m then acc
-            else match ti.mctxAfter.findDecl? m, e.consumeMData with
-              | some dcl, .fvar f => if dcl.kind.isSyntheticOpaque then some (toString f.name) else acc
-              | _, _ => acc
+      -- a rewrite rule: `← ` written or not, and the rule's term (`rwRule` = arrow? term)
+      let rule? : Option Json := if isRuleNode ti.stx then
+          let rl := ti.stx[0]
+          some (objOpt [("reversed", some (toJson !rl[0].isNone)),
+                        ("term", (stxRange? fm rl[1]).map toJson)])
         else none
+      let args := optArgs ti.stx
+      -- `nth_rewrite n₁ n₂ … [rules]`, `nth_rw …`: `"nth_rewrite" optConfig num+ rwRuleSeq loc?`
+      let occurrences? : Option (Array Nat) :=
+        if ti.stx[0].isAtom && ["nth_rewrite", "nth_rw", "nth_rewrite ", "nth_rw "].contains ti.stx[0].getAtomVal then
+          -- the `num+` part: a `null` node of numerals (after `optConfig` and an empty `group`)
+          (ti.stx.getArgs.find? fun a => a.getKind == nullKind && a.getNumArgs > 0 &&
+              a.getArgs.all (·.isNatLit?.isSome)).map fun a => a.getArgs.filterMap (·.isNatLit?)
+        else none
+      -- a location clause (`at h`, `at h₁ h₂ ⊢`, `at *`): its hypotheses resolved as Lean
+      -- resolves them, by user name in the main goal's context (the last one of that name)
+      let location? : Option Json ← match args.find? (·.getKind == ``Lean.Parser.Tactic.location) with
+        | none => pure none
+        | some loc =>
+          let l := loc[1]
+          if l.getKind == ``Lean.Parser.Tactic.locationWildcard then
+            pure (some (Json.mkObj [("hyps", toJson (#[] : Array String)), ("goal", toJson true),
+                                    ("wildcard", toJson true)]))
+          else
+            let lctx? := ti.goalsBefore.head?.bind fun g => (ti.mctxBefore.findDecl? g).map (·.lctx)
+            -- `locationHyp`: one `null` node of hypotheses and, for `⊢`, a `locationType` node
+            let items := l.getArgs.foldl (init := #[]) fun acc a =>
+              if a.getKind == nullKind then acc ++ a.getArgs else acc.push a
+            let hs := items.filterMap fun t =>
+              if t.isIdent then (lctx?.bind (·.findFromUserName? t.getId)).map (toString ·.fvarId.name)
+              else none
+            let goal := items.any (·.getKind == `Lean.Parser.Tactic.locationType)
+            pure (some (Json.mkObj [("hyps", toJson hs), ("goal", toJson goal),
+                                    ("wildcard", toJson false)]))
+      -- how a rewriting tactic closed its goal: the main goal after its last rule (the rule
+      -- node's first goal), assigned by the end of the step and gone from its goals. Assigned
+      -- a hypothesis: `rwa` (`assumption`, or `closeUsingFVar` for `at h`); anything else:
+      -- the `rfl` that `rw` and `rwa` try after the rules
+      let closedBy? : Option Json ← do
+        let seq? := args.find? (·.getKind == ``Lean.Parser.Tactic.rwRuleSeq)
+        let conv := (`Lean.Parser.Tactic.Conv).isPrefixOf ti.stx.getKind
+        match seq?, isOriginalStx ti.stx && !conv with
+        | some seq, true =>
+          let rules := seq[1].getArgs.filter (·.getKind == ``Lean.Parser.Tactic.rwRule)
+          match rules.back?.bind (stxRange? fm ·) with
+          | none => pure none
+          | some rr =>
+            match (lastRuleNode fm rr children).bind (·.goalsAfter.head?) with
+            | none => pure none
+            | some m =>
+              if ti.goalsAfter.contains m || !ti.mctxAfter.eAssignment.contains m then pure none
+              else
+                let e ← ciA.runMetaM {} (instantiateMVars (mkMVar m))
+                match e.consumeMData with
+                | .fvar f => pure (some (Json.mkObj [("how", toJson "hypothesis"), ("fvar", toJson (toString f.name))]))
+                | _ => pure (some (Json.mkObj [("how", toJson "rfl")]))
+        | _, _ => pure none
       modify fun s => { s with tactics := s.tactics.push {
         id, parentId := d.parent, parentTacticId := d.parentTactic, depth := d.depth
         range := r, original := isOriginalStx ti.stx
@@ -1625,6 +1812,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         dropped := dropped.toArray.map (toString ·.name)
         produced := produced.toArray.map (toString ·.name)
         anatomy := anatomyIds, replaces := reps, diff?, directFVars, namedFVars, closedBy?
+        rule?, occurrences?, location?
         discarded? := if discarded then some true else none } }
       -- a `calc` step justified by a `by` block: the block's goal is the step's relation
       if let some rg := r.map fun r => (r.sb, r.eb) then
@@ -1752,7 +1940,9 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
               (mctx0.findDecl? m).any (·.kind.isSyntheticOpaque)
             modifyMCtx fun mctx => holes.foldl (init := mctx) fun mctx m =>
               { mctx with eAssignment := mctx.eAssignment.erase m, dAssignment := mctx.dAssignment.erase m }
+            let written ← writtenSet ((if isOriginalStx te.stx then #[te.expr] else #[]) ++ writtenTerms r children)
             let ana ← anatomyOf te.expr [] none (rawArgs? := some te.expr.consumeMData.getAppArgs)
+              (written := written)
             -- as for tactic steps: the context fvars the term reads (the anatomy keeps `by`
             -- blocks and `?_` as holes, so what they read is left out), and those of them
             -- whose name the step's own syntax writes
@@ -1771,6 +1961,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         registerConsts ci ana.2.2.toList
         let anaId ← registerAnatomy ana.1 ana.2.2
         let ov ← registerHyps hs
+        termKindsRef.modify (·.insert (toString k) k)
         modify fun s => { s with seenTerm := s.seenTerm.insert key, terms := s.terms.push {
           id, parentId := d.parent, parentTacticId := d.parentTactic
           range := r, original := isOriginalStx te.stx
@@ -1862,6 +2053,7 @@ structure Decl where
   tower? : Option Json := none        -- `--tower`
   namedConstants : Array String := #[]   -- constants its text names (statement and body)
   sorry? : Option Bool := none           -- true: the proof uses `sorry` (an exercise left open)
+  isProof : Bool := false                -- its type is a proposition: its value is a proof
   deriving ToJson
 
 /-! ## What a declaration stands on (`--tower`) -/
@@ -2065,6 +2257,43 @@ def tacticTable (ci : ContextInfo) (full? : Option Environment) (kinds : Array S
         out := out.push (toString a, ← entry a)
     return Json.mkObj (out.qsort (·.1 < ·.1)).toList
 
+/-- Documentation of the term syntax the term steps are written in, one entry per kind: the
+docstring Lean has for the syntax kind (`findDocString?`, which also reads builtin docstrings),
+and as `name` the kind's first token in the `term` category's parser tables (as Lean's
+`firstTacticTokens` does for tactics). A kind with no docstring has an entry without `doc`. -/
+def syntaxDocTable (ci : ContextInfo) (full? : Option Environment) (kinds : Array String) : IO Json := do
+  let m ← termKindsRef.get
+  ci.runMetaM {} do
+    let env ← getEnv
+    let firsts : NameMap String := match (Lean.Parser.parserExtension.getState env).categories.find? `term with
+      | some cat => Id.run do
+        -- as `firstTacticTokens.addFirstTokens` (Lean/Elab/Tactic/Doc.lean), for `term`
+        let mut firsts : NameMap String := {}
+        for table in [cat.tables.leadingTable, cat.tables.trailingTable] do
+          for (tok, ps) in table do
+            if tok == `«$» then continue
+            for (p, _) in ps do
+              for (k, ()) in p.info.collectKinds {} do
+                if cat.kinds.contains k then
+                  let t := tok.toString (escape := false)
+                  firsts := firsts.alter k (·.getD t)
+        return firsts
+      | none => {}
+    let mut out : Array (String × Json) := #[]
+    let mut keys : Std.HashSet String := {}
+    for k in kinds do
+      let some n := m[k]? | continue
+      if keys.contains k then continue
+      keys := keys.insert k
+      let doc ← match ← findDocString? env n, full? with
+        | none, some full => findDocString? full n
+        | d, _ => pure d
+      out := out.push (k, Json.mkObj <|
+        (match firsts.find? n with
+          | some t => [("name", toJson t), ("nameSource", toJson "firstToken")] | none => []) ++
+        (match doc with | some d => [("doc", toJson d), ("docOf", toJson (toString n))] | none => []))
+    return Json.mkObj (out.qsort (·.1 < ·.1)).toList
+
 /-! ## Comments -/
 
 structure Comment where
@@ -2187,7 +2416,7 @@ partial def bindersIn (fm : FileMap) (sb eb : Nat) : InfoTree → Array FVarId
 
 /-- Statement and proof of an `example` command, if the tree is one. -/
 def exampleOf (fm : FileMap) (t : InfoTree) :
-    IO (Option (Range × String × Option Json × Array Name × Array Name × Bool)) := do
+    IO (Option (Range × String × Option Json × Array Name × Array Name × Bool × Bool)) := do
   let .context (.commandCtx _) (.node cmd _) := t | return none
   let stx := cmd.stx
   unless stx.getKind == ``Parser.Command.declaration && stx[1].getKind == ``Parser.Command.example do
@@ -2219,8 +2448,9 @@ def exampleOf (fm : FileMap) (t : InfoTree) :
     let skel ← try some <$> skeletonOf stmt catch _ => pure none
     let vc ← expandAux v.getUsedConstants
     let tc ← expandAux stmt.getUsedConstants
-    return some (tyStr, skel, vc, tc, v.hasSorry || vc.contains ``sorryAx)
-  return res.map fun (ty, sk, vc, tc, so) => (r, ty, sk, vc, tc, so)
+    let ip ← try isProp stmt catch _ => pure false
+    return some (tyStr, skel, vc, tc, v.hasSorry || vc.contains ``sorryAx, ip)
+  return res.map fun (ty, sk, vc, tc, so, ip) => (r, ty, sk, vc, tc, so, ip)
 
 /-! ## Main -/
 
@@ -2383,6 +2613,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       | none => { env := finalEnv, fileMap := fm, options := opts, currNamespace := .anonymous
                   openDecls := [], ngen := {} }
     let ty ← timed "declType" <| ci.runMetaM {} (do return toString (← ppExpr c.type))
+    let declIsProof ← ci.runMetaM {} (try isProp c.type catch _ => pure false)
     let skel ← timed "skeleton" <| ci.runMetaM {} (try some <$> skeletonOf c.type catch _ => pure none)
     let doc ← findDocString? finalEnv c.name
     let tower ← if cfg.tower then timed "tower" do
@@ -2403,18 +2634,19 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       typeConstants := sortNames (← expandAuxIn finalEnv c.type.getUsedConstants)
       doc? := doc, skeleton? := skel, tower? := tower
       sorry? := if (c.value? (allowOpaque := true)).any (·.hasSorry) then some true else none
+      isProof := declIsProof
       namedConstants := (st.namedAt.filterMap fun (b, n) =>
           if r.sb ≤ b && b < r.eb && n != toString c.name then some n else none)
         |>.toList.eraseDups.toArray.qsort (· < ·) : Decl }
   for t in walkTrees do
-    if let some (r, ty, skel, vc, tc, so) ← (try exampleOf fm t catch _ => pure none) then
+    if let some (r, ty, skel, vc, tc, so, ip) ← (try exampleOf fm t catch _ => pure none) then
       let sortNames (ns : Array Name) := ns.map toString |>.qsort (· < ·)
       decls := decls.push {
         name := s!"example@{r.sl}", kind := "example", range := some r, type := ty
         valueConstants := sortNames vc, typeConstants := sortNames tc, skeleton? := skel
         namedConstants := (st.namedAt.filterMap fun (b, n) =>
             if r.sb ≤ b && b < r.eb then some n else none) |>.toList.eraseDups.toArray.qsort (· < ·)
-        sorry? := if so then some true else none : Decl }
+        sorry? := if so then some true else none, isProof := ip : Decl }
   let inSel (p : Position) : Bool :=
     cfg.decls.isEmpty || (let b := (fm.ofPosition p).byteIdx; cmdRanges.any fun r => r.sb ≤ b && b ≤ r.eb)
   let msgs ← (s.commandState.messages.toArray.filter (inSel ·.pos)).mapM fun m => do
@@ -2430,6 +2662,9 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let tacTable ← timed "tacticDocs" <| tacticTable
     { env := finalEnv, fileMap := fm, options := opts, currNamespace := .anonymous, openDecls := [],
       ngen := {} } full? (tactics.map (·.kind))
+  let synTable ← timed "syntaxDocs" <| syntaxDocTable
+    { env := finalEnv, fileMap := fm, options := opts, currNamespace := .anonymous, openDecls := [],
+      ngen := {} } full? (terms.map (·.kind))
   let json ← timed "render" do
     let fields := [
     ("schema", toJson "vlean-spike/3"),
@@ -2446,7 +2681,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies), ("props", toJson st.props),
     ("tacticSteps", toJson tactics), ("termSteps", toJson terms),
-    ("tactics", tacTable)]
+    ("tactics", tacTable), ("syntaxDocs", synTable)]
     let r := render fields
     IO.FS.writeFile "/dev/null" (toString r.length)
     pure r

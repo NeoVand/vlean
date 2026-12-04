@@ -323,13 +323,7 @@ rules = [s for s in steps if s["kind"] == "null" and s["original"] and under(s, 
          and txt(s).strip() not in ("", "[", "]")]
 srb = [s["id"] for s in rules if not s["namedConstants"] and not s["namedFVars"]]
 print(f"simp_rw rules: {len(rules)}, naming nothing: {len(srb)} {srb[:5]}"); problems += len(srb)
-#  c. `rwa … at h` that closes its goal says which hypothesis did it, a hypothesis of the table.
-RWAAT = "Lean.Parser.Tactic.rwaAt"
-ra = [s for s in steps if s["kind"] == RWAAT and not s.get("discarded")]
-rab = [s["id"] for s in ra if (not s["goalsAfter"]) != ("closedBy" in s)
-       or ("closedBy" in s and s["closedBy"] not in H)]
-print(f"rwa … at h: {len(ra)}, closed by a named hypothesis: {sum('closedBy' in s for s in ra)}; bad: {rab}")
-problems += len(rab)
+#  c. (round 5: see 16b) how a rewriting tactic closed its goal.
 #  d. Every axiom a tower reaches has a constants entry (with its docstring when Lean has one).
 C = d["constants"]
 axs = {a for x in d["declarations"] if "tower" in x for a in x["tower"]["all"]["axioms"]}
@@ -347,6 +341,95 @@ sab = [x["name"] for x in d["declarations"] if "tower" in x and "sorryAx" in x["
        and not sorry_dep(x["name"], set())]
 print(f"declarations reaching sorryAx: {sum('tower' in x and 'sorryAx' in x['tower']['all']['axioms'] for x in d['declarations'])}, "
       f"without a sorry they depend on: {sab}"); problems += len(sab)
+
+# 16. Round 5.
+#  a. Rewrite rules: `rule.term` lies inside the rule node, and `reversed` says whether the node's
+#     text starts with an arrow. Locations: hypotheses of the step's main goal. Occurrences on
+#     `nth_rewrite` / `nth_rw`.
+r5 = 0
+rules = [s for s in steps if "rule" in s]
+for s in rules:
+    r, t = s["range"], s["rule"]["term"]
+    if not (r[2] <= t[2] <= t[5] <= r[5]): r5 += 1
+    if s["rule"]["reversed"] != txt(s).lstrip().startswith(("←", "<-")): r5 += 1
+    if src[t[2]:t[5]].decode().lstrip().startswith(("←", "<-")): r5 += 1
+locs = [s for s in steps if "location" in s]
+for s in locs:
+    lo = s["location"]
+    main = G[s["goalsBefore"][0]]["hyps"] if s["goalsBefore"] else []
+    r5 += sum(1 for h in lo["hyps"] if h not in H or h not in main)
+    if lo["wildcard"] and lo["hyps"]: r5 += 1
+nth = [s for s in steps if s["kind"].endswith(("Nth_rewrite_____", "Nth_rw_____")) and s["original"]]
+r5 += sum(1 for s in nth if not s.get("occurrences"))
+print(f"rewrite rules: {len(rules)}, reversed {sum(s['rule']['reversed'] for s in rules)}; locations: {len(locs)} "
+      f"(goal {sum(s['location']['goal'] for s in locs)}, wildcard {sum(s['location']['wildcard'] for s in locs)}); "
+      f"nth steps: {len(nth)}; bad: {r5}"); problems += r5
+#  b. closedBy: on an original rewriting step exactly when the main goal after its last rule (that
+#     rule node's first goal) is not among the step's goals after; `hypothesis` names a hypothesis.
+REWRITERS = ("Lean.Parser.Tactic.rwSeq", "Lean.Parser.Tactic.rwa", "Lean.Parser.Tactic.rwaAt",
+             "Lean.Parser.Tactic.tacticErw___", "Mathlib.Tactic.tacticNth_rw_____",
+             "Mathlib.Tactic.tacticNth_rewrite_____", "Lean.Parser.Tactic.rewriteSeq")
+kids5 = defaultdict(list)
+for s in steps: kids5[s.get("parentTacticId")].append(s)
+def desc(s):
+    for k in kids5[s["id"]]:
+        yield k; yield from desc(k)
+cbad5 = []; how = defaultdict(int)
+for s in steps:
+    if s["kind"] not in REWRITERS or not s["original"] or s.get("discarded"): continue
+    own = [k for k in desc(s) if "rule" in k and s["range"][2] <= k["range"][2] and k["range"][5] <= s["range"][5]]
+    if not own: continue
+    last = max(own, key=lambda k: (k["range"][2], k["id"]))
+    m = last["goalsAfter"][0] if last["goalsAfter"] else None
+    closed = m is not None and base(m) not in {base(g) for g in s["goalsAfter"]}
+    cb = s.get("closedBy")
+    if closed != (cb is not None) or (cb and cb["how"] == "hypothesis" and cb.get("fvar") not in H) \
+       or (cb and cb["how"] not in ("rfl", "hypothesis")):
+        cbad5.append(s["id"])
+    if cb: how[cb["how"]] += 1
+print(f"closedBy: {dict(how) or 'none'}; inconsistent: {cbad5[:8]}"); problems += len(cbad5)
+#  c. A `repeat` ends with a failed iteration and `first` with failed alternatives before the
+#     last one tried: those subtrees are discarded.
+rb = 0; nrep = 0
+for s in steps:
+    if s["kind"] in ("Lean.Parser.Tactic.tacticRepeat_", "Lean.Parser.Tactic.first") and not s.get("discarded"):
+        ks = sorted(kids5[s["id"]], key=lambda k: k["id"])
+        if not ks: continue
+        failed = ks[-1:] if s["kind"].endswith("tacticRepeat_") else ks[:-1]
+        nrep += len(failed)
+        rb += sum(1 for k in failed if not k.get("discarded"))
+        rb += sum(1 for k in failed for x in desc(k) if not x.get("discarded"))
+print(f"failed iterations and alternatives: {nrep}, not discarded: {rb}"); problems += rb
+#  d. Every declaration says whether its value is a proof.
+db = [x["name"] for x in d["declarations"] if not isinstance(x.get("isProof"), bool)]
+db += [x["name"] for x in d["declarations"] if x["kind"] == "theorem" and not x["isProof"]]
+print(f"declarations: {len(d['declarations'])}, proofs: {sum(x.get('isProof', False) for x in d['declarations'])}; bad: {db[:5]}")
+problems += len(db)
+#  e. Written proof nodes: `propRel` / `expectedRel` index the `props` table, only beside `prop` /
+#     `expected`, and an anatomy holds none or at least two.
+P = d.get("props", [])
+pb = nrel5 = nexp5 = same = 0
+for a in A:
+    k = 0
+    for x in nodes(a):
+        if "propRel" in x:
+            k += 1; nrel5 += 1
+            if not (isinstance(x["propRel"], int) and 0 <= x["propRel"] < len(P)) or "prop" not in x: pb += 1
+            elif P[x["propRel"]]["text"] == x["prop"]: same += 1
+        if "expectedRel" in x:
+            nexp5 += 1
+            if not (isinstance(x["expectedRel"], int) and 0 <= x["expectedRel"] < len(P)) or "expected" not in x: pb += 1
+    if k == 1: pb += 1
+for rel in P:
+    pb += sum(1 for tm in rel["terms"] if tm["k"] == "fvar" and tm["ref"] not in H)
+print(f"props: {len(P)} distinct; nodes with propRel {nrel5} (text as prop: {same}), with expectedRel {nexp5}; bad: {pb}")
+problems += pb
+#  f. Term syntax documentation: an entry for every term step kind.
+SD = d.get("syntaxDocs", {})
+sb = [k for k in {t["kind"] for t in d["termSteps"]} if k not in SD]
+sb += [k for k, v in SD.items() if ("name" in v) != ("nameSource" in v) or ("doc" in v and v.get("docOf") != k)]
+print(f"syntax kinds: {len(SD)}, with doc: {sum('doc' in v for v in SD.values())}, with name: "
+      f"{sum('name' in v for v in SD.values())}; bad: {sb}"); problems += len(sb)
 
 # 14. Named cases (the chain view's acceptance tests), checked when the file holds them.
 def anat_props():
@@ -379,11 +462,59 @@ if "Finset.sum_range_id_mul_two" in names:
         "lhs" in s.get("relation", {}) and "rhs" in s["relation"] and "proof" in s for s in cs[0]["steps"])
     ok = ok and [s["proofKind"] for s in cs[0]["steps"]] == ["by", "term", "term", "by"] and "proves" in cs[0]
     named.append(("Gauss: four relations with sides and justifications", ok))
+# only the text of the declarations extracted (a gallery file selects some of a Mathlib file)
+seltext = "\n".join(src[x["range"][2]:x["range"][5]].decode() for x in d["declarations"] if x.get("range"))
+#  Round 5: written proof nodes carry full Relations (`propRel`), fvars resolving to `hyps`.
+PR = d.get("props", [])
+def relnodes(heads):
+    out = {}
+    for a in A:
+        got = {x["head"]: x for x in nodes(a) if x.get("head") in heads and "propRel" in x}
+        if len(got) == len(heads): out = got
+    return out
+if "Function.cantor_surjective" in names:
+    got = relnodes({"iff_not_self", "Iff.of_eq", "congrArg"})
+    ok = len(got) == 3 and "expectedRel" in got["congrArg"]
+    if ok:
+        rels = [PR[x["propRel"]] for x in got.values()] + [PR[got["congrArg"]["expectedRel"]]]
+        fv = [tm["ref"] for r in rels for tm in r["terms"] if tm["k"] == "fvar"]
+        ok = all(f in H for f in fv) and "a" in {H[f]["userName"] for f in fv}
+    named.append(("Cantor: three lemma nodes with propRel, congrArg with expectedRel, a resolving to its hypothesis", ok))
+if names & {"Nat.vlean_exists_infinite_primes", "Nat.exists_infinite_primes"}:
+    got = relnodes({"ne_of_gt", "Nat.succ_lt_succ", "Nat.factorial_pos"})
+    named.append(("Euclid: ne_of_gt <| succ_lt_succ <| factorial_pos _ has three propRel", len(got) == 3))
+#  Round 5: rewriting, read from the syntax.
+def stepAt(pattern):
+    return [x for x in steps if x["original"] and x.get("range") and re.fullmatch(pattern, txt(x).strip(), re.S)]
+import re
+if "rwa [ZMod.card p] at h" in seltext:
+    st = stepAt(r"rwa \[ZMod\.card p\] at h")
+    ok = bool(st) and all(x.get("closedBy", {}).get("how") == "hypothesis" and
+                          [H[h]["userName"] for h in x.get("location", {}).get("hyps", [])] == ["h"] for x in st)
+    named.append(("Fermat: rwa [ZMod.card p] at h closed by hypothesis h, location h", ok))
+if re.search(r"\brw \[[^\]]*← ", seltext):
+    named.append(("a ← rule is reversed", any(x["rule"]["reversed"] for x in steps if "rule" in x)))
+if re.search(r"\b(rw|rwa|simp|simp only|norm_num)\b[^\n]* at [^\n*]*⊢", seltext):
+    named.append(("an `at h ⊢` location", any(x["location"]["goal"] and x["location"]["hyps"] for x in steps if "location" in x)))
+if re.search(r" at \*", seltext):
+    named.append(("an `at *` location", any(x["location"]["wildcard"] for x in steps if "location" in x)))
+if "repeat rw [Bool.cond_true]" in seltext:
+    stuck = [x for x in steps if "rule" in x and x["goalsBefore"] == x["goalsAfter"] and "diff" not in x]
+    named.append((f"sensitivity: {len(stuck)} rule nodes that changed nothing are discarded",
+                  bool(stuck) and all(x.get("discarded") for x in stuck)))
+#  Round 5: a declaration's value is a proof or not.
+isp = {x["name"]: x.get("isProof") for x in d["declarations"]}
+if "C03S01.FnUb" in isp:      # MIL, logic-implication-and-universal-quantifier
+    named.append(("MIL: an example that is a proof, the def FnUb that is not",
+                  isp["C03S01.FnUb"] is False and any(x.get("isProof") for x in d["declarations"] if x["kind"] == "example")))
+if "Sensitivity.f" in isp:
+    named.append(("sensitivity: def f and instance Q.instUniqueOfNatNat are not proofs, huang_degree_theorem is",
+                  isp["Sensitivity.f"] is False and isp.get("Sensitivity.Q.instUniqueOfNatNat") is False
+                  and isp.get("Sensitivity.huang_degree_theorem") is True))
 #  Generalized field notation names the constant it resolves to (data gap 1).
 FIELD = {"pp.not_dvd_one": "Nat.Prime.not_dvd_one"}
 allnamed = {n for t in steps + d["termSteps"] for n in t["namedConstants"]}
 # only the text of the declarations extracted (a gallery file selects some of a Mathlib file)
-seltext = "\n".join(src[x["range"][2]:x["range"][5]].decode() for x in d["declarations"] if x.get("range"))
 for k, v in FIELD.items():
     if k in seltext: named.append((f"field notation: {k} names {v}", v in allnamed))
 import re
