@@ -1,0 +1,106 @@
+# The file from far away: results as threads
+
+2026-12-04. A design check on real data, done while the stage was being built.
+Question: does the thread drawing that works inside a proof also work one
+scale up, for a whole file? Plots: `brainstorm/round-5/data-file-threads-*.png`,
+made by `tools/file_weave_svg.py` from the gallery data.
+
+## What was plotted
+
+Declarations down the page in source order, each as tall as its lines of Lean.
+A line from each declaration to the later declarations that use it.
+
+| File | Declarations | Results (theorems) | Lanes needed |
+|---|---|---|---|
+| Bertrand's postulate | 8 | 8 | 3 |
+| Bridges of Königsberg | 11 (26 with their parts) | 5 | 3 |
+| Sensitivity conjecture | 38 (40 with their parts) | 25 | 10 |
+
+## What it shows
+
+- **Bertrand.** Two branches that meet: the real inequality feeds the main
+  inequality; the factorization lemma feeds the bound that holds when there is
+  no prime; both meet in the "eventually" theorem, which with the small-cases
+  lemma gives the result. That is the outline the authors wrote in the module
+  documentation, and here it is drawn from the data.
+- **Sensitivity.** The last theorem takes five earlier results directly and
+  nine definitions. A spine of two long lines (`Q.ext`, `dualBases_e_ε`). A
+  middle part (`f_succ_apply`, `f_squared`, `f_image_g`) that lives for a few
+  declarations and is consumed.
+
+## Findings
+
+1. **Results are threads at this scale too.** Same drawing, same reading.
+
+2. **Definitions are not.** Plotted as lines they are a wall
+   (`data-file-threads-sensitivity-with-definitions.png`): `V` is in 26 later
+   declarations, `Q` in 21, the two instances on `V` in 19 and 18. This is the
+   rule found inside proofs (objects occur in almost every term), one scale up.
+
+   So the three kinds of thing hold at both scales:
+
+   | Kind | Inside a proof | Inside a file |
+   |---|---|---|
+   | Moves | steps, on the page | declarations, in order |
+   | Facts | hypotheses, as threads | theorems, as threads |
+   | Objects | variables, on the stage | definitions, as the file's cast |
+
+3. **A declaration inside another's source range is part of it.**
+   Constructors, a generated `ext_iff`, lemmas made by `simps`. Königsberg goes
+   from 26 entries to 11 and loses nothing a reader wrote.
+
+4. **The picture was wrong before it was right, twice. Both are data gaps.**
+   With the data as it is, 11 of the 25 results in Sensitivity looked as if
+   nothing in the file used them. Checked against the source:
+   - `f_matrix` ends with `simp [..., Q.adj_iff_proj_eq, Q.adj_iff_proj_adj]`,
+     and an earlier line has `simp [Q.not_adjacent_zero]`. The data lists
+     `f_matrix._simp_1`, `_simp_2`, `_simp_3` instead: helper constants Lean
+     generates. **Uses that go through a generated helper are lost.** Every
+     larger file has such names (Bertrand 11, the IMO problem 28, Sensitivity
+     24). In the reader today the same gap makes a row lose a lemma's chip.
+   - `f_squared` has `simp only [..., f_zero, ...]` on line 286. `f_zero` holds
+     by definition and leaves no trace in the proof Lean built. **Named in the
+     text, not in the term**: the mirror image of a silent use.
+
+   Both are asked of the extractor: helpers resolved to the lemmas behind
+   them, and per step the constants its text names (`namedConstants`).
+
+5. **Guessing from the text is not an option.** To see the second gap I
+   matched lemma names in later source text. The first version of that guess
+   read `card H` as a use of `Q.card`. The plots mark the guessed uses as
+   guessed. The reader itself still does a guess of this kind (it matches
+   identifiers in a row's text against the constants of its term, in
+   `app/src/lib/derive/facts.ts`); it goes when `namedConstants` arrives.
+
+## The design this leads to
+
+- **The file page gets the proof page's gutter.** Same component, same marks,
+  same selection: a filled dot where a result is stated, a ring at each later
+  declaration whose proof uses it, the paler ring for a silent use, and one new
+  mark, a dotted ring, for "named in the text, not in the proof Lean built".
+  The new mark applies inside proofs as well (`simp [h]` where `h` was not
+  needed).
+- **"Not used in this file"**, in those words. Usually it is what the file is
+  for, or a small lemma meant for other files. No judgement, and not drawn
+  until gap 4 is closed.
+- **The file's cast.** Definitions, structures and instances as chips at the
+  head of the file page, each with the number of later declarations that
+  mention it. Pointing at one lights them, told apart: the statement mentions
+  it (the declaration is about it), or only the proof does.
+- **A strip for the file**, as for a proof: the page in miniature, one screen
+  tall, with the threads at their own scale.
+- **One movement across scales.** A ring on the file page opens that proof at
+  the steps that use the result. The thread continues from the file into the
+  proof.
+
+## Open
+
+- Four kinds of use mark now (named and used, silent, named and not used,
+  never). They must stay distinguishable at 7 px. To be tried in the gutter,
+  not assumed.
+- The mark for "not used in this file" must not be the gold diamond the page
+  already uses for the steps that change the claim.
+- Above the file: what a theorem stands on outside its file. Waits for the
+  per-layer data.
+- A single very large proof (2,674 steps in one theorem) is one row at this
+  scale. Its far view is the proof's own strip; nothing here helps it.
