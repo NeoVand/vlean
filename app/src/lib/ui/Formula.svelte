@@ -1,7 +1,9 @@
 <!--
-	Lean's printed text. Lean's own line breaks are kept on wide screens; below
-	600 px long expressions reflow. Names break only after `.` and `_`. The parts
-	Lean's diff marked as changed are tinted.
+	Lean's printed text, broken by its term tree (breaks.ts; polish.md, "How a
+	formula breaks"): a continued line is indented by the levels it is under, and
+	`h :` keeps its statement beside it. Lean's own line breaks are kept only in
+	text with no pieces. Names break only after `.` and `_`. The parts Lean's
+	diff marked as changed are tinted.
 
 	With the extractor's pieces (schema 3), every piece is a handle: a variable
 	lights its board line and thread, a constant (or a compound, through its
@@ -45,6 +47,7 @@
 </script>
 
 <script lang="ts">
+	import { hangOf, rootHang, type Hang } from './hang';
 	import {
 		GLOSSARY,
 		WORDS,
@@ -117,6 +120,18 @@
 	const math = $derived(tree && lens.typeset ? layout(tree) : null);
 	/** How the plain formula breaks: by Lean's term tree (breaks.ts). */
 	const btree = $derived(tree && !math ? breakTree(tree) : null);
+	/** `h : …`: the statement hangs from where it starts, beside its name (rule 9). */
+	const headed = (items: BItem[] | null | undefined) =>
+		items?.[0]?.k === 'unit' && !!items[0].head;
+
+	/**
+	 * A formula that stands as a block (a flex item, a board's line) indents
+	 * the lines that continue it, one step (rule 8); in a sentence it flows
+	 * with the words.
+	 */
+	function blockish(node: HTMLElement) {
+		node.toggleAttribute('data-block', getComputedStyle(node).display !== 'inline');
+	}
 	/** No ranges in the data: the brackets' ranges, for breaking only. */
 	const fallback = $derived(
 		!tree && !clip
@@ -321,21 +336,28 @@
 			</span>{:else}{@render text([r.text])}{/if}{/each}{/snippet}
 
 <!-- The break structure (breaks.ts): units move to the next line whole; pieces are handles -->
+<!-- `at`: where the enclosing unit's lines start (hang.ts); `start`: whether the list opens that unit's first line -->
 {#snippet bitems(
 	list: BItem[],
-	live: boolean
-)}{#each list as it, i (i)}{#if it.k === 'text'}{@render ptext(it.t)}{:else if it.k === 'unit'}<span
-				class="u"
+	live: boolean,
+	at: Hang,
+	start: boolean
+)}{#each list as it, i (i)}{#if it.k === 'text'}{@render ptext(it.t)}{:else if it.k === 'unit'}{@const h =
+				hangOf(at, start && i === 0)}<span
+				class={['u', it.head && 'hd']}
+				style:max-width={it.room ? `calc(100% - ${it.room}ch)` : undefined}
+				style:--h0="{h.hang[0]}em"
+				style:--h1="{h.hang[1]}em"
 			>
-				{@render bitems(it.items, live)}
+				{@render bitems(it.items, live, h.at, true)}
 			</span>{:else if it.k === 'glue'}<span class="gl">
-				{@render bitems(it.items, live)}
+				{@render bitems(it.items, live, at, start && i === 0)}
 			</span>{:else if live && it.n.term.k !== 'bracket'}<span
 				class={['pc', on === it.n.index && 'on', lit.has(it.n.index) && 'same']}
 				data-p={it.n.index}
 			>
-				{@render bitems(it.kids, live)}
-			</span>{:else}{@render bitems(it.kids, live)}{/if}{/each}{/snippet}
+				{@render bitems(it.kids, live, at, start && i === 0)}
+			</span>{:else}{@render bitems(it.kids, live, at, start && i === 0)}{/if}{/each}{/snippet}
 
 <!-- Lean's text in the card: a generated name's mark drawn as the dagger here too (the mono cross reads as a plus) -->
 {#snippet plainText(s: string)}{#each inaccParts(s) as q, j (j)}{#if q.inacc}<Inacc
@@ -413,7 +435,8 @@
 		{@attach own}
 		{@attach math ? cutEdges : undefined}
 		{@attach joinMarks}
-		class={['formula', 'pieces', math && 'typeset']}
+		{@attach blockish}
+		class={['formula', 'pieces', math && 'typeset', !math && headed(btree) && 'headed']}
 		role="group"
 		aria-label={math ? f.text : undefined}
 		aria-describedby={shown && piece && hasCard(piece) ? cardId : undefined}
@@ -430,20 +453,23 @@
 		{:else if math}
 			<math data-lean-root data-lean={f.text}><MathNodes ms={math} {on} /></math>
 		{:else}
-			{@render bitems(btree ?? [], true)}
+			{@render bitems(btree ?? [], true, rootHang(headed(btree)), true)}
 		{/if}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
 	</span>
 {:else}
 	<!-- data-ranges="none": the data brought no sub-term ranges for a text of three words or more (the audit counts them) -->
 	<span
-		class={['formula', clip && 'clip']}
+		class={['formula', clip && 'clip', fallback && headed(fallback) && 'headed']}
 		title={clip ? f.text : undefined}
 		data-ranges={fallback && /\S\s+\S+\s+\S/u.test(f.text) ? 'none' : undefined}
 		{@attach joinMarks}
+		{@attach blockish}
 	>
 		{#if fallback}{@render bitems(
 				fallback,
-				false
+				false,
+				rootHang(headed(fallback)),
+				true
 			)}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}
@@ -472,6 +498,43 @@
 	.nm {
 		display: inline-block;
 		max-width: 100%;
+	}
+	/*
+	 * Rule 8: a line that continues a unit is one step (1 em) in from the unit's
+	 * first line, a hanging indent; units in units step further, at most three
+	 * steps in all (the formula's own, and two of units).
+	 */
+	.u {
+		padding-left: var(--h0);
+		text-indent: calc(-1 * var(--h0));
+	}
+	.formula[data-block]:not(.headed, .clip, .typeset) {
+		padding-left: 1em;
+		text-indent: -1em;
+	}
+	[data-block] .u {
+		padding-left: var(--h1);
+		text-indent: calc(-1 * var(--h1));
+	}
+	.nm,
+	.card {
+		padding-left: 0;
+		text-indent: 0;
+	}
+	/* Rule 9: `h :` and the statement beside it, whose further lines hang from where it starts */
+	.headed {
+		display: inline-flex;
+		align-items: baseline;
+		column-gap: 0.25em;
+		max-width: 100%;
+	}
+	.headed > .hd {
+		flex: none;
+		padding-left: 0;
+		text-indent: 0;
+	}
+	.headed > .u:not(.hd) {
+		min-width: 0;
 	}
 	.clip {
 		white-space: nowrap;

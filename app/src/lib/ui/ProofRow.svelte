@@ -506,7 +506,7 @@
 									</FactHandle>
 								</span>{/each}
 						{:else}
-							<span class="turnstile">⊢</span><Formula f={c.target} />
+							<span class="labelled"><span class="turnstile">⊢</span><Formula f={c.target} /></span>
 						{/if}
 					</div>
 				{/each}
@@ -895,10 +895,18 @@
 		color: var(--ink-3);
 		margin-right: 0.25rem;
 	}
+	/*
+	 * The tick ends its sentence and never goes to a line alone (rule 11): it is
+	 * drawn past a box of no width, in room the line keeps for it at its end.
+	 */
 	.closed {
 		color: var(--green);
 		display: inline-block;
+		width: 0;
 		vertical-align: -1px;
+	}
+	.line:has(.closed) {
+		padding-right: 13px;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.closed path {
@@ -1010,6 +1018,16 @@
 	}
 	.case-fact {
 		color: var(--ink);
+	}
+	/* ⊢ and its statement: the statement starts beside it and its lines hang from there (rule 9) */
+	.labelled {
+		display: flex;
+		align-items: baseline;
+		flex: 1 1 8em;
+		min-width: 0;
+	}
+	.labelled > :global(.formula) {
+		min-width: 0;
 	}
 
 	.meta {

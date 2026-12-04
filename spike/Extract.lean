@@ -1383,34 +1383,42 @@ def printedJson (root : LocalContext) (e : Expr) : MetaM (Json × Array Name) :=
   return (Json.mkObj [("text", toJson t), ("spans", toJson pos), ("terms", toJson terms),
                       ("isProof", toJson ip)], cs)
 
-/-- Substitutions in a proof term: every `Eq.rec` / `Eq.ndrec` (what `subst` builds) whose
-equation has a variable of `vars` on one side and a term without it on the other, as (the
-variable, the term). Visits at most `fuel` nodes. -/
-partial def eqRecSubsts (e : Expr) (vars : Array FVarId) (fuel : Nat := 100000) : Array (FVarId × Expr) :=
-  let rec go (e : Expr) : StateM (Nat × Array (FVarId × Expr)) Unit := do
-    let (n, acc) ← get
-    if n == 0 then return
-    set (n - 1, acc)
+/-- Substitutions in a step's proof term: every `Eq.rec` / `Eq.ndrec` (what `subst` builds)
+whose equation has a variable of `vars` on one side and a term without it on the other, as (the
+variable, the term). The term is followed through assignments and delayed assignments without
+abstracting them, so that the locals `intro` made stay the goals' own. At most `fuel` nodes. -/
+partial def eqRecSubsts (e : Expr) (vars : Array FVarId) (fuel : Nat := 100000) :
+    MetaM (Array (FVarId × Expr)) := do
+  let n ← IO.mkRef fuel
+  let acc ← IO.mkRef (#[] : Array (FVarId × Expr))
+  let rec go (e : Expr) : MetaM Unit := do
+    if (← n.get) == 0 then return
+    n.modify (· - 1)
     match e with
-    | .app .. =>
+    | .app .. | .mvar .. =>
       let fn := e.getAppFn
       let args := e.getAppArgs
+      if let .mvar m := fn then
+        if let some d ← getDelayedMVarAssignment? m then
+          if let some v ← getExprMVarAssignment? d.mvarIdPending then go v
+        else if let some v ← getExprMVarAssignment? m then go v
       if (fn.isConstOf ``Eq.rec || fn.isConstOf ``Eq.ndrec) && args.size ≥ 6 then
-        let a := args[1]!.consumeMData
-        let b := args[4]!.consumeMData
+        let a := (← instantiateMVars args[1]!).consumeMData
+        let b := (← instantiateMVars args[4]!).consumeMData
         let pick (x t : Expr) : Option (FVarId × Expr) :=
           match x with
           | .fvar f => if vars.contains f && !t.containsFVar f && !t.hasLooseBVars then some (f, t) else none
           | _ => none
         if let some r := (pick b a).orElse fun _ => pick a b then
-          modify fun (n, acc) => (n, if acc.any (·.1 == r.1) then acc else acc.push r)
-      go fn
+          acc.modify fun acc => if acc.any (·.1 == r.1) then acc else acc.push r
+      unless fn.isMVar do go fn
       for x in args do go x
     | .lam _ t b _ | .forallE _ t b _ => go t; go b
     | .letE _ t v b _ => go t; go v; go b
     | .mdata _ b | .proj _ _ b => go b
     | _ => pure ()
-  ((go e).run (fuel, #[])).2.2
+  go e
+  acc.get
 
 /-- The eliminator application in a goal's term, following the goal's assignment and the
 delayed assignments (`intro`, `generalize`) above it. Minor premises are left raw (not
@@ -2797,8 +2805,9 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           let (some ka, some kb) := (ga[j]?, gb[i]?) | continue
           rem := rem.push (Json.mkObj [("goal", toJson ka), ("from", toJson kb),
                                        ("fvars", toJson (gone.map (toString ·.name)))])
-          let v ← expandDelayed (mkMVar gbs[i]!)
-          for (x, t) in eqRecSubsts v gone do
+          if (← IO.getEnv "VLEAN_DEBUG_SUBST").isSome then
+            IO.eprintln s!"subst? {gone.map (·.name)}: {(toString (← ppExpr (← expandDelayed (mkMVar gbs[i]!)))).take 3000}"
+          for (x, t) in ← eqRecSubsts (mkMVar gbs[i]!) gone do
             let t ← instantiateMVars t
             if (collectFVarIds t).all dA.lctx.contains then
               let san ← sanitized dA.lctx

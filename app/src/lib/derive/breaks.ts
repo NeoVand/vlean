@@ -22,7 +22,12 @@ import type { Formula } from './types';
 export type BItem =
 	| { k: 'text'; t: PText }
 	| { k: 'node'; n: PNode; kids: BItem[] }
-	| { k: 'unit'; items: BItem[] }
+	/**
+	 * `head`: a name and its colon (`h :`), which what follows hangs from (rule 9).
+	 * `room`: characters of closing text written against the unit's end (`)`),
+	 * which must still fit on its last line (rule 10).
+	 */
+	| { k: 'unit'; items: BItem[]; head?: boolean; room?: number }
 	/** A sign and what it leads, up to its first word: no break between them. */
 	| { k: 'glue'; items: BItem[] };
 
@@ -224,7 +229,9 @@ export function breakItems(kids: (PNode | PText)[]): BItem[] {
 	}
 
 	const item = (e: El): BItem =>
-		e.k === 'node' ? { k: 'node', n: e.n, kids: breakItems(e.n.kids) } : { k: 'text', t: e.t };
+		e.k === 'node'
+			? { k: 'node', n: e.n, kids: breakItems(e.n.kids) }
+			: { k: 'text', t: e.k === 'space' ? flat(e.t) : e.t };
 	const out: BItem[] = lead.map(item);
 	// one group alone is its parent's whole content: no unit of its own
 	if (groups.length === 1) out.push(...glued(groups[0], item));
@@ -264,7 +271,7 @@ function looseness(sign: string): number | null {
 function glued(g: El[], itemOf: (e: El) => BItem): BItem[] {
 	const item = (e: El): BItem =>
 		e.k === 'space'
-			? { k: 'text', t: { ...e.t, text: '\u00a0'.repeat(e.t.text.length) } }
+			? { k: 'text', t: { ...e.t, text: '\u00a0'.repeat(flat(e.t).text.length) } }
 			: itemOf(e);
 	const out: BItem[] = [];
 	for (let j = 0; j < g.length; j++) {
@@ -303,6 +310,19 @@ function glued(g: El[], itemOf: (e: El) => BItem): BItem[] {
 			// them, though a unit inside the piece gives one
 			const items: BItem[] = [itemOf(e)];
 			while (g[j + 1] && g[j + 1].k !== 'space') items.push(itemOf(g[++j]));
+			// closing text after a piece ends the piece's last line: its last unit leaves room for it
+			let close = 0;
+			for (let i = items.length - 1; i > 0; i--) {
+				const it = items[i];
+				if (it.k !== 'text' || !CLOSING.test(it.t.text)) break;
+				close += Array.from(it.t.text).length;
+				const before = items[i - 1];
+				if (before.k === 'node') {
+					const last = lastUnit(before.kids);
+					if (last) last.room = (last.room ?? 0) + close;
+					break;
+				}
+			}
 			out.push({ k: 'glue', items });
 		} else out.push(itemOf(e));
 	}
@@ -312,16 +332,20 @@ function glued(g: El[], itemOf: (e: El) => BItem): BItem[] {
 function nest(groups: El[][], between: (El | null)[], item: (e: El) => BItem): BItem[] {
 	const unit = (g: El[]): BItem[] => {
 		const items = glued(g, item);
-		return g.length === 1 && g[0].k === 'tok' ? items : [{ k: 'unit', items }];
+		// one word cannot break (a name breaks inside its own piece): no unit
+		const oneWord = g.every((e) => e.k !== 'space' && !(e.k === 'node' && /\s/u.test(e.n.text)));
+		return oneWord ? items : [{ k: 'unit', items }];
 	};
 	// a name and its colon (`h :`) head what follows; the rest is cut by its signs
 	const last = groups[0][groups[0].length - 1];
-	if (groups.length > 2 && last.k === 'tok' && last.t.text === ':')
+	if (groups.length >= 2 && last.k === 'tok' && last.t.text === ':') {
+		const rest = nest(groups.slice(1), between.slice(1), item);
 		return [
-			...unit(groups[0]),
+			{ k: 'unit', items: glued(groups[0], item), head: true },
 			item(between[0]!),
-			{ k: 'unit', items: nest(groups.slice(1), between.slice(1), item) }
+			rest.length === 1 && rest[0].k === 'unit' ? rest[0] : { k: 'unit', items: rest }
 		];
+	}
 	const signOf = (g: El[]) => (g[0].k === 'tok' ? looseness(g[0].t.text) : null);
 	let loosest: number | null = null;
 	for (let i = 1; i < groups.length; i++) {
@@ -352,6 +376,22 @@ function nest(groups: El[][], between: (El | null)[], item: (e: El) => BItem): B
 		out.push({ k: 'unit', items: nest(groups.slice(a, b), between.slice(a, b - 1), item) });
 	}
 	return out;
+}
+
+/**
+ * A space as drawn: Lean's own line break (a newline and its indent) is one
+ * space, for the breaking here decides the lines (rule 10: no empty line).
+ */
+function flat(t: PText): PText {
+	return /\n/u.test(t.text) ? { ...t, text: ' ' } : t;
+}
+
+/** The last unit at the end of a list of items, down through pieces and glue. */
+function lastUnit(items: BItem[]): (BItem & { k: 'unit' }) | null {
+	const it = items[items.length - 1];
+	if (!it || it.k === 'text') return null;
+	if (it.k === 'unit') return it;
+	return lastUnit(it.k === 'node' ? it.kids : it.items);
 }
 
 function merge(a: El, b: El): El {

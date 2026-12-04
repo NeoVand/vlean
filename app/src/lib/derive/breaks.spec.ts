@@ -32,12 +32,14 @@ describe('how a formula breaks', () => {
 		const t = 'a + b = c * d';
 		expect(
 			show(breakTree(pieceTree(t, at(t, [['a + b'], ['c * d'], ['a'], ['b'], ['c'], ['d']]))))
-		).toBe('[[a] [+ b]] [= [c] [* d]]');
+			// a one-word piece is no unit of its own: it cannot break (was '[[a] [+ b]] [= [c] [* d]]')
+		).toBe('[a [+ b]] [= c [* d]]');
 	});
 	it('a binder keeps its head, the body apart', () => {
 		const t = '∑ i ∈ range n, f i';
 		const s = show(breakTree(pieceTree(t, at(t, [['range n'], ['f i'], ['i', 2], ['n', 9]]))));
-		expect(s).toBe('[∑ i ∈ range [n],] [f i]');
+		// `n` alone is no unit (was '[∑ i ∈ range [n],] [f i]')
+		expect(s).toBe('[∑ i ∈ range n,] [f i]');
 	});
 	it('closing text stays with what is before it', () => {
 		const t = 'fun x => g x';
@@ -63,5 +65,37 @@ describe('how a formula breaks, without ranges', () => {
 		expect(show(breakTree(pieceTree(t, bracketTerms(t))))).toBe(
 			'[[∑ x ∈ s,] f x] [[[= ∑ x ∈ s,] g x] [+ h]]'
 		);
+	});
+});
+
+describe('how a formula breaks: rules 9 and 10', () => {
+	/** As `show`, with a head unit marked `h[…]` and a unit's room for closing text as `…]+n`. */
+	function marks(items: BItem[]): string {
+		return items
+			.map((it) =>
+				it.k === 'text'
+					? it.t.text
+					: it.k === 'unit'
+						? `${it.head ? 'h' : ''}[${marks(it.items)}]${it.room ? `+${it.room}` : ''}`
+						: marks(it.k === 'glue' ? it.items : it.kids)
+			)
+			.join('')
+			.replaceAll(' ', ' ');
+	}
+	it('a name and its colon are the head its statement hangs from', () => {
+		const t = 'hm : 0 < m';
+		expect(marks(breakTree(pieceTree(t, at(t, [['hm'], ['0 < m']]))))).toBe('h[hm :] [0 [< m]]');
+	});
+	it('a closing bracket ends the last line of what it closes: its last unit leaves room', () => {
+		const t = '¬(a < p ∧ b < q)';
+		expect(
+			marks(breakTree(pieceTree(t, at(t, [['(a < p ∧ b < q)'], ['a < p ∧ b < q'], ['a < p'], ['b < q']]))))
+		).toBe('¬([a [< p]] [∧ b [< q]]+1)');
+	});
+	it('Lean’s own line break is a space: no empty line after a binder’s head', () => {
+		const t = '∃ a b,\n  a = b';
+		const s = marks(breakTree(pieceTree(t, at(t, [['a = b']]))));
+		expect(s).not.toContain('\n');
+		expect(s).toBe('[∃ a b,] [a [= b]]');
 	});
 });
