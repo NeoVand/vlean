@@ -3,16 +3,20 @@
  * is its nearest sequence-item ancestor through `parentTacticId`.
  */
 import { calcPhrase, linkOf, linkRow, linkSteps, relationFormula, under } from './calc';
-import { rewriteChains, ruleNodes } from './chain';
+import { nestedChain, rewriteChains, ruleNodes } from './chain';
 import { tacticEffect, ownText, type Effect } from './effect';
+import { fedTo } from './fed';
 import {
 	bracketArgs,
+	drawnAsChip,
 	fieldUse,
 	firstToken,
 	inWrittenOrder,
 	recordedFacts,
 	statesType,
 	stepNames,
+	writtenFields,
+	writtenName,
 	type FieldUse
 } from './facts';
 import type { FileIndex } from './file';
@@ -529,11 +533,13 @@ function classify(
 	const props = added.filter((l) => l.isProp);
 	const anatomy = f.anatomy(s.anatomy[0]);
 	const targetFalse = eff.before?.type.trim() === 'False';
+	// field notation: from the term steps, and from the names written (`Finset.mem_Icc.mpr`)
+	const written = [...fields, ...writtenFields(own.match(NAME_TOKENS) ?? [], namedConsts)];
 	const chips = () =>
 		inWrittenOrder(
 			recordedFacts(namedConsts, new Set(eff.constants), eff.head, f.data.constants, cx.namespaces),
 			own,
-			fields
+			written
 		);
 	const setUsing = () => {
 		if (hasChildren) return;
@@ -565,11 +571,32 @@ function classify(
 
 	if (MACHINE.has(key)) {
 		move('machine', phrase.machine(firstToken(own)));
-		row.hints = bracketArgs(own);
-		// The hints are the author's text; Lean's record adds which named lemmas left no trace.
-		row.facts = chips().filter((c) => c.notInTerm);
+		// The hints are the author's text. A hint that is a name is a fact: a chip (with its
+		// field suffix, as written) or a hypothesis; Lean's record adds the named lemmas that
+		// left no trace. A compound hint stays as written.
+		const hints = bracketArgs(own);
+		const all = inWrittenOrder(
+			recordedFacts(namedConsts, new Set(eff.constants), eff.head, f.data.constants, cx.namespaces),
+			own,
+			[...written, ...writtenFields(hints, namedConsts)]
+		);
+		const hyps = new Set(eff.beforeLocals.map((l) => l.name));
+		const hypHints = hints.map(writtenName).filter((h) => hyps.has(h));
+		row.facts = all.filter((c) => c.notInTerm || hints.some((h) => drawnAsChip(h, [c])));
+		row.hints = hints.filter((h) => !drawnAsChip(h, all) && !hyps.has(writtenName(h)));
+		// `simpa using e`: the proof Lean closed the goal with is `e` itself when its head is
+		// the lemma written; then what it proves is what `e` gives
+		const using = hints.find((h) => h.startsWith('using '));
+		if (
+			using &&
+			anatomy?.prop &&
+			anatomy.headKind === 'const' &&
+			row.facts.some((c) => c.full === anatomy.head || c.suffix?.full === anatomy.head)
+		)
+			row.from = [{ text: anatomy.prop }];
 		row.after = afterTargets();
 		setUsing();
+		for (const h of hypHints) if (!row.using.includes(h)) row.using.push(h);
 		row.using = row.using.filter((u) => !row.hints.some((h) => h.includes(u)));
 		row.lines = added.filter((l) => l.replaces !== undefined);
 		return;
@@ -748,7 +775,25 @@ function classify(
 			return;
 		}
 		if (TERM_GIVING.has(key) || WITNESS_TACTICS.has(key)) {
-			const facts = chips();
+			let facts = chips();
+			// a proof term handed to the tactic reads as one: a lemma applied to a lemma folds
+			// to its outermost one, "from" what built proofs prove, "using" what is fed directly
+			let direct: string[] | null = null;
+			if (TERM_GIVING.has(key) && anatomy && !holes(anatomy)) {
+				const got = nestedChain(f, anatomy, new Set(namedConsts), cx.namespaces, written);
+				// only when the outermost function is one the author wrote: not `mod_cast`'s
+				const fed = fedTo(f, anatomy, facts);
+				const authored = anatomy.headKind === 'fvar' || !!fed?.chips.length;
+				if (got && authored) {
+					row.chains = [got.chain];
+					row.lemmas = got.lemmas;
+				}
+				if (fed && authored && (got || fed.from.length)) {
+					if (got && fed.chips.length) facts = fed.chips;
+					if (fed.from.length) row.from = fed.from;
+					direct = fed.direct;
+				}
+			}
 			let lead: string | null = facts[0]?.name ?? null;
 			const leadFull = facts[0]?.full;
 			const leadSuffix = facts[0]?.suffix;
@@ -758,6 +803,7 @@ function classify(
 			}
 			row.facts = facts;
 			setUsing();
+			if (direct && !hasChildren) row.using = direct;
 			row.using = row.using.filter((u) => u !== lead);
 			const term = lead ? null : oneLine(own.replace(/^\s*\S+/u, ''));
 			if (eff.closes) move('use', phrase.byClosing(lead, term));
@@ -789,6 +835,16 @@ function classify(
 	row.lines = added;
 	row.after = afterTargets();
 	if (eff.produced.length >= 2) setCases();
+}
+
+/** Names as written in a tactic's text. */
+const NAME_TOKENS = /[\p{L}_][\p{L}\p{N}_'!?₀-₉ₐ-ₜ.]*/gu;
+
+/** Whether a proof term leaves goals open (`?_`, `_`): then it is not read as one built proof. */
+function holes(a: Anatomy | AnatomyArg): boolean {
+	return (a.args ?? []).some(
+		(x) => x.kind === 'newGoal' || x.kind === 'hole' || holes(x) || (!!x.body && holes(x.body))
+	);
 }
 
 /** Exact string equality with the claim being worked on or with the declaration's type. */

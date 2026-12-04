@@ -12,13 +12,14 @@
 	Lean's recorded diff spans.
 -->
 <script lang="ts">
+	import { unrootName } from './rootname';
 	import { tick, untrack } from 'svelte';
 	import { WORDS, type Chain, type ChainLine } from '#lib/derive/index.js';
 	import { sliceFormula, shownLines } from '#lib/derive/chain.js';
 	import FactHandle from './FactHandle.svelte';
 	import Formula from './Formula.svelte';
 	import NameCard from './NameCard.svelte';
-	import { getReader } from './context';
+	import { getNames, getReader } from './context';
 	import { lens } from './lens.svelte.js';
 
 	interface Props {
@@ -36,6 +37,8 @@
 
 	const box = getReader();
 	const reader = $derived(box.current);
+	const names = getNames();
+	const known = (n: string) => !!names?.current[n];
 
 	/** The reason pointed at: its rule's marks light the lines above and below. */
 	let hot = $state<number | null>(null);
@@ -127,14 +130,14 @@
 		<span class="why">
 			{#if r.rtl}<span class="word">{WORDS.rightToLeft}</span>{/if}
 			{#if r.lemma}
-				<NameCard full={r.lemma.full}><code class="rule">{r.text}</code></NameCard>
+				<NameCard full={r.lemma.full}><code class="rule">{unrootName(r.text, known)}</code></NameCard>
 			{:else if r.fact}
 				{@const fact = r.fact}
 				<FactHandle thread={reader.threads.byFVar.get(fact.fvarId) ?? null}>
 					<code class="rule fact">{r.text}</code>
 				</FactHandle>
 			{:else}
-				<code class="rule">{r.text}</code>
+				<code class="rule">{unrootName(r.text, known)}</code>
 			{/if}
 		</span>
 	</div>

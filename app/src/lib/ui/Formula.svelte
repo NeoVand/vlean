@@ -64,6 +64,7 @@
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
 	import { breakable, inaccParts, runs } from './format';
+	import { unroot } from './rootname';
 	import Inacc from './Inacc.svelte';
 	import { lens } from './lens.svelte.js';
 
@@ -81,7 +82,14 @@
 	const names = getNames();
 	const rowFocus = getRowFocus();
 
-	const terms = $derived(clip ? undefined : (f.terms ?? lookup(f.text)));
+	/** The formula as drawn: `_root_.` cut before a known name (see `rootname.ts`). */
+	const drawn = $derived(
+		unroot(
+			{ text: f.text, spans: f.spans, terms: clip ? undefined : (f.terms ?? lookup(f.text)) },
+			(n) => !!names?.current[n]
+		)
+	);
+	const terms = $derived(drawn.f.terms);
 
 	/**
 	 * Pieces for a text that did not bring its own: the same text printed
@@ -102,7 +110,7 @@
 			...rest.map((t) => ({ ...t, s: t.s + k, e: t.e + k }))
 		];
 	}
-	const tree = $derived(terms?.length ? pieceTree(f.text, terms, f.spans) : null);
+	const tree = $derived(terms?.length ? pieceTree(drawn.f.text, terms, drawn.f.spans) : null);
 	const math = $derived(tree && lens.typeset ? layout(tree) : null);
 	/** Where the typeset formula may break (nothing to break: one chunk). */
 	const wrap = $derived.by(() => {
@@ -132,7 +140,9 @@
 	}
 
 	const parts = $derived(
-		tree ? [] : runs(f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
+		tree
+			? []
+			: runs(drawn.f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
 	);
 
 	/** The piece pointed at or reached by keys, and the mark under the pointer. */
@@ -301,6 +311,13 @@
 				</code>
 			</span>
 			<span class="type"><Self f={{ text: info.type }} /></span>
+			{#if drawn.rooted.has(head)}
+				<span class="rooted"
+					>{WORDS.writtenRoot}<code><span class="root">_root_.</span>{head}</code>{WORDS.rootHere}<code
+						>{head}</code
+					>{WORDS.rootNearer}</span
+				>
+			{/if}
 			{#if info.doc}<span class="doc"><AuthorWords text={info.doc} compact /></span>{/if}
 			{#if info.module}<span class="module"><Name name={info.module} /></span>{/if}
 		{:else if head}
@@ -374,6 +391,21 @@
 	}
 	.pieces {
 		border-radius: 3px;
+	}
+	.rooted {
+		font-family: var(--serif);
+		font-style: italic;
+		font-size: 0.85rem;
+		color: var(--ink-2);
+	}
+	.rooted code {
+		font-style: normal;
+		font-family: var(--mono);
+		font-size: 0.78rem;
+		margin: 0 0.25rem;
+	}
+	.root {
+		color: var(--ink-3);
 	}
 	.pieces:focus-visible {
 		outline: 2px solid var(--teal);

@@ -167,8 +167,13 @@ describe('marks from Lean’s record', () => {
 	it.skipIf(!sens)('a simp lemma that left no trace is a dotted chip', () => {
 		const m = sens as ProofModel;
 		const row = threadsOf(m).rows.find((r) => r.range?.[0] === 286 && r.move === 'machine');
-		expect(row?.hints).toContain('f_zero');
+		// a hint that is a name is drawn as its chip, not repeated as text (Phase K)
+		expect(row?.hints).not.toContain('f_zero');
+		// `simp only [Nat.cast_zero, zero_smul, f_zero, LinearMap.zero_apply]`: every name written,
+		// in source order; the two that left no trace dotted
 		expect(row?.facts.map((c) => [c.full, c.notInTerm])).toEqual([
+			['Nat.cast_zero', undefined],
+			['zero_smul', undefined],
 			['Sensitivity.f_zero', true],
 			['LinearMap.zero_apply', true]
 		]);

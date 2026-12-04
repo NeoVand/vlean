@@ -9,6 +9,7 @@
 	import AuthorWords from './AuthorWords.svelte';
 	import Formula from './Formula.svelte';
 	import Name from './Name.svelte';
+	import { WORDS } from '#lib/derive/index.js';
 	import { getNames } from './context';
 
 	interface Props {
@@ -21,6 +22,8 @@
 
 	const names = getNames();
 	const info = $derived(names?.current[full]);
+	/** Declared in this file: the card leads to its proof. */
+	const here = $derived(names?.here?.(full) ?? null);
 	let shown = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -78,7 +81,14 @@
 				</span>
 				<span class="type"><Formula f={{ text: info.type }} /></span>
 				{#if info.doc}<span class="doc"><AuthorWords text={info.doc} compact /></span>{/if}
-				{#if info.module}<span class="module"><Name name={info.module} /></span>{/if}
+				{#if here}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the page passes hrefs built with resolve() -->
+					<a class="here" href={here.href}
+						>{here.kind === 'theorem' || here.kind === 'lemma'
+							? WORDS.provedHere(here.line)
+							: WORDS.definedHere(here.line)}</a
+					>
+				{:else if info.module}<span class="module"><Name name={info.module} /></span>{/if}
 			</span>
 		{/if}
 	</span>
@@ -127,6 +137,12 @@
 		align-items: baseline;
 		gap: 0.5rem;
 		flex-wrap: wrap;
+	}
+	.here {
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--teal);
+		text-underline-offset: 3px;
 	}
 	.kind {
 		font-family: var(--mono);

@@ -191,3 +191,29 @@ for (const typeset of [true, false]) {
 			.toBe('');
 	});
 }
+
+test('sets: Cantor, before and after the obtain row', async ({ page }) => {
+	await page.goto('/read/cantor/Function.cantor_surjective#L374.65');
+	const band = page.locator('.stage-band');
+	// before: the shape α alone, no arrow for f
+	await expect(band.locator('.sets .foot .type')).toHaveText(['α']);
+	await expect(band.locator('[data-region]')).toHaveCount(0);
+	await expect(band.locator('.sets .dot')).toHaveCount(0);
+
+	// after: one region with both names, a hollow, pointing lights ha
+	await page.goto('/read/cantor/Function.cantor_surjective#L375.2');
+	const region = band.locator('[data-region="f a = {a | ¬a ∈ f a}"]');
+	await expect(region).toBeVisible();
+	await expect(band.locator('[data-region]')).toHaveCount(1);
+	await expect(band.locator('.sets .dot.hollow')).toHaveCount(1);
+	await expect(band.locator('.sets .dot.hollow')).toHaveText('a');
+	const ha = page.locator('.board li', { hasText: 'ha : f a = {a | ¬a ∈ f a}' }).first();
+	await expect(ha).not.toHaveClass(/pointed/);
+	await region.hover();
+	await expect(ha).toHaveClass(/pointed/);
+	// the dot sits inside the shape, not on the region's label
+	const dot = await band.locator('.sets .dot.hollow').boundingBox();
+	const pic = await band.locator('.sets .picture').boundingBox();
+	expect(dot!.x).toBeGreaterThan(pic!.x);
+	expect(dot!.x + dot!.width).toBeLessThan(pic!.x + pic!.width);
+});

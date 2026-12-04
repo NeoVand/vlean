@@ -38,6 +38,8 @@ export interface NamesBox {
 	readonly current: Record<string, ConstantInfo>;
 	/** The namespaces names are resolved in, innermost first (Lean's order for a declaration). */
 	readonly namespaces?: string[];
+	/** A name declared in this file: its kind, its first line, and its page. */
+	here?(full: string): { kind: string; line: number; href: string } | null;
 }
 
 const [getNamesBox, setNames] = createContext<NamesBox>();

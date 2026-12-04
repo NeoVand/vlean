@@ -5,6 +5,7 @@
  */
 import { calcPhrase, linkOf, linkRow, linkSteps, relationFormula, under } from './calc';
 import { nestedChain } from './chain';
+import { fedTo, type Fed } from './fed';
 import { ownText } from './effect';
 import {
 	fieldUse,
@@ -461,34 +462,9 @@ function nested(cx: TermContext, row: Row, t: TermStep): boolean {
 	return true;
 }
 
-/**
- * A nested application, folded (`design/chain.md`): the outermost lemma alone,
- * then what each proof fed to it proves, in the form the lemma accepted; the
- * inner lemmas and the hypotheses they use are behind the disclosure. `direct`
- * are the hypotheses fed to the outermost lemma itself. A receiver written
- * with field notation (`sum_add_distrib.symm`) is part of the lemma's chip,
- * not something fed to it.
- */
-function outermost(
-	cx: TermContext,
-	a: Anatomy,
-	chips: FactChip[]
-): { chips: FactChip[]; from: Formula[]; direct: string[] } | null {
-	const { f } = cx;
-	if (!a.head) return null;
-	const outer = chips.filter((c) => c.full === a.head || c.suffix?.full === a.head);
-	let fed = (a.args ?? []).filter((x) => x.binder === 'explicit' && x.isProof);
-	if (outer.some((c) => c.suffix?.full === a.head)) fed = fed.slice(1);
-	const from = fed.flatMap((x) => {
-		const text = x.expected ?? x.prop;
-		return text ? [{ text }] : [];
-	});
-	const direct = fed.flatMap((x) => {
-		if (x.kind === 'hyp' && x.ref) return [f.hyp(x.ref)?.userName ?? x.ref];
-		if (x.kind === 'bound' && x.ref) return [x.ref];
-		return [];
-	});
-	return { chips: outer, from, direct };
+/** A nested application, folded: see `fedTo`. */
+function outermost(cx: TermContext, a: Anatomy, chips: FactChip[]): Fed | null {
+	return fedTo(cx.f, a, chips);
 }
 
 /** A structural part a nested chain reads in full: a function whose body is a term, with no blocks inside. */

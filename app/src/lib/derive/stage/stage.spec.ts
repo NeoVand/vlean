@@ -387,3 +387,39 @@ describe('sets and maps: Schröder–Bernstein', () => {
 		expect(names(g, s, 'drawn')).toEqual(expect.arrayContaining(['hx', 'hy', 'hxy']));
 	});
 });
+
+describe('sets and maps: Cantor', () => {
+	const C = () => model('gallery/cantor', 'Function.cantor_surjective');
+	const at = (lean: string | null) => {
+		const [g] = goalsAt(C(), lean);
+		return { g, s: stageOf(g, undefined, lean === null) };
+	};
+	const shape = (s: Stage) =>
+		s.sets!.shapes.map((x) => ({
+			key: x.key,
+			parts: x.parts.map((p) => p.labels.map((l) => l.text)),
+			dots: x.dots.map((d) => [d.labels.map((l) => l.text).join(), d.where, d.hollow])
+		}));
+
+	it('before the obtain row: the shape α alone, f drawing no arrow', () => {
+		for (const lean of [null, 'fun']) {
+			const { s } = at(lean);
+			expect(shape(s)).toEqual([{ key: 'α', parts: [], dots: [] }]);
+			expect(s.sets!.arrows).toEqual([]);
+		}
+	});
+
+	it('after the obtain row: one region named f a and {a | ¬a ∈ f a}, from ha; a hollow', () => {
+		const { g, s } = at('let ⟨a, ha⟩');
+		const [α] = s.sets!.shapes;
+		// no fact says whether a is in f a: a hollow dot in the margin
+		expect(shape(s)).toEqual([
+			{ key: 'α', parts: [['f a', '{a | ¬a ∈ f a}']], dots: [['a', { k: 'margin' }, true]] }
+		]);
+		expect(α.parts[0].sources.map((x) => x.name)).toEqual(['ha']);
+		expect(s.sets!.arrows).toEqual([]);
+		expect(names(g, s, 'drawn')).toEqual(['ha']);
+		// the contradiction row adds nothing to it
+		expect(shape(at('iff_not_self').s)).toEqual(shape(s));
+	});
+});

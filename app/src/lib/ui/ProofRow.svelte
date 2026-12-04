@@ -20,7 +20,8 @@
 	import NestedChain from './NestedChain.svelte';
 	import TacticCard from './TacticCard.svelte';
 	import NameCard from './NameCard.svelte';
-	import { getExercise, getReader, setRowFocus } from './context';
+	import { getExercise, getNames, getReader, setRowFocus } from './context';
+	import { unrootName } from './rootname';
 	import LeftAsExercise from './LeftAsExercise.svelte';
 	import { indentOf } from './format';
 
@@ -62,6 +63,8 @@
 	}: Props = $props();
 
 	const box = getReader();
+	const names = getNames();
+	const known = (n: string) => !!names?.current[n];
 	const exercise = getExercise();
 	const reader = $derived(box.current);
 	setRowFocus({
@@ -324,7 +327,7 @@
 			{/each}
 			{#if row.hints.length}
 				<span class="chips">
-					{#each hints as h, i (i)}<code class="chip hint">{h}</code>{/each}
+					{#each hints as h, i (i)}<code class="chip hint">{unrootName(h, known)}</code>{/each}
 					{#if row.hints.length > HINT_CAP}
 						<button class="more-args" onclick={() => (hintsAll = !hintsAll)}>
 							{hintsAll ? 'fewer' : WORDS.moreArgs(row.hints.length - 2)}

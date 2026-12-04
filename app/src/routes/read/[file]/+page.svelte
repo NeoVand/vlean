@@ -35,6 +35,16 @@
 	setNames({
 		get current() {
 			return data.names;
+		},
+		here: (full: string) => {
+			const d = s.decls.find((x) => x.name === full);
+			return d
+				? {
+						kind: d.kind,
+						line: d.firstLine,
+						href: resolve('/read/[file]/[decl]', { file: s.file, decl: d.name })
+					}
+				: null;
 		}
 	});
 

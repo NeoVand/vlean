@@ -204,10 +204,10 @@ describe('term-mode proofs read as proofs', () => {
 		// folded: "by ne_of_gt from 1 < n ! + 1", in the form the lemma accepted
 		expect(f1.facts.map((c) => c.full)).toEqual(['ne_of_gt']);
 		expect(f1.from?.map((x) => x.text)).toEqual(['1 < n ! + 1']);
-		// two proofs fed in: "from A and B"; `using` lists only what is fed to the outermost lemma
+		// "from" lists what built proofs prove; a hypothesis fed directly is in "using" only
 		const h1 = allRows(euclid!).find((r) => r.lean.startsWith('have h₁'))!;
 		expect(h1.facts.map((c) => c.full)).toEqual(['Nat.dvd_factorial']);
-		expect(h1.from?.length).toBe(2);
+		expect(h1.from?.map((x) => x.text)).toEqual(['0 < p']);
 		expect(h1.using).toEqual(['h']);
 	});
 });
