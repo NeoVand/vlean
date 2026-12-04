@@ -332,7 +332,10 @@ Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfte
                    text? (pretty-printed if size ≤ 400, truncated), size,
                    goals? fvars? (what a term argument contains),
                    head? headKind? args? (explicit term arguments, broken down 3 levels deep)
-                   lambda? body? (for functions) }
+                   lambda? body? (for functions),
+                   lambdaBinders? [{ name, type, isProof }]: each binder of a function as a
+                   hypothesis reads, its type printed in the context of the binders before it
+                   (`fun _ hi => …`: x✝ : ℕ, then hi : x✝ ∈ range n, a proof) }
                  args are omitted for terms over 5000 objects (automation)
   usedFVars[]    every local the term reads
   constants[]    indices into constantNames
@@ -345,7 +348,7 @@ Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfte
                  proposition), and prop = that statement, printed in the term's own local
                  context (under the lambda's binders for a body). A plain string: no typed
                  spans. On an argument that is a proof, also expected? = the function's
-                 parameter type at that position (instantiated with the arguments before it),
+                 parameter type at that position (instantiated with the arguments before it, then beta-reduced),
                  when it prints differently from prop: what Lean accepted the proof as (by
                  unfolding, coercion, …). In `iff_not_self <| .of_eq <| congrArg (a ∈ ·) ha`,
                  congrArg's argument has prop `(a ∈ f a) = (a ∈ {a | a ∉ f a})` and expected
@@ -389,7 +392,10 @@ replaces.basis   proofTerm   new hypothesis's value built from the vanished one 
                  one of its own binders, the motive, applied) goes to the trailing binders of
                  each minor premise, after the fields: by parametricity in the motive that is
                  the only place it can go. Links whose fvars appear in no goal shown are
-                 dropped. A sameName link that some step confirms exactly takes that basis.
+                 dropped. A sameName link that some step confirms exactly takes that basis,
+                 and so does one that a chain of exact links joins (`rw [a, b] at h`: each
+                 rule node replaces h exactly): binding when every link of the chain is one,
+                 proofTerm otherwise.
                  The infoview's own diff (`diffHypothesesBundle`) works by name only
 
 Diff = { before: [GoalDiff], after: [GoalDiff] }   -- the infoview's own goal diff
@@ -412,7 +418,13 @@ TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffic
                           `have ⟨a, h⟩ := e` and `fun ⟨a, h⟩ ↦ …` expand to:
     { discriminants: [ { range?, termStep? } ],   -- what is taken apart; termStep: the term
                                                   -- step for it (its type: what it proves)
-      alternatives: [ { patterns: [Range], introduced: [fvarId], rhsRange?, rhsTermStep? } ] }
+      alternatives: [ { patterns: [Range], introduced: [fvarId], rhsRange?, rhs?, rhsTermStep? } ] }
+                          rhs: the right-hand side as a step, { table, id } as a calc step's
+                          proof: a term step, or (a `by` block) the tactic step of the block.
+                          rhsTermStep: the same id when it is a term step (kept for readers of
+                          earlier data). Alternatives written directly (`fun | [] => … | a :: as
+                          => by …`, a def by equations) expand to a `match` whose right sides
+                          Lean wraps in `clear% x; …`: the range is the written side inside.
                           introduced: the pattern's variables, in order, ids into `hyps`
                           (exact: the binders Lean elaborated inside the patterns). One
                           alternative: taking a proof apart (`obtain`). Several: a case split;
@@ -439,8 +451,12 @@ TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffic
 Relation = { text, spans: [Span], terms: [Term], head?, lhs?: [s, e], rhs?: [s, e] }
     text, spans, terms as for a goal target (targetSpans, targetTerms); head: the relation's
     head constant (Eq, LE.le, LT.lt, Iff, …); lhs and rhs: when its last two arguments are
-    explicit, their codepoint ranges in text (SubExpr positions /0/1 and /1), the one printed
-    first as lhs (`a ∈ s` is `Membership.mem s a`); the sign is the text between them
+    explicit, their codepoint ranges in text (SubExpr positions /0/1 and /1; the widest span
+    with that position, since binder notation such as `∑ p ∈ s, f p` tags the bound variable
+    with the side's position too), the one printed first as lhs (`a ∈ s` is
+    `Membership.mem s a`); the sign is the text between them. Only for an infix relation: lhs
+    starts the text, rhs ends it, and between them is one sign with white space around it
+    (`DualBases e ε`, `StrictConcaveOn ℝ s f`: no sides)
 ```
 
 Index (`tools/gallery.py`, `app/static/data/gallery/index.json`): one entry per gallery

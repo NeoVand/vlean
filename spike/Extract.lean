@@ -771,7 +771,13 @@ two arguments' spans (`SubExpr` positions `/0/1` and `/1`), the one printed firs
 def relationJson (root : LocalContext) (e : Expr) : MetaM (Json × Array Name) := do
   let e ← instantiateMVars e
   let (txt, pos, terms, cs) ← termsOf root e
-  let side (tag : String) : Option (Nat × Nat) := (pos.find? (·.tag == tag)).map fun sp => (sp.s, sp.e)
+  -- a side printed with binder notation (`∑ p ∈ s, f p`) tags its bound variable with the
+  -- side's own position as well: the side is the widest span with that tag
+  let side (tag : String) : Option (Nat × Nat) :=
+    pos.foldl (init := none) fun acc sp =>
+      if sp.tag != tag then acc else match acc with
+        | some (a, b) => some (min a sp.s, max b sp.e)
+        | none => some (sp.s, sp.e)
   let e' := e.consumeMData
   let fn := e'.getAppFn.consumeMData
   let head := fn.constName?.map toString
@@ -787,7 +793,12 @@ def relationJson (root : LocalContext) (e : Expr) : MetaM (Json × Array Name) :
       match side "/0/1", side "/1" with
       | some a, some b =>
         let (l, r) := if a.1 ≤ b.1 then (a, b) else (b, a)
-        [("lhs", toJson #[l.1, l.2]), ("rhs", toJson #[r.1, r.2])]
+        -- only an infix relation: the sides are the whole printed sides with one sign between
+        let mid := (txt.toList.drop l.2).take (r.1 - l.2)
+        let sign := ((mid.dropWhile Char.isWhitespace).reverse.dropWhile Char.isWhitespace)
+        if l.1 == 0 && r.2 == txt.length && l.2 ≤ r.1 && !sign.isEmpty && !sign.any Char.isWhitespace then
+          [("lhs", toJson #[l.1, l.2]), ("rhs", toJson #[r.1, r.2])]
+        else []
       | _, _ => []
     else []
   return (Json.mkObj ([("text", toJson txt), ("spans", toJson pos), ("terms", toJson terms)] ++
@@ -867,7 +878,9 @@ partial def argsJson (outer : LocalContext) (fn : Expr) (args : Array Expr) (pro
           let t ← instantiateMVars (← instantiateForall (← inferType fn) (args.extract 0 i))
           match t with
           | .forallE _ d _ _ =>
-            let d ← instantiateMVars d
+            -- beta-reduced, as Lean shows an expected type: instantiating the parameter type
+            -- with the arguments leaves redexes (`(fun i => i + …) x`)
+            let d ← Core.betaReduce (← instantiateMVars d)
             let ds ← ppCached d
             pure (if ds != p then some (ds, d) else none)
           | _ => pure none
@@ -903,12 +916,19 @@ partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId)
   if a.isLambda then
     lambdaTelescope a fun xs body => do
       let names ← xs.mapM fun x => return displayName (← x.fvarId!.getUserName)
+      -- each binder as a hypothesis reads: its type in the context of the binders before it,
+      -- and whether it is a proof (`Suppose hi : x ∈ range n`) or a value (`Take any x`)
+      let binders ← xs.mapM fun x => do
+        let ty ← instantiateMVars (← inferType x)
+        let ip ← try isProp ty catch _ => pure false
+        return Json.mkObj [("name", toJson (displayName (← x.fvarId!.getUserName))),
+                           ("type", toJson (← ppCached ty)), ("isProof", toJson ip)]
       let b := body.consumeMData
       let fn := b.getAppFn.consumeMData
       let (hk, h) ← headOf outer fn
       if let .const n _ := fn then modify (n :: ·)
       let args ← if b.isApp then some <$> argsJson outer fn b.getAppArgs produced none (depth - 1) written else pure none
-      return common ++ [("lambda", some (toJson names)),
+      return common ++ [("lambda", some (toJson names)), ("lambdaBinders", some (toJson binders)),
         ("body", some (objOpt ([("headKind", some (toJson hk)), ("head", h.map toJson),
                                ("args", args.map toJson), ("text", (← ppSmall b).map toJson)] ++
                                proofFields (← propOf? b))))]
@@ -1534,6 +1554,11 @@ def calcStepsOf (fm : FileMap) (stx : Syntax) : Array (Range × Option Range × 
       out := out.push (tr, stxRange? fm st[2], st[2].getKind == ``Parser.Term.byTactic)
   return out
 
+/-- Alternatives written directly (`fun | … => …`, a `def` by equations) expand to a `match`
+whose right sides are wrapped as `clear% x; …` for the hidden discriminants. -/
+partial def unclearStx (s : Syntax) : Syntax :=
+  if s.getKind == ``Lean.Parser.Term.clear && s.getNumArgs == 4 then unclearStx s[3] else s
+
 /-- A `match`, from its syntax: the discriminants' ranges, and per alternative the range of its
 patterns and of its right-hand side. Positions may be synthetic (`let ⟨a, h⟩ := e` and
 `fun ⟨a, h⟩ ↦ …` expand to a `match` whose pieces carry the positions of what they came from). -/
@@ -1542,7 +1567,7 @@ def matchPartsOf (fm : FileMap) (stx : Syntax) : Array (Option Range) × Array (
   let alts := stx[5][0].getArgs.map fun a =>
     let pats := a[1].getSepArgs.foldl (init := #[]) fun acc ps =>
       acc ++ (ps.getSepArgs.filterMap (stxRange? fm ·))
-    (pats, stxRange? fm a[3])
+    (pats, stxRange? fm (unclearStx a[3]))
   (discrs, alts)
 
 /-- The arguments of a tactic's syntax, with optional parts (`null` nodes) opened one level. -/
@@ -2569,6 +2594,31 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     match r.basis, exactPairs[(r.newFVar, r.oldFVar)]? with
     | "sameName", some b => { r with basis := b, heuristic := false }
     | _, _ => r }
+  -- a same-name guess that a chain of exact links joins (`rw [a, b] at h`: each rule node
+  -- replaces `h` exactly, the whole step only by name) takes the chain's basis: `binding`
+  -- when every link is one, `proofTerm` otherwise
+  let exactEdges : Std.HashMap String (Array (String × String)) := tactics.foldl (init := {}) fun m t =>
+    t.replaces.foldl (init := m) fun m r =>
+      if r.heuristic || r.newFVar == r.oldFVar then m
+      else m.insert r.oldFVar (((m[r.oldFVar]?).getD #[]).push (r.newFVar, r.basis))
+  let chainBasis (o n : String) : Option String := Id.run do
+    let mut seen : Std.HashSet String := {}
+    let mut todo : Array (String × Bool) := #[(o, true)]   -- fvar, all links so far `binding`
+    let mut fuel := 4096
+    while h : todo.size > 0 do
+      if fuel == 0 then return none
+      fuel := fuel - 1
+      let (x, allB) := todo[todo.size - 1]
+      todo := todo.pop
+      for (y, b) in (exactEdges[x]?).getD #[] do
+        let allB' := allB && b == "binding"
+        if y == n then return some (if allB' then "binding" else "proofTerm")
+        if !seen.contains y then seen := seen.insert y; todo := todo.push (y, allB')
+    return none
+  let tactics := tactics.map fun t => { t with replaces := t.replaces.map fun (r : Replace) =>
+    if r.basis != "sameName" then r else match chainBasis r.oldFVar r.newFVar with
+      | some b => { r with basis := b, heuristic := false }
+      | none => r }
   -- an upgraded guess may now repeat a link of the same step
   let tactics := tactics.map fun t => { t with replaces := dedupReplaces t.replaces }
   let tactics := tactics.map fun t => { t with namedConstants := st.named.getD t.id #[] }
@@ -2598,6 +2648,26 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       let j := objOpt [("steps", some (calcJson tactics terms steps)),
         ("goal", (tactics.find? (·.id == sid)).bind (·.goalsBefore[0]?) |>.map toJson)]
       tactics := tactics.map fun t => if t.id == sid then { t with calc? := some j } else t
+  -- `match` alternatives: the right side as a step, `rhs = {table, id}` as `calc` gives its
+  -- justifications (a term step, or the tactic step of a `by` block)
+  let rhsOf (id : Nat) (rj : Json) : Option Json := do
+    let a ← (fromJson? rj : Except String (Array Nat)).toOption
+    let (sb, eb) := (a[2]!, a[5]!)
+    let same (r? : Option Range) := r?.any fun y => y.sb == sb && y.eb == eb
+    match terms.find? fun (t : TermStep) => t.parentId == some id && same t.range with
+    | some t => some (Json.mkObj [("table", "termSteps"), ("id", toJson t.id)])
+    | none =>
+      (tactics.find? fun (t : TacticStep) => t.kind == "Lean.Parser.Term.byTactic" && same t.range).map
+        fun (t : TacticStep) => Json.mkObj [("table", "tacticSteps"), ("id", toJson t.id)]
+  terms := terms.map fun t => match t.destructure? with
+    | some j =>
+      let alts := match j.getObjValD "alternatives" with
+        | .arr as => as.map fun aj => match (aj.getObjVal? "rhsRange").toOption.bind (rhsOf t.id) with
+          | some r => aj.setObjVal! "rhs" r
+          | none => aj
+        | other => #[other]
+      { t with destructure? := some (j.setObjVal! "alternatives" (Json.arr alts)) }
+    | none => t
   let nOverrides := st.goals.fold (init := 0) (fun n _ g => n + (g.hypOverrides?.map (·.size) |>.getD 0))
     + st.terms.foldl (init := 0) (fun n t => n + (t.ctxOverrides?.map (·.size) |>.getD 0))
   let tenv : TowerEnv := match full? with
