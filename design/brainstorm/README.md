@@ -49,3 +49,9 @@ echoing the style description. It is not part of the design.
   theorem stands on, layer by layer, all at one scale. Two of its titles
   ("Finite fields", "Gaussian integers") are file titles the next data round
   replaces.
+
+- `round-6/`: `mock-induction.png`, a hand-coded mock-up (not from an image
+  model, not from the application) of the induction picture in
+  `../induction.md`: the cases as places, the slot tinted, the rail on the
+  number line. The formulas are the real ones from the data, typed in by
+  hand. The case names in part 4 are illustrative.
