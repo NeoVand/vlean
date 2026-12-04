@@ -431,6 +431,25 @@ sb += [k for k, v in SD.items() if ("name" in v) != ("nameSource" in v) or ("doc
 print(f"syntax kinds: {len(SD)}, with doc: {sum('doc' in v for v in SD.values())}, with name: "
       f"{sum('name' in v for v in SD.values())}; bad: {sb}"); problems += len(sb)
 
+#  g. (round 5, item 9) A Relation's sides are its whole printed sides: `lhs` starts the text,
+#     `rhs` ends it, and only the sign and white space lie between them.
+def relations(o):
+    if isinstance(o, dict):
+        if "spans" in o and "text" in o and "terms" in o: yield o
+        for v in o.values(): yield from relations(v)
+    elif isinstance(o, list):
+        for v in o: yield from relations(v)
+allrel = [r for r in relations({k: v for k, v in d.items() if k not in ("goals", "hyps")})]
+sided = [r for r in allrel if "lhs" in r or "rhs" in r]
+def side_bad(r):
+    if ("lhs" in r) != ("rhs" in r): return True
+    t, l, rr = r["text"], r["lhs"], r["rhs"]
+    mid = t[l[1]:rr[0]]
+    return l[0] != 0 or rr[1] != len(t) or l[1] > rr[0] or not mid.strip() or any(c.isspace() for c in mid.strip())
+sdb = [r["text"][:60] for r in sided if side_bad(r)]
+print(f"relations: {len(allrel)}, with sides {len(sided)}; sides not the whole printed sides: {len(sdb)} {sdb[:3]}")
+problems += len(sdb)
+
 # 14. Named cases (the chain view's acceptance tests), checked when the file holds them.
 def anat_props():
     out = {}

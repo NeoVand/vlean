@@ -11,8 +11,9 @@ and is to do the same for term syntax (`⟨a, ha⟩`, `fun`, `<|`, `calc`).
 
 ## The card
 
-Pointing at a row's Lean tag, or pressing it, opens a card, the same card a
-lemma's name opens:
+Pointing at a row's Lean tag, or reaching it with the keyboard, opens a card,
+the same card a lemma's name opens. Pressing the tag still shows the row's
+Lean text: that stays one action away, as the charter asks.
 
 - The tactic as written, and "tactic".
 - **Lean's documentation**, verbatim, under those words. First paragraph;
@@ -32,8 +33,12 @@ source. Our words are the move names, in the italic they already have.
   sequence) has no card.
 - A kind with no documentation says "Lean has no documentation for this".
   It does not get ours instead.
-- A variant shows the documentation of the tactic it is a variant of (`rwa …
-  at h` shows `rwa`), and says so.
+- A variant shows the documentation of the tactic it is a variant of, and
+  says so only when the name written differs from that tactic's name (`rwa …
+  at h` is written `rwa`: nothing to say).
+- "How this page reads it" uses the word the row uses, with the row's mark.
+- The card is wholly in view and never over its own row: under the row, or
+  above it when there is no room below.
 - The keys panel's list of move marks gains, per mark, the tactics of this
   proof that are read as that move. It is the same pairing seen from the
   other side.
@@ -42,3 +47,9 @@ source. Our words are the move names, in the italic they already have.
 
 A glossary page, a tutorial, our own explanations of tactics. The card
 answers "what is this word" where the word is met, in Lean's own text.
+
+## After the first build (2026-12-04)
+
+Built for tactics. Over the gallery every tactic met has documentation.
+Term rows have no card yet: the documentation for term syntax is on its way
+from the extractor.

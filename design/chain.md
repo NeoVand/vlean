@@ -235,3 +235,30 @@ formulas, which is still open.
 - `rwa`: the chain ends on the hypothesis that matches, as a handle ("which
   is hp"), taken from the term Lean built. Two squares, line 39.
 - `rwa [...] at h`: Fermat's little theorem, line 582.
+
+## After the second build: calc and nested lemmas on the page (2026-12-04)
+
+Gauss's sum reads as its four links. Cantor's proof shows the diagonal set,
+`ha`, and the three facts down to `False`. Read as a newcomer would, four
+things were wrong, and each gave a rule:
+
+- **Folded, a nested application shows its last link, not its names.**
+  "Contradiction by iff_not_self Iff.of_eq congrArg using ha" is three names
+  and no argument. The row now shows the outermost lemma and what each proof
+  fed to it proves: "Contradiction by iff_not_self from a ∈ f a ↔ ¬a ∈ f a".
+  That one line is the argument's last move, and it comes from the data. The
+  lemmas inside are behind the disclosure.
+- **"Accepted by Lean as" is a line of the chain.** As a small note under a
+  line it was easy to miss, and in Cantor it is the proof. The fixed words
+  stand where a lemma's name stands; the accepted form is a line like the
+  others.
+- **A lemma reached by field notation is drawn as written.**
+  `sum_add_distrib.symm` is one chip with its suffix, not "Eq.symm
+  sum_add_distrib". Chips come in source order.
+- **A calc's first left side belongs to the block**, not to its first link.
+
+Known and waiting for data: the lines of a nested chain are plain strings
+(no typesetting, no handles) until the extractor gives the written proof
+nodes the structure a goal has; a function proof's binders have names only.
+A relation whose side is printed with binder notation (`∑ p ∈ …`) had a wrong
+side in the data; the app sets such a record aside until it is fixed.
