@@ -432,7 +432,8 @@ def termsOfFull (root : LocalContext) (e : Expr) :
   -- per position: the widest printed range, and the printer's context there
   -- the printer annotates a binder's name with a position that is not the binder's subterm
   -- (`∀ {n m : ℕ} {s : …}`: `s` at `/0`, which is `n`'s type); such an annotation — a variable
-  -- at a position where the term has no variable, or at no position of the term — is not a
+  -- at a position where the term has no variable or another free one, or at no position of
+  -- the term — is not a
   -- print of that position and is left out of `byTag`
   let rootE := e
   let byTag := infos.foldl (init := ({} : Std.HashMap String (Nat × Nat × LocalContext)))
@@ -444,7 +445,9 @@ def termsOfFull (root : LocalContext) (e : Expr) :
       match subAt? rootE i.subexprPos with
       | none => return m
       | some y =>
-        if x?.any (·.isFVar) && !(y.consumeMData.isBVar || y.consumeMData.isFVar) then return m
+        let y := y.consumeMData
+        if let some (.fvar f) := x? then
+          unless y.isBVar || y == .fvar f do return m
       let tag := i.subexprPos.toString
       let lctx := match i.info.val.info with
         | .ofTermInfo ti => ti.lctx

@@ -746,40 +746,68 @@ if "cases m; contradiction" in seltext:          # MIL infinitely many primes, `
 # substrings of the text at the ranges given; printed binder names occur in the text; a binder
 # type (bound) is a string, the text at `typeRange` (`boundRange`) where it has one, else with
 # `typeTerms` (`boundTerms`).
-sk_nodes = sk_bad = sk_hidden = sk_bnames = 0
-def check_skel(n, text, last):
-    global sk_nodes, sk_bad, sk_hidden, sk_bnames
+sk_nodes = sk_bad = sk_hidden = sk_bnames = sk_shared = 0
+sk_why = []
+def sk_fail(why):
+    global sk_bad
+    sk_bad += 1
+    if len(sk_why) < 5: sk_why.append(why)
+def check_skel(n, text, last, aside=False):
+    # `aside`: inside a node the print does not show (`printed: false`), read as in round 7:
+    # binder types are plain strings there
+    global sk_nodes, sk_hidden, sk_bnames, sk_shared
     sk_nodes += 1
-    if n.get("printed") is False: sk_hidden += 1
+    if n.get("printed") is False: sk_hidden += 1; aside = True
     r = n.get("range")
     if r is not None:
-        if not (0 <= r[0] <= r[1] <= len(text)): sk_bad += 1
+        if not (0 <= r[0] <= r[1] <= len(text)): sk_fail(("range", r))
         elif n["k"] == "leaf":
-            if "text" in n and text[r[0]:r[1]] != n["text"]: sk_bad += 1
-            if r[0] < last: sk_bad += 1
+            if "text" in n and text[r[0]:r[1]] != n["text"]: sk_fail(("leaf text", r, n["text"]))
+            if r[0] < last: sk_fail(("leaf order", r))
             last = r[1]
-    for b in n.get("binders", []):
+    bs = n.get("binders", [])
+    for b in bs:
         if n.get("printed") is not False and b.get("nameShown", True):
             sk_bnames += 1
-            if not re.search(r"(?<![\w.'])" + re.escape(b["name"]) + r"(?![\w'])", text): sk_bad += 1
+            if not re.search(r"(?<![\w.'])" + re.escape(b["name"]) + r"(?![\w'])", text): sk_fail(("name", b["name"]))
         # `type` / `bound` are strings (as before round 8); `typeRange` / `boundRange` where the
         # print shows them (the text there), `typeTerms` / `boundTerms` when printed on its own
         for key in ("type", "bound"):
             if key not in b: continue
-            if not isinstance(b[key], str): sk_bad += 1; continue
+            if not isinstance(b[key], str): sk_fail((key, "not a string")); continue
             rr = b.get(key + "Range")
             if rr is not None:
-                if (key + "Terms") in b or not (0 <= rr[0] <= rr[1] <= len(text)) or text[rr[0]:rr[1]] != b[key]: sk_bad += 1
-            elif not isinstance(b.get(key + "Terms"), list): sk_bad += 1
-    for c in n.get("args", []): last = check_skel(c, text, last)
-    if "body" in n: last = check_skel(n["body"], text, last)
+                if (key + "Terms") in b or not (0 <= rr[0] <= rr[1] <= len(text)) or text[rr[0]:rr[1]] != b[key]:
+                    sk_fail((key, "range", rr, b[key]))
+            elif not aside and not isinstance(b.get(key + "Terms"), list): sk_fail((key, "no range, no terms", b["name"]))
+        # a printed type sits where a type is printed: after the `:` of a binder group (or in
+        # `[…]`, or as an arrow's domain) and closing it; never on a binder's name or a bound
+        rr = b.get("typeRange")
+        if rr is not None:
+            before = text[:rr[0]].rstrip(); after = text[rr[1]:].lstrip()
+            if not (before == "" or before[-1] in ":[(→") or not (after == "" or after[0] in ")}],→⦄"):
+                sk_fail(("type not in a binder group", b["name"], rr, b["type"]))
+            for c in bs:
+                br = c.get("boundRange")
+                if br is not None and rr[0] < br[1] and br[0] < rr[1]: sk_fail(("type overlaps a bound", b["name"]))
+    # binders sharing a printed type are neighbours, of one binder kind, with one type
+    for i, b in enumerate(bs):
+        if "typeRange" not in b: continue
+        same = [j for j, c in enumerate(bs) if c.get("typeRange") == b["typeRange"]]
+        if same != list(range(same[0], same[-1] + 1)) or any(bs[j].get("binder") != b.get("binder") or bs[j]["type"] != b["type"] for j in same):
+            sk_fail(("shared type not one group", b["name"]))
+        elif len(same) > 1 and i == same[0]: sk_shared += len(same) - 1
+    for c in n.get("args", []): last = check_skel(c, text, last, aside)
+    if "arg" in n: last = check_skel(n["arg"], text, last, aside)
+    for c in n.get("premises", []): last = check_skel(c, text, last, aside)
+    if "body" in n: last = check_skel(n["body"], text, last, aside)
     return last
 import re
 for g in G.values():
     if "targetSkeleton" in g: check_skel(g["targetSkeleton"], g["type"], 0)
 for x in d["declarations"]:
     if "skeleton" in x: check_skel(x["skeleton"], x["type"], 0)
-print(f"skeletons: {sk_nodes} nodes, {sk_hidden} not printed as such, {sk_bnames} binder names; bad: {sk_bad}")
+print(f"skeletons: {sk_nodes} nodes, {sk_hidden} not printed as such, {sk_bnames} binder names, {sk_shared} binders sharing a printed type; bad: {sk_bad}" + (f" e.g. {sk_why}" if sk_why else ""))
 problems += sk_bad
 
 # Round 8 (B): shapes. Holes sorted, in the source, of a known kind; two consecutive sequence

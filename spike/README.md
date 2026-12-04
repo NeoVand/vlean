@@ -224,7 +224,15 @@ Skeleton -- the logical shape of a proposition, read off the connectives Lean pr
          `typeRange: [s, e)` (`boundRange`) into `type` where the print shows it, or, when
          the print hides it (`∃ h, …` does not print `h`'s type), `typeTerms` (`boundTerms`):
          the text printed on its own in the printer's context at that binder. (Additive: a
-         reader of round 7 sees the same JSON types.) `nameShown: false` on
+         reader of round 7 sees the same JSON types.) Binders printed as one group
+         (`{n m : ℕ}`) share the one printed type's range. The printer annotates a binder's
+         *name* with a position that is not the binder's subterm (`∀ {n m : ℕ} {s : …}`: the
+         name `s` carries `/0`, which is `n`'s type); such annotations (a variable at a
+         position where the term has no variable or a different free one) are not taken as
+         prints of their position. As a guard, every text taken from a range is compared with
+         the type printed on its own, up to whitespace and the printer's renames (`x✝`, `a_1`);
+         where they differ the on-its-own print is used, and the extractor prints the count
+         ("skeleton: N binder types not found at their range"; `VLEAN_SKEL_DEBUG=1` lists them). `nameShown: false` on
          a binder whose name the node's print does not show (`[Fact p]`, `∃ (_ : a ∈ s)`).
          Leaves are read in the print's order; a leaf whose position the printer gave to a
          piece of text before the previous leaf (a notation's own binder) is not taken as its
@@ -235,7 +243,10 @@ Skeleton -- the logical shape of a proposition, read off the connectives Lean pr
          printed on their own. The extractor prints how many nodes are so marked.
          tools/check_links.py: leaves in order are substrings of `type` at their ranges, and
          every binder name of a printed node occurs in `type` (unless `nameShown: false`), a
-         binder `type` / `bound` is a string equal to `type` at its `…Range`, or has `…Terms`.
+         binder `type` / `bound` is a string equal to `type` at its `…Range`, or has `…Terms`
+         (inside a `printed: false` node binders are read as in round 7: a string only); a
+         `typeRange` follows a `:` and closes its binder group (never on a name or a bound);
+         binders sharing a `typeRange` are neighbours of one binder kind and one type.
   { k: "forall",  binders: [ { name, type, typeRange? | typeTerms?, binder, prop,
                                 bound?, boundRange? | boundTerms?, nameShown? } ], body }
   { k: "implies", premises: [ Skeleton ], body }     -- non-dependent propositional ∀
