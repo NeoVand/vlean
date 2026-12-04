@@ -840,7 +840,7 @@ export function toBuildOf(d: Declaration, given: number): { f: Formula; whole: b
 		binders.push(...(body.binders as { typeRange?: [number, number] }[]));
 		body = body.body;
 	}
-	const typeTerms = (d.typeTerms as Term[] | undefined) ?? [];
+	const typeTerms = d.typeTerms ?? [];
 	const cps = Array.from(d.type);
 	const all: Formula = typeTerms.length ? { text: d.type, terms: typeTerms } : { text: d.type };
 	const from = (s: number, e: number): Formula => {

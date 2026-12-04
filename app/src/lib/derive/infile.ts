@@ -76,9 +76,7 @@ function unwrap(text: string): string {
  */
 function namesIn(x: Declaration, full: string): boolean {
 	return (x.typeTerms ?? []).some(
-		(t) =>
-			(t.k === 'const' && t.ref === full) ||
-			(t.k === 'sub' && (t as { head?: string }).head === full)
+		(t) => (t.k === 'const' && t.ref === full) || (t.k === 'sub' && t.head === full)
 	);
 }
 

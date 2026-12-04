@@ -279,6 +279,8 @@ export interface Declaration {
 	kind: string;
 	range: Range;
 	type: string;
+	/** What every printed piece of `type` is (spike/README.md: a declaration's own statement). */
+	typeTerms?: Term[];
 	valueConstants?: string[];
 	typeConstants?: string[];
 	doc?: string;
