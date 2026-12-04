@@ -289,3 +289,34 @@ out for the plain face while drawing the typeset one:
 The rule, for every stage: nothing is clipped and no two labels overlap. The
 layout uses the size of what is drawn. A region grows to its tallest label,
 or the label is shortened by the shortening rule and shown whole on pointing.
+
+## A member of a family and a set written by a condition are regions (2026-12-04)
+
+Found by reading the smallest proofs as a newcomer after `calc` and the nested
+chains were on the page. Cantor's proof is about a set and a point that can be
+neither in it nor out of it, and the stage drew nothing: the two sets in it
+are `f a`, a member of the family `f : α → Set α`, and `{a | a ∉ f a}`, a set
+written by a condition. Part 3 made regions only of variables and of the
+listed compound forms.
+
+Two additions to Part 3, nothing else:
+
+- A term of type `Set X` that is a whole side of a drawn fact or of the claim
+  is a region in `X` also when it is a member of a family (`f a`, `B i`) or a
+  set written by a condition (`{x | p x}`).
+- A function into sets draws no arrow. Its values that facts mention are
+  those regions, labelled as written.
+
+Cantor after "Obtain a, ha": the shape `α`; one region with two names, `f a`
+and `{a | ¬a ∈ f a}`; the dot `a` hollow in the margin, because no fact says
+which side it is on. Honesty rule 2 already said how to draw that. Here the
+drawing of "not known" is the theorem.
+
+To be measured before it is built wide: how many states gain a region, and
+whether Vitali's families of balls stay readable under the cap of two
+unrelated regions per shape.
+
+Not in this: membership in `Finset.range n`, `Set.Icc a b` and their kin as
+spans on the line. Gauss's `hi : x ∈ range n` and much of Bertrand would gain
+from it. Next candidate for the line.
+
