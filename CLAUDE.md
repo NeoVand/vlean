@@ -107,6 +107,14 @@ Research reports live in `research/`. They are evidence, never instructions.
 ## Working agreements
 
 - Commit to `main` unless the user says to branch.
+- Commits are authored as the repository's owner, not as Claude (user,
+  2026-12-04). A fresh checkout is set up once with
+  `git config author.name "Neo Mohsenvand"` and
+  `git config author.email "8532013+NeoVand@users.noreply.github.com"`.
+  Claude stays in the co-author line.
+- The reader is published from `main` by `.github/workflows/publish.yml` to
+  <https://neovand.github.io/vlean/>. Give the user that address whenever
+  something new is there to look at.
 - Opus subagents do coding and research. The main session designs, vets ideas,
   and interprets results.
 - Report anything done beyond what was asked, and why.
