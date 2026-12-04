@@ -156,10 +156,18 @@ times it, then `n` times it. Two squares ends "which is hp".
 - A single rule at a hypothesis is not a chain: the row shows "in h" and h's
   new statement with its marks.
 - **Not built: `calc`.** The data has no relation per step. Being added.
-- **Not built: selecting a line of the chain** to put the board and the stage
-  at that intermediate state. A line is the state after a rule, which is a
-  step and not a row; it needs selection by step. Wanted, and it is the same
-  change the nested-lemma chain needs, so it is done with that.
+- **Selecting a line of the chain: built in the next round.** A line is the
+  state after a rule, which is a step and not a row. The reader now has a
+  selected line beside the selected row. The board, the stage and "still to
+  show" follow the line; the row stays marked as the row the line belongs to.
+  Down enters an open chain, up from its first line returns to the row. A
+  line has its own address (the rule's position in the source; the state
+  before the first rule ends in `b`). Any later source of chain lines (nested
+  lemmas, `calc`) gets the same behaviour by giving its lines a state.
+  - The board's head must say which rule when a name occurs twice ("after
+    rewrite 2 of 3"). Line 36 names `Finset.sum_range_succ` twice.
+  - A click on a reason selects the state after that rule. A click on the
+    chain's empty space does nothing.
 
 ## With the other layers
 
