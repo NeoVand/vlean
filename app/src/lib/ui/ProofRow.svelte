@@ -8,7 +8,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import type { Choice, FactLine, Row, RowWords } from '#lib/derive/index.js';
+	import type { Choice, FactLine, Row, RowWords, Seg } from '#lib/derive/index.js';
 	import { WORDS, rowsOfKind, tacticWords } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
 	import AuthorWords from './AuthorWords.svelte';
@@ -219,37 +219,70 @@
 	}
 </script>
 
-{#snippet seg(seg: Seg)}
-		{#if seg.k === 'word'}
-			<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
-		{:else if seg.k === 'expr'}
-			<span class={['expr', row.restates && 'restated']}>
-				<FactHandle thread={madeHere(seg.f.text)}>
-					<Formula f={seg.f} clip={row.restates} />
-				</FactHandle>
-			</span>
-		{:else if seg.k === 'name'}
-			<span class="lead">
-				{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>
-				{:else}<Name name={seg.s} />{/if}{#if seg.suffix}<NameCard full={seg.suffix.full}>
-						<span class="suffix">{seg.suffix.text}</span>
-					</NameCard>{/if}
-			</span>
-		{:else if row.kind === 'Lean.Parser.Tactic.tacticSorry' && exercise?.current.exercise}
-			<LeftAsExercise solution={exercise.current.solution} />
-		{:else if seg.handles?.length}
-			<code class="code">
-				{#each byNames(seg.s, seg.handles) as p, j (j)}{#if p.name}<FactHandle
-							thread={factOf(p.name)}
-						>
-							{p.s}
-						</FactHandle>{:else}{p.s}{/if}{/each}
+{#snippet factChip(fact: Row['facts'][number])}{#if fact.suffix}
+		<!-- a lemma reached by field notation: one chip as written, a card on each part -->
+		<code
+			data-box="chip"
+			class={[
+				'chip',
+				fact.notInTerm && 'name-only',
+				(reader.uses?.name === fact.full || reader.uses?.name === fact.suffix.full) && 'lit'
+			]}
+		>
+			<NameCard full={fact.full}><Name name={fact.name} /></NameCard><NameCard
+				full={fact.suffix.full}
+			>
+				<span class="suffix">{fact.suffix.text}</span>
+			</NameCard>
+		</code>
+	{:else}<NameCard full={fact.full}>
+			<code
+				data-box="chip"
+				class={['chip', fact.notInTerm && 'name-only', reader.uses?.name === fact.full && 'lit']}
+			>
+				<Name name={fact.name} />
 			</code>
-		{:else}
-			<code class="code">{seg.s}</code>
-		{/if}
-{/snippet}
+		</NameCard>{/if}{/snippet}
 
+{#snippet proofChip(child: Row)}<button
+		data-box="chip"
+		class={['proof', child.move === 'machine' && 'hatched']}
+		title="Show this proof"
+		onclick={() => onToggle(row.id)}
+	>
+		<code>{firstLine(child.lean)}</code>
+	</button>{/snippet}
+
+{#snippet seg(seg: Seg)}
+	{#if seg.k === 'word'}
+		<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
+	{:else if seg.k === 'expr'}
+		<span class={['expr', row.restates && 'restated']}>
+			<FactHandle thread={madeHere(seg.f.text)}>
+				<Formula f={seg.f} clip={row.restates} />
+			</FactHandle>
+		</span>
+	{:else if seg.k === 'name'}
+		<span class="lead">
+			{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>
+			{:else}<Name name={seg.s} />{/if}{#if seg.suffix}<NameCard full={seg.suffix.full}>
+					<span class="suffix">{seg.suffix.text}</span>
+				</NameCard>{/if}
+		</span>
+	{:else if row.kind === 'Lean.Parser.Tactic.tacticSorry' && exercise?.current.exercise}
+		<LeftAsExercise solution={exercise.current.solution} />
+	{:else if seg.handles?.length}
+		<code class="code">
+			{#each byNames(seg.s, seg.handles) as p, j (j)}{#if p.name}<FactHandle
+						thread={factOf(p.name)}
+					>
+						{p.s}
+					</FactHandle>{:else}{p.s}{/if}{/each}
+		</code>
+	{:else}
+		<code class="code">{seg.s}</code>
+	{/if}
+{/snippet}
 
 {#snippet factLine(l: FactLine)}
 	<div class="fact">
@@ -350,9 +383,10 @@
 				<span class="case" data-box="chip">{row.arm ?? row.caseTag}</span>
 			{/if}
 			{#if row.role === 'side'}<span class="word">{WORDS.sideProof}</span>{/if}
-			{#each phraseRuns as run, i (i)}{#if run.length > 1}<span class="glue" data-connect
-						>{@render seg(run[0])} {@render seg(run[1])}</span
-					>{:else}{@render seg(run[0])}{/if}
+			{#each phraseRuns as run, i (i)}{#if run.length > 1}<span class="glue" data-connect>
+						{@render seg(run[0])}
+						{@render seg(run[1])}
+					</span>{:else}{@render seg(run[0])}{/if}
 			{/each}
 			{#if row.hints.length}
 				<span class="chips">
@@ -369,39 +403,15 @@
 			{#if row.facts.length}
 				<span class="chips">
 					{#if row.move === 'known' || row.move === 'claim' || row.move === 'contradiction'}<span
-							class="word"
+							class="glue"
+							data-connect
 						>
-							{WORDS.by}
-						</span>{/if}
-					{#each row.facts as fact (fact.full)}{#if fact.suffix}
-							<!-- a lemma reached by field notation: one chip as written, a card on each part -->
-							<code
-								data-box="chip"
-								class={[
-									'chip',
-									fact.notInTerm && 'name-only',
-									(reader.uses?.name === fact.full || reader.uses?.name === fact.suffix.full) &&
-										'lit'
-								]}
-							>
-								<NameCard full={fact.full}><Name name={fact.name} /></NameCard><NameCard
-									full={fact.suffix.full}
-								>
-									<span class="suffix">{fact.suffix.text}</span>
-								</NameCard>
-							</code>
-						{:else}<NameCard full={fact.full}>
-								<code
-									data-box="chip"
-									class={[
-										'chip',
-										fact.notInTerm && 'name-only',
-										reader.uses?.name === fact.full && 'lit'
-									]}
-								>
-									<Name name={fact.name} />
-								</code>
-							</NameCard>{/if}{/each}{#if row.facts.some((c) => c.notInTerm)}<span
+							<span class="word">{WORDS.by}</span>
+							{@render factChip(row.facts[0])}
+						</span>{:else}{@render factChip(
+							row.facts[0]
+						)}{/if}{#each row.facts.slice(1) as fact (fact.full)}
+						{@render factChip(fact)}{/each}{#if row.facts.some((c) => c.notInTerm)}<span
 							class="word name-only-words"
 						>
 							{row.facts.every((c) => c.notInTerm) ? WORDS.namedHere : `${WORDS.dottedMeans}`}
@@ -411,33 +421,32 @@
 			{#if row.from?.length}
 				<!-- a nested application, folded: what the proofs fed to the outermost lemma prove -->
 				<span class="from">
-					<span class="word">{WORDS.from}</span>
-					{#each row.from as fed, i (i)}{#if i > 0}<span class="word">{WORDS.and}</span>{/if}<span
-							class="expr"
-						>
-							<FactHandle thread={madeHere(fed.text)}><Formula f={fed} /></FactHandle>
-						</span>{/each}
+					{#each row.from as fed, i (i)}<span class="glue" data-connect>
+							<span class="word">{i > 0 ? WORDS.and : WORDS.from}</span>
+							<span class="expr">
+								<FactHandle thread={madeHere(fed.text)}><Formula f={fed} /></FactHandle>
+							</span>
+						</span>{' '}{/each}
 				</span>
 			{/if}
 			{#if row.using.length}
 				<span class="using">
-					<span class="word">{WORDS.using}</span>
-					{#each row.using as u, i (i)}<span class="uname">
-							<FactHandle thread={factOf(u)}><Name name={u} /></FactHandle>
-						</span>{#if i < row.using.length - 1}<span class="sep">,</span>{/if}{/each}
+					{#each row.using as u, i (i)}{#if i === 0}<span class="glue" data-connect>
+								<span class="word">{WORDS.using}</span>
+								<span class="uname">
+									<FactHandle thread={factOf(u)}><Name name={u} /></FactHandle>
+								</span>
+							</span>{:else}<span class="uname">
+								<FactHandle thread={factOf(u)}><Name name={u} /></FactHandle>
+							</span>{/if}{#if i < row.using.length - 1}<span class="sep">,</span>{/if}{' '}{/each}
 				</span>
 			{/if}
 			{#if inlineChild}
 				<span class="inline">
-					{#if !row.facts.length}<span class="word">{WORDS.by}</span>{/if}
-					<button
-						data-box="chip"
-						class={['proof', inlineChild.move === 'machine' && 'hatched']}
-						title="Show this proof"
-						onclick={() => onToggle(row.id)}
-					>
-						<code>{firstLine(inlineChild.lean)}</code>
-					</button>
+					{#if !row.facts.length}<span class="glue" data-connect>
+							<span class="word">{WORDS.by}</span>
+							{@render proofChip(inlineChild)}
+						</span>{:else}{@render proofChip(inlineChild)}{/if}
 					{@render check()}
 				</span>
 			{/if}
@@ -731,7 +740,10 @@
 		color: var(--ink-3);
 	}
 	/* Lean's text: upright, full ink. */
+	/* a formula in a sentence moves down whole when it fits on the next line */
 	.expr {
+		display: inline-block;
+		max-width: 100%;
 		color: var(--ink);
 	}
 	.lead {
@@ -855,8 +867,15 @@
 	.using {
 		color: var(--ink);
 	}
-	.from > :global(* + *) {
-		margin-left: 0.4rem;
+	/* one of our words and what it introduces: never broken between them; a formula
+	   in it that does not fit on the rest of the line moves down whole */
+	.glue {
+		display: inline-block;
+		max-width: 100%;
+		white-space: nowrap;
+	}
+	.glue :global(.formula) {
+		white-space: pre-wrap;
 	}
 	/* `.symm` after its receiver: the same chip, its own card */
 	.suffix {

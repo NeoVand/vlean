@@ -49,6 +49,12 @@ describe('how a formula breaks', () => {
 describe('how a formula breaks, without ranges', () => {
 	it('a power keeps its base; a name keeps its colon', () => {
 		const t = 'h : a + b ^ 2 = c';
-		expect(show(breakTree(pieceTree(t, bracketTerms(t))))).toBe('[h :] a [+ b ^ 2] [= c]');
+		expect(show(breakTree(pieceTree(t, bracketTerms(t))))).toBe('[h :] [[a [+ b ^ 2]] [= c]]');
+	});
+	it('the loosest sign cuts first; a binder later in the line keeps its head', () => {
+		const t = '∑ x ∈ s, f x = ∑ x ∈ s, g x + h';
+		expect(show(breakTree(pieceTree(t, bracketTerms(t))))).toBe(
+			'[[∑ x ∈ s,] f x] [[[= ∑ x ∈ s,] g x] [+ h]]'
+		);
 	});
 });

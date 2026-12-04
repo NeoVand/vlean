@@ -18,7 +18,10 @@ export type Rule =
 	| 'cut'
 	| 'adjacent highlights'
 	| 'highlight reach'
-	| 'broken name';
+	| 'broken name'
+	| 'split unit'
+	| 'sign ends line'
+	| 'connecting word ends line';
 
 export interface Violation {
 	rule: Rule;
@@ -105,6 +108,17 @@ export function check(m: PageMeasure): Violation[] {
 			});
 	for (const n of m.brokenNames)
 		out.push({ rule: 'broken name', sig: 'name', text: n, detail: 'broken across lines' });
+	for (const u of m.breaks.splitUnits)
+		out.push({ rule: 'split unit', sig: 'unit', text: u, detail: 'fits one line, lies on two' });
+	for (const u of m.breaks.signEnds)
+		out.push({ rule: 'sign ends line', sig: 'line', text: u, detail: 'the sign should lead' });
+	for (const u of m.breaks.connectEnds)
+		out.push({
+			rule: 'connecting word ends line',
+			sig: 'line',
+			text: u,
+			detail: 'goes with what it introduces'
+		});
 	return out;
 }
 

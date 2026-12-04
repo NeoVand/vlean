@@ -424,7 +424,13 @@
 		{/if}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
 	</span>
 {:else}
-	<span class={['formula', clip && 'clip']} title={clip ? f.text : undefined} {@attach joinMarks}>
+	<!-- data-ranges="none": the data brought no sub-term ranges for this text (the audit counts them) -->
+	<span
+		class={['formula', clip && 'clip']}
+		title={clip ? f.text : undefined}
+		data-ranges={fallback ? 'none' : undefined}
+		{@attach joinMarks}
+	>
 		{#if fallback}{@render bitems(fallback, false)}{:else}{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(part.pieces)}{/if}{/each}{/if}

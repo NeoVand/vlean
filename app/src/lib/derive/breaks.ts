@@ -187,18 +187,99 @@ export function breakItems(kids: (PNode | PText)[]): BItem[] {
 		}
 	}
 
+	// a binder later in the line keeps its head too: `= ∑ x ∈ s,` is one group
+	for (let i = 1; i < groups.length; i++) {
+		const toks = groups[i].filter((e) => e.k === 'tok');
+		const sym = toks.find((e) => !JOINING.has(e.t.text));
+		if (!sym || sym.k !== 'tok' || !BINDERS.test(sym.t.text)) continue;
+		const ends = (g: El[]) => {
+			const last = g[g.length - 1];
+			return last.k === 'tok' && last.t.text.endsWith(',');
+		};
+		if (ends(groups[i])) continue;
+		let at = -1;
+		for (let j = i + 1; j < groups.length - 1; j++)
+			if (ends(groups[j])) {
+				at = j;
+				break;
+			}
+		if (at < 0) continue;
+		const head: El[] = [...groups[i]];
+		for (let j = i + 1; j <= at; j++) head.push(between[j - 1]!, ...groups[j]);
+		groups.splice(i, at - i + 1, head);
+		between.splice(i, at - i);
+	}
+
 	const item = (e: El): BItem =>
 		e.k === 'node' ? { k: 'node', n: e.n, kids: breakItems(e.n.kids) } : { k: 'text', t: e.t };
 	const out: BItem[] = lead.map(item);
 	// one group alone is its parent's whole content: no unit of its own
-	const alone = groups.length === 1;
-	groups.forEach((g, i) => {
-		if (i) out.push(item(between[i - 1]!));
-		const items = g.map(item);
-		if (alone || (g.length === 1 && g[0].k === 'tok')) out.push(...items);
-		else out.push({ k: 'unit', items });
-	});
+	if (groups.length === 1) out.push(...groups[0].map(item));
+	else out.push(...nest(groups, between, item));
 	out.push(...tail.map(item));
+	return out;
+}
+
+/**
+ * How loosely a sign binds (lower is looser). Where the pieces at one level
+ * hold several signs, the parts between the loosest ones are units, so a line
+ * breaks at `=` before it breaks at `+` (the shallowest break first), even in
+ * a formula whose ranges do not reach so far down.
+ */
+function looseness(sign: string): number | null {
+	if (sign === '↔') return 1;
+	if (sign === '→') return 2;
+	if (sign === '∨') return 3;
+	if (sign === '∧') return 4;
+	if (['=', '≠', '≤', '<', '≥', '>', '∈', '∉', '∣', '⊆', '⊂', '⊇', '⊃', '≡', '≈', '≃', '≅'].includes(sign))
+		return 5;
+	if (['+', '-', '∪', '∆', '⊔', '++', '::'].includes(sign)) return 6;
+	if (['*', '/', '%', '•', '∘', '∩', '⊓', '×', '\\'].includes(sign)) return 7;
+	return null;
+}
+
+function nest(groups: El[][], between: (El | null)[], item: (e: El) => BItem): BItem[] {
+	const unit = (g: El[]): BItem[] => {
+		const items = g.map(item);
+		return g.length === 1 && g[0].k === 'tok' ? items : [{ k: 'unit', items }];
+	};
+	// a name and its colon (`h :`) head what follows; the rest is cut by its signs
+	const last = groups[0][groups[0].length - 1];
+	if (groups.length > 2 && last.k === 'tok' && last.t.text === ':')
+		return [
+			...unit(groups[0]),
+			item(between[0]!),
+			{ k: 'unit', items: nest(groups.slice(1), between.slice(1), item) }
+		];
+	const signOf = (g: El[]) => (g[0].k === 'tok' ? looseness(g[0].t.text) : null);
+	let loosest: number | null = null;
+	for (let i = 1; i < groups.length; i++) {
+		const l = signOf(groups[i]);
+		if (l !== null && (loosest === null || l < loosest)) loosest = l;
+	}
+	// the parts between the loosest signs
+	const cuts = [0];
+	if (loosest !== null)
+		for (let i = 1; i < groups.length; i++) if (signOf(groups[i]) === loosest) cuts.push(i);
+	cuts.push(groups.length);
+	const out: BItem[] = [];
+	for (let c = 0; c + 1 < cuts.length; c++) {
+		const [a, b] = [cuts[c], cuts[c + 1]];
+		if (a) out.push(item(between[a - 1]!));
+		if (b - a === 1) {
+			out.push(...unit(groups[a]));
+			continue;
+		}
+		if (cuts.length === 2) {
+			// no sign to cut at: the groups in a row
+			for (let i = a; i < b; i++) {
+				if (i > a) out.push(item(between[i - 1]!));
+				out.push(...unit(groups[i]));
+			}
+			continue;
+		}
+		out.push({ k: 'unit', items: nest(groups.slice(a, b), between.slice(a, b - 1), item) });
+	}
 	return out;
 }
 

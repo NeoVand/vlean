@@ -54,7 +54,9 @@
 			)}{#if full}<NameCard {full}>
 					<code class="name" data-box="chip"><Name name={x.s} /></code>
 				</NameCard>{:else}<code data-box="chip"
-					>{#each breakable(x.s) as p, i (i)}{#if i}<wbr />{/if}{p}{/each}</code
+					>{#each x.s.split(/(\s+)/u) as w, j (j)}{#if j % 2}{w}{:else if w}<span class="nm"
+								>{#each breakable(w) as p, k (k)}{#if k}<wbr />{/if}{p}{/each}</span
+							>{/if}{/each}</code
 				>{/if}{:else if x.t === 'em'}<em>
 				{@render inl(x.kids)}
 			</em>{:else if x.t === 'cite'}<span class="cite" title={x.key}>
@@ -164,6 +166,11 @@
 	}
 	/* Lean quoted in prose moves down whole; wider than its line, it breaks after a
 	   dot or an underscore only (polish.md, how a formula breaks, 5) */
+	/* each name in the span is one piece (it moves down whole, and breaks inside only when wider than its line) */
+	code .nm {
+		display: inline-block;
+		max-width: 100%;
+	}
 	code.name {
 		border-bottom-color: var(--hairline-strong);
 	}

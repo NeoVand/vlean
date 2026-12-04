@@ -60,6 +60,7 @@ interface Kind {
 }
 const kinds = new Map<string, Kind>();
 const violations: (Violation & { page: string })[] = [];
+const noRanges: Record<string, number> = {};
 try {
 	for (const p of PAGES) {
 		const ctx = await browser.newContext({
@@ -77,6 +78,8 @@ try {
 		}
 		const m = await page.evaluate(measurePage);
 		for (const v of check(m)) violations.push({ ...v, page: p.name });
+		for (const [place, n] of Object.entries(m.breaks.noRanges))
+			noRanges[`${p.name}:${place}`] = (noRanges[`${p.name}:${place}`] ?? 0) + n;
 		for (const b of m.boxes) {
 			let k = kinds.get(b.sig);
 			if (!k) {
@@ -152,4 +155,5 @@ for (const r of rows)
 	for (const b of r.box) byKind.set(String(b), (byKind.get(String(b)) ?? 0) + 1);
 console.log('signatures', rows.length, 'by data-box', JSON.stringify(Object.fromEntries(byKind)));
 console.log('violations', violations.length, JSON.stringify(tally(violations)));
+console.log('formulas without ranges', JSON.stringify(noRanges));
 console.log('written to', OUT);

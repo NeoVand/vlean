@@ -64,6 +64,17 @@ export interface PageMeasure {
 	highlightReach: { text: string; reach: number; padded: boolean }[];
 	/** Names broken across lines. */
 	brokenNames: string[];
+	/** How formulas and sentences break (design/polish.md, "How a formula breaks"). */
+	breaks: {
+		/** (a) A sub-term's unit on more than one line though it fits one line of its container. */
+		splitUnits: string[];
+		/** (b) A line that ends with a sign joining it to the next. */
+		signEnds: string[];
+		/** (c) A connecting word (by, from, using, …) that ends a line. */
+		connectEnds: string[];
+		/** Formulas drawn with no ranges from the data (the text-level fallback), by place. */
+		noRanges: Record<string, number>;
+	};
 }
 
 export function measurePage(): PageMeasure {
@@ -335,12 +346,126 @@ export function measurePage(): PageMeasure {
 		}
 	}
 
-	// names: one piece, never broken across lines
+	// names: one piece, never broken across lines (a name in a formula, in an
+	// author's words or a shape's leaf only when it is wider than its whole line)
 	const brokenNames: string[] = [];
-	for (const n of document.querySelectorAll('[data-name], .chip, [data-box="chip"]')) {
-		const rs = [...n.getClientRects()].filter((r) => r.width > 0.5);
-		const lines = new Set(rs.map((r) => Math.round(r.top)));
-		if (lines.size > 1) brokenNames.push((n.textContent ?? '').trim().slice(0, 40));
+	const lineWidth = (el: Element) => {
+		let c = el.parentElement;
+		while (c && getComputedStyle(c).display.startsWith('inline')) c = c.parentElement;
+		if (!c) return Infinity;
+		const cs = getComputedStyle(c);
+		return c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+	};
+	const nowrapWidth = (el: HTMLElement) => {
+		const was = el.style.whiteSpace;
+		const max = el.style.maxWidth;
+		el.style.whiteSpace = 'nowrap';
+		el.style.maxWidth = 'none';
+		const r = document.createRange();
+		r.selectNodeContents(el);
+		const w = r.getBoundingClientRect().width;
+		el.style.whiteSpace = was;
+		el.style.maxWidth = max;
+		return w;
+	};
+	const lineCount = (el: Element) => {
+		const r = document.createRange();
+		r.selectNodeContents(el);
+		// rects on one line overlap in height; a new line starts below the last one's middle
+		const rs = [...r.getClientRects()].filter((x) => x.width > 0.5).sort((a, b) => a.top - b.top);
+		let lines = 0;
+		let mid = -Infinity;
+		for (const x of rs)
+			if (x.top > mid) {
+				lines++;
+				mid = x.top + x.height / 2;
+			}
+		return lines;
+	};
+	for (const n of document.querySelectorAll(
+		'[data-name], .chip, [data-box="chip"], .formula .nm, .words .nm'
+	)) {
+		if (lineCount(n) < 2) continue;
+		// a phrase of Lean in an author's words breaks at its spaces; each name in it is measured
+		if (n.querySelector('.nm')) continue;
+		const own = n.matches('.nm');
+		if (own && nowrapWidth(n as HTMLElement) > lineWidth(n) + 0.5) continue;
+		brokenNames.push((n.textContent ?? '').trim().slice(0, 40));
 	}
-	return { boxes: out, adjacent, highlightReach, brokenNames };
+
+	// (a) units of the term tree: on one line when they fit one
+	const splitUnits: string[] = [];
+	for (const u of document.querySelectorAll<HTMLElement>('.formula .u')) {
+		if (u.parentElement?.closest('.u') && lineCount(u.parentElement.closest('.u')!) < 2) continue;
+		if (lineCount(u) < 2) continue;
+		if (nowrapWidth(u) <= lineWidth(u) + 0.5)
+			splitUnits.push((u.textContent ?? '').replace(/\s+/gu, ' ').trim().slice(0, 60));
+	}
+
+	// (b), (c): the words of each block in reading order, and where its lines end
+	const JOIN = new Set(
+		'= ≠ ≤ < ≥ > + - * / % ^ • ∘ ∧ ∨ → ↔ ∣ ∈ ∉ ⊆ ⊂ ⊇ ⊃ ∪ ∩ × ≡ ⊔ ⊓ ∆ ≃ ≅ ≈ ⊢'.split(' ')
+	);
+	const CONNECT = new Set(['by', 'By', 'from', 'From', 'using', 'Using', 'proves', 'that', 'and']);
+	const signEnds: string[] = [];
+	const connectEnds: string[] = [];
+	const blocks = new Set<Element>();
+	for (const f of document.querySelectorAll('.formula:not(.typeset), [data-connect]')) {
+		let c: Element | null = f;
+		while (c && getComputedStyle(c).display.startsWith('inline')) c = c.parentElement;
+		if (c) blocks.add(c);
+	}
+	for (const b of blocks) {
+		const words: { t: string; top: number; bottom: number; formula: boolean }[] = [];
+		const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+		for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+			const el = n.parentElement!;
+			if (el.closest('.card, [role=tooltip], math, pre, .sr-only, [hidden]')) continue;
+			if (el.closest('.formula.typeset')) continue;
+			const text = n.textContent ?? '';
+			for (const m of text.matchAll(/\S+/gu)) {
+				const r = document.createRange();
+				r.setStart(n, m.index);
+				r.setEnd(n, m.index + m[0].length);
+				const rs = [...r.getClientRects()].filter((x) => x.width > 0);
+				if (!rs.length) continue;
+				const last = rs[rs.length - 1];
+				words.push({
+					t: m[0],
+					top: Math.round(rs[0].top),
+					bottom: last.bottom,
+					formula: !!el.closest('.formula')
+				});
+			}
+		}
+		for (let i = 0; i + 1 < words.length; i++) {
+			const [w, next] = [words[i], words[i + 1]];
+			if (next.top < w.bottom - 2) continue; // same line
+			const around = words
+				.slice(Math.max(0, i - 3), i + 3)
+				.map((x) => x.t)
+				.join(' ');
+			if (w.formula && JOIN.has(w.t)) signEnds.push(around);
+			if (!w.formula && CONNECT.has(w.t)) connectEnds.push(around);
+		}
+	}
+
+	// formulas with no ranges from the data, by the place they are drawn in
+	const noRanges: Record<string, number> = {};
+	for (const f of document.querySelectorAll('[data-ranges="none"]')) {
+		const place =
+			f.closest('[data-place]')?.getAttribute('data-place') ??
+			[...(f.parentElement?.classList ?? [])][0] ??
+			f.parentElement?.tagName.toLowerCase() ??
+			'?';
+		noRanges[place] = (noRanges[place] ?? 0) + 1;
+	}
+
+	return {
+		boxes: out,
+		adjacent,
+		highlightReach,
+		brokenNames,
+		breaks: { splitUnits, signEnds, connectEnds, noRanges }
+	};
 }

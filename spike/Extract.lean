@@ -437,12 +437,11 @@ other names only when a binder could clash with one (see `binderClash`). `mismat
 `termsMismatched` the rendering counted. -/
 initialize hypRenderCache : IO.Ref (PersistentHashMap HypKey (Hyp × Array Name × Nat)) ← IO.mkRef {}
 
-/-- The exact key of one hypothesis's rendering (see `hypRenderCache`). -/
-def hypRenderKey (d : LocalDecl) (o : LocalDecl) (ty : Expr) (v : Option Expr) (es : Array Expr)
-    (san : LocalContext) (names : Nat) (nameSet : Std.HashSet Name) (opts : String) (tagged : Bool)
-    (insts : Nat) (mvars : Array (Name × Name)) : MetaM HypKey := do
-  -- the locals the printer can reach: those in `es` and in the types of their open
-  -- metavariables, then those in their types and values, transitively
+/-- What printing `es` in `san` can read besides `es` themselves (see `hypRenderCache`): the
+locals the printer can reach (those in `es` and in the types of their open metavariables, then
+those in their types and values, transitively) with their displayed names, types and values,
+and the types of those metavariables. -/
+def renderDeps (es : Array Expr) (san : LocalContext) : MetaM (Array (Name × SExpr)) := do
   let mut seeds := es
   for m in (es.foldl (init := ({} : CollectMVars.State)) fun st e => e.collectMVars st).result do
     if let some md := (← getMCtx).findDecl? m then seeds := seeds.push (← instantiateMVars md.type)
@@ -463,12 +462,17 @@ def hypRenderKey (d : LocalDecl) (o : LocalDecl) (ty : Expr) (v : Option Expr) (
       todo := todo ++ collectFVarIds t ++ (fv.map collectFVarIds |>.getD #[])
     | none => refs := refs.push (f.name, ⟨mkConst .anonymous⟩)
   let sorted := refs.qsort (fun a b => a.1.quickLt b.1)
-  let mvTypes ← (seeds.extract es.size seeds.size).mapM fun t => pure (`mvarType, SExpr.mk t)
+  return sorted ++ (seeds.extract es.size seeds.size).map fun t => (`mvarType, SExpr.mk t)
+
+/-- The exact key of one hypothesis's rendering (see `hypRenderCache`). -/
+def hypRenderKey (d : LocalDecl) (o : LocalDecl) (ty : Expr) (v : Option Expr) (es : Array Expr)
+    (san : LocalContext) (names : Nat) (nameSet : Std.HashSet Name) (opts : String) (tagged : Bool)
+    (insts : Nat) (mvars : Array (Name × Name)) : MetaM HypKey := do
   return { fvar := d.fvarId.name, name := d.userName, type := ⟨ty⟩, value := v.map (⟨·⟩)
            flags := (o.userName.hasMacroScopes, d.binderInfo.isInstImplicit,
                      d.isImplementationDetail, d.isAuxDecl)
            ctxNames := if es.any (binderClash nameSet ·) then names + 1 else 0
-           refs := sorted ++ mvTypes, mvars, opts, tagged, insts }
+           refs := ← renderDeps es san, mvars, opts, tagged, insts }
 
 /-- Render a local context (sanitized names), returning (fvarId, Hyp) in order. Must run
 inside `withLCtx` of the sanitized context.
@@ -1763,6 +1767,86 @@ def goalDiffOf (ig : Widget.InteractiveGoal) : GoalDiff :=
   { mvarId := toString ig.mvarId.name, inserted? := ig.isInserted?, removed? := ig.isRemoved?
     type := ty, spans := sp, hyps := hs }
 
+/-- Hypothesis bundles of interactive goals, keyed exactly (as `hypRenderCache`), with the
+bundle's displayed names and fvars. -/
+initialize bundleCache : IO.Ref (PersistentHashMap (Array (String × Name) × HypKey) Widget.InteractiveHypothesisBundle) ←
+  IO.mkRef {}
+
+/-- `Widget.goalToInteractive` (Lean v4.36), line for line, except that each hypothesis bundle
+is printed once per exact key (`bundleCache`). -/
+def goalToInteractiveCached (mvarId : MVarId) : MetaM Widget.InteractiveGoal := do
+  let ppAuxDecls := pp.auxDecls.get (← getOptions)
+  let ppImplDetailHyps := pp.implementationDetailHyps.get (← getOptions)
+  Widget.withGoalCtx mvarId fun lctx mvarDecl => do
+    let tactic := mvarDecl.kind.isSyntheticOpaque
+    let allNames := lctx.foldl (init := #[]) fun acc d => acc.push d.userName
+    let names ← internNames allNames
+    let nameSet : Std.HashSet Name := allNames.foldl (init := {}) (·.insert ·)
+    let opts := toString (← getOptions)
+    let insts ← instsKey
+    let add (hyps : Array Widget.InteractiveHypothesisBundle) (ids : Array (String × FVarId))
+        (type : Expr) (value? : Option Expr := none) : MetaM (Array Widget.InteractiveHypothesisBundle) := do
+      let es := match value? with | some v => #[type, v] | none => #[type]
+      let key : HypKey := { fvar := .anonymous, name := .anonymous, type := ⟨type⟩
+                            value := value?.map (⟨·⟩), flags := (tactic, false, false, false)
+                            ctxNames := if es.any (binderClash nameSet ·) then names + 1 else 0
+                            refs := ← renderDeps es lctx, mvars := ← mvarNamesIn es, opts
+                            tagged := true, insts }
+      let k := (ids.map fun (n, f) => (n, f.name), key)
+      if let some b := (← lookup bundleCache k) then return hyps.push b
+      let hs ← Widget.addInteractiveHypothesisBundle #[] ids type value? tactic
+      let some b := hs[0]? | return hyps
+      bundleCache.modify (·.insert k b)
+      return hyps.push b
+    let pushPending (ids : Array (String × FVarId)) (type? : Option Expr) (hyps : Array Widget.InteractiveHypothesisBundle)
+        : MetaM (Array Widget.InteractiveHypothesisBundle) :=
+      if ids.isEmpty then
+        pure hyps
+      else
+        match type? with
+        | none      => pure hyps
+        | some type => add hyps ids type
+    let mut varNames : Array (String × FVarId) := #[]
+    let mut prevType? : Option Expr := none
+    let mut hyps : Array Widget.InteractiveHypothesisBundle := #[]
+    for localDecl in lctx do
+      if !ppAuxDecls && localDecl.isAuxDecl || !ppImplDetailHyps && localDecl.isImplementationDetail then
+        continue
+      else
+        match localDecl with
+        | LocalDecl.cdecl _index fvarId varName type ..
+        | LocalDecl.ldecl _index fvarId varName type (nondep := true) .. =>
+          let varName := toString varName
+          let type ← instantiateMVars type
+          if prevType? == none || prevType? == some type then
+            varNames := varNames.push (varName, fvarId)
+          else
+            hyps ← pushPending varNames prevType? hyps
+            varNames := #[(varName, fvarId)]
+          prevType? := some type
+        | LocalDecl.ldecl _index fvarId varName type val (nondep := false) .. => do
+          let varName := toString varName
+          hyps ← pushPending varNames prevType? hyps
+          let type ← instantiateMVars type
+          let val ← instantiateMVars val
+          hyps ← add hyps #[(varName, fvarId)] type val
+          varNames := #[]
+          prevType? := none
+    hyps ← pushPending varNames prevType? hyps
+    let goalTp ← instantiateMVars mvarDecl.type
+    let goalFmt ← Widget.ppExprTagged goalTp
+    let userName? := match mvarDecl.userName with
+      | Name.anonymous => none
+      | name           => some <| toString name.eraseMacroScopes
+    return {
+      hyps
+      type := goalFmt
+      ctx := ← Server.WithRpcRef.mk {← Elab.CommandContextInfo.save with }
+      userName?
+      goalPrefix := getGoalPrefix mvarDecl
+      mvarId
+    }
+
 initialize interactiveCache : IO.Ref (PersistentHashMap GoalKey Widget.InteractiveGoal) ← IO.mkRef {}
 
 /-- `Widget.goalToInteractive`, computed once per `GoalKey`. The diff below reads only the
@@ -1771,7 +1855,7 @@ def interactiveGoalCached (g : MVarId) : MetaM Widget.InteractiveGoal := do
   let some decl := (← getMCtx).findDecl? g | Widget.goalToInteractive g
   let key ← goalKeyOf g decl (← sanitized decl.lctx) true
   if let some r := (← lookup interactiveCache key) then return r
-  let r ← Widget.goalToInteractive g
+  let r ← if (← keyModeRef.get) == "old" then Widget.goalToInteractive g else goalToInteractiveCached g
   interactiveCache.modify (·.insert key r)
   return r
 
