@@ -730,13 +730,13 @@
 			<NotProof
 				data={data.data}
 				decl={model.decl}
-				href={(full) => declaredHere.get(full)?.href ?? null}
+				href={(full: string) => declaredHere.get(full)?.href ?? null}
 				steps={defnRows ? spine : undefined}
 				note={model.decl.sorry === true || exercise.solves.length ? unfinished : undefined}
 			/>
 			{#if inFile && !twoCols.current}
 				<div class="in-file-under">
-					<InThisFile view={inFile} href={(full) => declaredHere.get(full)?.href ?? null} />
+					<InThisFile view={inFile} href={(full: string) => declaredHere.get(full)?.href ?? null} />
 				</div>
 			{/if}
 		{:else}
@@ -903,7 +903,7 @@
 
 	{#if inFile && twoCols.current}
 		<div class="in-file-col">
-			<InThisFile view={inFile} href={(full) => declaredHere.get(full)?.href ?? null} />
+			<InThisFile view={inFile} href={(full: string) => declaredHere.get(full)?.href ?? null} />
 		</div>
 	{/if}
 	{#if proofy}

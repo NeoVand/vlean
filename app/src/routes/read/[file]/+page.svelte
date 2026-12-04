@@ -458,7 +458,8 @@
 										forms={d.forms}
 										name={n.last}
 										small
-										href={(full) => resolve('/read/[file]/[decl]', { file: s.file, decl: full })}
+										href={(full: string) =>
+											resolve('/read/[file]/[decl]', { file: s.file, decl: full })}
 									/>
 								</div>
 							{/if}

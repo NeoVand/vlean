@@ -152,14 +152,14 @@
 					<td class="result">
 						<span class="formula">
 							<!-- prettier-ignore -->
-							{#each segments(r) as sg, j (j)}{#if sg.k === 'text'}{sg.s}{:else}<span class="glue">{sg.pre}{#if small}<mark class="call">{sg.s}</mark>{:else}<Peek class="call-at"><mark class="call">{sg.s}</mark><span class="dot" aria-hidden="true"></span>{#snippet card()}
+							{#each segments(r) as sg, j (j)}{#if sg.k === 'text'}{sg.s}{:else}{@const c = sg.c}<span class="glue">{sg.pre}{#if small}<mark class="call">{sg.s}</mark>{:else}<Peek class="call-at"><mark class="call">{sg.s}</mark><span class="dot" aria-hidden="true"></span>{#snippet card()}
 								<span class="cline">
-									<code class="who" data-box="chip"><Name name={sg.c.callee} /></code>
+									<code class="who" data-box="chip"><Name name={c.callee} /></code>
 									<span class="w">{WORDS.defn.callAt}</span>
-									{#each sg.c.args as a, n (n)}{#if n}<span class="sep">,</span>{/if}<Formula f={a} />{/each}{#if sg.c.partOf}<span class="w">{WORDS.defn.partOf}</span>
-										<Formula f={{ text: sg.c.partOf }} />{/if}
+									{#each c.args as a, n (n)}{#if n}<span class="sep">,</span>{/if}<Formula f={a} />{/each}{#if c.partOf}<span class="w">{WORDS.defn.partOf}</span>
+										<Formula f={{ text: c.partOf }} />{/if}
 								</span>
-								<span class="note">{sg.c.self ? WORDS.defn.callSelf : WORDS.defn.callOther}</span>
+								<span class="note">{c.self ? WORDS.defn.callSelf : WORDS.defn.callOther}</span>
 							{/snippet}</Peek>{/if}{sg.post}</span>{/if}{/each}
 						</span>
 					</td>
