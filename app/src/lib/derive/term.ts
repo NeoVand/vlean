@@ -3,15 +3,17 @@
  * `let`, `show`, `suffices`, anonymous constructors and the application at
  * the head. A `by` inside a term continues with tactic rows.
  */
+import { calcPhrase, linkOf, linkRow, linkSteps, relationFormula, under } from './calc';
+import { nestedChain } from './chain';
 import { ownText } from './effect';
 import { recordedFacts, statesType, stepNames } from './facts';
 import type { FileIndex, Local } from './file';
 import { isSort, start } from './file';
 import { TERM_STRUCTURAL, kindKey } from './kinds';
-import { phrase } from './phrasebook';
+import { WORDS, phrase } from './phrasebook';
 import type { Range, TacticStep, TermStep } from './schema';
 import { inlineProof, seqTree, tacticRows, witnessTexts, type BuildContext } from './tactic';
-import type { FactLine, Row } from './types';
+import type { FactLine, Row, Seg } from './types';
 
 function isTerm(s: TacticStep | TermStep): s is TermStep {
 	return 'expectedType' in s;
@@ -33,8 +35,10 @@ function sameRange(a: Range | null, b: Range | null): boolean {
 }
 
 function hasStructure(f: FileIndex, t: TermStep, tacticRoots: Set<number>): boolean {
-	if (TERM_STRUCTURAL.has(kindKey(t.kind))) return true;
 	if (tacticRoots.has(t.id)) return true;
+	// an object inside an expression (`{a | a ∉ f a}`, `(a ∈ ·)`) is no move: only a proof inside it is
+	if (t.isProof === false) return termKids(f, t).some((k) => hasStructure(f, k, tacticRoots));
+	if (TERM_STRUCTURAL.has(kindKey(t.kind))) return true;
 	return termKids(f, t).some((k) => hasStructure(f, k, tacticRoots));
 }
 
@@ -52,11 +56,15 @@ export interface TermContext extends BuildContext {
 }
 
 /** Find, for each `by` in a term-mode declaration, the tactic steps it starts. */
-export function byRootsOf(f: FileIndex, steps: TacticStep[]): Map<number, TacticStep[]> {
+export function byRootsOf(
+	f: FileIndex,
+	steps: TacticStep[],
+	roots = true
+): Map<number, TacticStep[]> {
 	const tree = seqTree(f);
 	const out = new Map<number, TacticStep[]>();
 	for (const s of steps) {
-		if (tree.parent.get(s.id) !== null) continue;
+		if (roots && tree.parent.get(s.id) !== null) continue;
 		let p: number | null = s.parentId;
 		while (p !== null && !f.terms.has(p)) {
 			p = f.tactics.get(p)?.parentId ?? null;
@@ -76,6 +84,16 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 	const kids = termKids(f, t);
 	const roots = new Set(cx.byRoots.keys());
 
+	const d = destructOf(f, t);
+	if (d) {
+		const rows = destructRows(cx, t, d);
+		if (rows) return rows;
+	}
+
+	if (k === 'calc' && t.calc) {
+		const row = calcRow(cx, t);
+		if (row) return [row];
+	}
 	if (cx.byRoots.has(t.id)) return tacticRows(cx, cx.byRoots.get(t.id) ?? []);
 
 	if (k === 'let' || k === 'have' || k === 'haveI' || k === 'letI') {
@@ -109,6 +127,7 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 				if (value) {
 					row.facts = factsOf(cx, value, roots);
 					row.using = usingOf(cx, value);
+					nested(cx, row, value);
 				}
 			}
 		}
@@ -154,13 +173,163 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 	return [leafRow(cx, t, kids, roots)];
 }
 
+/** The `match` that takes a proof apart at this term: itself, or a child with the same range. */
+function destructOf(f: FileIndex, t: TermStep): TermStep | null {
+	if (t.destructure && t.isProof !== false) return t;
+	for (const c of f.childrenOf.get(t.id) ?? []) {
+		if (isTerm(c) && sameRange(c.range, t.range) && kindKey(c.kind) === 'match') {
+			const d = destructOf(f, c);
+			if (d) return d;
+		}
+	}
+	return null;
+}
+
+function hypLine(f: FileIndex, id: string): FactLine | null {
+	const h = f.hyp(id);
+	if (!h || h.isImplementationDetail || h.isAuxDecl) return null;
+	return { name: h.userName, type: { text: h.type }, value: h.value, isProp: h.isProp };
+}
+
+/**
+ * Taking a proof apart in term mode (`let ⟨a, ha⟩ := e`, `have ⟨a, ha⟩ := e`,
+ * `match e with …`). One alternative is the move `obtain` makes, and reads the
+ * same: "Obtain" the new names, "from" `e` as written, "which proves" its
+ * type. Several alternatives are a split: one case per alternative, labelled
+ * by its pattern as written, listing what it introduces and showing what its
+ * right side was expected to prove (a term `match` has no goal per case).
+ */
+function destructRows(cx: TermContext, t: TermStep, m: TermStep): Row[] | null {
+	const { f } = cx;
+	const d = m.destructure;
+	if (!d || !t.range) return null;
+	const roots = new Set(cx.byRoots.keys());
+	const alts = d.alternatives;
+	if (alts.length === 1) {
+		const alt = alts[0];
+		const rhs = alt.rhsTermStep !== undefined ? f.terms.get(alt.rhsTermStep) : undefined;
+		const discStep = d.discriminants[0]?.termStep;
+		const disc = discStep !== undefined ? f.terms.get(discStep) : undefined;
+		if (!rhs || !disc || !disc.range) return null;
+		const fresh = alt.introduced.map((id) => hypLine(f, id)).filter((l): l is FactLine => !!l);
+		const objects = fresh.filter((l) => !l.isProp);
+		const props = fresh.filter((l) => l.isProp);
+		const row = baseRow(cx, t, span(t.range, disc.range), 'obtain');
+		row.lean = trimBlock(f.blockText(row.range));
+		const from: Seg[] = [
+			{ k: 'word', s: WORDS.from },
+			{ k: 'code', s: f.text(disc.range).replace(/\s+/g, ' ').trim() },
+			{ k: 'word', s: WORDS.whichProves },
+			{ k: 'expr', f: { text: disc.type } }
+		];
+		if (objects.length) {
+			row.move = 'take';
+			row.phrase = [...phrase.obtain(objects), ...from];
+			row.lines = props;
+		} else {
+			row.move = 'known';
+			row.phrase = [...phrase.obtain(props), ...from];
+		}
+		row.label = { text: disc.type };
+		row.stateTerm = rhs.id;
+		row.facts = factsOf(cx, disc, roots);
+		row.using = usingOf(cx, disc);
+		row.usedFVars = f.anatomy(disc.anatomy)?.usedFVars ?? [];
+		row.usedConstants = (f.anatomy(disc.anatomy)?.constants ?? []).map((c) => f.constantName(c));
+		if (hasStructure(f, disc, roots)) row.children = valueRows(cx, disc);
+		return [row, ...termRows(cx, rhs)];
+	}
+	const cases: Row[] = [];
+	alts.forEach((alt, i) => {
+		const rhs = alt.rhsTermStep !== undefined ? f.terms.get(alt.rhsTermStep) : undefined;
+		if (!rhs) return;
+		const tag = alt.patterns.map((p) => f.text(p).trim()).join(', ');
+		const expected = rhs.expectedType ?? rhs.type;
+		const h = baseRow(cx, rhs, alt.rhsRange ?? rhs.range, tag);
+		h.id = `m${m.id}-${i}`;
+		h.origin = 'branch';
+		h.role = 'header';
+		h.kind = 'branch';
+		h.caseTag = tag;
+		h.lines = alt.introduced.map((id) => hypLine(f, id)).filter((l): l is FactLine => !!l);
+		h.phrase = phrase.header(undefined, { text: expected });
+		h.label = { text: expected };
+		h.stateTerm = rhs.id;
+		h.children = termRows(cx, rhs);
+		cases.push(h);
+	});
+	if (cases.length < 2) return null;
+	const row = baseRow(cx, m, m.range, 'match');
+	row.move = 'split';
+	row.phrase = phrase.cases(cases.length);
+	row.label = m.expectedType ? { text: m.expectedType } : null;
+	row.children = cases;
+	return [row];
+}
+
+/** A term-mode `calc`: the block's row, its links as its rows. */
+function calcRow(cx: TermContext, t: TermStep): Row | null {
+	const { f } = cx;
+	const calc = t.calc;
+	if (!calc?.proves) return null;
+	const steps = linkSteps(calc);
+	const roots = cx.byRoots.get(t.id) ?? [];
+	const proves = relationFormula(calc.proves);
+	const expected =
+		calc.expected && calc.expected.text !== calc.proves.text
+			? relationFormula(calc.expected)
+			: undefined;
+	const row = baseRow(cx, t, t.range, 'calc');
+	row.move = 'chain';
+	row.label = proves;
+	row.target = proves;
+	row.stateTerm = t.id;
+	row.closes = true;
+	row.calc = { proves, expected, links: steps.length };
+	row.phrase = calcPhrase(proves, expected, steps.length);
+	steps.forEach((st, i) => {
+		const p = st.proof;
+		if (!p || !st.relation) return;
+		const link = linkOf(st.relation, i + 1, steps.length);
+		let rows: Row[] = [];
+		let state: { goal?: string; goalMvar?: string; stateTerm?: number };
+		if (p.table === 'tacticSteps') {
+			const by = f.tactics.get(p.id);
+			rows = tacticRows(
+				cx,
+				roots.filter((s) => s.id === p.id || under(f, s, p.id))
+			);
+			const key = by?.goalsBefore[0];
+			state = { goal: key, goalMvar: key ? f.goal(key)?.mvarId : undefined };
+		} else {
+			const te = f.terms.get(p.id);
+			if (te) rows = termRows(cx, te);
+			state = { stateTerm: p.id };
+		}
+		const r = linkRow(f, `${t.id}`, i, st, link, rows, state);
+		if (r) row.children.push(r);
+	});
+	row.lean = trimBlock(f.blockText(t.range));
+	return row.children.length ? row : null;
+}
+
+/** The parts of an object (a term that is not a proof) that carry proof structure. */
+function proofParts(f: FileIndex, t: TermStep, roots: Set<number>): TermStep[] {
+	return termKids(f, t)
+		.filter((k) => hasStructure(f, k, roots))
+		.flatMap((k) => (k.isProof === false ? proofParts(f, k, roots) : [k]));
+}
+
 /** The rows that prove a value: its own structure, or that of its structural arguments. */
 function valueRows(cx: TermContext, v: TermStep, partsOnly = false): Row[] {
 	const { f } = cx;
 	const roots = new Set(cx.byRoots.keys());
 	if (!partsOnly && (TERM_STRUCTURAL.has(kindKey(v.kind)) || cx.byRoots.has(v.id)))
 		return termRows(cx, v);
-	const parts = termKids(f, v).filter((k) => hasStructure(f, k, roots));
+	const parts = termKids(f, v)
+		.filter((k) => hasStructure(f, k, roots))
+		// an object makes no row of its own: the proofs inside it do
+		.flatMap((k) => (k.isProof === false ? proofParts(f, k, roots) : [k]));
 	if (parts.length === 1) return valueRows(cx, parts[0]);
 	return parts.map((p, i) => {
 		const rows = valueRows(cx, p);
@@ -211,6 +380,11 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 		return row;
 	}
 	const facts = factsOf(cx, t, roots);
+	if (nested(cx, row, t) && structural.every((c) => absorbed(f, c, roots))) {
+		// the functions inside are proofs the chain reads: they make no rows of their own
+		structural.length = 0;
+		row.children = [];
+	}
 	if ((t.expectedType ?? '').trim() === 'False' && !structural.length) {
 		row.move = 'contradiction';
 		row.phrase = phrase.contradiction();
@@ -235,6 +409,35 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 	row.using = structural.length ? [] : usingOf(cx, t).filter((u) => u !== lead);
 	row.closes = true;
 	return row;
+}
+
+/**
+ * A row whose term applies a lemma to a lemma gets their chain, read from the
+ * inside out, when it nests more than one lemma (`design/chain.md`).
+ */
+function nested(cx: TermContext, row: Row, t: TermStep): boolean {
+	const { f } = cx;
+	const a = f.anatomy(t.anatomy);
+	if (!a) return false;
+	const named = new Set<string>();
+	const walk = (st: TermStep) => {
+		for (const n of (st.namedConstants as string[] | undefined) ?? []) named.add(n);
+		for (const c of f.childrenOf.get(st.id) ?? []) if (isTerm(c) && !cx.byRoots.has(c.id)) walk(c);
+	};
+	walk(t);
+	const got = nestedChain(f, a, named, cx.namespaces);
+	if (!got) return false;
+	row.chains = [got.chain];
+	row.lemmas = got.lemmas;
+	return true;
+}
+
+/** A structural part a nested chain reads in full: a function whose body is a term, with no blocks inside. */
+function absorbed(f: FileIndex, t: TermStep, roots: Set<number>): boolean {
+	if (roots.has(t.id)) return false;
+	const k = kindKey(t.kind);
+	if (TERM_STRUCTURAL.has(k) && k !== 'fun') return false;
+	return termKids(f, t).every((c) => absorbed(f, c, roots));
 }
 
 function factsOf(cx: TermContext, t: TermStep, roots: Set<number>) {

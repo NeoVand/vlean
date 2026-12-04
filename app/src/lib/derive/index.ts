@@ -16,6 +16,7 @@ export {
 export { WORDS, MOVE_NAMES, GLOSSARY } from './phrasebook';
 export type { Chain, ChainLine, ChainReason, ChainEnd, Cut, StepState } from './chain';
 export { namespacesOf } from './facts';
+export { tacticWords, rowsOfKind, tacticsByMove, firstParagraph, type TacticWords } from './words';
 export * from './markdown';
 export * from './pieces';
 export { FileIndex } from './file';

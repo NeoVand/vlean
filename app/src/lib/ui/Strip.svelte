@@ -18,6 +18,8 @@
 		/** Threads lit (hovered, selected, pinned). */
 		lit?: ReadonlySet<string>;
 		onFact?: (id: string | null, hover: boolean) => void;
+		/** Rows lit from a tactic's card ("in this proof"): marked at the strip's left edge. */
+		marked?: ReadonlySet<string>;
 	}
 
 	let {
@@ -27,7 +29,8 @@
 		onJump,
 		weave = null,
 		lit = new Set<string>(),
-		onFact
+		onFact,
+		marked = new Set<string>()
 	}: Props = $props();
 
 	/** Threads at 2 px a lane. */
@@ -52,6 +55,7 @@
 		define: 'var(--tint-choose)',
 		use: 'var(--tint-known)',
 		rewrite: 'var(--tint-rewrite)',
+		chain: 'var(--tint-rewrite)',
 		split: 'var(--tint-split)',
 		machine: 'url(#hatch)',
 		restate: 'var(--tint-restate)',
@@ -275,6 +279,17 @@
 					transform={`rotate(45 ${d.x + 3.5} ${d.y})`}
 				/>
 			{/each}
+			{#each rows as r, i (r.id)}
+				{#if marked.has(r.id)}
+					<rect
+						class="marked"
+						x={cols}
+						y={i * rowH}
+						width={Math.max(width - cols, 2)}
+						height={Math.max(rowH, 2)}
+					/>
+				{/if}
+			{/each}
 			{#if sel !== undefined}
 				<rect x={cols} y={sel * rowH} width="2" height={Math.max(rowH, 2)} fill="var(--ink)" />
 			{/if}
@@ -312,6 +327,11 @@
 		transition:
 			y 200ms ease,
 			height 200ms ease;
+	}
+	.marked {
+		fill: none;
+		stroke: var(--violet);
+		stroke-width: 1.4;
 	}
 	.tip {
 		position: absolute;

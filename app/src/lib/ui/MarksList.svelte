@@ -5,7 +5,7 @@
 	the welcome page and the keys panel.
 -->
 <script lang="ts">
-	import { MOVES, MOVE_NAMES, WORDS } from '#lib/derive/index.js';
+	import { MOVES, MOVE_NAMES, WORDS, type Move } from '#lib/derive/index.js';
 	import ChoiceDiamond from './ChoiceDiamond.svelte';
 	import Mark from './Mark.svelte';
 	import StageDisc from './StageDisc.svelte';
@@ -16,9 +16,11 @@
 		compact?: boolean;
 		/** The id of the heading this list is labelled by, if any. */
 		labelledby?: string;
+		/** In a proof's keys panel: per move, the tactics of this proof read as that move. */
+		tactics?: Map<Move, { name: string; count: number }[]>;
 	}
 
-	let { compact = false, labelledby }: Props = $props();
+	let { compact = false, labelledby, tactics }: Props = $props();
 
 	const THREAD: [ThreadMarkKind, string][] = [
 		['made', WORDS.madeMark],
@@ -33,7 +35,15 @@
 	<h3>{WORDS.marksMoves}</h3>
 	<ul>
 		{#each MOVES as m (m)}
-			<li><span class="glyph"><Mark move={m} /></span><span>{MOVE_NAMES[m]}</span></li>
+			{@const used = tactics?.get(m) ?? []}
+			<li>
+				<span class="glyph"><Mark move={m} /></span><span>{MOVE_NAMES[m]}</span>
+				{#if used.length}
+					<span class="tactics">
+						{#each used as t (t.name)}<code title={WORDS.steps(t.count)}>{t.name}</code>{/each}
+					</span>
+				{/if}
+			</li>
 		{/each}
 		<li><span class="glyph"><ChoiceDiamond /></span><span>{WORDS.choiceMark}</span></li>
 	</ul>
@@ -83,6 +93,7 @@
 	}
 	li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem;
 	}
@@ -94,6 +105,20 @@
 	}
 	.thread {
 		color: var(--teal);
+	}
+	.tactics {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		margin-left: 0.25rem;
+	}
+	.tactics code {
+		font-family: var(--mono);
+		font-size: 0.72rem;
+		color: var(--ink);
+		padding: 0 0.3rem;
+		border-radius: 3px;
+		background: color-mix(in srgb, var(--ink) 7%, transparent);
 	}
 	.lane {
 		stroke: currentColor;

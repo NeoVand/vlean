@@ -5,11 +5,11 @@
 	upright in full ink.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Choice, FactLine, Row, RowWords } from '#lib/derive/index.js';
-	import { WORDS } from '#lib/derive/index.js';
+	import { WORDS, rowsOfKind, tacticWords } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import Chain from './Chain.svelte';
@@ -17,6 +17,8 @@
 	import Formula from './Formula.svelte';
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
+	import NestedChain from './NestedChain.svelte';
+	import TacticCard from './TacticCard.svelte';
 	import NameCard from './NameCard.svelte';
 	import { getExercise, getReader, setRowFocus } from './context';
 	import LeftAsExercise from './LeftAsExercise.svelte';
@@ -91,7 +93,11 @@
 	);
 	const sideCount = $derived(row.side?.length ?? 0);
 	/** A rewrite with more than one rule opens into its chain, in place; folded by default. */
-	const chainable = $derived(!!row.chains?.length && (row.rewrites ?? 0) > 1);
+	const chainable = $derived(
+		!!row.chains?.length && ((row.rewrites ?? 0) > 1 || (row.lemmas ?? 0) > 1)
+	);
+	/** A lemma applied to a lemma: its chain reads from the inside out. */
+	const nestedOnly = $derived(row.chains?.[0]?.source === 'nested');
 	const chainOpen = $derived(reader.chainsOpen.has(row.id));
 	/** One rule at a hypothesis: the hypothesis as it now reads, unless a line already shows it. */
 	const lastOnly = $derived.by(() => {
@@ -122,6 +128,14 @@
 		return s.includes('\n') ? `${line} …` : line;
 	}
 
+	/** Lean's own words on the row's tactic: none for a kind that is not a tactic. */
+	const tacticWords_ = $derived(
+		row.origin === 'tactic' && row.stepId !== undefined
+			? tacticWords(reader.model.data, row.kind)
+			: null
+	);
+	const kindCount = $derived(tacticWords_ ? rowsOfKind(reader.model, row.kind).length : 0);
+
 	/** Rails: one hairline per enclosing level, the nearest clear and the outer ones faint. */
 	const rails = $derived(Array.from({ length: depth + 1 }, (_, k) => k));
 
@@ -147,6 +161,16 @@
 		}
 	}
 
+	/**
+	 * A chain opens by growing to whatever height its lines take, frame by frame
+	 * (a grid row from 0fr to 1fr), not to a height measured once: its lines may
+	 * stack after the first frame, and a slide measured before that ends short
+	 * and snaps.
+	 */
+	function opening(node: HTMLElement) {
+		if (untrack(() => animate) && !prefersReducedMotion.current) node.classList.add('opening');
+	}
+
 	function unfold(node: Element) {
 		return slide(node, { duration: animate && !prefersReducedMotion.current ? 180 : 0 });
 	}
@@ -159,14 +183,9 @@
 {/snippet}
 
 {#snippet factText(l: FactLine)}
-	{#if l.replaces}<span
-			class="replaced"
-			title={l.heuristic
-				? `replaces ${l.replaces} (matched by name, as Lean's own goal view does)`
-				: `replaces ${l.replaces}`}
-		>
-			↻
-		</span>{/if}<Formula f={{ text: `${l.name} : `, spans: [] }} /><Formula f={l.type} />
+	{#if l.replaces}<span class="replaced" title={`replaces ${l.replaces}`}> ↻ </span>{/if}<Formula
+		f={{ text: `${l.name} : `, spans: [] }}
+	/><Formula f={l.type} />
 {/snippet}
 
 {#snippet check()}
@@ -189,7 +208,14 @@
 		'row',
 		row.role,
 		row.move,
-		{ selected, block: isBlock, folded: isBlock && !open, uses: reader.usesAt.has(row.id) }
+		{
+			selected,
+			block: isBlock,
+			folded: isBlock && !open,
+			uses: reader.usesAt.has(row.id),
+			'kind-lit': reader.kindRows.has(row.id),
+			'first-link': row.link?.k === 1 && !!row.link.lhs
+		}
 	]}
 	style:--x={indentOf(depth)}
 	data-row={row.id}
@@ -228,13 +254,21 @@
 		{#if row.role === 'step'}<Mark move={row.move} />{/if}
 	</span>
 
+	{#if row.link?.k === 1 && row.link.lhs}
+		<!-- the chain's first line: the first relation's left side, alone, above the first link -->
+		<div class="link-start"><Formula f={row.link.lhs} /></div>
+	{/if}
 	<div class="body">
 		{#each words as w, i (i)}
 			<div class={['words', w.heading && 'heading']}>
 				<AuthorWords text={w.text} label={WORDS.fromSource} heading={w.heading} />
 			</div>
 		{/each}
-		<div class="line">
+		<div class={['line', row.link && 'linked']}>
+			{#if row.link}
+				{#if row.link.sign}<span class="sign"><Formula f={row.link.sign} /></span>{/if}
+				<span class="link-rhs"><Formula f={row.link.rhs} /></span>
+			{/if}
 			{#if (row.role === 'header' && row.caseTag) || row.arm}
 				<span class="case">{row.arm ?? row.caseTag}</span>
 			{/if}
@@ -334,7 +368,7 @@
 				>
 					<svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
 						<path d="M3 1.5 7.5 5 3 8.5Z" fill="currentColor" />
-					</svg>{WORDS.rewrites(row.rewrites ?? 0)}
+					</svg>{nestedOnly ? WORDS.lemmas(row.lemmas ?? 0) : WORDS.rewrites(row.rewrites ?? 0)}
 				</button>
 			{/if}
 			{#if row.restates}<span class="word note">{WORDS.restates}</span>{/if}
@@ -375,13 +409,17 @@
 		{/if}
 
 		{#if chainable && chainOpen && row.chains}
-			<div class="chains" in:unfold>
-				{#each row.chains as c, i (i)}<Chain
-						chain={c}
-						headed={(row.chains?.length ?? 0) > 1}
-						row={row.id}
-						index={i}
-					/>{/each}
+			<div class="chains" {@attach opening}>
+				<div class="chains-in">
+					{#each row.chains as c, i (i)}{#if c.source === 'nested'}<NestedChain
+								chain={c}
+							/>{:else}<Chain
+								chain={c}
+								headed={(row.chains?.length ?? 0) > 1}
+								row={row.id}
+								index={i}
+							/>{/if}{/each}
+				</div>
 			</div>
 		{:else if lastOnly && row.chains}
 			<Chain chain={row.chains[0]} last />
@@ -398,14 +436,16 @@
 		{#if isBlock && !row.inline}
 			<span class="weight" title={WORDS.stepDef}>{WORDS.steps(row.weight)}</span>
 		{/if}
-		<button
-			class={['tag', leanShown && 'on']}
-			aria-expanded={leanShown}
-			title="Show this step's Lean"
-			onclick={() => onLean(row.id)}
-		>
-			{row.tag}
-		</button>
+		<TacticCard {row} words={tacticWords_} count={kindCount}>
+			<button
+				class={['tag', leanShown && 'on']}
+				aria-expanded={leanShown}
+				title="Show this step's Lean"
+				onclick={() => onLean(row.id)}
+			>
+				{row.tag}
+			</button>
+		</TacticCard>
 	</div>
 </div>
 
@@ -438,6 +478,12 @@
 	/* A use of the file's result opened from the file's page. */
 	.row.uses:not(.selected) {
 		box-shadow: inset 2px 0 0 var(--gold-line);
+	}
+
+	/* A row written with the tactic whose card's count was pressed. */
+	.row.kind-lit:not(.selected) {
+		box-shadow: inset 3px 0 0 var(--violet);
+		background: color-mix(in srgb, var(--violet-bg) 45%, transparent);
 	}
 
 	/* The spine: one hairline per level, through the marks of that level. */
@@ -520,6 +566,49 @@
 	.words.heading {
 		margin-top: 0.6rem;
 		font-size: 1.02rem;
+	}
+	/*
+	 * A link of a `calc`: the sign in a column of its own at the left, the right
+	 * side after it, then the justification. Every link of a block is at the same
+	 * depth, so the signs align; a side too wide wraps under itself, never under
+	 * the sign.
+	 */
+	.line.linked,
+	.link-start {
+		position: relative;
+		padding-left: 1.75rem;
+	}
+	.line.linked > .sign {
+		position: absolute;
+		left: 0;
+		width: 1.75rem;
+		margin: 0;
+		text-align: center;
+		color: var(--ink);
+	}
+	.link-rhs {
+		color: var(--ink);
+	}
+	.line.linked > .link-rhs {
+		margin-right: 0.9rem;
+	}
+	.link-start {
+		color: var(--ink);
+	}
+	.link-start {
+		grid-column: 3;
+		grid-row: 1;
+		font-family: var(--serif);
+		font-size: 1.0625rem;
+		line-height: 1.6rem;
+	}
+	.row.first-link .node,
+	.row.first-link .meta {
+		grid-row: 2;
+	}
+	.row.first-link .body {
+		grid-row: 2;
+		grid-column: 3;
 	}
 	/* The row's line flows like a sentence: Lean's text wraps where it must. */
 	.line > :global(*) {
@@ -632,7 +721,32 @@
 		text-underline-offset: 3px;
 	}
 	.chains {
+		display: grid;
+		grid-template-rows: 1fr;
 		min-width: 0;
+	}
+	.chains-in {
+		min-width: 0;
+		min-height: 0;
+	}
+	.chains:global(.opening) {
+		animation: chains-open 180ms ease;
+	}
+	.chains:global(.opening) > .chains-in {
+		animation: chains-clip 180ms;
+	}
+	@keyframes chains-open {
+		from {
+			grid-template-rows: 0fr;
+			opacity: 0.4;
+		}
+	}
+	/* the clip only while it opens: a name card inside may hang out of the chain afterwards */
+	@keyframes chains-clip {
+		from,
+		to {
+			overflow: hidden;
+		}
 	}
 	/* On a phone the chain leaves the nesting indent: its lines need the width. */
 	@media (max-width: 600px) {

@@ -68,6 +68,65 @@ export interface Tower {
 	inAll?: { rows: number[][] };
 }
 
+/**
+ * A statement with its typed pieces (schema 3, round 4): a `calc` step's
+ * relation, what a `calc` block proves. `lhs`, `rhs`: the codepoint ranges of
+ * its last two explicit arguments, the one printed first as `lhs`; the sign is
+ * the text between them.
+ */
+export interface Relation {
+	text: string;
+	spans: Span[];
+	terms: Term[];
+	head?: string;
+	lhs?: [number, number];
+	rhs?: [number, number];
+}
+
+/** One step of a `calc` block, as written: `_ ≤ c := proof`. */
+export interface CalcStep {
+	range: Range;
+	proofRange?: Range;
+	proofKind?: 'term' | 'by';
+	/** The justification: its term step, or the tactic step of its `by` block. */
+	proof?: { table: 'termSteps' | 'tacticSteps'; id: number };
+	/** The statement the step proves, with the `_` filled. */
+	relation?: Relation;
+}
+
+export interface Calc {
+	steps: CalcStep[];
+	/** Term mode: the type of the block, and its expected type. */
+	proves?: Relation;
+	expected?: Relation;
+	/** Tactic mode: the goal it closes. */
+	goal?: string;
+}
+
+/** A `match` that takes a term apart (`let ⟨a, h⟩ := e`, `fun ⟨a, h⟩ ↦ …`, a written `match`). */
+export interface Destructure {
+	discriminants: { range?: Range; termStep?: number }[];
+	alternatives: {
+		patterns: Range[];
+		/** The pattern's variables, in order: ids into `hyps`. */
+		introduced: string[];
+		rhsRange?: Range;
+		rhsTermStep?: number;
+	}[];
+}
+
+/** What Lean records about a tactic syntax kind; nothing composed by the extractor. */
+export interface TacticDoc {
+	/** False for the structural nodes of a tactic block; such an entry has no other field. */
+	tactic: boolean;
+	name?: string;
+	nameSource?: string;
+	altOf?: string;
+	doc?: string;
+	docOf?: string;
+	tags?: string[];
+}
+
 export interface Hyp {
 	userName: string;
 	inaccessible: boolean;
@@ -109,6 +168,13 @@ export interface AnatomyArg {
 	head?: string;
 	headKind?: string;
 	args?: AnatomyArg[];
+	/** Binder names of a function argument, and its body. */
+	lambda?: string[];
+	body?: AnatomyArg;
+	/** The argument is a proof; `prop` what it proves, `expected` what it was accepted as. */
+	isProof?: boolean;
+	prop?: string;
+	expected?: string;
 	[extra: string]: unknown;
 }
 
@@ -122,6 +188,8 @@ export interface Anatomy {
 	size: number;
 	text?: string;
 	derived?: { newFVar: string; fromFVars: string[] }[];
+	isProof?: boolean;
+	prop?: string;
 	[extra: string]: unknown;
 }
 
@@ -176,6 +244,8 @@ export interface TacticStep {
 	diff?: number;
 	isSeqItem: boolean;
 	isContainer: boolean;
+	/** On a tactic `calc`. */
+	calc?: Calc;
 	[extra: string]: unknown;
 }
 
@@ -193,6 +263,10 @@ export interface TermStep {
 	ctx: string[];
 	ctxOverrides?: HypOverride[];
 	anatomy: number;
+	/** Its type is a proposition. */
+	isProof?: boolean;
+	destructure?: Destructure;
+	calc?: Calc;
 	[extra: string]: unknown;
 }
 
@@ -245,6 +319,8 @@ export interface LeanFile {
 	tacticSteps: TacticStep[];
 	termSteps: TermStep[];
 	comments?: Comment[];
+	/** One entry per tactic syntax kind of the file. */
+	tactics?: Record<string, TacticDoc>;
 	[extra: string]: unknown;
 }
 

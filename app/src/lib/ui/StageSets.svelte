@@ -14,7 +14,7 @@
 -->
 <script lang="ts">
 	import type { SetsPicture, SetArrow, SetRegion, Source } from '#lib/derive/stage/index.js';
-	import { WORDS, type Formula as FormulaT } from '#lib/derive/index.js';
+	import { WORDS, shorten, type Formula as FormulaT } from '#lib/derive/index.js';
 	import { tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import Formula from './Formula.svelte';
@@ -85,11 +85,12 @@
 	}
 
 	const cps = (s: string) => Array.from(s);
-	/** The shortening rule: the first and last `keep` characters around an ellipsis. */
-	const cut = (s: string, keep = 8) => {
-		const c = cps(s);
-		return c.length > 2 * keep + 2 ? `${c.slice(0, keep).join('')}…${c.slice(-keep).join('')}` : s;
-	};
+	/**
+	 * The shortening rule: at most the first and last `keep` characters around an
+	 * ellipsis, cut only where a piece of the formula starts or ends (Lean's
+	 * tagged pieces) or at a space, never inside a symbol (`''`, `⁻¹`).
+	 */
+	const cut = (f: FormulaT, keep = 8) => shorten(f, keep);
 	/**
 	 * Labels measured too wide for their region, as drawn (the typeset face is
 	 * wider than the plain): shortened by the rule, keeping fewer characters
@@ -328,7 +329,7 @@
 			data-lean={f.text}
 			title={f.text}
 		>
-			{keep === 0 ? f.text : cut(f.text, keep)}
+			{keep === 0 ? f.text : cut(f, keep)}
 		</span>{:else}<Formula {f} />{/if}
 {/snippet}
 
@@ -498,7 +499,7 @@
 						onclick={(e) => choose(c.sources, e)}
 						onkeydown={(e) => choose(c.sources, e)}
 					>
-						{c.labels.map((l) => cut(l.text)).join(' = ')}
+						{c.labels.map((l) => cut(l)).join(' = ')}
 					</span>
 				{/each}
 			</span>

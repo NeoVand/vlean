@@ -491,3 +491,27 @@ function planWrap(ms: M[], from: number): { level: number; items: WrapItem[] } {
 export function wrapPlan(ms: M[]): WrapItem[] {
 	return planWrap(ms, 0).items;
 }
+
+/**
+ * A formula shortened to at most its first and last `keep` characters around
+ * an ellipsis, cut only at a boundary: where one of Lean's tagged pieces
+ * starts or ends, or next to a space. Never inside a symbol written with
+ * several characters (`''`, `⁻¹`, `∘`). Unchanged when short enough.
+ */
+export function shorten(f: { text: string; terms?: Term[] }, keep = 8): string {
+	const c = Array.from(f.text);
+	const n = c.length;
+	if (n <= 2 * keep + 2) return f.text;
+	const ok = new Set<number>([0, n]);
+	for (const t of f.terms ?? []) {
+		ok.add(t.s);
+		ok.add(t.e);
+	}
+	for (let i = 1; i < n; i++) if (/\s/u.test(c[i - 1]) || /\s/u.test(c[i])) ok.add(i);
+	let a = 0;
+	for (const b of ok) if (b <= keep && b > a) a = b;
+	let z = n;
+	for (const b of ok) if (b >= n - keep && b < z) z = b;
+	if (z <= a) return f.text;
+	return `${c.slice(0, a).join('').trimEnd()}…${c.slice(z).join('').trimStart()}`;
+}

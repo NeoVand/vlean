@@ -14,5 +14,12 @@
 </script>
 
 {#each rects as r, i (i)}
-	<rect x={r.x} y={r.y} width={r.w} height={r.h + 0.3} style:fill={r.fill} />
+	<rect
+		x={r.x}
+		y={r.y}
+		width={r.w}
+		height={r.h + 0.3}
+		style:fill={r.fill}
+		data-gold={r.gold ? r.layer : undefined}
+	/>
 {/each}

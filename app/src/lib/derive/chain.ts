@@ -4,8 +4,9 @@
  *
  * One small model feeds one drawing. Three sources are meant to produce it:
  * a rewrite (`rw [a, b, c]`: built here, from the per-rule nodes the
- * extractor records under each rewrite), a `calc` block, and a lemma applied
- * to a lemma. The last two wait for data (`calcChain` says what is missing).
+ * extractor records under each rewrite), a lemma applied to a lemma
+ * (`nestedChain`, from the anatomy's `prop`s), and a `calc` block, which is
+ * drawn as a block of rows in the chain's alignment instead (`calc.ts`).
  *
  * Everything comes from Lean's record: the lines are the goals (or the
  * hypothesis) before the first rule and after each one; the marks are the
@@ -20,7 +21,16 @@ import { goalTerms } from './file';
 import { shorten } from './facts';
 import { kindKey } from './kinds';
 import { pieceTree, type PNode } from './pieces';
-import type { Diff, GoalDiff, GoalDiffHyp, Span, TacticStep, Term } from './schema';
+import type {
+	Anatomy,
+	AnatomyArg,
+	Diff,
+	GoalDiff,
+	GoalDiffHyp,
+	Span,
+	TacticStep,
+	Term
+} from './schema';
 import type { FactChip, Formula } from './types';
 
 /** [s, e) in codepoints of the line's text. */
@@ -48,6 +58,17 @@ export interface ChainLine {
 	rel: { lhs: Cut; sign: Cut; rhs: Cut } | null;
 	/** The side the rule above did not touch, when its marks fall on one side only. */
 	pale: 'lhs' | 'rhs' | null;
+	/** A first line's source (nested lemmas): the hypothesis, the lemma, or the term as written. */
+	from?: ChainReason;
+	/** What Lean accepted this fact as, where that prints differently (nested lemmas). */
+	accepted?: Formula;
+	/**
+	 * Several inner proofs feed the reason under them (nested lemmas): each is its
+	 * own short chain, drawn indented above this line; `via` is the lemma that
+	 * takes them, drawn between them and this line.
+	 */
+	sub?: Chain[];
+	via?: ChainReason;
 }
 
 export interface ChainReason {
@@ -59,6 +80,10 @@ export interface ChainReason {
 	lemma?: FactChip;
 	/** A hypothesis used as a rule: a handle on its thread. */
 	fact?: { fvarId: string; name: string };
+	/** The lemma's other explicit arguments, as Lean prints them (nested lemmas). */
+	args?: string[];
+	/** The source is a term as written, not a name (`mem_range.mp hi`). */
+	code?: boolean;
 }
 
 export type ChainEnd =
@@ -79,6 +104,8 @@ export interface Chain {
 	/** reasons[i] stands between lines[i] and lines[i + 1]. */
 	reasons: ChainReason[];
 	end: ChainEnd | null;
+	/** A function's chain (nested lemmas): its binders, from the anatomy. */
+	binders?: { objects: string[]; props: { name: string; prop: string }[] };
 }
 
 /** Row kinds that rewrite, and get a chain where the per-rule nodes exist. */
@@ -373,15 +400,140 @@ function descendants(f: FileIndex, s: TacticStep): TacticStep[] {
 }
 
 /**
- * `calc`, term mode or tactic: what the chain would need, per step, from the
- * record — the step's relation as a typed formula (with pieces, so the sign
- * and the sides come from Lean, not from the text) and a link from the step
- * to its justification. The extractor records the justification's expected
- * type as plain text and the step's relation term only as `Prop`, so this
- * returns null until the data carries both.
+ * A lemma applied to a lemma (`iff_not_self <| .of_eq <| congrArg (a ∈ ·) ha`),
+ * read from the inside out (`design/chain.md`, "a third source"). The lines
+ * are what each inner proof proves, innermost first, from the anatomy's
+ * `prop`; between two lines, the lemma applied with its other explicit
+ * arguments as Lean prints them. A node is a line when its head is a
+ * constant the step's text names (`namedConstants`) or a hypothesis applied
+ * to an argument: never a node Lean generated. A proof that is not such a
+ * node is a first line, from its printed text. Lines are plain strings until
+ * the record gives them typed (`propRel`).
  */
-export function calcChain(): Chain | null {
-	return null;
+export function nestedChain(
+	f: FileIndex,
+	root: AnatomyArg | Anatomy,
+	named: ReadonlySet<string>,
+	namespaces: string[]
+): { chain: Chain; lemmas: number } | null {
+	let lemmas = 0;
+	const plain = (text: string, from?: ChainReason): ChainLine => ({
+		f: { text },
+		replaced: [],
+		produced: [],
+		rel: null,
+		pale: null,
+		from
+	});
+	const argText = (a: AnatomyArg): string | null => {
+		if (a.text) return a.text;
+		if (a.kind === 'hyp' && a.ref) return f.hyp(a.ref)?.userName ?? null;
+		if (a.kind === 'bound' && a.ref) return a.ref;
+		return null;
+	};
+	const explicit = (n: AnatomyArg | Anatomy) =>
+		(n.args ?? []).filter((a) => a.binder === 'explicit');
+	const isLine = (n: AnatomyArg | Anatomy) =>
+		(n.headKind === 'const' && !!n.head && named.has(n.head)) ||
+		(n.headKind === 'fvar' && !!n.head && explicit(n).length > 0);
+	const reasonOfNode = (n: AnatomyArg | Anatomy, others: AnatomyArg[]): ChainReason => {
+		const args = others.map(argText).filter((t): t is string => !!t);
+		if (n.headKind === 'const' && n.head) {
+			const name = shorten(n.head, namespaces);
+			return { text: name, rtl: false, lemma: { full: n.head, name }, args };
+		}
+		const h = n.head ? f.hyp(n.head) : undefined;
+		return {
+			text: h?.userName ?? n.head ?? '',
+			rtl: false,
+			fact: h && n.head ? { fvarId: n.head, name: h.userName } : undefined,
+			args
+		};
+	};
+	const empty = (): Chain => ({
+		source: 'nested',
+		what: { k: 'goal' },
+		lines: [],
+		reasons: [],
+		end: null
+	});
+	const walk = (n: AnatomyArg | Anatomy): Chain | null => {
+		if (!n.isProof || n.prop === undefined) return null;
+		const c = empty();
+		const a = n as AnatomyArg;
+		// a hypothesis fed in: a handle on its thread
+		if ((a.kind === 'hyp' || a.kind === 'bound') && a.ref) {
+			const h = a.kind === 'hyp' ? f.hyp(a.ref) : undefined;
+			c.lines.push(
+				plain(n.prop, {
+					text: h?.userName ?? a.ref,
+					rtl: false,
+					fact: h ? { fvarId: a.ref, name: h.userName } : undefined
+				})
+			);
+			return c;
+		}
+		// a proof that is a function: its own short chain, under its binders
+		if (a.lambda && a.body) {
+			const body = walk(a.body);
+			if (!body) {
+				c.lines.push(plain(n.prop, { text: a.text ?? '', rtl: false, code: true }));
+				return c;
+			}
+			const props = new Map<string, string>();
+			const seen = (x: AnatomyArg) => {
+				if (x.kind === 'bound' && x.ref && x.isProof && x.prop) props.set(x.ref, x.prop);
+				for (const y of x.args ?? []) seen(y);
+				if (x.body) seen(x.body);
+			};
+			seen(a.body);
+			body.binders = {
+				objects: a.lambda.filter((b) => !props.has(b)),
+				props: a.lambda.filter((b) => props.has(b)).map((b) => ({ name: b, prop: props.get(b)! }))
+			};
+			const l = plain(n.prop);
+			l.sub = [body];
+			c.lines.push(l);
+			return c;
+		}
+		if (!isLine(n)) {
+			c.lines.push(plain(n.prop, { text: a.text ?? '', rtl: false, code: true }));
+			return c;
+		}
+		if (n.headKind === 'const') lemmas++;
+		const args = explicit(n);
+		const inner = args.filter((x) => x.isProof);
+		const reason = reasonOfNode(
+			n,
+			args.filter((x) => !x.isProof)
+		);
+		const subs = inner.map((x) => {
+			const s = walk(x) ?? empty();
+			if (!s.lines.length)
+				s.lines.push(plain(x.prop ?? '', { text: argText(x) ?? '', rtl: false, code: true }));
+			if (x.expected && x.expected !== x.prop)
+				s.lines[s.lines.length - 1].accepted = { text: x.expected };
+			return s;
+		});
+		if (!subs.length) {
+			c.lines.push(plain(n.prop, reason));
+			return c;
+		}
+		if (subs.length === 1 && !subs[0].binders) {
+			const s = subs[0];
+			s.reasons.push(reason);
+			s.lines.push(plain(n.prop));
+			return s;
+		}
+		const l = plain(n.prop);
+		l.sub = subs;
+		l.via = reason;
+		c.lines.push(l);
+		return c;
+	};
+	const chain = walk(root);
+	if (!chain || lemmas < 2) return null;
+	return { chain, lemmas };
 }
 
 /** The part [s, e) of a formula, with the pieces and spans that fall inside it, re-indexed. */

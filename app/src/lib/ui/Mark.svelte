@@ -75,6 +75,44 @@
 			stroke-width="1.4"
 		/>
 		<path d="M7 2.8 A4.2 4.2 0 0 1 7 11.2 Z" fill="var(--violet)" />
+	{:else if move === 'chain'}
+		<!--
+			Two candidates, for the coordinator to choose between (Phase J); the other
+			goes once chosen. A: two links of a chain, in the rewrite's violet.
+			B: a column of relations, the signs stacked on one rule.
+		-->
+		<g class="chain-a">
+			<rect
+				x="4"
+				y="1.6"
+				width="6"
+				height="6.4"
+				rx="3"
+				fill="none"
+				stroke="var(--violet)"
+				stroke-width="1.4"
+			/>
+			<rect
+				x="4"
+				y="6"
+				width="6"
+				height="6.4"
+				rx="3"
+				fill="var(--violet-bg)"
+				fill-opacity="0.6"
+				stroke="var(--violet)"
+				stroke-width="1.4"
+			/>
+		</g>
+		<g class="chain-b">
+			<path
+				d="M4 2.4v9.2M6.4 3.6h4.4M6.4 7h4.4M6.4 10.4h4.4"
+				fill="none"
+				stroke="var(--violet)"
+				stroke-width="1.4"
+				stroke-linecap="round"
+			/>
+		</g>
 	{:else if move === 'split'}
 		<path
 			d="M7 12V7.2M7 7.2 3 2.6M7 7.2l4-4.6"
@@ -131,5 +169,12 @@
 	.mark {
 		display: block;
 		flex: none;
+	}
+	.chain-b,
+	:global(:root[data-chain-mark='b']) .chain-a {
+		display: none;
+	}
+	:global(:root[data-chain-mark='b']) .chain-b {
+		display: inline;
 	}
 </style>

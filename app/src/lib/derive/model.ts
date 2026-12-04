@@ -42,6 +42,7 @@ export function buildProof(data: LeanFile, decl: Declaration): ProofModel {
 	const tree = seqTree(f);
 	const namespaces = namespacesOf(decl.name);
 	const cx: BuildContext = { f, namespaces, tree, declType: decl.type };
+	cx.termRowsOf = (t, kids) => termRows({ ...cx, byRoots: byRootsOf(f, kids, false) }, t);
 	const { byte: startByte, line: firstLine } = declStart(f, decl);
 	const source = f.text([firstLine, 0, startByte, decl.range[3], decl.range[4], decl.range[5]]);
 

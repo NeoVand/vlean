@@ -49,7 +49,8 @@ export function tacticEffect(f: FileIndex, s: TacticStep): Effect {
 				instancesAdded++;
 				continue;
 			}
-			const rep = s.replaces.find((r) => r.newFVar === l.fvarId);
+			// a link matched by name only (the infoview's heuristic) is not drawn: Lean's term does not say it
+			const rep = s.replaces.find((r) => r.newFVar === l.fvarId && !r.heuristic);
 			const dh = after?.hyps.find((h) => h.fvarIds.includes(l.fvarId));
 			added.push({
 				name: l.name,

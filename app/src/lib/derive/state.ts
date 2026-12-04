@@ -151,11 +151,13 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 		const own = row.stepId !== undefined ? f.terms.get(row.stepId) : undefined;
 		const before = new Set(own && own !== t ? own.ctx : t.ctx);
 		const used = new Set(row.usedFVars ?? []);
+		const text = t.expectedType ?? t.type;
 		board.goals.push(
 			goalOf(
 				`e${t.id}`,
 				undefined,
-				{ text: t.expectedType ?? t.type },
+				// typed when the row carries the same statement with its pieces (a `calc` link)
+				row.target?.text === text ? row.target : { text },
 				f.termLocals(t),
 				used,
 				(l) => !before.has(l.fvarId),

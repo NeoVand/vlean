@@ -130,7 +130,8 @@ for (const name of FILES) {
 			for (const m of models) {
 				for (const r of allRows(m.rows)) {
 					if (r.role === 'step') expect(r.move, r.id).not.toBeNull();
-					expect(r.phrase.length, r.id).toBeGreaterThan(0);
+					// a `calc` link of several steps is drawn by its relation (`link`), not a phrase
+					if (!r.link) expect(r.phrase.length, r.id).toBeGreaterThan(0);
 				}
 			}
 		});
@@ -226,11 +227,16 @@ describe('compression rules', () => {
 
 	it.skipIf(!ai)('decks sibling blocks only when their Lean text is identical', () => {
 		const m = buildFile(ai!)[0];
-		const decked = rowsOf(m).filter((r) => r.same);
-		expect(decked.length).toBe(2);
-		expect(new Set(decked.map((r) => r.children.map((c) => c.lean).join()))).toEqual(
-			new Set(['ring'])
-		);
+		// Phase J: the two `ring` blocks were links of the `calc` at line 62. A link is now a row
+		// carrying its own relation, never decked: 2 before, 0 now.
+		expect(rowsOf(m).filter((r) => r.same).length).toBe(0);
+		const bd = load('gallery/birthday');
+		if (bd) {
+			const mb = buildFile(bd).find((x) => x.decl.name === 'Theorems100.birthday_measure')!;
+			const decked = rowsOf(mb).filter((r) => r.same);
+			expect(decked.length).toBe(5);
+			expect(new Set(decked.map((r) => r.children.map((c) => c.lean).join('\n'))).size).toBe(1);
+		}
 		const b = load('gallery/bertrand');
 		if (b) for (const mm of buildFile(b)) expect(rowsOf(mm).some((r) => r.same)).toBe(false);
 	});
