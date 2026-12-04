@@ -283,6 +283,18 @@ Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfte
   text?          the whole term, if small
   derived[]      { newFVar, fromFVars[] }: a new hypothesis introduced through a delayed
                  assignment whose value is built from these fvars (read from the term)
+  isProof?, prop?  on the root, on every argument at every depth of the breakdown, and on a
+                 lambda's body: isProof true when the term is a proof (its type is a
+                 proposition), and prop = that statement, printed in the term's own local
+                 context (under the lambda's binders for a body). A plain string: no typed
+                 spans. On an argument that is a proof, also expected? = the function's
+                 parameter type at that position (instantiated with the arguments before it),
+                 when it prints differently from prop: what Lean accepted the proof as (by
+                 unfolding, coercion, …). In `iff_not_self <| .of_eq <| congrArg (a ∈ ·) ha`,
+                 congrArg's argument has prop `(a ∈ f a) = (a ∈ {a | a ∉ f a})` and expected
+                 `(a ∈ f a) = (a ∉ f a)`. Implicit arguments are already unified with what was
+                 expected, so an application's own prop is in the expected form (Iff.of_eq
+                 proves `a ∈ f a ↔ a ∉ f a`)
 
 replaces.basis   proofTerm   new hypothesis's value built from the vanished one (`derived`,
                              or found by the walk below)
@@ -322,6 +334,39 @@ TermStep -- TermInfo of structural terms (have, let, fun, ⟨..⟩, show, suffic
   ctx[], ctxOverrides?    local context (fvar ids into `hyps`)
   anatomy                 index; `?_` and `by` holes in the source stay holes
   namedConstants[]        as for tactic steps
+  isProof                 its type is a proposition (`{a | a ∉ f a}`, `(a ∈ ·)`: false)
+  destructure?            on a `match` step, including the `match` that `let ⟨a, h⟩ := e`,
+                          `have ⟨a, h⟩ := e` and `fun ⟨a, h⟩ ↦ …` expand to:
+    { discriminants: [ { range?, termStep? } ],   -- what is taken apart; termStep: the term
+                                                  -- step for it (its type: what it proves)
+      alternatives: [ { patterns: [Range], introduced: [fvarId], rhsRange?, rhsTermStep? } ] }
+                          introduced: the pattern's variables, in order, ids into `hyps`
+                          (exact: the binders Lean elaborated inside the patterns). One
+                          alternative: taking a proof apart (`obtain`). Several: a case split;
+                          each alternative's variables and right-hand side are there, but a term
+                          match has no goal per alternative (the expected type of the
+                          right-hand side's term step is the closest thing). For `fun ⟨a, h⟩`
+                          the discriminant is the function's own (unnamed) argument: its range
+                          is the pattern's and it has no term step.
+                          Pattern sub-terms are not term steps, nor is the scaffolding the
+                          `match` elaborator wraps around its own range (`?_` holes, `let_mvar%`,
+                          the match elaborated a second time)
+  calc?                   on a term-mode `calc` step; on the tactic step of a tactic `calc`:
+    { steps: [ { range, proofRange?, proofKind?: "term" | "by",
+                 proof?: { table: "termSteps" | "tacticSteps", id },
+                 relation?: Relation } ],
+      proves?: Relation, expected?: Relation      -- term mode: the type of the block and its
+                                                  -- expected type
+      goal? }                                     -- tactic mode: the goal key it closes
+    range: the step's term as written (`_ ≤ c`); proof: the justification's term step, or the
+    tactic step of its `by` block. relation: the statement the step proves, with the `_`
+    filled: the expected type Lean elaborated the justification against (for a `by` block:
+    its goal). The first step can be a bare term (`calc a` then `_ = b := …`): no proof, no
+    relation.
+Relation = { text, spans: [Span], terms: [Term], head?, lhs?: [s, e], rhs?: [s, e] }
+    text, spans, terms as for a goal target (targetSpans, targetTerms); head: the relation's
+    head constant (Eq, LE.le, LT.lt, Iff, …); lhs and rhs: codepoint ranges of its last two
+    arguments (SubExpr positions /0/1 and /1) in text; the sign is the text between them
 ```
 
 Index (`tools/gallery.py`, `app/static/data/gallery/index.json`): one entry per gallery

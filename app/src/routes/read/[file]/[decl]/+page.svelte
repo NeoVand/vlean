@@ -80,12 +80,12 @@
 	const roomy = new MediaQuery('min-width: 900px');
 
 	/**
-	 * The stage's band over the rows (wide screens; narrow ones keep it in the
-	 * board's sheet): the board's selected goal, the statement's picture before
-	 * any row is selected.
+	 * The stage's band over the rows: the board's selected goal, the
+	 * statement's picture before any row is selected. Below 1180 px it starts
+	 * folded to its one-line head (the board's sheet has the stage too).
 	 */
 	const bandStage = $derived.by(() => {
-		if (!wide.current || !lens.stage || model.mode === 'none') return null;
+		if (!lens.stage || model.mode === 'none') return null;
 		const g = reader.goal;
 		if (!g) return null;
 		const typed = [...g.objects, ...g.facts, { type: g.target }].some(
@@ -517,6 +517,7 @@
 					glow={reader.glow}
 					onglow={(ids: string[] | null) => (reader.glow = ids ? new Set(ids) : null)}
 					band
+					narrow={!wide.current}
 				/>
 			</div>
 		{/if}

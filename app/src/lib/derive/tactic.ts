@@ -2,6 +2,7 @@
  * Rows of a tactic proof. A row is a sequence item (`isSeqItem`); its parent
  * is its nearest sequence-item ancestor through `parentTacticId`.
  */
+import { rewriteChains, ruleNodes } from './chain';
 import { tacticEffect, ownText, type Effect } from './effect';
 import { bracketArgs, firstToken, recordedFacts, statesType, stepNames } from './facts';
 import type { FileIndex } from './file';
@@ -427,6 +428,11 @@ function classify(
 		}
 		row.lines = added;
 		row.after = afterTargets();
+		const chains = rewriteChains(f, s, cx.namespaces);
+		if (chains) {
+			row.chains = chains;
+			row.rewrites = ruleNodes(f, s).length;
+		}
 		return;
 	}
 

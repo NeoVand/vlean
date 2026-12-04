@@ -37,7 +37,7 @@ export interface LineMark {
 	rail: number;
 	/** The context variable it is, if one of its labels is one. */
 	fvar?: string;
-	/** Placed only by the claim's `∃` (a dashed gold mark). */
+	/** Named only by the claim: its `∃`, or only the claim places it (a dashed gold mark). */
 	witness: boolean;
 	literal: boolean;
 	/** Placed in this step: a new context variable, or every fact placing it is new. */
@@ -588,7 +588,13 @@ function place(b: Building, input: LayoutInput, mem: Map<string, number> | undef
 			col: colOf(r),
 			rail: on,
 			fvar,
-			witness: ls.every((s) => b.witness.has(s.key)),
+			// one rule: what only the claim names is dashed gold (`p'.2` of an `∃ p'`, too)
+			witness:
+				ls.every((s) => b.witness.has(s.key)) ||
+				(!fvar &&
+					ls.every((s) => s.value === null) &&
+					sources.length > 0 &&
+					sources.every((s) => s.claim)),
 			literal: ls.some((s) => s.value !== null),
 			added:
 				(!!fvar && input.addedObjects.has(fvar)) ||

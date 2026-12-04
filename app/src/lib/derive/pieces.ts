@@ -12,7 +12,16 @@
 import type { Span, Term } from './schema';
 
 /** Division and subtraction that are not the school operations. */
-export type OpMark = 'natDiv' | 'natSub' | 'intDiv';
+export type OpMark = 'natDiv' | 'natSub' | 'intDiv' | 'intMod';
+
+/** The functions behind `/`, `-`, `%` on ℕ and ℤ that differ from school arithmetic. */
+const IMPL_MARKS: Record<string, OpMark> = {
+	'Nat.div': 'natDiv',
+	'Nat.sub': 'natSub',
+	'Int.ediv': 'intDiv',
+	'Int.div': 'intDiv',
+	'Int.emod': 'intMod'
+};
 
 export interface PText {
 	kind: 'text';
@@ -48,7 +57,10 @@ const INT = new Set(['ℤ']);
 export const FIELD_TYPES = new Set(['ℝ', 'ℚ', 'ℂ', 'ℝ≥0', 'ℚ≥0']);
 
 function opMark(t: Term): OpMark | undefined {
-	if (t.k !== 'sub' || !t.type) return undefined;
+	if (t.k !== 'sub') return undefined;
+	// the record says which function runs: that decides
+	if (t.impl) return IMPL_MARKS[t.impl];
+	if (!t.type) return undefined;
 	if (t.head === 'HDiv.hDiv' && NAT.has(t.type)) return 'natDiv';
 	if (t.head === 'HDiv.hDiv' && INT.has(t.type)) return 'intDiv';
 	if (t.head === 'HSub.hSub' && NAT.has(t.type)) return 'natSub';
@@ -136,7 +148,7 @@ function split(cps: string[], from: number, to: number, tint: Uint8Array): PText
 
 /** Split the operator out of a gap of a marked node, so it can carry its mark. */
 function markOp(t: PText, mark: OpMark): PText[] {
-	const op = mark === 'natSub' ? '-' : '/';
+	const op = mark === 'natSub' ? '-' : mark === 'intMod' ? '%' : '/';
 	const m = new RegExp(`(^|\\s)\\${op}(\\s|$)`).exec(t.text);
 	if (!m) return [t];
 	const i = m.index + m[1].length;

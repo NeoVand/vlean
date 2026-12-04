@@ -239,7 +239,11 @@ function factsOf(cx: TermContext, t: TermStep, roots: Set<number>) {
 	if (!a) return [];
 	// What the term's own syntax names, per Lean's record: not what its
 	// structural parts (rows of their own) or its `by` blocks name.
-	const stop = new Set(termKids(f, t).filter((c) => hasStructure(f, c, roots)).map((c) => c.id));
+	const stop = new Set(
+		termKids(f, t)
+			.filter((c) => hasStructure(f, c, roots))
+			.map((c) => c.id)
+	);
 	const named: string[] = [];
 	const walk = (st: TacticStep | TermStep) => {
 		for (const n of stepNames(st)) if (!named.includes(n)) named.push(n);

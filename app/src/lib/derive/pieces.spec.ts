@@ -99,6 +99,17 @@ describe('typeset layout', () => {
 		expect(plain).toContain('"mark":"natSub"');
 	});
 
+	it('the function Lean runs decides the mark, when the record names it', () => {
+		const mod = pieceTree('a % b', [
+			{ s: 0, e: 5, k: 'sub', head: 'HMod.hMod', type: 'ℤ', impl: 'Int.emod' }
+		]);
+		expect(JSON.stringify(mod.kids)).toContain('"mark":"intMod"');
+		const sub = pieceTree('a - b', [
+			{ s: 0, e: 5, k: 'sub', head: 'HSub.hSub', type: 'ℤ', impl: 'Int.sub' }
+		]);
+		expect(JSON.stringify(sub.kids)).not.toContain('"mark"');
+	});
+
 	it.skipIf(!bertrand)('a fraction that keeps the parentheses of the function’s argument', () => {
 		const text = '0 ≤ log (18 * (2 * 18) ^ √(2 * 18) / 4 ^ (18 / 3))';
 		const ms = layout(pieceTree(text, find(bertrand as LeanFile, text)))!;

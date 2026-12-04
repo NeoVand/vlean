@@ -14,7 +14,7 @@
 
 	let { statement, chain, onJump }: Props = $props();
 
-	/** Past two enclosing claims, the middle ones fold into an ellipsis (named on hover). */
+	/** Past two enclosing claims, the middle ones fold into "… n" (named on hover); no crumb collapses. */
 	const KEEP = 2;
 	const hidden = $derived(chain.length > KEEP ? chain.slice(0, chain.length - KEEP) : []);
 	const shown = $derived(chain.length > KEEP ? chain.slice(-KEEP) : chain);
@@ -28,15 +28,19 @@
 				<Formula f={{ text: statement }} clip />
 			</button>
 		</li>
-		{#if hidden.length}
-			<li class="gap">
+		{#if chain.length > 1}
+			<!-- on a phone every middle crumb folds here; on a wide screen, the ones past two -->
+			<li class={['gap', !hidden.length && 'narrow-only']}>
 				<span class="sep" aria-hidden="true">›</span>
 				<span
 					class="hidden"
-					title={hidden.map((r) => r.label?.text ?? r.tag).join('\n› ')}
-					aria-label={`${hidden.length} more enclosing claims`}
+					title={chain
+						.slice(0, -1)
+						.map((r) => r.label?.text ?? r.tag)
+						.join('\n› ')}
+					aria-label={`${chain.length - 1} more enclosing claims`}
 				>
-					…
+					… <span class="wide">{hidden.length}</span><span class="narrow">{chain.length - 1}</span>
 				</span>
 			</li>
 		{/if}
@@ -97,8 +101,10 @@
 		color: var(--ink-3);
 		padding: 0 0.3rem;
 	}
-	.gap {
+	/* the fold of the middle crumbs never shrinks: it is what stands for them */
+	li.gap:not(.last) {
 		flex: none;
+		max-width: none;
 	}
 	.hidden {
 		color: var(--ink-3);
@@ -138,12 +144,25 @@
 		font-size: 0.7rem;
 		color: #8a4f12;
 	}
+	.narrow,
+	.narrow-only {
+		display: none;
+	}
 	@media (max-width: 40rem) {
 		.label {
 			display: none;
 		}
-		li:not(.last):not(:first-child) {
+		li:not(.last):not(:first-child):not(.gap) {
 			display: none;
+		}
+		.wide {
+			display: none;
+		}
+		.narrow {
+			display: inline;
+		}
+		li.narrow-only {
+			display: flex;
 		}
 		li:first-child:not(.last) {
 			max-width: 5.5rem;

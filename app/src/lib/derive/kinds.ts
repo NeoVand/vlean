@@ -87,6 +87,8 @@ export const REWRITE = set(
 	'convRHS',
 	'nthRewriteSeq',
 	'simpRw',
+	'rwaAt',
+	'tacticSimp_rw___',
 	'unfold',
 	'specialize',
 	'contrapose',
