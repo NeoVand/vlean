@@ -18,7 +18,9 @@ const PROOFS = [
 	['vitali', 'Vitali.exists_disjoint_covering_ae']
 ] as const;
 
-test('the shelf holds every book of the gallery index, smallest first, and Read opens one', async ({ page }) => {
+test('the shelf holds every book of the gallery index, smallest first, and Read opens one', async ({
+	page
+}) => {
 	const requests: string[] = [];
 	page.on('request', (r) => requests.push(new URL(r.url()).pathname));
 	await page.goto('/');

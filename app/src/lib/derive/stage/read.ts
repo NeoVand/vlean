@@ -123,7 +123,10 @@ export function mentions(f: Formula, objects: Set<string>): string[] {
 }
 
 /** The ordered number type a node belongs to, or null: its own type, or a context variable's. */
-export function numberType(n: PNode, localType: (fvarId: string) => Formula | undefined): string | null {
+export function numberType(
+	n: PNode,
+	localType: (fvarId: string) => Formula | undefined
+): string | null {
 	const ty = n.term.type;
 	if (ty) return ORDERED_TEXT.has(ty) ? ty : null;
 	if (n.term.k === 'fvar' && n.term.ref) {

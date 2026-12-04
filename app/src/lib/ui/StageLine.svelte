@@ -30,9 +30,9 @@
 	const COL_MAX = 170;
 	/** Labels shown on a mark (an equation can merge many); the rest on pointing. */
 	const LABELS = 2;
-	const SPAN = 22;
-	const BAND = 26;
-	const RAIL = 46;
+	const SPAN = 20;
+	const BAND = 22;
+	const RAIL = 42;
 	/** A label longer than this (code points) is cut in the middle. */
 	const LONG = 16;
 
@@ -54,7 +54,9 @@
 	/** Shown labels: the context variable first, then the shortest. */
 	const shownLabels = (m: LineMark) =>
 		[...m.labels]
-			.sort((a, b) => Number(!!b.fvar) - Number(!!a.fvar) || cps(a.text).length - cps(b.text).length)
+			.sort(
+				(a, b) => Number(!!b.fvar) - Number(!!a.fvar) || cps(a.text).length - cps(b.text).length
+			)
 			.slice(0, LABELS);
 	/** Even spacing: every column as wide as the widest mark needs (estimated from its text). */
 	const col = $derived.by(() => {
@@ -65,11 +67,14 @@
 			// the text, the `=` between labels and the `= …` of hidden ones, the padding
 			const labels =
 				chars * 8.6 + (shown.length - 1) * 16 + (m.labels.length > LABELS ? 22 : 0) + 12;
-			const tags = Math.max(0, ...m.tags.slice(0, 2).map((t) => Math.min(LONG, cps(t.text).length)));
+			const tags = Math.max(
+				0,
+				...m.tags.slice(0, 2).map((t) => Math.min(LONG, cps(t.text).length))
+			);
 			need = Math.max(need, labels, tags * 7 + 12);
 		}
 		// and room for the sign between two neighbours
-		return Math.round(Math.min(COL_MAX + 60, Math.max(COL_MIN, need + 26)));
+		return Math.round(Math.min(COL_MAX + 60, Math.max(COL_MIN, need + 16)));
 	});
 	const pct = (x: number) => ((x + 0.5) / axis.width) * 100;
 	const xOf = (key: string | undefined) => {
@@ -140,7 +145,9 @@
 	});
 	const signText = (s: LineSign) => (s.strict ? '<' : '≤');
 	const markSaid = (m: LineMark) =>
-		[m.labels.map((l) => l.text).join(' = '), ...m.sources.map(said), ...m.tags.map(said)].join('; ');
+		[m.labels.map((l) => l.text).join(' = '), ...m.sources.map(said), ...m.tags.map(said)].join(
+			'; '
+		);
 	const signSaid = (s: LineSign) =>
 		s.byValue
 			? `${byKey.get(s.from)?.labels[0].text} ${signText(s)} ${byKey.get(s.to)?.labels[0].text}: ${WORDS.byValue}`
@@ -151,8 +158,10 @@
 {#snippet text(f: FormulaT)}
 	{#if long(f.text)}<span class="cut" data-lean-root data-lean={f.text}>{cut(f.text)}</span><span
 			class="whole"
-			role="tooltip"><Formula f={label(f)} /></span
-		>{:else}<Formula f={label(f)} />{/if}
+			role="tooltip"
+		>
+			<Formula f={label(f)} />
+		</span>{:else}<Formula f={label(f)} />{/if}
 {/snippet}
 
 {#snippet sign(s: LineSign, x: number, y: number, between = true)}
@@ -185,7 +194,12 @@
 	</span>
 {/snippet}
 
-<div class="line" style:min-width="{axis.width * col}px" style:height="{height}px" data-axis={axis.type}>
+<div
+	class="line"
+	style:min-width="{axis.width * col}px"
+	style:height="{height}px"
+	data-axis={axis.type}
+>
 	<svg class="strokes" aria-hidden="true">
 		<defs>
 			<marker
@@ -265,7 +279,7 @@
 		</span>
 	{/each}
 
-	{#each [...above.map((b, i) => ({ b, y: aboveTop + i * BAND })), ...below.map( (b, i) => ({ b, y: belowTop + i * BAND }) )] as { b, y } (`${b.above}${b.label}`)}
+	{#each [...above.map( (b, i) => ({ b, y: aboveTop + i * BAND }) ), ...below.map( (b, i) => ({ b, y: belowTop + i * BAND }) )] as { b, y } (`${b.above}${b.label}`)}
 		<div class="band" style:top="{y}px" style:height="{BAND - 4}px">
 			<span class="band-label"><Formula f={{ text: b.label }} /></span>
 			{#each b.dots as d (`${d.at}:${d.source.fvarId ?? d.source.text}`)}
@@ -278,6 +292,7 @@
 						d.source.added && 'added'
 					]}
 					style:left="{xOf(d.at)}%"
+					title={said(d.source)}
 					role="button"
 					tabindex="0"
 					aria-label={said(d.source)}
@@ -289,7 +304,7 @@
 					onkeydown={(e) => choose([d.source], e)}
 				>
 					<span class="disc"></span>
-					<span class="who">{d.source.claim ? WORDS.toShow : d.source.name}</span>
+					{#if !d.source.claim}<span class="who">{d.source.name}</span>{/if}
 				</span>
 			{/each}
 		</div>
@@ -311,6 +326,7 @@
 			tabindex="0"
 			aria-label={markSaid(m)}
 			data-mark={m.labels[0].text}
+			data-rail={m.rail}
 			onpointerenter={() => enterMark(m)}
 			onpointerleave={leave}
 			onfocus={() => enterMark(m)}
@@ -344,7 +360,6 @@
 			false
 		)}
 	{/each}
-
 </div>
 {#each unknownRails as u (u.rail)}
 	<p class="unknown">

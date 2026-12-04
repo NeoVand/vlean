@@ -34,7 +34,8 @@
 		void key;
 		return false;
 	});
-	const shown = $derived(all || order.length <= CAP ? null : castShown(cast, order, CAP));
+	// one line less than the list: indented facts under an object wrap sooner
+	const shown = $derived(all || order.length <= CAP ? null : castShown(cast, order, CAP - 1));
 	const hidden = $derived(shown ? order.filter((l) => !shown.has(l.fvarId)).length : 0);
 	const show = (id: string) => !shown || shown.has(id);
 
@@ -109,7 +110,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 0.15rem;
+		gap: 0;
 	}
 	.group {
 		align-self: stretch;
@@ -136,13 +137,10 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: 0.15rem 1.1rem;
+		gap: 0 1.1rem;
 	}
 	.object.card {
 		flex: 1 1 100%;
-	}
-	.object.card > ul:first-child {
-		margin-bottom: 0.05rem;
 	}
 	.tags {
 		margin-left: 0.55rem;

@@ -137,7 +137,10 @@ export function lineFactAt(
 			const app = applied(gt, lt);
 			if (!app) continue;
 			const cLow = (c === l) !== flip;
-			const label = c === l ? `${c.text} ${opText(root)} ${app.g.text}` : `${app.g.text} ${opText(root)} ${c.text}`;
+			const label =
+				c === l
+					? `${c.text} ${opText(root)} ${app.g.text}`
+					: `${app.g.text} ${opText(root)} ${c.text}`;
 			return {
 				k: 'band',
 				type: app.type,

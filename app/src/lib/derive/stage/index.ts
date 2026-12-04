@@ -18,7 +18,16 @@ import { layoutLines, planLines, type Axis, type Memory, type StageFact } from '
 import { lineFact, type LineFact } from './line';
 import { groupOf, mentions, quantified, rootOf, treeOf, type Group, type Local } from './read';
 
-export type { Axis, LineMark, LineSign, LineLink, LineSpan, LineBand, Memory, Source } from './layout';
+export type {
+	Axis,
+	LineMark,
+	LineSign,
+	LineLink,
+	LineSpan,
+	LineBand,
+	Memory,
+	Source
+} from './layout';
 export type { Group } from './read';
 
 export type Place = { k: 'drawn' } | { k: 'tagged'; host: string } | { k: 'listed' };
@@ -51,7 +60,8 @@ export const GROUP_ORDER: Group[] = ['types', 'numbers', 'functions', 'sets', 'o
 
 function objectIds(goal: BoardGoal): { objects: Set<string>; types: Set<string> } {
 	const types = new Set<string>();
-	for (const o of goal.objects) if (groupOf(asLocal(o, false), new Set()) === 'types') types.add(o.fvarId);
+	for (const o of goal.objects)
+		if (groupOf(asLocal(o, false), new Set()) === 'types') types.add(o.fvarId);
 	const objects = new Set(goal.objects.map((o) => o.fvarId).filter((id) => !types.has(id)));
 	return { objects, types };
 }
@@ -158,7 +168,7 @@ export function memoryOf(stages: Stage[]): Memory {
  * Which lines of the cast to show within a budget of lines, so that the cast
  * never takes more room than the list in Lean's order it replaces (which shows
  * `budget` lines). The used and added first, then the latest; a fact under an
- * object brings its object, and a group its heading (which costs less than a line).
+ * object brings its object, and a group its name (which sits at the right of its first line, and costs a little).
  */
 export function castShown(cast: Cast, order: BoardFact[], budget: number): Set<string> {
 	const host = new Map<string, string>();
@@ -180,7 +190,7 @@ export function castShown(cast: Cast, order: BoardFact[], budget: number): Set<s
 	const TAG = 0.85;
 	/** An object without facts of its own shares its line with others. */
 	const CHIP = 0.5;
-	const HEADING = 0.7;
+	const HEADING = 0.4;
 	const shown = new Set<string>();
 	const heads = new Set<string>();
 	let used = 0;
