@@ -1,0 +1,98 @@
+Mathlib
+Copyright the authors of each file, as named in the file's own header (listed below).
+
+This folder contains data derived from Lean source files of Mathlib and its Archive,
+https://github.com/leanprover-community/mathlib4
+at tag v4.36.0, commit fc4f59e577feb1a4956671bc04ac18aaaf8cd842.
+
+Mathlib is licensed under the Apache License, Version 2.0. A copy of the licence is in the
+file LICENSE in this folder, copied unchanged from the repository above; it is also at
+http://www.apache.org/licenses/LICENSE-2.0.
+
+What is here, and what was changed. Each <slug>.json holds the complete, unmodified text of
+one Lean source file, in the field "source", with its copyright header, together with data
+that vlean computed from it: the goals, hypotheses, steps and terms that Lean reports when it
+elaborates the file (Lean v4.36.0). No source file was edited. index.json lists the files;
+most titles are those of Freek Wiedijk's list "Formalizing 100 Theorems"
+(https://www.cs.ru.nl/~freek/100/). The derived data and index.json were made by vlean
+(https://github.com/NeoVand/vlean, spike/tools/gallery.py); they are not part of Mathlib and
+are not endorsed by its authors.
+
+The files, with the copyright line and the authors each one states:
+
+cantor.json
+  Mathlib/Logic/Function/Basic.lean
+  Copyright (c) 2016 Johannes Hölzl.
+  Authors: Johannes Hölzl, Mario Carneiro
+
+infinitely-many-primes.json
+  Mathlib/Data/Nat/Prime/Infinite.lean
+  Copyright (c) 2015 Microsoft Corporation.
+  Authors: Leonardo de Moura, Jeremy Avigad, Mario Carneiro
+
+sqrt-two-irrational.json
+  Mathlib/NumberTheory/Real/Irrational.lean
+  Copyright (c) 2018 Mario Carneiro.
+  Authors: Mario Carneiro, Abhimanyu Pallavi Sudhir, Jean Lo, Calle Sönne, Yury Kudryashov
+
+gauss-sum.json
+  Mathlib/Algebra/BigOperators/Intervals.lean
+  Copyright (c) 2017 Johannes Hölzl.
+  Authors: Johannes Hölzl
+
+schroeder-bernstein.json
+  Mathlib/SetTheory/Cardinal/SchroederBernstein.lean
+  Copyright (c) 2017 Johannes Hölzl.
+  Authors: Johannes Hölzl, Mario Carneiro
+
+fermat-little.json
+  Mathlib/FieldTheory/Finite/Basic.lean
+  Copyright (c) 2018 Chris Hughes.
+  Authors: Chris Hughes, Joey van Langen, Casper Putz
+
+wilson.json
+  Mathlib/NumberTheory/Wilson.lean
+  Copyright (c) 2022 John Nicol.
+  Authors: John Nicol, Haobo Ma, Wenlin Zhang
+
+two-squares.json
+  Mathlib/NumberTheory/SumTwoSquares.lean
+  Copyright (c) 2019 Chris Hughes.
+  Authors: Chris Hughes, Michael Stoll
+
+four-squares.json
+  Mathlib/NumberTheory/SumFourSquares.lean
+  Copyright (c) 2019 Chris Hughes.
+  Authors: Chris Hughes
+
+bertrand.json
+  Mathlib/NumberTheory/Bertrand.lean
+  Copyright (c) 2020 Patrick Stevens.
+  Authors: Patrick Stevens, Bolton Bailey
+
+konigsberg.json
+  Archive/Wiedijk100Theorems/Konigsberg.lean
+  Copyright (c) 2022 Kyle Miller.
+  Authors: Kyle Miller
+
+birthday.json
+  Archive/Wiedijk100Theorems/BirthdayProblem.lean
+  Copyright (c) 2021 Eric Rodriguez.
+  Authors: Eric Rodriguez
+
+imo-1988-q6.json
+  Archive/Imo/Imo1988Q6.lean
+  Copyright (c) 2019 Johan Commelin.
+  Authors: Johan Commelin
+
+sensitivity.json
+  Archive/Sensitivity.lean
+  Copyright (c) 2019 Reid Barton, Johan Commelin, Jesse Michael Han, Chris Hughes, Robert
+  Y. Lewis, Patrick Massot.
+  Authors: Reid Barton, Johan Commelin, Jesse Michael Han, Chris Hughes, Robert Y. Lewis,
+    Patrick Massot
+
+vitali.json
+  Mathlib/MeasureTheory/Covering/Vitali.lean
+  Copyright (c) 2021 Sébastien Gouëzel.
+  Authors: Sébastien Gouëzel

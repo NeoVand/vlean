@@ -1,54 +1,28 @@
-# sv
+# The reader
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+The web application of [vlean](../README.md): SvelteKit, TypeScript, static
+output.
 
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
-
-```sh
-# create a new project
-npx sv create my-app
+```bash
+npm install
+npm run dev        # the reader, with live reload
+npm run build      # the static site, into build/
+npm run preview    # serve the built site
 ```
 
-To recreate this project with the same configuration:
+Checks:
 
-```sh
-# recreate this project
-npx sv@1.7.1 create --template minimal --types ts --add prettier eslint vitest="usages:unit" playwright="demo:no" sveltekit-adapter="adapter:static" ai-tools="ide:claude-code+delivery:tools+tools:mcp,svelte-code-writer,svelte-core-bestpractices,svelte-file-editor+mcpSetup:remote+agentsMd:yes+optInSkills:none" --install npm app
+```bash
+npm run check      # types
+npm run lint       # formatting and lint
+npx vitest run     # unit tests
+npm run test:e2e   # browser tests (Playwright)
+npm run audit:boxes   # measures every box on eight faces of the pages
+npm run audit:sheet   # the same, as a sheet of pictures
 ```
 
-## Adding features
+The data the pages are drawn from is in `static/data/`. It is written by the
+extractor in [`../spike`](../spike/README.md); nothing here edits it.
 
-Add features to your project with `sv add`:
-
-```sh
-npx sv add
-```
-
-For example, to add Tailwind CSS:
-
-```sh
-npx sv add tailwindcss
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
+Design notes are in [`../design`](../design). The rules for boxes, spacing
+and how a formula breaks are in [`../design/polish.md`](../design/polish.md).

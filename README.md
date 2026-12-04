@@ -100,12 +100,17 @@ The same checks run on GitHub in three browser engines
 ## Credits
 
 - The proofs on the shelf are from Mathlib and its Archive, by the Mathlib
-  community, under the Apache License 2.0. Each page names its file.
+  community, under the Apache License 2.0, unmodified. The authors of each
+  file are listed in
+  [`app/static/data/gallery/NOTICE`](app/static/data/gallery/NOTICE).
 - The second shelf holds the Lean source files of *Mathematics in Lean* by
   Jeremy Avigad and Patrick Massot, under the Apache License 2.0, unmodified,
   with data computed from them. See
   [`app/static/data/books/mil/NOTICE`](app/static/data/books/mil/NOTICE).
   The book's text is not included.
+- The machine-written proofs are DeepSeek-Prover-V2's published solutions of
+  two miniF2F problems. Each file's header says where it is from and the one
+  mechanical change made to it.
 - Most titles on the first shelf are those of Freek Wiedijk's list,
   [Formalizing 100 Theorems](https://www.cs.ru.nl/~freek/100/).
 
