@@ -96,6 +96,47 @@ A line from each declaration to the later declarations that use it.
   the steps that use the result. The thread continues from the file into the
   proof.
 
+## Above the file: what a theorem stands on
+
+Plotted the same day from the per-layer data the extractor now gives
+(`tower.all.profile`): `brainstorm/round-5/data-skyline.png`, made by
+`tools/skyline_svg.py`. One tower per gallery theorem, all at one scale. A
+layer is a band as wide as the number of things on it, coloured by library
+area. A thing sits one layer above the highest thing it refers to; the
+theorem is alone at the top.
+
+What the data says:
+
+| Theorem | Needed to say it | Needed to prove it | Layers | Axioms |
+|---|---|---|---|---|
+| Cantor | 7 | 29 | 6 | none |
+| Schröder–Bernstein | 7 | 1,244 | 51 | 3 |
+| Infinitely many primes | 112 | 2,439 | 66 | 3 |
+| Sum of four squares | 105 | 9,385 | 108 | 3 |
+| Bertrand's postulate | 120 | 21,414 | 187 | 3 |
+
+- **Say and prove are far apart**, and that distance is the thing to show.
+  Bertrand's postulate takes 120 things to state and 21,414 to prove.
+- **The shapes differ and mean something.** Every tower has the same broad
+  foot (Lean's core, algebra, order). Bertrand's has a second swell of
+  topology and a long upper column of analysis: the real inequality in its
+  proof. The elementary ones are short and grey.
+- **Fifteen of the sixteen rest on the same three axioms. Cantor's uses none.**
+- The towers are drawn apart although they share most of their foot. The data
+  has counts, not the shared part, so the picture must not suggest sixteen
+  separate foundations. Say "at one scale", not "side by side".
+
+Design:
+
+- **On a theorem's page**, a tower: its own silhouette, with the part needed
+  for the statement drawn inside it in gold (it nests exactly: a thing's layer
+  does not depend on who asks). The axioms are named at the foot. Pointing at
+  a layer gives its counts by area. Words: "to say it: 120 · to prove it:
+  21,414 · on 3 axioms".
+- **On the welcome page**, the skyline under the shelf, in the shelf's order,
+  one scale. A book and its tower light together.
+- No list of the 21,414 names. A layer could open into its names later.
+
 ## Open
 
 - Four kinds of use mark now (named and used, silent, named and not used,
@@ -103,7 +144,5 @@ A line from each declaration to the later declarations that use it.
   not assumed.
 - The mark for "not used in this file" must not be the gold diamond the page
   already uses for the steps where the author chose something.
-- Above the file: what a theorem stands on outside its file. Waits for the
-  per-layer data.
 - A single very large proof (2,674 steps in one theorem) is one row at this
   scale. Its far view is the proof's own strip; nothing here helps it.

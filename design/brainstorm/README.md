@@ -45,3 +45,7 @@ echoing the style description. It is not part of the design.
   drawn as lines too, kept because it shows why they should not be. A
   dotted ring is a lemma a later proof names in its text that is not in the
   proof Lean built; it is read from the data, like everything else here.
+  `data-skyline.png` (made with `../tools/skyline_svg.py`): what each gallery
+  theorem stands on, layer by layer, all at one scale. Two of its titles
+  ("Finite fields", "Gaussian integers") are file titles the next data round
+  replaces.
