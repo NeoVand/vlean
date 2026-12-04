@@ -450,6 +450,34 @@ sdb = [r["text"][:60] for r in sided if side_bad(r)]
 print(f"relations: {len(allrel)}, with sides {len(sided)}; sides not the whole printed sides: {len(sdb)} {sdb[:3]}")
 problems += len(sdb)
 
+#  h. (item 10) A lambda inside an anatomy: each binder as a hypothesis reads.
+lb = nlam = 0
+for a in A:
+    for x in nodes(a):
+        if "lambda" not in x: continue
+        nlam += 1
+        bs = x.get("lambdaBinders")
+        if not isinstance(bs, list) or [b.get("name") for b in bs] != x["lambda"] \
+           or not all(isinstance(b.get("type"), str) and isinstance(b.get("isProof"), bool) for b in bs):
+            lb += 1
+print(f"lambda nodes: {nlam}, binders not as hypotheses: {lb}"); problems += lb
+#  i. (item 11) Every `match` alternative with a right side points to it as a step (`rhs`): a
+#     term step, or the tactic step of a `by` block, with the same range; `rhsTermStep` agrees.
+rb11 = nalt = 0; rtab = defaultdict(int)
+for t in d["termSteps"]:
+    for al in (t.get("destructure") or {}).get("alternatives", []):
+        if "rhsRange" not in al: continue
+        nalt += 1
+        r = al.get("rhs")
+        if not r: rb11 += 1; continue
+        rtab[r["table"]] += 1
+        x = (tsid if r["table"] == "termSteps" else byid).get(r["id"])
+        if x is None or x["range"][2] != al["rhsRange"][2] or x["range"][5] != al["rhsRange"][5]: rb11 += 1
+        if "rhsTermStep" in al and (r["table"] != "termSteps" or al["rhsTermStep"] != r["id"]): rb11 += 1
+nd = sum(1 for t in d["termSteps"] for al in (t.get("destructure") or {}).get("alternatives", []) if "rhsRange" not in al)
+print(f"match alternatives with a right side: {nalt} ({dict(rtab)}), bad: {rb11}; without a right-side range: {nd}")
+problems += rb11
+
 # 14. Named cases (the chain view's acceptance tests), checked when the file holds them.
 def anat_props():
     out = {}
@@ -530,6 +558,24 @@ if "Sensitivity.f" in isp:
     named.append(("sensitivity: def f and instance Q.instUniqueOfNatNat are not proofs, huang_degree_theorem is",
                   isp["Sensitivity.f"] is False and isp.get("Sensitivity.Q.instUniqueOfNatNat") is False
                   and isp.get("Sensitivity.huang_degree_theorem") is True))
+#  Round 5, items 10 and 11.
+import re
+if "Finset.sum_range_id_mul_two" in names:
+    want = [{"name": "x✝", "type": "ℕ", "isProof": False}, {"name": "hi", "type": "x✝ ∈ range n", "isProof": True}]
+    c3 = [t["calc"]["steps"][2].get("proof", {}) for t in d["termSteps"] if t.get("calc")]
+    a3 = [A[tsid[p["id"]]["anatomy"]] for p in c3 if p.get("table") == "termSteps" and tsid[p["id"]].get("anatomy") is not None]
+    named.append(("Gauss: third calc link, fun _ hi => … has two binders, hi a proof of x✝ ∈ range n",
+                  any(x.get("lambdaBinders") == want for a in a3 for x in nodes(a))))
+    fa = [x for a in a3 for x in nodes(a) if x.get("lambdaBinders") == want]
+    named.append(("Gauss: third calc link, the function argument's expected (if any) has no beta redex",
+                  bool(fa) and all("(fun " not in x.get("expected", "") for x in fa)))
+if "MyListSpace3.append_nil" in names:
+    ap = next(x for x in d["declarations"] if x["name"] == "MyListSpace3.append_nil")
+    alts = [al for t in d["termSteps"] if t.get("destructure") and ap["range"][2] <= t["range"][2] <= ap["range"][5]
+            for al in t["destructure"]["alternatives"]]
+    tabs = [al.get("rhs", {}).get("table") for al in alts]
+    named.append(("MIL append_nil: fun | [] => rfl | a :: as => by …, right sides a term step and a by block",
+                  tabs == ["termSteps", "tacticSteps"] and byid[alts[1]["rhs"]["id"]]["kind"] == "Lean.Parser.Term.byTactic"))
 #  Generalized field notation names the constant it resolves to (data gap 1).
 FIELD = {"pp.not_dvd_one": "Nat.Prime.not_dvd_one"}
 allnamed = {n for t in steps + d["termSteps"] for n in t["namedConstants"]}
