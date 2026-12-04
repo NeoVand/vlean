@@ -118,6 +118,30 @@ text one action away. The cost is a typesetting library fetched only by
 pages that have TeX in them. Wiki brackets (`[[set]]`) are not Lean's
 convention; they stay as written.
 
+## What a run needs from Lean
+
+"Of one shape" must be Lean's judgement, not ours on the text. For every
+step that is an item of a sequence, as the author wrote it:
+
+- **A fingerprint of its syntax tree** in which each number and each name of
+  a local thing (a hypothesis or variable in scope, or a name the step itself
+  introduces) is replaced by a hole. Names of library facts and of tactics
+  stay: two steps that call different lemmas are not of one shape.
+- **Its holes in order**: where each is in the source, what kind (a number,
+  a local in scope with its id, a new name), and its text.
+
+Two steps with equal fingerprints have the same holes in the same places, so
+the reader lines them up by position to make the table. A column that is the
+same in every rung is not a column: it goes back into the shape (here
+`h₁`, the hypothesis every rung applies). Columns that agree in every rung
+are one column (here the three places a rung writes its own number). A rule
+for a column ("down by five") is computed from the numbers and stated only
+when it holds for every rung.
+
+The function's known points need nothing new: a fact `f a = b` with a
+function in scope applied to a number is already recognisable in the trees
+the data carries.
+
 ## Order
 
 None of this is started. Runs and the function's points come after the
