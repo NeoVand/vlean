@@ -90,7 +90,7 @@ test('a definition: to state its type, to define it', async ({ page }) => {
 });
 
 test('the skyline: one tower per book, each a link that lights its book', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/old');
 	const books = page.locator('.shelf .book');
 	const towers = page.locator('.skyline a.tower');
 	await expect(
@@ -115,7 +115,7 @@ test('the skyline: one tower per book, each a link that lights its book', async 
 
 test('the skyline at 390 wide scrolls sideways and keeps its scale', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto('/');
+	await page.goto('/old');
 	const strip = page.locator('.skyline .strip');
 	await expect(strip).toHaveAttribute('role', 'region');
 	const [sw, cw] = await strip.evaluate((e) => [e.scrollWidth, e.clientWidth]);

@@ -50,7 +50,7 @@ test('a result nothing in the file uses, and the density remembered', async ({ p
 });
 
 test('the keys panel lists the marks the welcome page lists', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/old');
 	const welcome = await page.locator('.marks li').allTextContents();
 	expect(welcome).toContain('named, not in the proof Lean built');
 	expect(welcome).toContain('Dashed gold is still to show.');

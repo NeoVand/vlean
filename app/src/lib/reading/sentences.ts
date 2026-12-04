@@ -97,9 +97,8 @@ export const KIND_WORDS: Record<ReadKind, string> = {
 /** The page's labels and fixed sentences. */
 export const S = {
 	pageTitle: (title: string) => `${title}: Lean and its reading`,
-	notice:
-		'This is a first, rough version of a new way to read: the Lean on the left, its reading on the right. It is shown so that its direction can be judged; much is not finished.',
 	contents: 'In this file',
+	contentsMain: 'the theorem this page is about',
 	contentsNone: 'This file has no declarations the page can read yet.',
 	// the bar
 	view: 'View',
@@ -172,12 +171,30 @@ export const S = {
 		'The proof of this statement is not read yet: Lean’s data for this file records no steps for it.',
 	unproved: 'Lean accepts this file, but marks this proof as missing.',
 	// the welcome page
-	welcomeNotice: 'A new way to read is being built: Lean and its reading side by side. Try it on',
-	welcomeEuclid: 'Euclid’s theorem',
-	welcomeCantor: 'Cantor’s theorem',
-	welcomeSqrt2: 'the irrationality of √2',
-	welcomeLearn: 'And the first chapters of a tutorial:',
-	welcomeLearnLink: 'Learn to read Lean',
+	// the welcome page
+	homeTitle: 'vlean: Lean proofs, with a reading beside every line',
+	homeWhat:
+		'Lean is a language in which a computer checks mathematical proofs. The proofs are exact, and they are hard to read.',
+	homeHow:
+		'vlean puts a reading beside every line: what the line does, what the facts it names say, and what is left to prove.',
+	homeExample:
+		'A small proof, as this site shows it. On the left, Lean. On the right, its reading.',
+	homeExampleLoading: 'The example is being drawn.',
+	homeLearn: 'Learn to read Lean',
+	homeLearnSay: 'A short tutorial in plain words. Nothing to install, and no programming needed.',
+	homeRead: 'Read a famous proof',
+	homeReadSay:
+		'Euclid, Cantor and others from Lean’s library of mathematics, each with its reading.',
+	homeProofs: 'Famous proofs, from small to large',
+	homeLines: (n: number) => `${n} lines of Lean`,
+	homeMore: 'More to read',
+	homeBenchmarks: 'Three proofs the design is tried on',
+	homeSolutions: 'solutions',
+	homeFree: 'vlean is free and open: MIT licence, made for the love of mathematics.',
+	homeSource: 'The source is on GitHub.',
+	homeOld: 'The earlier version of this site is still here.',
+	oldNotice: 'This is the earlier version of the site.',
+	oldNoticeLink: 'The new one is here.',
 	// the tutorial
 	learnTitle: 'Learn to read Lean',
 	/** Chapter 1's own words, from its last section. */

@@ -26,8 +26,10 @@
 		r: ReadBlock;
 		/** Library descriptions are shown (not in a chapter of the tutorial: its prose explains). */
 		docs?: boolean;
+		/** Lean-word notes, where the page's setting has them on (off on the welcome page's example). */
+		words?: boolean;
 	}
-	let { r, docs = true }: Props = $props();
+	let { r, docs = true, words = true }: Props = $props();
 	const b = $derived(r.block);
 	const shown = new SvelteSet<string>();
 	function flip(k: string) {
@@ -167,7 +169,7 @@
 		{/each}
 	{/if}
 
-	{#if prefs.explain}
+	{#if prefs.explain && words}
 		{#each r.words as w (w.word)}
 			<p class="note">
 				<span class="nicon"><GraduationCap size={14} strokeWidth={1.75} aria-hidden="true" /></span>

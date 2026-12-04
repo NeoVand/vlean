@@ -268,7 +268,7 @@
 			<h1>{heading}</h1>
 			{#if book}
 				<p class="book">
-					<a href="{resolve('/')}#book-{book.book}">{book.bookTitle}</a>, {WORDS.book.by(
+					<a href="{resolve('/old')}#book-{book.book}">{book.bookTitle}</a>, {WORDS.book.by(
 						book.authors
 					)}
 					{#if book.other}

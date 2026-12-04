@@ -9,5 +9,11 @@ export const ssr = false;
 export const load: PageLoad = async ({ fetch, params, data: server }) => {
 	if (!isFileId(params.file)) error(404, `No file named ${params.file}.`);
 	const data = await loadFile(fetch, params.file);
-	return { file: params.file, title: server.title, data, models: modelsOf(data) };
+	return {
+		file: params.file,
+		title: server.title,
+		main: server.main,
+		data,
+		models: modelsOf(data)
+	};
 };

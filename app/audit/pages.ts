@@ -14,7 +14,7 @@ export interface AuditPage {
 }
 
 export const PAGES: AuditPage[] = [
-	{ name: 'welcome', url: '/', pick: null },
+	{ name: 'welcome', url: '/old', pick: null },
 	{ name: 'file', url: '/read/bertrand', pick: null },
 	{ name: 'euclid', url: '/read/infinitely-many-primes/Nat.exists_infinite_primes', pick: 3 },
 	{ name: 'gauss', url: '/read/gauss-sum/Finset.sum_range_id_mul_two', pick: 2 },

@@ -22,7 +22,7 @@ test('the shelf holds every book of the gallery index, smallest first, and Read 
 }) => {
 	const requests: string[] = [];
 	page.on('request', (r) => requests.push(new URL(r.url()).pathname));
-	await page.goto('/');
+	await page.goto('/old');
 	await expect(page.locator('h1')).toHaveText('vlean');
 	const books = page.locator('.book');
 	await expect(books).toHaveCount(SHELF);

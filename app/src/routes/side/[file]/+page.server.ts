@@ -26,8 +26,13 @@ export const load: PageServerLoad = async ({ fetch, params }) => {
 		const index = JSON.parse(readFileSync('static/data/learn/index.json', 'utf8')) as {
 			chapters: { slug: string; title: string }[];
 		};
-		return { title: index.chapters.find((c) => c.slug === slug)?.title ?? null };
+		return { title: index.chapters.find((c) => c.slug === slug)?.title ?? null, main: null };
 	}
 	const info = await describeFile(fetch, params.file);
-	return { title: info.title };
+	// the declaration the shelf names for the entry: the page is about it
+	const gallery = JSON.parse(readFileSync('static/data/gallery/index.json', 'utf8')) as {
+		slug: string;
+		main?: string;
+	}[];
+	return { title: info.title, main: gallery.find((g) => g.slug === params.file)?.main ?? null };
 };

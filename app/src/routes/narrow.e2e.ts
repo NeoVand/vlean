@@ -15,6 +15,7 @@ const gallery = JSON.parse(readFileSync(resolve(DATA, 'gallery/index.json'), 'ut
 
 const ROUTES = [
 	'/',
+	'/old',
 	...gallery.flatMap((g) => [`/read/${g.slug}`, `/read/${g.slug}/${encodeURIComponent(g.main)}`]),
 	'/read/mil-sets-and-functions-sets',
 	'/read/Euclid/Nat.vlean_exists_infinite_primes',

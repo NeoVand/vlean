@@ -8,7 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { test } from '@playwright/test';
 
 const PAGES: [name: string, url: string, row: number | null][] = [
-	['welcome', '/', null],
+	['welcome', '/old', null],
 	['file', '/read/bertrand', null],
 	['euclid', '/read/infinitely-many-primes/Nat.exists_infinite_primes', 3],
 	['machine', '/read/AIGenerated/induction_sumkexp3eqsumksq', 6],

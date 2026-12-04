@@ -3,6 +3,7 @@
 	import { S, statementSay } from '#lib/reading/sentences.js';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import SidePage from '#lib/side/SidePage.svelte';
+	import { tick } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -18,8 +19,15 @@
 	);
 	function go(e: MouseEvent, name: string) {
 		e.preventDefault();
+		history.replaceState(history.state, '', `#decl-${name}`);
 		document.getElementById(`decl-${name}`)?.scrollIntoView({ block: 'start' });
 	}
+	// the page is drawn after it loads, so the browser cannot scroll to its address's anchor: it is done here
+	$effect(() => {
+		void items;
+		const id = decodeURIComponent(location.hash.slice(1));
+		if (id) void tick().then(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
+	});
 </script>
 
 <svelte:head><title>{S.pageTitle(title)}</title></svelte:head>
@@ -27,7 +35,6 @@
 <SidePage data={data.data} {items}>
 	{#snippet head()}
 		<h1>{title}</h1>
-		<p class="notice">{S.notice}</p>
 		{#if decls.length > 1}
 			<nav class="contents" aria-label={S.contents}>
 				<span class="label">{S.contents}:</span>
@@ -35,6 +42,7 @@
 					{@const I = KIND_ICONS[d.kind]}
 					<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)}>
 						<I size={14} strokeWidth={1.75} aria-hidden="true" /><code>{d.name}</code>
+						{#if d.name === data.main}<span class="main">({S.contentsMain})</span>{/if}
 					</a>
 				{/each}
 			</nav>
@@ -71,6 +79,9 @@
 		align-items: center;
 		gap: 0.3em;
 		color: var(--ink);
+	}
+	.contents .main {
+		color: var(--ink-2);
 	}
 	.contents code {
 		font-family: var(--mono);

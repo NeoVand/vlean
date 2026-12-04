@@ -34,8 +34,19 @@
 		reading?: Snippet<[ReadBlock]>;
 		/** A chapter of the tutorial: a measure for reading. */
 		learn?: boolean;
+		/** Drawn inside another page (the welcome page's example): no bar, always side by side. */
+		embedded?: boolean;
 	}
-	let { data, items, head, foot, authors = true, reading, learn = false }: Props = $props();
+	let {
+		data,
+		items,
+		head,
+		foot,
+		authors = true,
+		reading,
+		learn = false,
+		embedded = false
+	}: Props = $props();
 
 	const painter = $derived(new Painter(data));
 	const declOf = $derived(new Map(data.declarations.map((d) => [d.name, d])));
@@ -59,9 +70,13 @@
 	});
 </script>
 
-<Bar />
-<main class="page" class:learn data-view={prefs.view}>
-	{@render head?.()}
+{#if !embedded}<Bar />{/if}
+<svelte:element
+	this={embedded ? 'div' : 'main'}
+	class={['page', learn && 'learn', embedded && 'embedded']}
+	data-view={embedded ? 'side' : prefs.view}
+>
+	{#if head}<div class="edge">{@render head()}</div>{/if}
 	<div class="sheet">
 		{#each items as it, i (i)}
 			{#if 'fold' in it}
@@ -110,8 +125,8 @@
 			{/if}
 		{/each}
 	</div>
-	{@render foot?.()}
-</main>
+	{#if foot}<div class="edge">{@render foot()}</div>{/if}
+</svelte:element>
 
 {#snippet one(it: ReadBlock)}
 	{#if it.block.kind === 'moduleDoc' && prefs.view !== 'lean'}
@@ -142,7 +157,11 @@
 				/>
 			</div>
 			<div class="read-cell">
-				{#if reading}{@render reading(it)}{:else}<Reading r={it} docs={!learn} />{/if}
+				{#if reading}{@render reading(it)}{:else}<Reading
+						r={it}
+						docs={!learn}
+						words={!embedded}
+					/>{/if}
 			</div>
 		</section>
 	{/if}
@@ -156,6 +175,15 @@
 	}
 	.learn {
 		max-width: 1240px;
+	}
+	.embedded {
+		max-width: none;
+		margin: 0;
+		padding: 0;
+	}
+	/* the title, notices and foot keep the left edge of the code and the prose */
+	.edge {
+		padding: 0 0.5rem;
 	}
 	.learn .prose-row {
 		max-width: 68ch;
@@ -171,6 +199,9 @@
 		column-gap: 2rem;
 		padding: 6px 0.5rem;
 		border-radius: var(--r-small, 4px);
+	}
+	.pair[id] {
+		scroll-margin-top: calc(var(--bar-h, 3rem) + 0.5rem);
 	}
 	.pair:hover {
 		background: var(--paper-2);
@@ -248,6 +279,12 @@
 		}
 		.page {
 			padding: 1rem 0.75rem 3rem;
+		}
+		.embedded {
+			padding: 0;
+		}
+		.edge {
+			padding: 0 0.25rem;
 		}
 	}
 </style>

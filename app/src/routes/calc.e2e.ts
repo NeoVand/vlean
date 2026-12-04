@@ -241,7 +241,7 @@ test('the skyline: birthday’s tower is its main declaration’s', async ({ pag
 		declarations: { name: string; tower?: { all: { total: number } } }[];
 	};
 	const total = d.declarations.find((x) => x.name === 'Theorems100.birthday')!.tower!.all.total;
-	await page.goto('/');
+	await page.goto('/old');
 	await expect(page.locator(`.skyline a[href*="birthday"]`).first()).toHaveAttribute(
 		'aria-label',
 		new RegExp(`stands on ${total.toLocaleString('en')} results`)

@@ -22,7 +22,7 @@ test('the book’s shelf: sections in the book’s order, with its attribution',
 	page,
 	request
 }) => {
-	await page.goto('/');
+	await page.goto('/old');
 	const shelf = page.locator('.book-shelf');
 	await expect(shelf.getByRole('heading', { level: 2 })).toContainText('Mathematics in Lean');
 	const nums = await shelf.locator('.num').allTextContents();

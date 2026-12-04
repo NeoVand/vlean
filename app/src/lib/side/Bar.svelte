@@ -18,9 +18,22 @@
 		{ t: 'light', word: S.themeLight },
 		{ t: 'dark', word: S.themeDark }
 	];
+
+	/** The bar's height, for the page: a block scrolled to stands below the bar, not under it. */
+	function measure(node: HTMLElement) {
+		const root = document.documentElement;
+		const ro = new ResizeObserver(() =>
+			root.style.setProperty('--bar-h', `${node.offsetHeight}px`)
+		);
+		ro.observe(node);
+		return () => {
+			ro.disconnect();
+			root.style.removeProperty('--bar-h');
+		};
+	}
 </script>
 
-<div class="bar">
+<div class="bar" {@attach measure}>
 	<a class="home" href={resolve('/')}><ArrowLeft size={15} aria-hidden="true" /> {S.back}</a>
 	<div class="group" role="group" aria-label={S.view}>
 		<span class="label">{S.view}</span>

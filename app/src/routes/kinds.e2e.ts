@@ -248,7 +248,7 @@ test('a notation is named by its command as written, never by its generated name
 });
 
 test('Kinds is not on the welcome page, and opens by address', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/old');
 	await expect(page.locator('a[href$="/read/Kinds"]')).toHaveCount(0);
 	await open(page, '/read/Kinds');
 	await expect(page.locator('h1')).toHaveText('Kinds');
