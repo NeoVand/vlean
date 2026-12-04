@@ -1,12 +1,9 @@
-import { isBenchmark } from '#lib/data/files.js';
-import type { GalleryEntry } from '#lib/data/shelf.js';
+import { describeFile } from '#lib/data/catalog.js';
 import type { PageServerLoad } from './$types';
 
-// Only the book's title is read when the site is built; the proof itself is read in the browser.
+// Only the file's title (and, for a book's file, how its exercises pair with
+// their solutions) is read when the site is built; the proof itself is read in the browser.
 export const load: PageServerLoad = async ({ fetch, params }) => {
-	if (isBenchmark(params.file)) return { title: null };
-	const res = await fetch('/data/gallery/index.json');
-	if (!res.ok) return { title: null };
-	const entry = ((await res.json()) as GalleryEntry[]).find((e) => e.slug === params.file);
-	return { title: entry?.title ?? null };
+	const info = await describeFile(fetch, params.file);
+	return { title: info.title, book: info.book };
 };

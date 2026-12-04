@@ -16,6 +16,7 @@ export const load: PageLoad = async ({ fetch, params, data: server }) => {
 	return {
 		file: params.file,
 		title: server.title,
+		book: server.book,
 		data,
 		model: models[index],
 		prev: models[index - 1]?.decl.name ?? null,

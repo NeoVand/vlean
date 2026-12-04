@@ -57,6 +57,8 @@ export interface DeclSummary {
 	skeleton: Skeleton | null;
 	/** Module docs (`/-! -/`) that stand between the previous declaration and this one. */
 	sections: string[];
+	/** The value contains `sorry`: in a book's text file, an exercise. */
+	sorry: boolean;
 }
 
 export interface FileSummary {
@@ -120,6 +122,7 @@ function summarizeDecl(data: LeanFile, m: ProofModel, sections: string[]): DeclS
 		firstLine: m.firstLine,
 		docstring: docstringOf(data, m),
 		skeleton: m.decl.skeleton ?? null,
-		sections
+		sections,
+		sorry: m.decl.sorry === true
 	};
 }

@@ -16,7 +16,8 @@
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
 	import NameCard from './NameCard.svelte';
-	import { getReader, setRowFocus } from './context';
+	import { getExercise, getReader, setRowFocus } from './context';
+	import LeftAsExercise from './LeftAsExercise.svelte';
 	import { indentOf } from './format';
 
 	interface Props {
@@ -57,6 +58,7 @@
 	}: Props = $props();
 
 	const box = getReader();
+	const exercise = getExercise();
 	const reader = $derived(box.current);
 	setRowFocus({
 		get selected() {
@@ -230,6 +232,8 @@
 						{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>
 						{:else}<Name name={seg.s} />{/if}
 					</span>
+				{:else if row.kind === 'Lean.Parser.Tactic.tacticSorry' && exercise?.current.exercise}
+					<LeftAsExercise solution={exercise.current.solution} />
 				{:else}
 					<code class="code">{seg.s}</code>
 				{/if}

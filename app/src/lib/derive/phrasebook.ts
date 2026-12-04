@@ -93,6 +93,64 @@ export const WORDS = {
 	clothIs: 'The cloth colour is where the file sits in the library:',
 	theArchive: 'the Archive',
 	benchmarks: 'Benchmark files',
+	// what a declaration stands on: the tower, and the skyline under the shelf
+	tower: {
+		toSay: (n: number) => `to say it: ${n.toLocaleString('en')}`,
+		toProve: (n: number) => `to prove it: ${n.toLocaleString('en')}`,
+		toStateType: (n: number) => `to state its type: ${n.toLocaleString('en')}`,
+		toDefine: (n: number) => `to define it: ${n.toLocaleString('en')}`,
+		onAxioms: (n: number) => (n === 0 ? 'on no axioms' : n === 1 ? 'on 1 axiom' : `on ${n} axioms`),
+		open: 'Show what it stands on',
+		close: 'Fold the tower',
+		label: (name: string) => `What ${name} stands on`,
+		layer: (i: number, of: number, things: number) =>
+			`layer ${i} of ${of} · ${things.toLocaleString('en')} ${things === 1 ? 'thing' : 'things'}`,
+		needs: (n: number, theorem: boolean) =>
+			theorem
+				? `${n.toLocaleString('en')} needed to say it`
+				: `${n.toLocaleString('en')} needed to state its type`,
+		otherAreas: (n: number) => `${n.toLocaleString('en')} in other areas`,
+		pointAt: 'Point at a layer, or focus the tower and use the arrow keys, to see what is on it.',
+		axioms: 'Axioms',
+		noAxioms: 'no axioms',
+		other: 'other',
+		thisFile: 'this file',
+		howToRead: (theorem: boolean) =>
+			`A thing sits one layer above the highest thing it refers to. ${theorem ? 'The theorem' : 'The declaration'} is alone at the top.`,
+		goldKey: (theorem: boolean) => (theorem ? 'needed to say it' : 'needed to state its type'),
+		gold: (theorem: boolean) =>
+			theorem ? 'Gold: what is needed to say it.' : 'Gold: what is needed to state its type.',
+		skyline: 'What each one stands on, at one scale',
+		apart: 'Drawn apart, but not separate: they all stand on the same library.',
+		skylineScroll: 'The towers at one scale; scroll sideways to see them all.',
+		total: (n: number) => n.toLocaleString('en')
+	},
+	// a book's shelf: Mathematics in Lean
+	book: {
+		by: (authors: string[]) => `by ${authors.join(' and ')}`,
+		checked: (lean: string) =>
+			`These are the book’s Lean files, as checked here with ${lean}. No file was edited.`,
+		states: (toolchain: string) => `The book itself states ${toolchain}.`,
+		from: 'Lean files from',
+		licenceFile: 'LICENSE',
+		licence: (code: string, text: string) => `Code: ${code}. Text: ${text}, not included here.`,
+		source: (commit: string) => `the repository at commit ${commit.slice(0, 7)}`,
+		notice: 'NOTICE',
+		text: 'text',
+		solutions: 'solutions',
+		section: 'Section',
+		solutionsOf: (title: string) => `${title}, solutions`,
+		textOf: 'the section’s text file',
+		solutionsFile: 'the book’s solutions'
+	},
+	// exercises: declarations a book's text file leaves with `sorry`
+	exercise: 'exercise',
+	exercises: (n: number) => (n === 1 ? '1 exercise' : `${n} exercises`),
+	leftAsExercise: 'left as an exercise',
+	solutionFromBook: 'a solution from the book',
+	noSolution: 'the book’s solutions file has none paired with it',
+	solves: 'solves the exercise',
+	solvesIn: 'from the text file',
 	// the author's words
 	fromSource: 'from the source',
 	moduleDoc: 'module documentation, from the source',
