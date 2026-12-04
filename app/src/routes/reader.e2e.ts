@@ -61,3 +61,40 @@ test('the board becomes a sheet on a phone', async ({ page }) => {
 	await page.locator('.sheet .handle').click();
 	await expect(page.locator('.sheet')).toContainText('Closed');
 });
+
+const SB = '/read/TacticHeavy/Function.Embedding.vlean_schroeder_bernstein_of_rel';
+
+test('threads: the thread of hns lights when its row line is hovered', async ({ page }) => {
+	await page.goto(SB);
+	await page.getByRole('button', { name: 'Threads' }).click();
+	await page.getByRole('button', { name: 'Unfold all', exact: true }).click();
+	const handle = page.locator('[data-row] [data-fact]', { hasText: /^hns : / }).first();
+	await handle.scrollIntoViewIfNeeded();
+	await handle.hover();
+	await expect(page.locator('.gutter .strand.lit')).toHaveCount(1);
+	await expect(page.locator('.gutter .strand.faded').first()).toBeAttached();
+	await page.mouse.move(2, 2);
+	await expect(page.locator('.gutter .strand.lit')).toHaveCount(0);
+});
+
+test('find: / then hns then Enter selects line 41', async ({ page }) => {
+	await page.goto(SB);
+	await page.locator('body').click({ position: { x: 5, y: 5 } });
+	await page.keyboard.press('/');
+	await page.keyboard.type('hns');
+	await expect(page.getByRole('option').first()).toContainText('FACT');
+	await page.keyboard.press('Enter');
+	const sel = page.locator('[role=treeitem][aria-selected=true]');
+	await expect(sel).toHaveCount(1);
+	await expect(sel).toContainText('hns');
+	await expect(page).toHaveURL(/#L41\.\d+$/);
+	await expect(page.getByRole('group', { name: 'Selected fact' })).toContainText('made at line');
+});
+
+test('a URL with #L… opens on that row', async ({ page }) => {
+	await page.goto(`${SB}#L41.2`);
+	const sel = page.locator('[role=treeitem][aria-selected=true]');
+	await expect(sel).toHaveCount(1);
+	await expect(sel).toContainText('hns');
+	await expect(sel).toBeInViewport();
+});

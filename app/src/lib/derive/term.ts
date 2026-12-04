@@ -218,10 +218,12 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 		return row;
 	}
 	let lead: string | null = facts[0]?.name ?? null;
+	const leadFull = facts[0]?.full;
 	if (lead) facts.shift();
 	else if (a.headKind === 'fvar' && a.head) lead = f.hyp(a.head)?.userName ?? null;
 	row.move = 'use';
 	row.phrase = phrase.byClosing(lead);
+	if (leadFull) for (const sg of row.phrase) if (sg.k === 'name') sg.full = leadFull;
 	row.facts = facts;
 	row.using = structural.length ? [] : usingOf(cx, t).filter((u) => u !== lead);
 	row.closes = true;

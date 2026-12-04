@@ -9,11 +9,15 @@ import {
 	allDecks,
 	ancestors,
 	boardAfter,
+	factAt,
 	initialOpen,
 	nextLevel,
+	threadsOf,
 	visibleRows,
 	type ProofModel,
-	type Row
+	type Row,
+	type Thread,
+	type Threads
 } from '#lib/derive/index.js';
 
 /** A visible row with the rows of its open side proofs, which are drawn inside it. */
@@ -60,10 +64,31 @@ export class Reader {
 	topmost = $state<string | null>(null);
 	/** Rows on screen, first and last, for the strip's window. */
 	window = $state<[string, string] | null>(null);
-	drawer = $state(false);
 	keys = $state(false);
 	/** The board's sheet on narrow screens. */
 	sheet = $state(false);
+	/** The find palette. */
+	finding = $state(false);
+
+	/** Facts as threads, computed once per declaration. */
+	readonly threads: Threads;
+	/** The fact under the pointer or keyboard focus. */
+	hoverFact = $state<string | null>(null);
+	/** The selected fact (a thread id); separate from the selected row. */
+	fact = $state<string | null>(null);
+	/** Facts kept lit. */
+	pins = new SvelteSet<string>();
+
+	factThread = $derived.by(() => (this.fact ? (this.threads.byFVar.get(this.fact) ?? null) : null));
+
+	/** Threads lit: hovered, selected or pinned. */
+	lit = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const out = new Set<string>(this.pins);
+		if (this.fact) out.add(this.fact);
+		if (this.hoverFact) out.add(this.hoverFact);
+		return out;
+	});
 
 	visible = $derived.by(() => visibleRows(this.model, this.open, this.decks));
 
@@ -95,6 +120,34 @@ export class Reader {
 	constructor(model: ProofModel) {
 		this.model = model;
 		this.open = new SvelteSet(initialOpen(model));
+		this.threads = threadsOf(model);
+	}
+
+	/** The fact a name written on a row refers to. */
+	factAt(row: Row, name: string): Thread | null {
+		return factAt(this.model, this.threads, row, name);
+	}
+
+	selectFact(id: string | null) {
+		this.fact = id !== null && this.fact === id ? null : id;
+	}
+
+	togglePin(id: string) {
+		if (this.pins.has(id)) this.pins.delete(id);
+		else this.pins.add(id);
+	}
+
+	/** Esc: let go of the selected fact, then of the pins. Returns whether there was one. */
+	letGo(): boolean {
+		if (this.fact) {
+			this.fact = null;
+			return true;
+		}
+		if (this.pins.size) {
+			this.pins.clear();
+			return true;
+		}
+		return false;
 	}
 
 	toggle(id: string) {

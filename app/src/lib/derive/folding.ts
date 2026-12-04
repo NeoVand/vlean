@@ -123,3 +123,20 @@ export function allBlocks(model: ProofModel): string[] {
 export function allDecks(model: ProofModel): string[] {
 	return [...model.byId.values()].filter((r) => r.same?.index === 0).map((r) => r.id);
 }
+
+/** A row's address: the start of its range, `L<line>.<column>` (Lean's line, 1-based; column, 0-based). */
+export function addressOf(row: Row): string | null {
+	return row.range ? `L${row.range[0]}.${row.range[1]}` : null;
+}
+
+/** The row an address names: a step starting there, the outermost first; else any row starting there. */
+export function rowAtAddress(model: ProofModel, address: string): Row | null {
+	const m = /^#?L(\d+)(?:\.(\d+))?$/.exec(address.trim());
+	if (!m) return null;
+	const line = Number(m[1]);
+	const col = m[2] === undefined ? null : Number(m[2]);
+	const rows = allRows(model).filter(
+		(r) => r.range && r.range[0] === line && (col === null || r.range[1] === col)
+	);
+	return rows.find((r) => r.role === 'step') ?? rows[0] ?? null;
+}

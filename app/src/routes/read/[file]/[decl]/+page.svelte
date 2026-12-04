@@ -2,9 +2,25 @@
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { WORDS, type FactLine, type Row } from '#lib/derive/index.js';
+	import { replaceState } from '$app/navigation';
+	import { page } from '$app/state';
+	import {
+		WORDS,
+		addressOf,
+		allRows,
+		rowAtAddress,
+		weave,
+		type FactLine,
+		type FindEntry,
+		type Row
+	} from '#lib/derive/index.js';
 	import Board from '#lib/ui/Board.svelte';
 	import DeckCard from '#lib/ui/DeckCard.svelte';
+	import FactBar from '#lib/ui/FactBar.svelte';
+	import Find from '#lib/ui/Find.svelte';
+	import ThreadGutter from '#lib/ui/ThreadGutter.svelte';
+	import { setReader } from '#lib/ui/context.js';
+	import { lens } from '#lib/ui/lens.svelte.js';
 	import Formula from '#lib/ui/Formula.svelte';
 	import KeysDialog from '#lib/ui/KeysDialog.svelte';
 	import LeanDrawer from '#lib/ui/LeanDrawer.svelte';
@@ -22,6 +38,11 @@
 
 	const model = $derived(data.model);
 	const reader = $derived(new Reader(data.model));
+	setReader({
+		get current() {
+			return reader;
+		}
+	});
 	const name = $derived(splitName(model.decl.name));
 	const given = $derived(model.given);
 	const GIVEN_CAP = 6;
@@ -30,17 +51,74 @@
 
 	/** Wide screens put the board beside the page; narrower ones give it a sheet. */
 	const wide = new MediaQuery('min-width: 1180px');
+	/** Below 900 px the gutter shows only the selected or pinned threads. */
+	const roomy = new MediaQuery('min-width: 900px');
 
 	const drawerRange = $derived(reader.selectedRow?.range ?? null);
 	const conclusion = $derived(model.conclusion ?? model.statement);
 
+	/** Threads lens: only offered when the proof has facts to draw. */
+	const hasThreads = $derived(model.mode !== 'none' && reader.threads.list.length > 0);
+	const threadsOn = $derived(lens.threads && hasThreads);
+	const only = $derived.by(() => {
+		if (roomy.current) return undefined;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const s = new Set(reader.pins);
+		if (reader.fact) s.add(reader.fact);
+		return s;
+	});
+	const gutter = $derived(
+		threadsOn ? weave(model, reader.threads, reader.visible, only) : { strands: [], lanes: 0 }
+	);
+	/** The strip's threads column; not on phones, where the strip is a sliver. */
+	const phone = new MediaQuery('max-width: 600px');
+	const far = $derived(
+		threadsOn && !phone.current ? weave(model, reader.threads, allRows(model)) : null
+	);
+	const gutterW = $derived(gutter.lanes ? gutter.lanes * (gutter.lanes > 16 ? 5 : 7) + 36 : 0);
+
 	$effect(() => {
 		const r = reader;
+		lens.load();
 		requestAnimationFrame(() => {
 			r.ready = true;
 			track();
+			openAddress(r);
 		});
 	});
+
+	/** Opening a URL with `#L<line>.<column>` selects that step, unfolds to it and scrolls to it. */
+	function openAddress(r: Reader) {
+		const hash = location.hash.slice(1);
+		if (!hash) return;
+		const row = rowAtAddress(r.model, hash);
+		if (row) void jump(row.id, false);
+	}
+
+	/** The selected step's address, kept in the URL. */
+	function setAddress(row: Row | null) {
+		const a = row ? addressOf(row) : null;
+		const href = `${location.pathname}${location.search}${a ? `#${a}` : ''}`;
+		if (href === `${location.pathname}${location.search}${location.hash}`) return;
+		try {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the current page; only its hash changes
+			void replaceState(href, page.state);
+		} catch {
+			// before the router is ready: the address will be set on the next selection
+		}
+	}
+
+	function selectRow(id: string | null) {
+		reader.select(id);
+		setAddress(reader.selectedRow);
+	}
+
+	function goFind(e: FindEntry) {
+		reader.finding = false;
+		if (e.thread) reader.fact = e.thread;
+		if (e.row) void jump(e.row);
+		else window.scrollTo({ top: 0 });
+	}
 
 	let frame = 0;
 	function track() {
@@ -67,14 +145,15 @@
 		return document.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
 	}
 
-	async function jump(id: string | null) {
+	async function jump(id: string | null, address = true) {
 		if (id === null) {
-			reader.select(null);
+			selectRow(null);
 			window.scrollTo({ top: 0 });
 			return;
 		}
 		reader.reveal(id);
-		reader.select(id);
+		if (address) selectRow(id);
+		else reader.select(id);
 		await tick();
 		const el = rowEl(id);
 		el?.scrollIntoView({ block: 'center' });
@@ -84,6 +163,7 @@
 
 	async function follow(id: string | null) {
 		if (!id) return;
+		setAddress(reader.selectedRow);
 		await tick();
 		const el = rowEl(id);
 		el?.focus({ preventScroll: true });
@@ -92,6 +172,11 @@
 	}
 
 	function onKey(e: KeyboardEvent) {
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && model.mode !== 'none') {
+			e.preventDefault();
+			reader.finding = !reader.finding;
+			return;
+		}
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		const t = e.target as HTMLElement;
 		if (t.closest('input, textarea, select, [contenteditable], [role="slider"]')) return;
@@ -121,16 +206,25 @@
 				if (reader.selectedRow.children.length) reader.toggle(reader.selectedRow.id);
 				break;
 			case 'l':
-				reader.drawer = !reader.drawer;
+				lens.toggle('lean');
+				break;
+			case 't':
+				if (hasThreads) lens.toggle('threads');
+				break;
+			case '/':
+				if (model.mode === 'none') break;
+				e.preventDefault();
+				reader.finding = true;
 				break;
 			case '?':
 				reader.keys = !reader.keys;
 				break;
 			case 'Escape':
 				if (reader.keys) reader.keys = false;
-				else if (reader.drawer) reader.drawer = false;
 				else if (reader.sheet) reader.sheet = false;
-				else reader.select(null);
+				else if (reader.letGo()) break;
+				else if (lens.lean) lens.toggle('lean');
+				else selectRow(null);
 				break;
 		}
 	}
@@ -160,7 +254,7 @@
 			lead={row}
 			members={members(row)}
 			selected={reader.selected === row.id}
-			onSelect={(id: string) => reader.select(reader.selected === id ? null : id)}
+			onSelect={(id: string) => selectRow(reader.selected === id ? null : id)}
 			onExpand={(lead: string) => reader.toggleDeck(lead)}
 		/>
 	{:else}
@@ -173,7 +267,7 @@
 			leanShown={reader.leanShown.has(row.id)}
 			sideOpen={sideOpen(row)}
 			onToggle={(id: string) => reader.toggle(id)}
-			onSelect={(id: string) => reader.select(reader.selected === id ? null : id)}
+			onSelect={(id: string) => selectRow(reader.selected === id ? null : id)}
 			onLean={(id: string) => reader.toggleLean(id)}
 			onSide={(r: Row) => reader.toggleSide(r)}
 		>
@@ -193,6 +287,55 @@
 	]}
 >
 	{#snippet actions()}
+		{#if model.mode !== 'none'}
+			<button class="find-button" onclick={() => (reader.finding = true)} title="Find (/)">
+				<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+					<circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5" /><path
+						d="M10.5 10.5 14 14"
+						stroke="currentColor"
+						stroke-width="1.5"
+						stroke-linecap="round"
+					/>
+				</svg>
+				<span class="find-label">{WORDS.find}</span>
+				<kbd>/</kbd>
+			</button>
+		{/if}
+		<span class="lenses" role="group" aria-label="Lenses">
+			{#if hasThreads}
+				<button
+					class={['head-button', 'lens', threadsOn && 'on']}
+					aria-pressed={threadsOn}
+					title="Threads (t)"
+					onclick={() => lens.toggle('threads')}
+				>
+					<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+						<path
+							d="M4 2v12M8 4v10M12 2v8"
+							stroke="currentColor"
+							stroke-width="1.4"
+							stroke-linecap="round"
+						/><circle cx="4" cy="2.5" r="1.6" fill="currentColor" /><circle
+							cx="8"
+							cy="9"
+							r="1.6"
+							fill="var(--surface)"
+							stroke="currentColor"
+							stroke-width="1.2"
+						/>
+					</svg>
+					{WORDS.threads}
+				</button>
+			{/if}
+			<button
+				class={['head-button', 'lens', lens.lean && 'on']}
+				aria-pressed={lens.lean}
+				title="Lean source (l)"
+				onclick={() => lens.toggle('lean')}
+			>
+				{WORDS.lean}
+			</button>
+		</span>
 		<button
 			class={['head-button', reader.keys && 'on']}
 			aria-pressed={reader.keys}
@@ -201,14 +344,6 @@
 		>
 			?
 		</button>
-		<button
-			class={['head-button', 'lean-button', reader.drawer && 'on']}
-			aria-pressed={reader.drawer}
-			title="Lean source (l)"
-			onclick={() => (reader.drawer = !reader.drawer)}
-		>
-			Lean
-		</button>
 	{/snippet}
 </SiteHeader>
 
@@ -216,11 +351,18 @@
 	<div class="layout bar-row">
 		<div class="page-col">
 			<StillToShow statement={conclusion} chain={reader.chain} onJump={jump} />
+			{#if reader.factThread}
+				<FactBar thread={reader.factThread} onJump={jump} />
+			{/if}
 		</div>
 	</div>
 </div>
 
-<div class="layout">
+<div
+	class={['layout', threadsOn && 'threads-on']}
+	style:--gutter-w={`${gutterW}px`}
+	style:--far-w={far && far.lanes ? `${far.lanes * 2 + 4}px` : '0px'}
+>
 	<main class="page-col">
 		<header class="statement">
 			<p class="kind">{model.decl.kind}</p>
@@ -303,6 +445,9 @@
 			</div>
 
 			<div class="spine" role="tree" aria-label="Proof">
+				{#if threadsOn && gutter.strands.length}
+					<ThreadGutter strands={gutter.strands} lanes={gutter.lanes} visible={reader.visible} />
+				{/if}
 				{#each reader.items as item (item.row.id)}
 					{@render rowView(item, 0)}
 				{/each}
@@ -337,7 +482,18 @@
 		{/if}
 		<div class="strip-col">
 			<div class="strip-box">
-				<Strip {model} window={reader.window} selected={reader.selected} onJump={jump} />
+				<Strip
+					{model}
+					window={reader.window}
+					selected={reader.selected}
+					onJump={jump}
+					weave={far}
+					lit={reader.lit}
+					onFact={(id: string | null, hover: boolean) => {
+						if (hover) reader.hoverFact = id;
+						else if (id) reader.selectFact(id);
+					}}
+				/>
 			</div>
 		</div>
 	{/if}
@@ -364,13 +520,17 @@
 	</section>
 {/if}
 
-{#if reader.drawer}
+{#if reader.finding}
+	<Find onGo={goFind} onClose={() => (reader.finding = false)} />
+{/if}
+
+{#if lens.lean}
 	<LeanDrawer
 		source={data.data.source}
 		path={data.data.file}
 		decl={[model.firstLine, model.decl.range[3]]}
 		range={drawerRange}
-		onClose={() => (reader.drawer = false)}
+		onClose={() => lens.toggle('lean')}
 	/>
 {/if}
 
@@ -380,11 +540,12 @@
 
 <style>
 	.layout {
+		--strip-w: calc(2.75rem + var(--far-w, 0px));
 		display: grid;
-		grid-template-columns: minmax(0, 44rem) 22rem 2.75rem;
+		grid-template-columns: minmax(0, 44rem) 22rem var(--strip-w);
 		column-gap: 2.5rem;
 		justify-content: center;
-		padding: 0 1.5rem 0 3rem;
+		padding: 0 1.5rem 0 max(3rem, calc(var(--gutter-w, 0px) + 1.25rem));
 	}
 	.page-col {
 		grid-column: 1;
@@ -610,9 +771,58 @@
 		color: var(--ink);
 		cursor: pointer;
 	}
-	.lean-button {
-		margin-left: 0.4rem;
-		padding: 0.25rem 0.75rem;
+	.lenses {
+		display: inline-flex;
+		gap: 0.35rem;
+		margin: 0 0.4rem;
+	}
+	.lens {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.25rem 0.7rem;
+		font-family: var(--sans);
+		font-size: 0.85rem;
+	}
+	.head-button.lens.on {
+		background: var(--teal-bg);
+		color: var(--teal);
+		border-color: var(--teal);
+	}
+	.find-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		padding: 0.25rem 0.4rem 0.25rem 0.6rem;
+		border: 1px solid var(--hairline-strong);
+		border-radius: 6px;
+		background: var(--surface);
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		color: var(--ink-3);
+		cursor: pointer;
+	}
+	.find-button svg {
+		flex: none;
+	}
+	.find-button:hover {
+		border-color: var(--ink-3);
+		color: var(--ink-2);
+	}
+	.find-label {
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	kbd {
+		font-family: var(--mono);
+		font-size: 0.75rem;
+		padding: 0 0.35rem;
+		border: 1px solid var(--hairline-strong);
+		border-radius: 3px;
+		color: var(--ink-2);
 	}
 	.head-button:hover {
 		border-color: var(--ink-3);
@@ -711,7 +921,8 @@
 
 	@media (max-width: 1179px) {
 		.layout {
-			grid-template-columns: minmax(0, 46rem) 2.25rem;
+			--strip-w: calc(2.25rem + var(--far-w, 0px));
+			grid-template-columns: minmax(0, 46rem) var(--strip-w);
 			column-gap: 1.75rem;
 		}
 		.strip-col {
@@ -723,9 +934,20 @@
 	}
 	@media (max-width: 600px) {
 		.layout {
-			grid-template-columns: minmax(0, 1fr) 1rem;
+			--strip-w: calc(1rem + var(--far-w, 0px));
+			grid-template-columns: minmax(0, 1fr) var(--strip-w);
 			column-gap: 0.6rem;
-			padding: 0 0.5rem 0 1.6rem;
+			padding: 0 0.5rem 0 max(1.6rem, calc(var(--gutter-w, 0px) + 0.4rem));
+		}
+		.find-label,
+		kbd {
+			display: none;
+		}
+		.find-button {
+			padding: 0.3rem 0.45rem;
+		}
+		.lens {
+			padding: 0.25rem 0.5rem;
 		}
 		.strip-box {
 			margin-top: 1rem;
