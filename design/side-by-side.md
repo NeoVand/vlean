@@ -256,6 +256,47 @@ for. To be shown to the owner on one proof before any more are written.
   (`Nat.le_add_right_of_le` and not `Nat.le_succ_of_le`). Chapter 9 is
   where the bracketed conditions are explained.
 
+## Pictures: none yet, and one under trial
+
+The first version has no picture. That is a gap against the goal (a
+*visual* lens), accepted for the moment because the old pictures failed
+the owner's question, "What is that visualization, and what does it
+show?" A picture comes back only when it says what it shows, in words,
+where it stands, and shows something the two columns do not.
+
+**How this proof moves** (our own direction, written 2026-12-04 before any
+other source was consulted; a trial at `/shape/<file>`, linked from
+nowhere until it has been judged on real proofs). At every moment Lean
+holds what is known and what is left to prove; the text shows neither.
+The picture has two lanes and one row per step. Left, each fact at the row
+where the proof comes to know it. Right, what is left to prove, each time
+it changes, down to "nothing left". Between them the step, with the
+reading's icon and word. A line runs from a fact to the step that uses it.
+Two things show here and nowhere else: a claim starts on the right, as
+something to prove, and crosses to the left when it is proved; and a
+forward proof (a tall left lane) looks different from a backward one (a
+tall right lane fed from the left). It is the subject of the tutorial's
+third chapter, drawn.
+
+What we expect to be hard: a proof of eighty steps. The folds we would
+try: a run of steps that only pass the goal on becomes one row; a claim's
+inside folds into its box.
+
+What was measured before choosing (2026-12-04, shelf data): the facts a
+proof names and uses form short chains (Euclid 6 facts, longest chain 3;
+Wilson 36 steps, 8 facts, chain 1; the hardest IMO lemma 85 steps, 59
+facts, chain 8). A picture of fact dependencies alone would be a few
+loose pieces for most tactic proofs, because their movement is in what is
+left to prove. Hence two lanes, not one graph of facts.
+
+## A lesson of the first day on the site
+
+Pointing at a block turned it dark and unreadable: a colour variable from
+the old welcome page was reused, and no picture we looked at had a pointer
+in it. Every state the reader can reach (pointer on a step, each control
+open, each view, both themes) is looked at and tested before a round is
+called done.
+
 ## The welcome page
 
 It must do three things before the first scroll: say what this is in one
