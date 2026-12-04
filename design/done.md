@@ -59,9 +59,12 @@ Three ways to run them, in rising worth:
 ### 3. Beautiful
 
 `polish.md` is the method and the rules. *Round 1 done: the measurement
-shows no breach in eight faces. Round 2 running: fourteen defects found by
-eye, and the breaking of formulas by Lean's own term tree.* It is finished
-when a round by eye at both widths, both themes and both lenses finds
+shows no breach in eight faces. Round 2 done: formulas break by Lean's own
+term tree with hanging lines, twenty-five defects closed; at 1440 px the
+measurement finds nothing in the plain faces, at 390 px and under Typeset
+it finds fifteen things, and the eye found seven more (62 to 68). Round 3
+running.* It is finished when the measurement's list of known findings is
+empty and a round by eye at both widths, both themes and both lenses finds
 nothing, twice running.
 
 Pictures still to build, already designed: the induction picture
@@ -82,6 +85,10 @@ proof of the same file opened in place, and cards for Lean's signs
 - A move is answered within 50 ms on every benchmark with everything
   unfolded. *Fails: 60 to 90 ms at the default fold of the large proof, 190
   to 300 ms unfolded. Rows built only near the eye. Open.*
+- A row deep inside a proof keeps room to be read, on a phone too. *Fails
+  on the machine proof (eleven levels). Designed in `depth.md`: shared
+  ancestors cost no room, going inside a claim, ceremony drawn once. Not
+  built.*
 
 ### 5. Light and fast
 
