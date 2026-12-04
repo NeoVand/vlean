@@ -1497,6 +1497,8 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       let emit := (d.wantTopTerm || structuralTermKinds.contains k) && !te.isBinder
       let r := stxRange? fm te.stx
       let key := (r.map (·.sb) |>.getD 0, r.map (·.eb) |>.getD 0, toString k)
+      if (← IO.getEnv "VLEAN_DEBUG_WALK").isSome then
+        IO.eprintln s!"TERM {k} {r.map (fun r => (r.sl, r.sc, r.el, r.ec))} binder={te.isBinder} want={d.wantTopTerm} emit={emit} seen={(← get).seenTerm.contains key} parent={d.parent}"
       if emit && !(← get).seenTerm.contains key && r.isSome then
         let id ← fresh
         let (et, ty, hd, hs, hc, ana) ← timed "termStep" <| ci.runMetaM te.lctx do
