@@ -85,6 +85,21 @@
 			return `M ${x1} ${y1} V ${m - r} Q ${x1} ${m} ${x1 + s * r} ${m} H ${x2 - s * r} Q ${x2} ${m} ${x2} ${m + r} V ${y2}`;
 		};
 
+		// the left edge of the known lane, outside every box between two rows
+		const knownBoxes = [...grid.querySelectorAll<HTMLElement>('.known .box')].map((el) => {
+			const r = el.getBoundingClientRect();
+			return { l: r.left - g.left, t: r.top - g.top, b: r.bottom - g.top };
+		});
+		/** A fact rewritten in place: from the old box to its successor, down the lane's left edge. */
+		const aside = (a: Box, c: Box) => {
+			const y1 = (a.t + a.b) / 2;
+			const y2 = (c.t + c.b) / 2;
+			const between = knownBoxes.filter((k) => k.b > y1 && k.t < y2);
+			const x = Math.max(4, Math.min(a.l, c.l, ...between.map((k) => k.l)) - 10);
+			const r = Math.min(R, (y2 - y1) / 2);
+			return `M ${a.l} ${y1} H ${x + r} Q ${x} ${y1} ${x} ${y1 + r} V ${y2 - r} Q ${x} ${y2} ${x + r} ${y2} H ${c.l}`;
+		};
+
 		// uses, gathered first: each needs its own track
 		const uses: { from: string; step: string; a: Box; s: Box }[] = [];
 		for (const r of moves.rows) {
@@ -103,8 +118,7 @@
 				if (k.from) {
 					const a = at(k.from);
 					const c = at(k.id);
-					if (a && c)
-						out.push({ d: down(a.r - IN, a.b, c.r - IN, c.t), kind: 'join', ends: [k.from, k.id] });
+					if (a && c) out.push({ d: aside(a, c), kind: 'join', ends: [k.from, k.id] });
 				}
 				if (k.proved) {
 					const a = at(k.proved);
@@ -160,7 +174,8 @@
 				ends: [from, step]
 			});
 		}
-		lines = out;
+		// crossings last: drawn over the lines they break
+		lines = [...out.filter((l) => l.kind !== 'cross'), ...out.filter((l) => l.kind === 'cross')];
 		size = { w: g.width, h: g.height };
 	}
 
@@ -270,6 +285,8 @@
 		{/each}
 		<svg class="lines" width={size.w} height={size.h} aria-hidden="true">
 			{#each lines as l, i (i)}
+				<!-- a crossing breaks the lines it passes over, so they do not read as joined -->
+				{#if l.kind === 'cross'}<path d={l.d} class="halo" />{/if}
 				<path d={l.d} class={lineClass(l)} />
 			{/each}
 		</svg>
@@ -473,6 +490,11 @@
 	}
 	.lines .cross {
 		stroke: var(--gold-line);
+	}
+	.lines .halo {
+		stroke: var(--paper);
+		stroke-width: 7;
+		stroke-linecap: butt;
 	}
 	.lines .hot {
 		opacity: 1;
