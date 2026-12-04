@@ -407,3 +407,28 @@ The welcome page and a file's page (for round 3):
     file's documentation); a middle dot ends the line of the file's path. A
     comma or full stop stays with what it follows. A separator (slash,
     middle dot) is not drawn where the line breaks. This widens 52.
+
+### In the other two engines
+
+The first run of the browser tests in Firefox's and Safari's engines
+(2026-12-04, on the state before round 2; all 79 pass in Chromium). In
+Safari's engine 71 of 79 pass and nothing but the centring of text fails.
+In Firefox's 68 pass.
+
+58. Firefox, at 390 px: the welcome page is 668 px wide and scrolls
+    sideways. The row of towers, which scrolls inside its own strip
+    elsewhere, widens the whole page there.
+59. Firefox: copying a typeset formula gives an empty text in the test.
+    Whether the copy fails or only the test's way of reading it, to be
+    settled by hand.
+60. Firefox: names in the mono face sit low in their chip (5.2 px of room
+    above the letters, 0.8 below, in a name's chip), and the capitals are
+    off the middle by 0.7 to 1.2 px in chips and 0.8 px in controls.
+61. Safari's engine: the capitals of a control's label are off the middle
+    by 0.8 px, of a name by 0.7 px. Every other rule of the measurement
+    holds.
+
+The centring was tuned by hand against one engine's rounding of each face's
+measures. For 60 and 61 it has to stop depending on that: where the engine
+can trim a line of text to its capitals and its baseline, the padding alone
+centres it; today's offsets stay as the fallback. Then measure in all three.

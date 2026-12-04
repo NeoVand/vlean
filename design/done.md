@@ -134,9 +134,19 @@ rest are not designed.*
 ### 8. In every browser
 
 The tests run in one browser engine here. The other two (Firefox's and
-Safari's) cannot be installed in this workshop. They can run on the
-repository's own automation at GitHub on every change, which also guards
-the main branch. *Open.*
+Safari's) cannot be installed in this workshop. They run on the
+repository's own automation at GitHub on every change to the app
+(`.github/workflows/tests.yml`), together with the type check, the lint and
+the unit tests. Reference pictures are compared only here, where they were
+made.
+
+*First run, on the state before polish round 2: Chromium 79 of 79; Safari's
+engine 71 of 79, all eight failures being the centring of text in controls
+by 0.8 px; Firefox's 68 of 79, with a welcome page that scrolls sideways on
+a phone, names in the mono face sitting low in their chips, and a copy test
+that reads nothing. Listed as defects 58 to 61 in `polish.md`. Open until
+all three are green; until then the two new jobs report without failing the
+run.*
 
 ### 9. The house in order
 
