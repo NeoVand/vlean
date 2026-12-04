@@ -1,0 +1,12 @@
+SCREEN: how the reading page shows a proof step that splits into very many cases, so that 37 cases take the space of four rows instead of thirty-seven. Single centre column on the paper background, large and calm.
+
+At the top, the row that causes the split, with an orange fork icon: "Split into 37 cases: x = 0, 1, …, 36"
+Directly under it a thin strip of exactly 37 small squares in a row, numbered 0 to 36 in tiny type, coloured by how each case was closed: 31 squares green, 4 squares violet, 2 squares gold.
+
+Then three groups, each drawn as a stack of cards seen slightly fanned so the number of cards is visible:
+GROUP 1 — a thick green-edged stack. Label on the top card: "31 cases, closed the same way" and under it one line: "by decide ✓". At the right a small link "show all 31".
+GROUP 2 — a thin violet-edged stack of four cards. Label: "4 cases: x = 9, 18, 27, 36" and under it two short rows: "Rewrite with Nat.mul_mod" then "by omega ✓".
+GROUP 3 — two separate gold-edged cards laid side by side, not stacked, each with a gold diamond. The first is titled "x = 0" and shows three short rows of text bars; the second is titled "x = 7" and shows five short rows of text bars. A small caption above them: "2 cases unlike the others".
+
+At the bottom a quiet summary line: "37 cases · 3 different shapes".
+At the right edge the narrow "Whole proof" overview strip, with the region of this split shown as 37 thin parallel stripes in the same three colours.
