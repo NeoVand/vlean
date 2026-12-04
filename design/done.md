@@ -140,19 +140,38 @@ Measured today, compressed for transfer:
 
 ### 6. For every hand and eye
 
+Measured once, by machine, on round 2's build (2026-12-04): an automatic
+checker in 120 runs, the contrast of every piece of text, every Tab stop,
+the tree a screen reader is given, motion, zoom, and the size of every
+control on a phone. The findings and a decision for each are in
+`every-hand-and-eye.md`. Not built yet; it is one round together with what
+counting actions found.
+
 - Everything can be done from the keyboard, the focus is always visible, and
-  the order follows the page. *Rows, find and the keys are done; a full pass
-  is open.*
+  the order follows the page. *Every key of the "?" panel works and nothing
+  traps the keyboard. Fails in five places: three controls show no focus;
+  the link in a name's card cannot be followed; the Lean drawer hides the
+  focus and its code cannot be scrolled by keys; find and "?" do not give
+  the focus back; a page has 55 to 133 Tab stops because every name in
+  every row is one.*
 - A screen reader hears a tree of steps with their sentences, formulas as
-  their Lean text, and a name for every control. *Open: an automatic checker
-  in the test suite, then a pass by ear.*
+  their Lean text, and a name for every control. *Fails with Typeset off: a
+  row's name leaves out its statement. The board is read out whole on every
+  move. A pass by ear, by a person, is still to come.*
 - Text has a contrast of at least 4.5 to 1 in both themes; colour is never
   the only carrier of a meaning (gold is also dashed, used is also dark).
-  *Open: measured by the same checker.*
-- Nothing moves for a reader who asked for no motion. *Partly: nine files
-  honour it; a pass over every moving thing is open.*
-- At twice the text size nothing is lost or cut. *Open.*
-- On a phone every control can be pressed in a 44 px area. *Open.*
+  *44,404 pieces of text measured: three cases fail (a label on a pale mark
+  of the stage, the drawer's line numbers, one book's title in the dark
+  theme). Colour alone carries a meaning in four places.*
+- Nothing moves for a reader who asked for no motion. *Holds: nothing is
+  left moving.*
+- At twice the text size nothing is lost or cut. *At twice the root size
+  nothing scrolls sideways, but chips, Lean words and small code do not
+  grow. At 200 % zoom a theorem's page scrolls sideways by 36 to 64 px.*
+- On a phone a control that stands alone can be pressed in a 44 px area; a
+  name inside a sentence in at least 24 px, with 8 px between neighbours.
+  *Fails: 50 to 82 controls per page are under 44 px, and a tap on a name
+  does not open its card at all.*
 
 ### 7. When something goes wrong
 
