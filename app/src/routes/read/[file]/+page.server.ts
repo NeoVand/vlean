@@ -1,0 +1,42 @@
+import { error } from '@sveltejs/kit';
+import { codeSpans, namespacesOf, resolveName, type ConstantInfo } from '#lib/derive/index.js';
+import { isBenchmark, isFileId } from '#lib/data/files.js';
+import { loadFile, summarize } from '#lib/data/load.js';
+import type { GalleryEntry } from '#lib/data/shelf.js';
+import type { PageServerLoad } from './$types';
+
+// Summarised when the site is built, so the chapter page does not download the
+// proof file; the prerender crawler finds every file through the welcome page.
+export const load: PageServerLoad = async ({ fetch, params }) => {
+	if (!isFileId(params.file)) error(404, `No development file named ${params.file}.`);
+	let data;
+	try {
+		data = await loadFile(fetch, params.file);
+	} catch {
+		error(404, `The file ${params.file} is not in static/data.`);
+	}
+	const summary = summarize(params.file, data);
+
+	// only the constants the authors' words name in code are sent, for their name cards
+	const names: Record<string, ConstantInfo> = {};
+	const known = (n: string) => n in data.constants;
+	const collect = (text: string | null, namespaces: string[]) => {
+		for (const code of text ? codeSpans(text) : []) {
+			const full = resolveName(code, known, namespaces);
+			if (full) names[full] = data.constants[full];
+		}
+	};
+	collect(summary.moduleDoc, []);
+	for (const d of summary.decls) {
+		const ns = namespacesOf(d.name);
+		collect(d.docstring, ns);
+		for (const s of d.sections) collect(s, ns);
+	}
+
+	let entry: GalleryEntry | undefined;
+	if (!isBenchmark(params.file)) {
+		const res = await fetch('/data/gallery/index.json');
+		if (res.ok) entry = ((await res.json()) as GalleryEntry[]).find((e) => e.slug === params.file);
+	}
+	return { summary, names, title: entry?.title ?? null, path: entry?.file ?? summary.path };
+};

@@ -24,6 +24,3 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 # Playwright
 test-results
-
-# Large development data, regenerable with the extractor
-/static/data/Vitali.json

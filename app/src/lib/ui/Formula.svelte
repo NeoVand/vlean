@@ -1,14 +1,70 @@
 <!--
-	Lean's printed text, never converted to another notation. Lean's own line
-	breaks are kept on wide screens; below 600 px long expressions reflow. Names
-	break only after `.` and `_`. The parts Lean's diff marked as changed are tinted.
+	Lean's printed text. Lean's own line breaks are kept on wide screens; below
+	600 px long expressions reflow. Names break only after `.` and `_`. The parts
+	Lean's diff marked as changed are tinted.
+
+	With the extractor's pieces (schema 3), every piece is a handle: a variable
+	lights its board line and thread, a constant (or a compound, through its
+	head) shows its name card, a literal or compound shows its type. Division
+	and subtraction on ℕ and ℤ carry a dotted mark whose card is the glossary's.
+	With the Typeset lens on, a one-line formula is laid out as mathematics
+	(MathML) by its heads; copying it still yields Lean's text.
 -->
+<script module lang="ts">
+	let copyInstalled = false;
+
+	/** Copying a selection that holds typeset formulas yields their Lean text. */
+	function onCopy(e: ClipboardEvent) {
+		const sel = window.getSelection();
+		if (!sel || sel.rangeCount === 0 || sel.isCollapsed || !e.clipboardData) return;
+		const range = sel.getRangeAt(0);
+		const anc = range.commonAncestorContainer;
+		const inside = (anc instanceof Element ? anc : anc.parentElement)?.closest('[data-lean-root]');
+		if (inside) {
+			e.clipboardData.setData('text/plain', inside.getAttribute('data-lean') ?? '');
+			e.preventDefault();
+			return;
+		}
+		const frag = range.cloneContents();
+		if (!frag.querySelector('[data-lean-root]')) return;
+		for (
+			let el = frag.querySelector('[data-lean-root]');
+			el;
+			el = frag.querySelector('[data-lean-root]')
+		)
+			el.replaceWith(document.createTextNode(el.getAttribute('data-lean') ?? ''));
+		const box = document.createElement('div');
+		box.style.cssText = 'position:fixed;left:-99999px;top:0;white-space:pre-wrap';
+		box.append(frag);
+		document.body.append(box);
+		const text = box.innerText;
+		box.remove();
+		e.clipboardData.setData('text/plain', text);
+		e.preventDefault();
+	}
+</script>
+
 <script lang="ts">
-	import type { Formula } from '#lib/derive/index.js';
+	import {
+		GLOSSARY,
+		layout,
+		pieceTree,
+		type Formula as FormulaT,
+		type PNode,
+		type PText,
+		type OpMark
+	} from '#lib/derive/index.js';
+	import { onMount } from 'svelte';
+	import AuthorWords from './AuthorWords.svelte';
+	import MathNodes from './MathNodes.svelte';
+	import Self from './Formula.svelte';
+	import Name from './Name.svelte';
+	import { getNames, getPieces, getRowFocus } from './context';
 	import { breakable, runs } from './format';
+	import { lens } from './lens.svelte.js';
 
 	interface Props {
-		f: Formula;
+		f: FormulaT;
 		/** Tint colour family for changed parts. */
 		tint?: 'rewrite' | 'none';
 		/** Single line, cut with an ellipsis (the full text is in the title). */
@@ -17,18 +73,218 @@
 
 	let { f, tint = 'rewrite', clip = false }: Props = $props();
 
+	const host = getPieces();
+	const names = getNames();
+	const rowFocus = getRowFocus();
+
+	const terms = $derived(clip ? undefined : (f.terms ?? lookup(f.text)));
+
+	/**
+	 * Pieces for a text that did not bring its own: the same text printed
+	 * elsewhere in the file, or `name : type` / `name := value` whose type or
+	 * value was (the name then a variable piece known by its name).
+	 */
+	function lookup(text: string) {
+		if (!host) return undefined;
+		const whole = host.terms(text);
+		if (whole) return whole;
+		const m = /^([^\s:()]+) (:|:=) ([\s\S]+)$/u.exec(text);
+		if (!m) return undefined;
+		const rest = host.terms(m[3]);
+		if (!rest) return undefined;
+		const k = Array.from(m[1]).length + m[2].length + 2;
+		return [
+			{ s: 0, e: k - m[2].length - 2, k: 'fvar' },
+			...rest.map((t) => ({ ...t, s: t.s + k, e: t.e + k }))
+		];
+	}
+	const tree = $derived(terms?.length ? pieceTree(f.text, terms, f.spans) : null);
+	const math = $derived(tree && lens.typeset ? layout(tree) : null);
+
 	const parts = $derived(
-		runs(f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
+		tree ? [] : runs(f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
 	);
+
+	/** The piece pointed at or reached by keys, and the mark under the pointer. */
+	let on = $state<number | null>(null);
+	let onMark = $state<OpMark | null>(null);
+	let shown = $state(false);
+	let at = $state<{ x: number; y: number } | null>(null);
+	let root = $state<HTMLElement | null>(null);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	const piece = $derived(tree && on !== null ? tree.nodes.find((n) => n.index === on) : undefined);
+	const ownMark = $derived.by(() => {
+		if (!piece) return null;
+		const m = piece.kids.find((k): k is PText => k.kind === 'text' && !!k.mark);
+		return m?.mark ?? null;
+	});
+	const cardId = $props.id();
+
+	onMount(() => {
+		if (copyInstalled) return;
+		copyInstalled = true;
+		document.addEventListener('copy', onCopy);
+	});
+
+	/** The formula's own element, for finding the piece a key moves to. */
+	function own(node: HTMLElement) {
+		root = node;
+		return () => {
+			if (root === node) root = null;
+		};
+	}
+
+	function place(el: Element) {
+		const r = el.getBoundingClientRect();
+		at = { x: Math.max(8, Math.min(r.left, window.innerWidth - 360)), y: r.bottom + 6 };
+	}
+
+	function point(index: number | null, el: Element | null, mark: OpMark | null) {
+		if (index === on && mark === onMark) return;
+		on = index;
+		onMark = mark;
+		const p = index === null ? undefined : tree?.nodes.find((n) => n.index === index);
+		host?.pointVar(p && p.term.k === 'fvar' ? { ref: p.term.ref, name: p.text } : null);
+		clearTimeout(timer);
+		if (index === null) {
+			shown = false;
+			return;
+		}
+		if (el) place(el);
+		timer = setTimeout(() => (shown = true), shown ? 0 : 160);
+	}
+
+	function over(e: PointerEvent) {
+		if (!root) return;
+		const t = e.target as Element;
+		const el = t.closest('[data-p]');
+		if (!el || !root.contains(el)) return point(null, null, null);
+		const mk = t.closest('[data-mark]');
+		point(Number(el.getAttribute('data-p')), el, (mk?.getAttribute('data-mark') as OpMark) ?? null);
+	}
+
+	function key(e: KeyboardEvent) {
+		if (!tree || !root) return;
+		const order = tree.nodes;
+		const i = order.findIndex((n) => n.index === on);
+		let next: number | null | undefined;
+		if (e.key === 'ArrowRight') next = order[(i + 1) % order.length].index;
+		else if (e.key === 'ArrowLeft') next = order[(i - 1 + order.length) % order.length].index;
+		else if (e.key === 'Escape' && on !== null) next = null;
+		if (next === undefined) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const el = next === null ? null : root.querySelector(`[data-p="${next}"]`);
+		point(next, el, null);
+		if (next !== null) shown = true;
+	}
+
+	const lit = $derived.by(() => {
+		const v = host?.pointed;
+		if (!v || !tree) return new Set<number>();
+		return new Set(
+			tree.nodes
+				.filter(
+					(n) =>
+						n.term.k === 'fvar' && (v.ref && n.term.ref ? n.term.ref === v.ref : n.text === v.name)
+				)
+				.map((n) => n.index)
+		);
+	});
+
+	const tabbable = $derived(!!tree && (rowFocus ? rowFocus.selected : true));
+
+	/** A card only when it says more than the piece's own text. */
+	function hasCard(p: PNode): boolean {
+		if (onMark || ownMark || p.term.type || headOf(p)) return true;
+		return p.term.k === 'fvar' && !!p.term.ref && !!host?.hyp(p.term.ref);
+	}
+
+	function headOf(p: PNode): string | undefined {
+		if (p.term.k === 'const') return p.term.ref;
+		if (p.term.k === 'sub') return p.term.head;
+		return undefined;
+	}
 </script>
 
 {#snippet text(pieces: string[])}{#each pieces as p, i (i)}{#if i}<wbr />{/if}{p}{/each}{/snippet}
 
-<span class={['formula', clip && 'clip']} title={clip ? f.text : undefined}>
-	{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
-				{@render text(part.pieces)}
-			</mark>{:else}{@render text(part.pieces)}{/if}{/each}
-</span>
+{#snippet kids(
+	list: (PNode | PText)[]
+)}{#each list as k, i (i)}{#if k.kind === 'text'}{#if k.mark}<span class="mk" data-mark={k.mark}>
+					{k.text}
+				</span>{:else if k.tint && tint !== 'none'}<mark>
+					{@render text(breakable(k.text))}
+				</mark>{:else}{@render text(breakable(k.text))}{/if}{:else}<span
+				class={['pc', on === k.index && 'on', lit.has(k.index) && 'same']}
+				data-p={k.index}
+			>
+				{@render kids(k.kids)}
+			</span>{/if}{/each}{/snippet}
+
+{#snippet card(p: PNode)}
+	{@const head = headOf(p)}
+	{@const info = head ? names?.current[head] : undefined}
+	{@const hyp = p.term.k === 'fvar' && p.term.ref ? host?.hyp(p.term.ref) : undefined}
+	{@const mark = onMark ?? ownMark}
+	<span
+		class="card"
+		id={cardId}
+		role="tooltip"
+		style:left="{at?.x ?? 0}px"
+		style:top="{at?.y ?? 0}px"
+	>
+		<span class="lean-text">
+			<code>{p.text}</code>{#if hyp}<code class="ty">
+					{` : ${hyp.type}`}
+				</code>{:else if p.term.type}<code class="ty">{` : ${p.term.type}`}</code>{/if}
+		</span>
+		{#if mark}<span class="gloss">{GLOSSARY[mark]}</span>{/if}
+		{#if head && info}
+			<span class="head">
+				{#if info.kind}<span class="kind">{info.kind}</span>{/if}<code class="full">
+					<Name name={head} />
+				</code>
+			</span>
+			<span class="type"><Self f={{ text: info.type }} /></span>
+			{#if info.doc}<span class="doc"><AuthorWords text={info.doc} compact /></span>{/if}
+			{#if info.module}<span class="module"><Name name={info.module} /></span>{/if}
+		{:else if head}
+			<span class="head"><code class="full"><Name name={head} /></code></span>
+		{/if}
+	</span>
+{/snippet}
+
+{#if tree}
+	<!-- One tab stop per formula: arrow keys move among its pieces, each a handle. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+	<span
+		{@attach own}
+		class={['formula', 'pieces', math && 'typeset']}
+		role="group"
+		aria-label={math ? f.text : undefined}
+		aria-describedby={shown && piece && hasCard(piece) ? cardId : undefined}
+		tabindex={tabbable ? 0 : -1}
+		onpointerover={over}
+		onpointerleave={() => point(null, null, null)}
+		onkeydown={key}
+		onblur={() => point(null, null, null)}
+	>
+		{#if math}
+			<math data-lean-root data-lean={f.text}><MathNodes ms={math} {on} /></math>
+		{:else}
+			{@render kids(tree.kids)}
+		{/if}
+		{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
+	</span>
+{:else}
+	<span class={['formula', clip && 'clip']} title={clip ? f.text : undefined}>
+		{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
+					{@render text(part.pieces)}
+				</mark>{:else}{@render text(part.pieces)}{/if}{/each}
+	</span>
+{/if}
 
 <style>
 	.formula {
@@ -51,6 +307,111 @@
 		color: inherit;
 		border-radius: 2px;
 		box-shadow: 0 0 0 1.5px var(--violet-bg);
+	}
+	.pieces {
+		border-radius: 3px;
+	}
+	.pieces:focus-visible {
+		outline: 2px solid var(--teal);
+		outline-offset: 2px;
+	}
+	.pc.on,
+	.typeset :global(.pc.on) {
+		background: rgb(31 111 107 / 0.1);
+		box-shadow: 0 0 0 1px rgb(31 111 107 / 0.25);
+		border-radius: 2px;
+	}
+	.pc.same {
+		background: var(--gold-bg);
+		border-radius: 2px;
+	}
+	/* ℕ and ℤ division and subtraction: Lean's operation, not school arithmetic */
+	.mk,
+	.typeset :global(.mk) {
+		text-decoration: underline dotted var(--amber);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 3px;
+	}
+	.typeset :global(.tint) {
+		background: var(--violet-bg);
+	}
+	math {
+		font-family: 'vlean STIX Two Math', var(--math);
+		font-size: 1.06em;
+		math-style: normal;
+	}
+	.typeset {
+		display: inline-block;
+		max-width: 100%;
+		overflow-x: auto;
+		overflow-y: hidden;
+		padding-block: 0.45em;
+		margin-block: -0.45em;
+		vertical-align: middle;
+		white-space: normal;
+	}
+	.card {
+		position: fixed;
+		z-index: 40;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		width: max-content;
+		max-width: min(26rem, calc(100vw - 16px));
+		padding: 0.5rem 0.7rem 0.6rem;
+		background: var(--surface);
+		border: 1px solid var(--hairline-strong);
+		border-radius: 8px;
+		box-shadow: 0 8px 24px rgb(20 49 47 / 0.12);
+		font-family: var(--serif);
+		font-size: 0.95rem;
+		line-height: 1.4rem;
+		white-space: normal;
+		color: var(--ink);
+		pointer-events: none;
+	}
+	.lean-text code {
+		font-family: var(--mono);
+		font-size: 0.8rem;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.ty {
+		color: var(--ink-2);
+	}
+	.gloss {
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		color: var(--ink);
+		padding-left: 0.5rem;
+		border-left: 2px dotted var(--amber);
+	}
+	.head {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+		padding-top: 0.3rem;
+		border-top: 1px solid var(--hairline);
+	}
+	.kind {
+		font-family: var(--mono);
+		font-size: 0.75rem;
+		color: var(--ink-2);
+	}
+	.full {
+		font-family: var(--mono);
+		font-size: 0.8rem;
+	}
+	.doc {
+		display: block;
+		max-height: 10rem;
+		overflow: hidden;
+	}
+	.module {
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-3);
 	}
 	@media (max-width: 600px) {
 		.formula:not(.clip) {

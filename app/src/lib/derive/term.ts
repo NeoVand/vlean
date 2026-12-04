@@ -152,10 +152,11 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 }
 
 /** The rows that prove a value: its own structure, or that of its structural arguments. */
-function valueRows(cx: TermContext, v: TermStep): Row[] {
+function valueRows(cx: TermContext, v: TermStep, partsOnly = false): Row[] {
 	const { f } = cx;
 	const roots = new Set(cx.byRoots.keys());
-	if (TERM_STRUCTURAL.has(kindKey(v.kind)) || cx.byRoots.has(v.id)) return termRows(cx, v);
+	if (!partsOnly && (TERM_STRUCTURAL.has(kindKey(v.kind)) || cx.byRoots.has(v.id)))
+		return termRows(cx, v);
 	const parts = termKids(f, v).filter((k) => hasStructure(f, k, roots));
 	if (parts.length === 1) return valueRows(cx, parts[0]);
 	return parts.map((p, i) => {
@@ -192,7 +193,9 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 	);
 	const witnesses = witnessTexts(f, a, text);
 	row.label = t.expectedType ? { text: t.expectedType } : { text: t.type };
-	row.children = structural.length ? valueRows(cx, t) : [];
+	// a structural term that fell through to a leaf (a `fun` with no body of its own, as `(a ∈ ·)`
+	// elaborates) is read through its parts, or it would come back here
+	row.children = structural.length ? valueRows(cx, t, true) : [];
 	row.stateTerm = t.id;
 	row.usedFVars = a?.usedFVars ?? [];
 	if (witnesses.length) {

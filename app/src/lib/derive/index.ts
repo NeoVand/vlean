@@ -13,7 +13,10 @@ export {
 	rowAtAddress,
 	DEFAULT_VISIBLE
 } from './folding';
-export { WORDS, MOVE_NAMES } from './phrasebook';
+export { WORDS, MOVE_NAMES, GLOSSARY } from './phrasebook';
+export { namespacesOf } from './facts';
+export * from './markdown';
+export * from './pieces';
 export { FileIndex } from './file';
 export { boardAfter, boardAtStart, type Board, type BoardFact, type BoardGoal } from './state';
 export {
@@ -31,3 +34,4 @@ export {
 	type Strand
 } from './threads';
 export { findIndex, search, type FindEntry, type FindKind } from './find';
+export { commentsOf, type RowWords } from './comments';

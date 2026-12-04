@@ -8,18 +8,22 @@
 		WORDS,
 		addressOf,
 		allRows,
+		commentsOf,
+		namespacesOf,
+		termIndex,
 		rowAtAddress,
 		weave,
 		type FactLine,
 		type FindEntry,
 		type Row
 	} from '#lib/derive/index.js';
+	import AuthorWords from '#lib/ui/AuthorWords.svelte';
 	import Board from '#lib/ui/Board.svelte';
 	import DeckCard from '#lib/ui/DeckCard.svelte';
 	import FactBar from '#lib/ui/FactBar.svelte';
 	import Find from '#lib/ui/Find.svelte';
 	import ThreadGutter from '#lib/ui/ThreadGutter.svelte';
-	import { setReader } from '#lib/ui/context.js';
+	import { setNames, setPieces, setReader } from '#lib/ui/context.js';
 	import { lens } from '#lib/ui/lens.svelte.js';
 	import Formula from '#lib/ui/Formula.svelte';
 	import KeysDialog from '#lib/ui/KeysDialog.svelte';
@@ -27,6 +31,7 @@
 	import Mark from '#lib/ui/Mark.svelte';
 	import Name from '#lib/ui/Name.svelte';
 	import ProofRow from '#lib/ui/ProofRow.svelte';
+	import Shape from '#lib/ui/Shape.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 	import StillToShow from '#lib/ui/StillToShow.svelte';
 	import Strip from '#lib/ui/Strip.svelte';
@@ -43,7 +48,25 @@
 			return reader;
 		}
 	});
+	const termTexts = $derived(termIndex(data.data));
+	setPieces({
+		terms: (text) => termTexts.get(text),
+		hyp: (id) => data.data.hyps[id],
+		pointVar: (v) => reader.pointVar(v),
+		get pointed() {
+			return reader.pointed;
+		}
+	});
+	setNames({
+		get current() {
+			return data.data.constants;
+		},
+		get namespaces() {
+			return namespacesOf(data.model.decl.name);
+		}
+	});
 	const name = $derived(splitName(model.decl.name));
+	const comments = $derived(commentsOf(model));
 	const given = $derived(model.given);
 	const GIVEN_CAP = 6;
 	let givenAll = $state(false);
@@ -211,6 +234,9 @@
 			case 't':
 				if (hasThreads) lens.toggle('threads');
 				break;
+			case 'm':
+				lens.toggle('typeset');
+				break;
 			case '/':
 				if (model.mode === 'none') break;
 				e.preventDefault();
@@ -270,6 +296,7 @@
 			onSelect={(id: string) => selectRow(reader.selected === id ? null : id)}
 			onLean={(id: string) => reader.toggleLean(id)}
 			onSide={(r: Row) => reader.toggleSide(r)}
+			words={comments.get(row.id)}
 		>
 			{#snippet side()}
 				{#each item.side as inner (inner.row.id)}
@@ -282,7 +309,7 @@
 
 <SiteHeader
 	crumbs={[
-		{ label: data.file, href: resolve('/read/[file]', { file: data.file }) },
+		{ label: data.title ?? data.file, href: resolve('/read/[file]', { file: data.file }) },
 		{ label: model.decl.name, mono: true }
 	]}
 >
@@ -328,6 +355,14 @@
 				</button>
 			{/if}
 			<button
+				class={['head-button', 'lens', lens.typeset && 'on']}
+				aria-pressed={lens.typeset}
+				title="Typeset formulas (m)"
+				onclick={() => lens.toggle('typeset')}
+			>
+				{WORDS.typeset}
+			</button>
+			<button
 				class={['head-button', 'lens', lens.lean && 'on']}
 				aria-pressed={lens.lean}
 				title="Lean source (l)"
@@ -371,52 +406,63 @@
 					<Name name={name.last} />
 				</span>
 			</h1>
+			{#if model.decl.doc}
+				<div class="doc">
+					<AuthorWords text={model.decl.doc} label={WORDS.fromSource} />
+				</div>
+			{/if}
 
-			{#if given}
-				<div class="given">
-					{#if given.objects.length}
-						<div class="given-line">
-							<span class="gmark"><Mark move="take" /></span>
-							<span class="gword">{WORDS.takeAny}</span>
-							<span class="gexpr"><Formula f={{ text: binderText(given.objects) }} /></span>
-						</div>
-					{/if}
-					{#if given.facts.length}
-						<div class="given-line">
-							<span class="gmark"><Mark move="suppose" /></span>
-							<span class="gword">{WORDS.suppose}</span>
-							{#if given.facts.length === 1}
-								<span class="gexpr">
-									<Formula f={{ text: `${given.facts[0].name} : ${given.facts[0].type.text}` }} />
-								</span>
-							{/if}
-						</div>
-						{#if given.facts.length > 1}
-							<div class="given-facts">
-								{#each factsShown as l (l.name)}
-									<div><Formula f={{ text: `${l.name} : ${l.type.text}` }} /></div>
-								{/each}
-								{#if given.facts.length > GIVEN_CAP}
-									<button class="more" onclick={() => (givenAll = !givenAll)}>
-										{givenAll ? 'show fewer' : WORDS.more(given.facts.length - GIVEN_CAP)}
-									</button>
-								{/if}
+			{#if model.decl.skeleton}
+				<div class="shape-statement">
+					<Shape statement={model.statement} skeleton={model.decl.skeleton} />
+				</div>
+			{:else}
+				{#if given}
+					<div class="given">
+						{#if given.objects.length}
+							<div class="given-line">
+								<span class="gmark"><Mark move="take" /></span>
+								<span class="gword">{WORDS.takeAny}</span>
+								<span class="gexpr"><Formula f={{ text: binderText(given.objects) }} /></span>
 							</div>
 						{/if}
+						{#if given.facts.length}
+							<div class="given-line">
+								<span class="gmark"><Mark move="suppose" /></span>
+								<span class="gword">{WORDS.suppose}</span>
+								{#if given.facts.length === 1}
+									<span class="gexpr">
+										<Formula f={{ text: `${given.facts[0].name} : ${given.facts[0].type.text}` }} />
+									</span>
+								{/if}
+							</div>
+							{#if given.facts.length > 1}
+								<div class="given-facts">
+									{#each factsShown as l (l.name)}
+										<div><Formula f={{ text: `${l.name} : ${l.type.text}` }} /></div>
+									{/each}
+									{#if given.facts.length > GIVEN_CAP}
+										<button class="more" onclick={() => (givenAll = !givenAll)}>
+											{givenAll ? 'show fewer' : WORDS.more(given.facts.length - GIVEN_CAP)}
+										</button>
+									{/if}
+								</div>
+							{/if}
+						{/if}
+						{#if given.instances}
+							<div class="given-inst">{WORDS.instances(given.instances)}</div>
+						{/if}
+					</div>
+					<p class="to-show">{WORDS.toShow}</p>
+				{/if}
+				<p class="claim"><Formula f={{ text: conclusion }} /></p>
+				{#if model.conclusion !== null}
+					<button class="as-lean" aria-expanded={asLean} onclick={() => (asLean = !asLean)}>
+						{WORDS.asLeanStates}
+					</button>
+					{#if asLean}
+						<p class="lean-statement"><Formula f={{ text: model.statement }} /></p>
 					{/if}
-					{#if given.instances}
-						<div class="given-inst">{WORDS.instances(given.instances)}</div>
-					{/if}
-				</div>
-				<p class="to-show">{WORDS.toShow}</p>
-			{/if}
-			<p class="claim"><Formula f={{ text: conclusion }} /></p>
-			{#if model.conclusion !== null}
-				<button class="as-lean" aria-expanded={asLean} onclick={() => (asLean = !asLean)}>
-					{WORDS.asLeanStates}
-				</button>
-				{#if asLean}
-					<p class="lean-statement"><Formula f={{ text: model.statement }} /></p>
 				{/if}
 			{/if}
 			<p class="meta">
@@ -639,6 +685,14 @@
 	.as-lean:hover,
 	.more:hover {
 		color: var(--ink);
+	}
+	.doc {
+		margin: 0.6rem 0 1.1rem;
+		max-width: 40rem;
+	}
+	.shape-statement {
+		margin: 0.9rem 0 0.4rem;
+		font-size: 1.12rem;
 	}
 	.lean-statement {
 		margin: 0.4rem 0 0;

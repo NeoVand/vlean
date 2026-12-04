@@ -7,7 +7,7 @@ import type { PageLoad } from './$types';
 // prerendering them would copy every derived row into the HTML.
 export const ssr = false;
 
-export const load: PageLoad = async ({ fetch, params }) => {
+export const load: PageLoad = async ({ fetch, params, data: server }) => {
 	if (!isFileId(params.file)) error(404, `No development file named ${params.file}.`);
 	const data = await loadFile(fetch, params.file);
 	const models = modelsOf(data);
@@ -15,6 +15,7 @@ export const load: PageLoad = async ({ fetch, params }) => {
 	if (index < 0) error(404, `No declaration ${params.decl} in ${params.file}.`);
 	return {
 		file: params.file,
+		title: server.title,
 		data,
 		model: models[index],
 		prev: models[index - 1]?.decl.name ?? null,

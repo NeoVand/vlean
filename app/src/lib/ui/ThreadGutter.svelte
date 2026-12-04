@@ -54,7 +54,10 @@
 	}
 
 	const y = (i: number) => (i < 0 ? 3 : (ys[i] ?? NaN));
-	const weight = (n: number) => 1.25 + ((Math.min(Math.max(n, 1), 6) - 1) / 5) * 2.75;
+	/** Line weight by use count: full when lit, a thin texture at rest. */
+	const share = (n: number) => (Math.min(Math.max(n, 1), 6) - 1) / 5;
+	const weight = (n: number) => 1.25 + share(n) * 2.75;
+	const restWeight = (n: number) => 0.7 + share(n) * 1.1;
 	const anyLit = $derived(reader.lit.size > 0);
 
 	function enter(id: string) {
@@ -74,7 +77,13 @@
 				{@const y0 = y(s.from)}
 				{@const y1 = y(s.to)}
 				<g
-					class={['strand', lit && 'lit', anyLit && !lit && 'faded', s.unused && 'unused']}
+					class={[
+						'strand',
+						lit && 'lit',
+						!lit && 'rest',
+						anyLit && !lit && 'faded',
+						s.unused && 'unused'
+					]}
 					role="presentation"
 					onmouseenter={() => enter(s.thread.id)}
 					onmouseleave={() => leave(s.thread.id)}
@@ -90,17 +99,17 @@
 							y1={y0}
 							x2={x}
 							y2={y1}
-							stroke-width={weight(s.thread.uses.length)}
+							stroke-width={lit ? weight(s.thread.uses.length) : restWeight(s.thread.uses.length)}
 						/>
 						{#if s.made >= 0}<path class="stem" d={`M${x} ${y0} H${width}`} />{/if}
-						<circle class="made" cx={x} cy={y0} r="3.2" />
+						<circle class="made" cx={x} cy={y0} r={lit ? 3.2 : 2.3} />
 						{#each s.rings as g (g.at)}
 							{@const ry = y(g.at)}
 							<circle
 								class={['use', !g.named && 'silent']}
 								cx={x}
 								cy={ry}
-								r={g.named ? 2.6 : 1.9}
+								r={lit ? (g.named ? 2.6 : 1.9) : g.named ? 1.9 : 1.3}
 							/>
 							{#if g.count > 1}
 								<text class="count" x={x + 4} y={ry - 3}>{g.count}</text>
@@ -135,8 +144,24 @@
 	.strand.lit {
 		color: var(--gold);
 	}
+	/* at rest the gutter is texture: thin, pale lines; a thread comes forward when lit */
+	.strand.rest {
+		color: #8fb3af;
+	}
+	.strand.rest .line {
+		opacity: 0.7;
+	}
+	.strand.rest .stem {
+		opacity: 0.3;
+	}
+	.strand.rest .use {
+		stroke-width: 1;
+	}
+	.strand.rest:hover {
+		color: var(--teal);
+	}
 	.strand.faded {
-		opacity: 0.22;
+		opacity: 0.35;
 	}
 	.line {
 		stroke: currentColor;

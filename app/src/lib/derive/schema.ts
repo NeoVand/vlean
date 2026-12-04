@@ -67,7 +67,7 @@ export interface Hyp {
 	isProp: boolean;
 	isInstImplicit: boolean;
 	isImplementationDetail: boolean;
-		isAuxDecl: boolean;
+	isAuxDecl: boolean;
 	typeTerms?: Term[];
 	valueTerms?: Term[];
 	typeTermsText?: string;
@@ -83,7 +83,7 @@ export interface Goal {
 	type: string;
 	hyps: string[];
 	hypOverrides?: HypOverride[];
-		targetSpans?: Span[];
+	targetSpans?: Span[];
 	targetTerms?: Term[];
 	targetTermsText?: string;
 	targetSkeleton?: Skeleton;
@@ -190,7 +190,7 @@ export interface Declaration {
 	kind: string;
 	range: Range;
 	type: string;
-		valueConstants?: string[];
+	valueConstants?: string[];
 	typeConstants?: string[];
 	doc?: string;
 	skeleton?: Skeleton;
@@ -229,7 +229,7 @@ export interface LeanFile {
 	anatomies: Anatomy[];
 	diffs: Diff[];
 	fvarAliases?: { id: string; baseId: string; userName: string }[];
-		tacticSteps: TacticStep[];
+	tacticSteps: TacticStep[];
 	termSteps: TermStep[];
 	comments?: Comment[];
 	[extra: string]: unknown;

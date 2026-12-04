@@ -74,7 +74,42 @@ export const WORDS = {
 	line: 'line',
 	usedTimes: (n: number) => (n === 0 ? 'not used' : n === 1 ? 'used once' : `used ${n} times`),
 	stepsUsing: (n: number) => (n === 1 ? 'in 1 step' : `in ${n} steps`),
-	noMatch: 'Nothing matches.'
+	noMatch: 'Nothing matches.',
+	// the shape of a claim: the connectives Lean prints, and nothing else
+	shape: 'shape',
+	forEvery: 'for every',
+	bound: 'with',
+	if: 'if',
+	then: 'then',
+	thereIs: 'there is',
+	suchThat: 'such that',
+	and: 'and',
+	or: 'or',
+	iff: 'if and only if',
+	not: 'not',
+	// the shelf
+	standsOn: (n: number) => `stands on ${n.toLocaleString('en')} results`,
+	read: 'Read',
+	clothIs: 'The cloth colour is where the file sits in the library:',
+	theArchive: 'the Archive',
+	benchmarks: 'Benchmark files',
+	// the author's words
+	fromSource: 'from the source',
+	moduleDoc: 'module documentation, from the source',
+	docOf: 'documentation of',
+	// typeset
+	typeset: 'Typeset',
+	leanText: 'Lean text'
+} as const;
+
+/**
+ * The fixed glossary: what Lean's arithmetic on ℕ and ℤ does that school
+ * arithmetic does not. Shown on the dotted mark under such an operator.
+ */
+export const GLOSSARY = {
+	natDiv: 'Division of natural numbers rounds down.',
+	natSub: 'Subtraction of natural numbers stops at 0.',
+	intDiv: 'Division of integers gives an integer; the remainder is dropped.'
 } as const;
 
 /** Human names of the moves, for legends and counts. */

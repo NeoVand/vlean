@@ -1,48 +1,74 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { WORDS } from '#lib/derive/index.js';
+	import { WORDS, namespacesOf } from '#lib/derive/index.js';
+	import AuthorWords from '#lib/ui/AuthorWords.svelte';
 	import Name from '#lib/ui/Name.svelte';
+	import Shape from '#lib/ui/Shape.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
-	import StatementSummary from '#lib/ui/StatementSummary.svelte';
+	import { setNames } from '#lib/ui/context.js';
 	import { splitName } from '#lib/ui/format.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const s = $derived(data.summary);
+	const heading = $derived(data.title ?? s.file);
+
+	setNames({
+		get current() {
+			return data.names;
+		}
+	});
 </script>
 
 <svelte:head>
-	<title>{s.file} · vlean</title>
+	<title>{heading} · vlean</title>
 </svelte:head>
 
-<SiteHeader crumbs={[{ label: s.file }]} />
+<SiteHeader crumbs={[{ label: heading }]} />
 
 <main>
 	<header>
-		<h1>{s.file}</h1>
-		<p class="path"><code>{s.path}</code> <span class="dot">·</span> Lean {s.leanVersion}</p>
+		<h1>{heading}</h1>
+		<p class="path"><code>{data.path}</code> <span class="dot">·</span> Lean {s.leanVersion}</p>
 	</header>
+
+	{#if s.moduleDoc}
+		<div class="opening">
+			<AuthorWords text={s.moduleDoc} label={WORDS.moduleDoc} />
+		</div>
+	{/if}
 
 	<ol class="decls">
 		{#each s.decls as d (d.name)}
 			{@const n = splitName(d.name)}
-			<li>
-				<a href={resolve('/read/[file]/[decl]', { file: s.file, decl: d.name })}>
-					<span class="head">
-						<span class="kind">{d.kind}</span>
-						<span class="name">
-							<span class="ns"><Name name={n.ns} /></span><Name name={n.last} />
-						</span>
-						<span class="line">line {d.firstLine}</span>
-					</span>
-					<span class="stmt"><StatementSummary decl={d} /></span>
-					<span class="proof">
-						{#if d.mode === 'none'}
-							no proof steps recorded
-						{:else}
-							proof, <span title={WORDS.stepDef}>{WORDS.steps(d.steps)}</span>
-						{/if}
-					</span>
+			{@const href = resolve('/read/[file]/[decl]', { file: s.file, decl: d.name })}
+			{#each d.sections as sec, i (i)}
+				<li class="section">
+					<AuthorWords text={sec} label={WORDS.moduleDoc} namespaces={namespacesOf(d.name)} />
+				</li>
+			{/each}
+			<li class="decl">
+				<span class="head">
+					<span class="kind">{d.kind}</span>
+					<a class="name" {href}>
+						<span class="ns"><Name name={n.ns} /></span><Name name={n.last} />
+					</a>
+					<span class="line">line {d.firstLine}</span>
+				</span>
+				{#if d.docstring}
+					<AuthorWords
+						text={d.docstring}
+						label={WORDS.fromSource}
+						namespaces={namespacesOf(d.name)}
+					/>
+				{/if}
+				<div class="stmt"><Shape statement={d.statement} skeleton={d.skeleton} /></div>
+				<a class="proof" {href}>
+					{#if d.mode === 'none'}
+						no proof steps recorded
+					{:else}
+						proof, <span title={WORDS.stepDef}>{WORDS.steps(d.steps)}</span>
+					{/if}
 				</a>
 			</li>
 		{/each}
@@ -62,7 +88,7 @@
 		font-size: 2.4rem;
 	}
 	.path {
-		margin: 0.4rem 0 2.25rem;
+		margin: 0.4rem 0 2rem;
 		font-family: var(--sans);
 		font-size: 0.85rem;
 		color: var(--ink-3);
@@ -75,6 +101,10 @@
 		color: var(--hairline-strong);
 		margin: 0 0.3rem;
 	}
+	.opening {
+		margin: 0 0 2.25rem;
+		max-width: 40rem;
+	}
 	.decls {
 		list-style: none;
 		margin: 0;
@@ -84,17 +114,18 @@
 	.decls li {
 		border-bottom: 1px solid var(--hairline);
 	}
-	a {
+	.section {
+		padding: 1.6rem 0 1.2rem;
+		max-width: 40rem;
+	}
+	.decl {
 		display: grid;
-		gap: 0.35rem;
+		gap: 0.6rem;
 		padding: 1.2rem 0.25rem 1.25rem;
-		text-decoration: none;
 		color: var(--ink);
 	}
-	a:hover .name {
-		text-decoration: underline;
-		text-decoration-color: var(--hairline-strong);
-		text-underline-offset: 4px;
+	.decl > :global(.words) {
+		max-width: 40rem;
 	}
 	.head {
 		display: flex;
@@ -115,6 +146,13 @@
 		font-family: var(--serif);
 		font-size: 1.2rem;
 		min-width: 0;
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.name:hover {
+		text-decoration: underline;
+		text-decoration-color: var(--hairline-strong);
+		text-underline-offset: 4px;
 	}
 	.ns {
 		color: var(--ink-3);
@@ -128,11 +166,10 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.stmt {
-		font-size: 1.05rem;
-		line-height: 1.5;
 		min-width: 0;
 	}
 	.proof {
+		justify-self: start;
 		font-family: var(--sans);
 		font-size: 0.85rem;
 		color: var(--ink-2);

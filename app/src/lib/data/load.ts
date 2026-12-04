@@ -1,4 +1,11 @@
-import { asLeanFile, buildFile, type LeanFile, type ProofModel } from '#lib/derive/index.js';
+import {
+	asLeanFile,
+	buildFile,
+	type LeanFile,
+	type ProofModel,
+	type Skeleton
+} from '#lib/derive/index.js';
+import { dataPath } from './files.js';
 
 type Fetch = typeof fetch;
 
@@ -9,7 +16,7 @@ const models = new WeakMap<LeanFile, ProofModel[]>();
 export function loadFile(fetch: Fetch, file: string): Promise<LeanFile> {
 	let p = cache.get(file);
 	if (!p) {
-		p = fetch(`/data/${encodeURIComponent(file)}.json`).then(async (res) => {
+		p = fetch(dataPath(file)).then(async (res) => {
 			if (!res.ok) throw new Error(`Could not load ${file} (${res.status}).`);
 			return asLeanFile(await res.json());
 		});
@@ -44,7 +51,12 @@ export interface DeclSummary {
 	mode: ProofModel['mode'];
 	sourceLines: number;
 	firstLine: number;
+	/** The author's docstring, as written. */
 	docstring: string | null;
+	/** The statement's logical shape, as the extractor read it; null for a single leaf. */
+	skeleton: Skeleton | null;
+	/** Module docs (`/-! -/`) that stand between the previous declaration and this one. */
+	sections: string[];
 }
 
 export interface FileSummary {
@@ -52,11 +64,14 @@ export interface FileSummary {
 	path: string;
 	leanVersion: string;
 	steps: number;
+	/** The first module doc of the file: the author's opening of the chapter. */
+	moduleDoc: string | null;
 	decls: DeclSummary[];
 }
 
 /** The doc comment written above a declaration, as written in the source. */
 function docstringOf(data: LeanFile, m: ProofModel): string | null {
+	if (typeof m.decl.doc === 'string') return m.decl.doc.trim() || null;
 	const lines = data.source.split('\n');
 	const text = lines
 		.slice(m.decl.range[0] - 1, m.firstLine - 1)
@@ -68,7 +83,30 @@ function docstringOf(data: LeanFile, m: ProofModel): string | null {
 
 export function summarize(file: string, data: LeanFile): FileSummary {
 	const ms = modelsOf(data);
-	const decls = ms.map((m) => ({
+	const docs = (data.comments ?? [])
+		.filter((c) => c.kind === 'moduleDoc')
+		.sort((a, b) => a.range[2] - b.range[2]);
+	const moduleDoc = docs[0] ?? null;
+	let prevEnd = moduleDoc ? moduleDoc.range[5] : -1;
+	const decls = ms.map((m) => {
+		const sections = docs
+			.filter((c) => c !== moduleDoc && c.range[2] >= prevEnd && c.range[5] <= m.decl.range[2])
+			.map((c) => c.text.trim());
+		prevEnd = Math.max(prevEnd, m.decl.range[5]);
+		return summarizeDecl(data, m, sections);
+	});
+	return {
+		file,
+		path: data.file,
+		leanVersion: data.leanVersion,
+		steps: decls.reduce((n, d) => n + d.steps, 0),
+		moduleDoc: moduleDoc ? moduleDoc.text.trim() : null,
+		decls
+	};
+}
+
+function summarizeDecl(data: LeanFile, m: ProofModel, sections: string[]): DeclSummary {
+	return {
 		name: m.decl.name,
 		kind: m.decl.kind,
 		statement: m.statement,
@@ -80,13 +118,8 @@ export function summarize(file: string, data: LeanFile): FileSummary {
 		mode: m.mode,
 		sourceLines: m.sourceLines,
 		firstLine: m.firstLine,
-		docstring: docstringOf(data, m)
-	}));
-	return {
-		file,
-		path: data.file,
-		leanVersion: data.leanVersion,
-		steps: decls.reduce((n, d) => n + d.steps, 0),
-		decls
+		docstring: docstringOf(data, m),
+		skeleton: m.decl.skeleton ?? null,
+		sections
 	};
 }

@@ -78,6 +78,8 @@ export class Reader {
 	fact = $state<string | null>(null);
 	/** Facts kept lit. */
 	pins = new SvelteSet<string>();
+	/** A variable piece of a formula under the pointer or keys: its board line is lit. */
+	pointed = $state<{ ref?: string; name: string } | null>(null);
 
 	factThread = $derived.by(() => (this.fact ? (this.threads.byFVar.get(this.fact) ?? null) : null));
 
@@ -121,6 +123,15 @@ export class Reader {
 		this.model = model;
 		this.open = new SvelteSet(initialOpen(model));
 		this.threads = threadsOf(model);
+	}
+
+	/** Point at a variable piece of a formula; a fact also lights its thread. */
+	pointVar(v: { ref?: string; name: string } | null) {
+		const before = this.pointed?.ref ? this.threads.byFVar.get(this.pointed.ref) : undefined;
+		this.pointed = v;
+		const t = v?.ref ? this.threads.byFVar.get(v.ref) : undefined;
+		if (t) this.hoverFact = t.id;
+		else if (before && this.hoverFact === before.id) this.hoverFact = null;
 	}
 
 	/** The fact a name written on a row refers to. */

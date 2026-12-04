@@ -8,13 +8,14 @@
 	import { fly, fade } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Board, BoardFact, BoardGoal } from '#lib/derive/index.js';
-	import { WORDS, addressOf, sourceText } from '#lib/derive/index.js';
+	import { WORDS, addressOf, named, sourceText } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
 	import Formula from './Formula.svelte';
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
 	import NameCard from './NameCard.svelte';
-	import { getReader } from './context';
+	import Shape from './Shape.svelte';
+	import { getPieces, getReader } from './context';
 
 	interface Props {
 		board: Board;
@@ -44,6 +45,22 @@
 
 	const goal = $derived<BoardGoal | undefined>(board.goals[tab] ?? board.goals[0]);
 	const lit = $derived(board.row !== null);
+	const pieces = getPieces();
+	/** The line of the variable a formula piece points at. */
+	function pointed(l: BoardFact): boolean {
+		const v = reader.pointed;
+		if (!v) return false;
+		return v.ref ? v.ref === l.fvarId : v.name === l.name;
+	}
+	/** A long target with a logical shape is shown as its shape (one switch away from Lean's text). */
+	const targetShape = $derived.by(() => {
+		if (!goal || board.closed) return null;
+		const g = reader.model.data.goals[goal.key];
+		if (!g?.targetSkeleton || g.type !== goal.target.text) return null;
+		return goal.target.text.includes('\n') || goal.target.text.length > 60
+			? g.targetSkeleton
+			: null;
+	});
 	const key = $derived(board.row?.id ?? 'start');
 
 	const granted = $derived.by(() => {
@@ -158,12 +175,19 @@
 								'fact',
 								lit && !l.used && !l.added && 'pale',
 								l.added && 'added',
-								l.used && 'used'
+								l.used && 'used',
+								pointed(l) && 'pointed'
 							]}
 							in:arrive={l.added}
 						>
 							<FactHandle thread={reader.threads.byFVar.get(l.fvarId) ?? null}>
-								<Formula f={{ text: `${l.name} : ${l.type.text}` }} />
+								<Formula
+									f={named(
+										l.name,
+										{ ...l.type, terms: l.type.terms ?? pieces?.terms(l.type.text) },
+										l.fvarId
+									)}
+								/>
 							</FactHandle>
 						</li>
 					{/each}
@@ -195,7 +219,16 @@
 							/>
 						</svg>
 					{/if}
-					<Formula f={goal.target} />
+					{#if targetShape}
+						<Shape
+							statement={goal.target.text}
+							skeleton={targetShape}
+							formula={goal.target}
+							small
+						/>
+					{:else}
+						<Formula f={goal.target} />
+					{/if}
 				</div>
 			{/key}
 		</section>
@@ -352,6 +385,11 @@
 	.fact.used {
 		color: var(--ink);
 		box-shadow: inset 2px 0 0 var(--teal);
+	}
+	.fact.pointed {
+		color: var(--ink);
+		background: var(--gold-bg);
+		border-color: var(--gold);
 	}
 	.fact.added {
 		border-color: var(--ink-2);

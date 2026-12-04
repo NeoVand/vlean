@@ -6,9 +6,10 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import AuthorWords from './AuthorWords.svelte';
 	import Formula from './Formula.svelte';
 	import Name from './Name.svelte';
-	import { getReader } from './context';
+	import { getNames } from './context';
 
 	interface Props {
 		/** The constant's full name. */
@@ -18,9 +19,8 @@
 
 	let { full, children }: Props = $props();
 
-	const box = getReader();
-	const reader = $derived(box.current);
-	const info = $derived(reader.model.data.constants[full]);
+	const names = getNames();
+	const info = $derived(names?.current[full]);
 	let shown = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -77,7 +77,7 @@
 					</code>
 				</span>
 				<span class="type"><Formula f={{ text: info.type }} /></span>
-				{#if info.doc}<span class="doc">{info.doc}</span>{/if}
+				{#if info.doc}<span class="doc"><AuthorWords text={info.doc} compact /></span>{/if}
 				{#if info.module}<span class="module"><Name name={info.module} /></span>{/if}
 			</span>
 		{/if}
@@ -148,11 +148,10 @@
 		color: var(--ink);
 	}
 	.doc {
-		font-family: var(--serif);
-		font-size: 0.95rem;
-		line-height: 1.4rem;
-		color: var(--ink-2);
-		white-space: pre-line;
+		display: block;
+		max-height: 14rem;
+		overflow: auto;
+		font-size: 0.92rem;
 	}
 	.module {
 		padding-top: 0.35rem;
