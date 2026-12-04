@@ -21,6 +21,15 @@ export function getReader(): ReaderBox {
 
 export { setReader };
 
+/** The reader, or null on a page that has none (the file's page). */
+export function maybeReader(): ReaderBox | null {
+	try {
+		return getBox();
+	} catch {
+		return null;
+	}
+}
+
 /**
  * The constants a page can show name cards for: the whole file's table on the
  * reader page, only the names its author's words mention on the file page.

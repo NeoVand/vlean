@@ -1,6 +1,11 @@
 import {
+	addressOf,
 	asLeanFile,
 	buildFile,
+	constantUses,
+	fileWeave,
+	namesOf,
+	type FileWeave,
 	type LeanFile,
 	type ProofModel,
 	type Skeleton
@@ -68,7 +73,16 @@ export interface FileSummary {
 	steps: number;
 	/** The first module doc of the file: the author's opening of the chapter. */
 	moduleDoc: string | null;
+	/** Declarations in source order, each with its parts folded in (constructors, `ext_iff`, …). */
 	decls: DeclSummary[];
+	/** Results as threads and the file's cast; indexes are into `decls`. */
+	weave: FileWeave;
+	/**
+	 * Where each use of a result starts in the using proof, keyed
+	 * `<result index>:<user index>`: the address of the first row that uses it
+	 * (`#L<line>.<column>`) and its line. Absent when no row records the use.
+	 */
+	links: Record<string, { address: string; line: number }>;
 }
 
 /** The doc comment written above a declaration, as written in the source. */
@@ -84,7 +98,20 @@ function docstringOf(data: LeanFile, m: ProofModel): string | null {
 }
 
 export function summarize(file: string, data: LeanFile): FileSummary {
-	const ms = modelsOf(data);
+	const weave = fileWeave(data);
+	const byName = new Map(modelsOf(data).map((m) => [m.decl.name, m]));
+	const ms = weave.decls.flatMap((d) => byName.get(d.name) ?? []);
+	const links: FileSummary['links'] = {};
+	for (const r of weave.results) {
+		const names = namesOf(weave, r.at);
+		for (const u of r.uses) {
+			const m = ms[u.at];
+			const first = m ? constantUses(m, names)[0] : undefined;
+			const row = first ? m.byId.get(first.row) : undefined;
+			const address = row ? addressOf(row) : null;
+			if (row?.range && address) links[`${r.at}:${u.at}`] = { address, line: row.range[0] };
+		}
+	}
 	const docs = (data.comments ?? [])
 		.filter((c) => c.kind === 'moduleDoc')
 		.sort((a, b) => a.range[2] - b.range[2]);
@@ -103,7 +130,9 @@ export function summarize(file: string, data: LeanFile): FileSummary {
 		leanVersion: data.leanVersion,
 		steps: decls.reduce((n, d) => n + d.steps, 0),
 		moduleDoc: moduleDoc ? moduleDoc.text.trim() : null,
-		decls
+		decls,
+		weave,
+		links
 	};
 }
 

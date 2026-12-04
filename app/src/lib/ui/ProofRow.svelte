@@ -13,6 +13,7 @@
 	import FactHandle from './FactHandle.svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import Chain from './Chain.svelte';
+	import ChoiceDiamond from './ChoiceDiamond.svelte';
 	import Formula from './Formula.svelte';
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
@@ -180,7 +181,12 @@
 {/snippet}
 
 <div
-	class={['row', row.role, row.move, { selected, block: isBlock, folded: isBlock && !open }]}
+	class={[
+		'row',
+		row.role,
+		row.move,
+		{ selected, block: isBlock, folded: isBlock && !open, uses: reader.usesAt.has(row.id) }
+	]}
 	style:--x={indentOf(depth)}
 	data-row={row.id}
 	role="treeitem"
@@ -194,7 +200,7 @@
 >
 	<span class="gutter" aria-hidden={!choice}>
 		{#if choice}
-			<span class="diamond" title={CHOICE_TITLES[choice]}>◆</span>
+			<ChoiceDiamond title={CHOICE_TITLES[choice]} />
 		{/if}
 	</span>
 	<span class="rails" aria-hidden="true">
@@ -267,7 +273,15 @@
 							{WORDS.by}
 						</span>{/if}
 					{#each row.facts as fact (fact.full)}<NameCard full={fact.full}>
-							<code class={['chip', fact.notInTerm && 'name-only']}><Name name={fact.name} /></code>
+							<code
+								class={[
+									'chip',
+									fact.notInTerm && 'name-only',
+									reader.uses?.name === fact.full && 'lit'
+								]}
+							>
+								<Name name={fact.name} />
+							</code>
 						</NameCard>{/each}{#if row.facts.some((c) => c.notInTerm)}<span
 							class="word name-only-words"
 						>
@@ -415,6 +429,10 @@
 		background: rgb(20 49 47 / 0.055);
 		box-shadow: inset 2px 0 0 var(--ink);
 	}
+	/* A use of the file's result opened from the file's page. */
+	.row.uses:not(.selected) {
+		box-shadow: inset 2px 0 0 var(--gold);
+	}
 
 	/* The spine: one hairline per level, through the marks of that level. */
 	.rails {
@@ -446,13 +464,6 @@
 		align-items: center;
 		justify-content: center;
 	}
-	.diamond {
-		color: var(--gold);
-		font-family: var(--math);
-		font-size: 0.95rem;
-		line-height: 1;
-	}
-
 	.node {
 		grid-column: 2;
 		grid-row: 1;
@@ -567,6 +578,14 @@
 		box-shadow: none;
 		outline: 1px dotted var(--ink-3);
 		outline-offset: -1px;
+	}
+	.chip.lit {
+		background: var(--gold-bg);
+		color: var(--gold-ink);
+	}
+	.chip.name-only.lit {
+		background: none;
+		outline-color: var(--gold);
 	}
 	.name-only-words {
 		font-size: 0.85rem;

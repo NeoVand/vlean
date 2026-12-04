@@ -99,9 +99,29 @@ export function threadsOf(model: ProofModel): Threads {
 	return t;
 }
 
-function buildThreads(model: ProofModel): Threads {
+/**
+ * Which row each recorded step belongs to, page order, and the rule that
+ * counts a use at the innermost row only. Shared by the threads of a proof's
+ * facts and by the uses of a constant (a result of the file, on the file page).
+ */
+interface Owners {
+	rows: Row[];
+	index: Map<string, number>;
+	/** The nearest row above a step that can use something (bullets and `<;>` headers skipped). */
+	ownerOf: (id: number) => Row | null;
+	/** The row whose own text a step is part of; null for a bullet's or side-proof header's. */
+	namerOf: (id: number) => Row | null;
+	inDecl: (s: TacticStep | TermStep) => boolean;
+	/** Per row, what it uses itself: `raw` minus what its inner rows use. */
+	innermost: (raw: Map<string, Set<string>>) => Map<string, Set<string>>;
+}
+
+const ownersCache = new WeakMap<ProofModel, Owners>();
+
+function ownersOf(model: ProofModel): Owners {
+	const hit = ownersCache.get(model);
+	if (hit) return hit;
 	const f = indexOf(model.data);
-	const data = model.data;
 	const rows = allRows(model);
 	const index = new Map(rows.map((r, i) => [r.id, i]));
 
@@ -128,28 +148,8 @@ function buildThreads(model: ProofModel): Threads {
 		}
 		return null;
 	};
-
-	// Raw uses per row: tactic rows gather the anatomies of the steps they own;
-	// term rows have the uses of their own term.
-	const raw = new Map<string, Set<string>>();
-	const add = (r: Row, ids: string[]) => {
-		const s = raw.get(r.id) ?? new Set<string>();
-		for (const id of ids) s.add(id);
-		raw.set(r.id, s);
-	};
-	const inDecl = (s: TacticStep | TermStep) => f.inDecl(model.decl, s.range);
-	for (const s of [...data.tacticSteps, ...data.termSteps]) {
-		if (!inDecl(s)) continue;
-		const o = ownerOf(s.id);
-		if (!o || o.origin !== 'tactic') continue;
-		for (const a of anatomies(s)) add(o, data.anatomies[a]?.usedFVars ?? []);
-	}
-	for (const r of rows) if (r.origin === 'term' && r.usedFVars) add(r, r.usedFVars);
-
-	// What each row's own text names, per Lean's record. A step belongs to the
-	// nearest row above it of any kind; what a bullet or a side-proof header
-	// names is its inner rows' (they record it themselves), so it is dropped.
-	const rawNamed = new Map<string, Set<string>>();
+	// A step belongs to the nearest row above it of any kind; what a bullet or
+	// a side-proof header names is its inner rows' (they record it themselves).
 	const namerOf = (id: number): Row | null => {
 		let p: number | null = id;
 		while (p !== null) {
@@ -159,15 +159,7 @@ function buildThreads(model: ProofModel): Threads {
 		}
 		return null;
 	};
-	for (const s of data.tacticSteps) {
-		const ids = s.namedFVars as string[] | undefined;
-		if (!ids?.length || !inDecl(s)) continue;
-		const o = namerOf(s.id);
-		if (!o || o.origin !== 'tactic') continue;
-		const set = rawNamed.get(o.id) ?? new Set<string>();
-		for (const id of ids) set.add(id);
-		rawNamed.set(o.id, set);
-	}
+	const inDecl = (s: TacticStep | TermStep) => f.inDecl(model.decl, s.range);
 
 	// Innermost only: take away from each row what its inner rows use. A
 	// wrapper (`classical`) is drawn flat, its block's rows following it as
@@ -179,8 +171,9 @@ function buildThreads(model: ProofModel): Threads {
 		b.range[2] >= a.range[2] &&
 		b.range[5] <= a.range[5] &&
 		!(b.range[2] === a.range[2] && b.range[5] === a.range[5]);
-	/** Process a list of siblings; returns everything each row and its inner rows use. */
-	const innermost = (raw: Map<string, Set<string>>, uses: Map<string, Set<string>>) => {
+	const innermost = (raw: Map<string, Set<string>>) => {
+		const uses = new Map<string, Set<string>>();
+		/** Process a list of siblings; returns everything each row and its inner rows use. */
 		const level = (list: Row[]): Set<string>[] => {
 			const subtree = Array.from({ length: list.length }, () => new Set<string>());
 			for (let i = list.length - 1; i >= 0; i--) {
@@ -199,11 +192,48 @@ function buildThreads(model: ProofModel): Threads {
 			return subtree;
 		};
 		level(model.rows);
+		return uses;
 	};
-	const uses = new Map<string, Set<string>>();
-	innermost(raw, uses);
-	const namedBy = new Map<string, Set<string>>();
-	innermost(rawNamed, namedBy);
+	const out: Owners = { rows, index, ownerOf, namerOf, inDecl, innermost };
+	ownersCache.set(model, out);
+	return out;
+}
+
+function buildThreads(model: ProofModel): Threads {
+	const f = indexOf(model.data);
+	const data = model.data;
+	const { rows, index, ownerOf, namerOf, inDecl, innermost } = ownersOf(model);
+
+	// Raw uses per row: tactic rows gather the anatomies of the steps they own;
+	// term rows have the uses of their own term.
+	const raw = new Map<string, Set<string>>();
+	const add = (r: Row, ids: string[]) => {
+		const s = raw.get(r.id) ?? new Set<string>();
+		for (const id of ids) s.add(id);
+		raw.set(r.id, s);
+	};
+	for (const s of [...data.tacticSteps, ...data.termSteps]) {
+		if (!inDecl(s)) continue;
+		const o = ownerOf(s.id);
+		if (!o || o.origin !== 'tactic') continue;
+		for (const a of anatomies(s)) add(o, data.anatomies[a]?.usedFVars ?? []);
+	}
+	for (const r of rows) if (r.origin === 'term' && r.usedFVars) add(r, r.usedFVars);
+
+	// What each row's own text names, per Lean's record.
+	const rawNamed = new Map<string, Set<string>>();
+	for (const s of data.tacticSteps) {
+		const ids = s.namedFVars as string[] | undefined;
+		if (!ids?.length || !inDecl(s)) continue;
+		const o = namerOf(s.id);
+		if (!o || o.origin !== 'tactic') continue;
+		const set = rawNamed.get(o.id) ?? new Set<string>();
+		for (const id of ids) set.add(id);
+		rawNamed.set(o.id, set);
+	}
+
+	const uses = innermost(raw);
+	const namedBy = innermost(rawNamed);
 
 	// Variables that replace earlier ones (new → old), first link wins.
 	const alias = new Map<string, { old: string; heuristic: boolean }>();
@@ -372,8 +402,23 @@ export function factAt(model: ProofModel, threads: Threads, row: Row, name: stri
 	return null;
 }
 
+/**
+ * What the gutter draws of a thread: its id, how many uses it has, where it
+ * runs and its rings. A proof's facts and a file's results are both drawn so.
+ */
+export interface StrandBase {
+	thread: { id: string; uses: readonly unknown[] };
+	lane: number;
+	from: number;
+	to: number;
+	made: number;
+	rings: Ring[];
+	unused: boolean;
+	namedOnly: boolean;
+}
+
 /** A thread as drawn over the visible rows. Positions are indexes into the visible list; -1 is the statement. */
-export interface Strand {
+export interface Strand extends StrandBase {
 	thread: Thread;
 	lane: number;
 	from: number;
@@ -467,4 +512,47 @@ export function weave(
 		s.lane = k;
 	}
 	return { strands, lanes: ends.length };
+}
+
+/**
+ * Where a proof uses any of some constants (a result of the file and its
+ * parts), by row, in page order: in the term a row built (`anatomy.constants`
+ * of the steps it owns), named by its text (`namedConstants`), or both.
+ * Counted at the innermost row, as for facts. Read from Lean's record only.
+ */
+export function constantUses(model: ProofModel, names: ReadonlySet<string>): ThreadUse[] {
+	const f = indexOf(model.data);
+	const data = model.data;
+	const { rows, ownerOf, namerOf, inDecl, innermost } = ownersOf(model);
+	const raw = new Map<string, Set<string>>();
+	const rawNamed = new Map<string, Set<string>>();
+	const add = (to: Map<string, Set<string>>, r: Row, n: string) => {
+		const s = to.get(r.id) ?? new Set<string>();
+		s.add(n);
+		to.set(r.id, s);
+	};
+	for (const s of [...data.tacticSteps, ...data.termSteps]) {
+		if (!inDecl(s)) continue;
+		const o = ownerOf(s.id);
+		if (o)
+			for (const a of anatomies(s))
+				for (const c of data.anatomies[a]?.constants ?? []) {
+					const n = f.constantName(c);
+					if (names.has(n)) add(raw, o, n);
+				}
+		const named = (s.namedConstants as string[] | undefined) ?? [];
+		if (!named.some((n) => names.has(n))) continue;
+		const w = namerOf(s.id);
+		if (w) for (const n of named) if (names.has(n)) add(rawNamed, w, n);
+	}
+	for (const r of rows) for (const n of r.usedConstants ?? []) if (names.has(n)) add(raw, r, n);
+	const inTerm = innermost(raw);
+	const named = innermost(rawNamed);
+	const out: ThreadUse[] = [];
+	rows.forEach((r, i) => {
+		const t = (inTerm.get(r.id)?.size ?? 0) > 0;
+		const n = (named.get(r.id)?.size ?? 0) > 0;
+		if (t || n) out.push({ row: r.id, at: i, named: n, inTerm: t });
+	});
+	return out;
 }

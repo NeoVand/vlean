@@ -3,6 +3,7 @@
 -->
 <script lang="ts">
 	import { WORDS } from '#lib/derive/index.js';
+	import MarksList from './MarksList.svelte';
 
 	interface Props {
 		onClose: () => void;
@@ -56,6 +57,8 @@
 		{/each}
 	</dl>
 	<p class="def">{WORDS.stepDef}</p>
+	<h2 id="marks-title" class="marks-title">{WORDS.marks}</h2>
+	<MarksList compact labelledby="marks-title" />
 </div>
 
 <style>
@@ -65,6 +68,9 @@
 		top: 3.5rem;
 		z-index: 40;
 		width: min(22rem, calc(100vw - 2rem));
+		max-height: calc(100vh - 4.5rem);
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: 0.9rem 1.1rem 1rem;
 		background: var(--surface);
 		border: 1px solid var(--hairline-strong);
@@ -89,6 +95,11 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-3);
+	}
+	.marks-title {
+		margin: 1.1rem 0 0.7rem;
+		padding-top: 0.9rem;
+		border-top: 1px solid var(--hairline);
 	}
 	.close {
 		margin-left: auto;

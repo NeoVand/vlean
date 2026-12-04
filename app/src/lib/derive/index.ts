@@ -23,6 +23,7 @@ export { boardAfter, boardAtStart, type Board, type BoardFact, type BoardGoal } 
 export {
 	threadsOf,
 	weave,
+	constantUses,
 	factAt,
 	varAt,
 	lineOf,
@@ -32,7 +33,22 @@ export {
 	type ThreadUse,
 	type ThreadVar,
 	type Threads,
-	type Strand
+	type Strand,
+	type StrandBase,
+	type Ring
 } from './threads';
+export {
+	fileWeave,
+	fileStrands,
+	foldDecls,
+	namesOf,
+	RESULT_KINDS,
+	type FileWeave,
+	type WeaveDecl,
+	type ResultThread,
+	type ResultUse,
+	type CastMember,
+	type CastMention
+} from './fileweave';
 export { findIndex, search, type FindEntry, type FindKind } from './find';
 export { commentsOf, type RowWords } from './comments';

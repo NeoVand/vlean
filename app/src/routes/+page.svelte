@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { asset, resolve } from '$app/paths';
-	import { MOVES, MOVE_NAMES, WORDS } from '#lib/derive/index.js';
+	import { WORDS } from '#lib/derive/index.js';
 	import { clothOf } from '#lib/ui/cloth.js';
-	import Mark from '#lib/ui/Mark.svelte';
+	import MarksList from '#lib/ui/MarksList.svelte';
 	import Name from '#lib/ui/Name.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
@@ -295,13 +295,8 @@ lake exe extract Path/To/File.lean out/File.json</code
 	</section>
 
 	<section class="legend" aria-labelledby="legend">
-		<h2 id="legend">Marks</h2>
-		<ul>
-			{#each MOVES as m (m)}
-				<li><Mark move={m} /><span>{MOVE_NAMES[m]}</span></li>
-			{/each}
-			<li><span class="diamond">◆</span><span>a choice the goal did not force</span></li>
-		</ul>
+		<h2 id="legend">{WORDS.marks}</h2>
+		<MarksList />
 	</section>
 </main>
 
@@ -705,28 +700,6 @@ lake exe extract Path/To/File.lean out/File.json</code
 
 	.legend {
 		margin-top: 2.5rem;
-	}
-	.legend ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
-		gap: 0.45rem 1rem;
-		font-family: var(--sans);
-		font-size: 0.9rem;
-		color: var(--ink-2);
-	}
-	.legend li {
-		display: flex;
-		align-items: center;
-		gap: 0.55rem;
-	}
-	.diamond {
-		width: 14px;
-		text-align: center;
-		color: var(--gold);
-		font-family: var(--math);
 	}
 
 	/* a narrow screen: the books lie flat in a stack, smallest on top */

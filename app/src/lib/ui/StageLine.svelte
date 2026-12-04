@@ -13,6 +13,7 @@
 	import type { Axis, LineBar, LineMark, LineSign, Source } from '#lib/derive/stage/index.js';
 	import { WORDS, type Formula as FormulaT } from '#lib/derive/index.js';
 	import Formula from './Formula.svelte';
+	import StageDisc from './StageDisc.svelte';
 	import { getReader } from './context';
 
 	interface Props {
@@ -312,7 +313,7 @@
 					onclick={(e) => choose([d.source], e)}
 					onkeydown={(e) => choose([d.source], e)}
 				>
-					<span class="disc"></span>
+					<StageDisc claim={d.source.claim} />
 					{#if !d.source.claim}<span class="who">{d.source.name}</span>{/if}
 				</span>
 			{/each}
@@ -542,20 +543,6 @@
 		flex-direction: row-reverse;
 		transform: translate(calc(-100% + 5px), -50%);
 	}
-	.disc {
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		background: var(--ink);
-		flex: none;
-	}
-	.dot.claim .disc {
-		width: 12px;
-		height: 12px;
-		margin-left: -1.5px;
-		background: transparent;
-		border: 1.6px dashed var(--gold);
-	}
 	.dot .who {
 		white-space: nowrap;
 		font-size: 0.72rem;
@@ -565,10 +552,10 @@
 	.dot.claim .who {
 		color: var(--gold-ink);
 	}
-	.dot.lit .disc {
+	.dot.lit :global(.disc) {
 		box-shadow: 0 0 0 3px var(--gold-bg);
 	}
-	.dot.added .disc {
+	.dot.added :global(.disc) {
 		outline: 1.5px solid var(--gold);
 		outline-offset: 1.5px;
 	}

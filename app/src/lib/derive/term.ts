@@ -116,6 +116,9 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 		row.lines = fresh.length > 1 ? fresh.slice(0, -1).map(local) : [];
 		row.stateTerm = body.id;
 		row.usedFVars = value ? (f.anatomy(value.anatomy)?.usedFVars ?? []) : [];
+		row.usedConstants = value
+			? (f.anatomy(value.anatomy)?.constants ?? []).map((c) => f.constantName(c))
+			: [];
 		if (row.move === 'claim' && (h.type === t.expectedType || h.type === cx.declType))
 			row.restates = true;
 		inlineProof(row);
@@ -198,6 +201,7 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 	row.children = structural.length ? valueRows(cx, t, true) : [];
 	row.stateTerm = t.id;
 	row.usedFVars = a?.usedFVars ?? [];
+	row.usedConstants = (a?.constants ?? []).map((c) => f.constantName(c));
 	if (witnesses.length) {
 		row.move = 'choose';
 		row.phrase = phrase.choose(witnesses);

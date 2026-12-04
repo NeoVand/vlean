@@ -84,6 +84,40 @@ export const WORDS = {
 	pin: 'Pin',
 	unpin: 'Unpin',
 	letGo: 'Let go',
+	// the list of marks, on the welcome page and in the keys panel
+	marks: 'Marks',
+	marksMoves: 'Steps',
+	marksThreads: 'Threads',
+	marksStage: 'Stage',
+	choiceMark: 'a choice the goal did not force',
+	madeMark: 'where a fact is made, or a result stated',
+	useMark: 'used, by name',
+	silentMark: 'used silently: in the proof Lean built, not named',
+	mentionMark: 'named, not in the proof Lean built',
+	deadMark: 'not in the proof Lean built',
+	// the file from far away: results as threads, definitions as the file's cast
+	notUsedInFile: 'Not used in this file',
+	statedAtLine: 'stated at line',
+	usedIn: 'used in',
+	silentIn: (n: number) => (n === 1 ? 'silent use in' : 'silent uses in'),
+	namedNotInTermIn: 'named, not in the proof Lean built, in',
+	usesOf: 'Uses of',
+	castHead: 'Defined here',
+	castNote: 'with the number of later declarations that mention each',
+	castAbout: 'in the statement of',
+	castProofOnly: 'only in the proof of',
+	notMentioned: 'no later declaration mentions it',
+	full: 'Full',
+	outline: 'Outline',
+	density: 'How much to show',
+	fileStrip: 'The whole file, from far away',
+	/** What a declaration's link opens: a proof, a definition's body, an instance's. */
+	bodyOf: (kind: string) =>
+		kind === 'theorem' || kind === 'lemma' || kind === 'example'
+			? 'proof'
+			: kind === 'def' || kind === 'abbrev' || kind === 'opaque' || kind === 'definition'
+				? 'definition'
+				: kind,
 	factsUsed: (n: number) => (n === 1 ? '1 fact used' : `${n} facts used`),
 	objectsMentioned: (n: number) => (n === 1 ? '1 object mentioned' : `${n} objects mentioned`),
 	// tools
@@ -113,7 +147,7 @@ export const WORDS = {
 	read: 'Read',
 	clothIs: 'The cloth colour is where the file sits in the library:',
 	theArchive: 'the Archive',
-	benchmarks: 'Benchmark files',
+	benchmarks: 'Three more, to compare',
 	// what a declaration stands on: the tower, and the skyline under the shelf
 	tower: {
 		toSay: (n: number) => `to say it: ${n.toLocaleString('en')}`,
@@ -121,6 +155,8 @@ export const WORDS = {
 		toStateType: (n: number) => `to state its type: ${n.toLocaleString('en')}`,
 		toDefine: (n: number) => `to define it: ${n.toLocaleString('en')}`,
 		onAxioms: (n: number) => (n === 0 ? 'on no axioms' : n === 1 ? 'on 1 axiom' : `on ${n} axioms`),
+		/** After the axioms, when `sorryAx` is among them: it is not counted as one. */
+		andSorry: 'and sorry',
 		open: 'Show what it stands on',
 		close: 'Fold the tower',
 		label: (name: string) => `What ${name} stands on`,

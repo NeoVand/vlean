@@ -21,6 +21,8 @@
 	import Board from '#lib/ui/Board.svelte';
 	import DeckCard from '#lib/ui/DeckCard.svelte';
 	import FactBar from '#lib/ui/FactBar.svelte';
+	import UseBar from '#lib/ui/UseBar.svelte';
+	import type { UseGroup } from '#lib/ui/uses.js';
 	import Find from '#lib/ui/Find.svelte';
 	import ThreadGutter from '#lib/ui/ThreadGutter.svelte';
 	import { setNames, setPieces, setReader } from '#lib/ui/context.js';
@@ -137,6 +139,8 @@
 		requestAnimationFrame(() => {
 			r.ready = true;
 			track();
+			const uses = new URLSearchParams(location.search).get('uses');
+			if (uses) r.showUses(uses);
 			openAddress(r);
 		});
 	});
@@ -289,6 +293,34 @@
 		}
 	}
 
+	/** The uses of a result of the file, followed from the file's page: where they are, by kind. */
+	const usesBar = $derived.by((): UseGroup[] | null => {
+		const u = reader.uses;
+		if (!u) return null;
+		const place = (x: { row: string }, kind?: 'silent' | 'name-only') => ({
+			label: String(model.byId.get(x.row)?.range?.[0] ?? '?'),
+			kind,
+			onclick: () => void jump(x.row)
+		});
+		const named = u.uses.filter((x) => x.inTerm && x.named);
+		const silent = u.uses.filter((x) => x.inTerm && !x.named);
+		const nameOnly = u.uses.filter((x) => !x.inTerm);
+		const groups: UseGroup[] = [];
+		if (named.length) groups.push({ word: WORDS.usedAt, places: named.map((x) => place(x)) });
+		if (silent.length)
+			groups.push({
+				word: WORDS.silentAt(silent.length),
+				places: silent.map((x) => place(x, 'silent'))
+			});
+		if (nameOnly.length)
+			groups.push({
+				word: WORDS.namedNotInTermAt,
+				places: nameOnly.map((x) => place(x, 'name-only'))
+			});
+		if (!groups.length) groups.push({ word: WORDS.notInProof });
+		return groups;
+	});
+
 	const factsShown = $derived(
 		given ? (givenAll ? given.facts : given.facts.slice(0, GIVEN_CAP)) : ([] as FactLine[])
 	);
@@ -430,6 +462,18 @@
 			<StillToShow statement={conclusion} chain={reader.chain} onJump={jump} />
 			{#if reader.factThread}
 				<FactBar thread={reader.factThread} onJump={jump} />
+			{/if}
+			{#if reader.uses && usesBar}
+				<UseBar
+					label={`${WORDS.usesOf} ${declLabel(reader.uses.name)}`}
+					groups={usesBar}
+					onClose={() => reader.showUses(null)}
+				>
+					{#snippet head()}<span class="uses-of">{WORDS.usesOf}</span>
+						<code class="uses-name">
+							<Name name={declLabel(reader.uses?.name ?? '')} />
+						</code>{/snippet}
+				</UseBar>
 			{/if}
 		</div>
 	</div>
@@ -657,6 +701,18 @@
 	.page-col {
 		grid-column: 1;
 		min-width: 0;
+	}
+	.uses-of {
+		font-style: italic;
+		color: var(--ink-2);
+	}
+	.uses-name {
+		padding: 0.05rem 0.375rem;
+		border-radius: 4px;
+		background: var(--gold-bg);
+		color: var(--gold-ink);
+		font-family: var(--mono);
+		font-size: 0.8rem;
 	}
 	.sticky {
 		position: sticky;

@@ -22,6 +22,7 @@
 		towerPair
 	} from '#lib/derive/tower.js';
 	import { declLabel } from './format';
+	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
 	import NameCard from './NameCard.svelte';
 	import TowerBands from './TowerBands.svelte';
@@ -123,6 +124,11 @@
 		layer = Math.min(n - 1, Math.max(0, to[e.key]));
 	}
 
+	/** `sorry` is an axiom to Lean (`sorryAx`); here it is told apart, in the words its row uses. */
+	const SORRY = 'sorryAx';
+	const axioms = $derived((pair?.all.axioms ?? []).filter((a) => a !== SORRY));
+	const hasSorry = $derived((pair?.all.axioms ?? []).includes(SORRY));
+
 	const summary = $derived(
 		!pair
 			? ''
@@ -130,7 +136,7 @@
 				? [
 						T.toSay(pair.statement.total),
 						T.toProve(pair.all.total),
-						T.onAxioms(pair.all.axioms.length)
+						T.onAxioms(axioms.length) + (hasSorry ? `, ${T.andSorry}` : '')
 					].join(' · ')
 				: [T.toStateType(pair.statement.total), T.toDefine(pair.all.total)].join(' · ')
 	);
@@ -205,14 +211,21 @@
 
 				<div class="axioms">
 					<span class="axioms-label">{T.axioms}</span>
-					{#if pair.all.axioms.length}
-						{#each pair.all.axioms as a (a)}
+					{#if axioms.length}
+						{#each axioms as a (a)}
 							<NameCard full={a}><code class="axiom"><Name name={a} /></code></NameCard>
 						{/each}
 					{:else}
 						<span class="none">{T.noAxioms}</span>
 					{/if}
 				</div>
+				{#if hasSorry}
+					<div class="axioms sorry">
+						<Mark move="sorry" />
+						<NameCard full={SORRY}><code class="axiom">sorry</code></NameCard>
+						<span class="sorry-words">{WORDS.notProved}</span>
+					</div>
+				{/if}
 
 				<TowerLegend items={legend} gold={shape.hasGold ? T.goldKey(theorem) : null} />
 				<p class="note">{T.howToRead(theorem)}</p>
@@ -315,6 +328,15 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--ink-3);
+	}
+	.sorry {
+		align-items: center;
+		gap: 0.45rem;
+	}
+	.sorry-words {
+		font-family: var(--serif);
+		font-style: italic;
+		font-size: 0.95rem;
 	}
 	.axiom {
 		font-family: var(--mono);
