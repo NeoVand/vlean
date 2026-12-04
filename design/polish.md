@@ -803,3 +803,30 @@ the rows of a proof, and it shows.
      could not say what is counted (`reading-test-results.md`, the
      definition's page). The line names it once: "stands on 1,032 earlier
      definitions and facts to say it · 14,526 to prove it · 3 axioms".
+
+## A dark phone with Typeset on, round 3 in progress beside round 2 (2026-12-04)
+
+Sensitivity and Vitali at 390 px, the accepted build and round 3's build
+in progress side by side. Round 3 is better nearly everywhere it differs
+(a lemma's name stays with its "By", "by" stands at the head of a wrapped
+chip, the spacing inside typeset terms is even). What is left:
+
+111. **A short name is broken in the middle.** "Choose u using ut', u_" /
+     "count, u_disj": `u_count` is parted at its underscore although it
+     fits whole on the next line. In both builds. A name is one word. It
+     is broken, before a dot and then at an underscore (92), only when it
+     alone is wider than its line.
+112. **A formula in slivers beside its label.** "Claim H_q_pos : 0" /
+     "< |(ε q)" / "y|": three pieces in the room the label and the row's
+     right side left over, the bars of an absolute value on two lines.
+     (Round 2 cut the same formula with a fade.) When what is left of the
+     label's line cannot hold the formula, and a line of its own can, the
+     formula takes a line of its own, hung one step under the label. It
+     breaks inside only when a whole line is not enough, and never
+     between a pair of bars, brackets or a root and what they hold while
+     that group fits on a line.
+113. **The strip and the sheet cut a typeset formula at their edge.**
+     "…(#(H ∩ q.adjacent).toI" in the strip, "…q.adjacent" in the sheet at
+     the foot, cut mid-letter where round 2 ended with "…". One line that
+     may be cut is cut with "…" at a term's end, in both prints of a
+     formula.
