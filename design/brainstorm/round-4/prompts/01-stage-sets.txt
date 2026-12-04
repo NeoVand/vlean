@@ -1,0 +1,25 @@
+SCREEN: one wide panel titled in small sans capitals "STAGE", showing how a picture of the objects in a proof assembles itself as the proof goes on. The proof is the Schröder–Bernstein theorem. Three frames side by side, of equal width, separated by thin arrows pointing right. Above each frame, a small monospace caption giving the Lean line that led to it. Under each frame, a short list in small serif saying where each drawn mark comes from.
+
+Every frame uses the same drawing conventions: a type is a large soft rounded shape with its name in serif at its top left corner; a set is a tinted region inside the shape of its type; a function is a curved arrow from one shape to another with its name on it; an arrow whose tail has a small hook means the function is injective.
+
+FRAME 1, caption "set s : Set α := F.lfp"
+Two large rounded shapes: left one labelled "α", right one labelled "β". An arrow "f" curving over the top from α to β, with a hooked tail. An arrow "g" curving under the bottom from β to α, with a hooked tail. Inside α, a pale teal region labelled "s" with a soft dashed outline, taking up roughly the left half.
+List under frame 1:
+"α, β  —  α : Type u, β : Type v"
+"f, g  —  f : α → β, g : β → α"
+"hooks  —  hf : Injective f, hg : Injective g"
+"s  —  s : Set α"
+
+FRAME 2, caption "have hns : g '' (f '' s)ᶜ = sᶜ"
+The same two shapes. Now α is cleanly divided by a vertical line into two parts: the left part pale teal labelled "s", the right part pale violet labelled "sᶜ". β is cleanly divided into two parts: the left part pale teal labelled "f '' s", the right part pale violet labelled "(f '' s)ᶜ". The arrow "f" now goes from the region s to the region f '' s. The arrow "g" now goes from the region (f '' s)ᶜ to the region sᶜ. The dividing line in α and the label sᶜ are outlined in gold to show they are new.
+List under frame 2:
+"f '' s  —  the image of s under f"
+"sᶜ = g '' (f '' s)ᶜ  —  hns"
+
+FRAME 3, caption "set h : α → β := s.piecewise f g'"
+The same divided shapes. A new arrow "g'" goes from the region sᶜ back to the region (f '' s)ᶜ. Two thick gold arrows, both labelled "h": one from s to f '' s running alongside f, one from sᶜ to (f '' s)ᶜ running alongside g'. A small gold diamond next to the caption.
+List under frame 3:
+"g'  —  g' : α → β := invFun g,  hg'ns : g' '' sᶜ = (f '' s)ᶜ"
+"h  —  h follows f on s and g' on sᶜ"
+
+Along the bottom of the whole panel, a quiet strip in small sans with two parts. Left: "Drawn: 11 of 16 granted." then a row of five small pale chips for what is not drawn: "R", "hp₁", "hp₂", "F", "hβ". Right, in italics: "Regions are drawn in general position. Size and shape mean nothing."

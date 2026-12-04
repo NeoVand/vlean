@@ -1,0 +1,36 @@
+SCREEN: the whole reading application on a wide desktop screen, showing one proof (the Schröder–Bernstein theorem) with several ways of viewing it open at once. Calm, airy, precise.
+
+TOP BAR, one thin row. Left: the word "vlean" in serif, then a breadcrumb in small sans "Famous proofs  ›  Schröder–Bernstein". Centre: a search field with a magnifier icon and the placeholder "Find a name, a fact, a step" and a small key hint "/" at its right end. Right: a row of four small toggle buttons with icons and labels: "Threads" (on), "Stage" (on), "Typeset" (on), "Lean" (off, outlined).
+
+Under the top bar, a slim sticky row with the small label "STILL TO SHOW" followed by two rounded chips joined by a small arrow: "∃ h, Bijective h ∧ ∀ a, R a (h a)" then "Injective h".
+
+MAIN AREA, three columns.
+
+LEFT COLUMN (about 55% of the width): the proof as a list of rows hanging from a thin vertical rule. To the LEFT of the rule there is a gutter about nine thin vertical teal lines wide: each line is a fact, it starts with a small filled dot at the row where the fact is introduced and continues down with a small open dot at each row where the fact is used. Two of the lines are thicker than the rest and one of the thick ones is highlighted in gold from top to bottom. Rows, from top to bottom, each with a small coloured mark, serif text, and a tiny monospace tag at the far right:
+"Let s := OrderHom.lfp F" with a gold diamond — tag "set"
+"hs : (g '' (f '' s)ᶜ)ᶜ = s" then grey "by OrderHom.map_lfp" — tag "have"
+"hns : g '' (f '' s)ᶜ = sᶜ" then grey "by compl_injective" — tag "have". This row has a pale gold background and a small pin icon at its left: it is the pinned fact, and the gold line in the gutter starts at this row.
+"Let g' := invFun g" with a gold diamond — tag "set"
+"g'g : LeftInverse g' g" then grey "by leftInverse_invFun, using hg" — tag "have"
+"hg'ns : g' '' sᶜ = (f '' s)ᶜ" — tag "have"
+"Let h := s.piecewise f g'" with a gold diamond — tag "set"
+"Claim: Surjective h" with a folded triangle and a small count "1 step" — tag "have"
+"Claim: Injective h" with an open triangle and a small count "14 steps" — tag "have"
+   indented: "Two things to show" — tag "refine"
+   indented further, a row that is SELECTED with a darker left edge: "Take x, y in sᶜ, suppose hxy : g' x = g' y" — tag "intro"
+   indented further: "Obtain x' : β with g x' = x" then grey "using hns" — tag "obtain"
+   indented further: "Obtain y' : β with g y' = y" then grey "using hns" — tag "obtain"
+Small open gold dots sit in the gutter on the gold line at the rows that say "using hns".
+
+MIDDLE COLUMN (about 33%): a tall cream panel with two parts.
+Upper part, labelled "STAGE": a diagram. Two large soft rounded shapes side by side labelled "α" and "β". α is divided into a pale teal part "s" and a pale violet part "sᶜ". β is divided into a pale teal part "f '' s" and a pale violet part "(f '' s)ᶜ". A hooked arrow "f" from s to f '' s. A hooked arrow "g" from (f '' s)ᶜ to sᶜ. Inside sᶜ two small ink dots labelled "x" and "y", outlined in gold because they are new. A small caption under the diagram in italics: "Drawn in general position."
+Lower part, labelled "GRANTED  18 · 3 used", a short list in serif where three lines are at full contrast with a teal bar at their left and the others are pale:
+"hx : x ∈ sᶜ"
+"hy : y ∈ sᶜ"
+"hxy : g' x = g' y"
+then pale: "hns : g '' (f '' s)ᶜ = sᶜ", "g'g : LeftInverse g' g", "+ 13 more"
+Under the list, the label "TO SHOW" and a bordered box containing "x = y".
+
+RIGHT COLUMN (a narrow strip, about 5%): the whole proof in miniature as a tall stack of very thin tinted horizontal bars, indented like the rows, with four tiny gold diamonds at its left edge and a rounded rectangle outline marking the part currently on screen.
+
+BOTTOM RIGHT CORNER: a small quiet row of three icon buttons with tiny labels: "Copy link to step", "Copy Lean", "Keys ?".
