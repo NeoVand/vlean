@@ -53,6 +53,12 @@ infoview's (see "One printer"); `VLEAN_EXTRACT_BIN=<path>` makes `tools/gallery.
 binary (through `lake env`) instead of `lake exe extract`, so that editing `Extract.lean`
 during a long run does not rebuild it halfway.
 
+Function application (round 10). Everything is printed with `pp.fieldNotation.generalized`
+off: a function applied reads `minFac (n ! + 1)`, `Finset.card s`, not `(n ! + 1).minFac`,
+`s.card`. Structure projections keep Lean's default (`p.1`, `x.val`). The option is set in the
+file's elaboration options, so the infoview comparison runs on the same options.
+`VLEAN_DOT_FORM=1` turns it back on.
+
 ## Files
 
 | Path | What |
@@ -132,6 +138,12 @@ refer to it by id. One table entry or array element per line.
                 -- also an entry for every axiom a declaration's tower reaches
                 --   (tower.all.axioms: propext, Classical.choice, Quot.sound, sorryAx, …),
                 --   with its docstring
+                -- type and binders of a constant from the library (round 10) are printed
+                --   where it lives: its own namespace current (with the scoped notation of
+                --   that namespace and its prefixes), nothing opened, so `Nat.minFac_prime`
+                --   reads `∀ {n : ℕ}, n ≠ 1 → Prime (minFac n)`; `Prime` there is `Nat.Prime`,
+                --   as Lean resolves it in that namespace. A constant of the file keeps the
+                --   file's context. `VLEAN_NO_LIBRARY_SCOPE=1` prints both in the file's context
   constantNames:[ name ]            -- anatomy `constants` are indices into this list; also
                                     -- holds every namedConstants entry
 
@@ -609,6 +621,9 @@ lists), "100-alias" (the page lists an `alias`; main is the declaration it alias
 (the first of the entry's `--decl` names), "chosen" (a whole-file entry, chosen by hand in
 `MAIN`). `tools/check_links.py index.json` checks that main is one of `names` and its source
 one of these.
+A file of at most 160 lines (`WHOLE_LINES`) is extracted whole even when its entry names
+declarations (round 10: infinitely-many-primes, wilson, schroeder-bernstein); its entry keeps
+`main` and `names` and adds `extractedWhole: true`.
 
 Second shelf, Mathematics in Lean (`python3 tools/gallery.py --mil`, into
 `app/static/data/books/mil/`). The book's code is Apache 2.0, see `NOTICE` there. To
@@ -952,7 +967,11 @@ namespaces, before round 8 a print made under one `open` was reused under anothe
 `Fintype.card α` prints as a file's local `‖α‖` depends on the notation, which is the scoped
 state of the app-unexpander, delaborator, formatter, parenthesizer and parser extensions,
 interned by the states' identity and kept alive, round 9a); the context's other names only when
-a binder could clash (`binderClash`). The old cache keyed by the whole context's names and not the local
+a binder could clash (`binderClash`), or a local could be read in place of a constant's
+shorter name (round 10: Lean prints `DualBases.coeffs`, not `coeffs`, where a local is named
+`coeffs`; `unresolveNameGlobalAvoidingLocals`); the constants declared so far (round 10: the
+identity of the file's constant map, kept alive; a later constant can make a short name
+ambiguous). The old cache keyed by the whole context's names and not the local
 instances is gone. `VLEAN_NOCACHE=1` switches all caches off; the output is byte-identical
 with caches on and off on the gallery, the book and the three benchmarks (round 8).
 

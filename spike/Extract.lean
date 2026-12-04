@@ -187,8 +187,8 @@ def internNames (ns : Array Name) : BaseIO Nat := do
 
 /-- Whether a binder of `e` could be renamed by the printer: its name (`a` for an anonymous
 binder, macro scopes erased; `Delaborator.getUnusedName`) is a name of the context or of an
-enclosing binder. Otherwise the printer keeps every binder's name, whatever the other names of
-the context are. -/
+enclosing binder, or a constant's name could be read as a local of the context. Otherwise the
+printer prints the same, whatever the other names of the context are. -/
 partial def binderClash (taken : Name → Bool) (e : Expr) : Bool :=
   -- a tree walk; past `limit` nodes it answers `true` (keep the whole context in the key)
   let limit := 200000
@@ -212,6 +212,14 @@ partial def binderClash (taken : Name → Bool) (e : Expr) : Bool :=
       if ← go f scope then return true
       go a scope
     | .mdata _ b | .proj _ _ b => go b scope
+    | .const c _ =>
+      -- round 10: a constant prints by a shorter name only if no local could be read in its
+      -- place (`unresolveNameGlobalAvoidingLocals`: `DualBases.coeffs` when a local is named
+      -- `coeffs`); a local named as any run of the constant's components counts
+      let cs := c.components.toArray
+      return (List.range cs.size).any fun i => (List.range (cs.size - i)).any fun j =>
+        let n := (cs.extract i (i + j + 1)).foldl (· ++ ·) .anonymous
+        taken n || scope.contains n
     | _ => return false
   ((go e []).run' 0)
 
@@ -639,12 +647,7 @@ def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp) × Array Nam
     let rk ← timed "hypRenderKey" <|
       hypRenderKey d o ty v es san names nameSet opts tagged insts (← mvarNamesIn es)
     let (h, cs) ← match (← lookup hypRenderCache rk) with
-      | some h => do
-        if (← IO.getEnv "VLEAN_DBG").isSome then
-          let h2 ← hypOf d o san
-          if h2.1.type != h.1.type then
-            IO.eprintln s!"DBG {d.userName}: cached {h.1.type} fresh {h2.1.type} key {rk.opts} ns {← getCurrNamespace} open {(← getOpenDecls).map toString}"
-        pure h
+      | some h => pure h
       | none =>
         let h ← timed "hypOf" <| hypOf d o san
         hypRenderCache.modify (·.insert rk h)
