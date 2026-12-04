@@ -131,7 +131,7 @@ export function movesOf(model: ProofModel): Moves {
 			id,
 			kind: 'fact',
 			name: vr.name,
-			say: prop(vr.type),
+			say: [{ t: 'text', s: ': ' }, ...prop(vr.type)],
 			from: v > 0 ? (factBox.get(t.vars[v - 1].fvarId) ?? null) : null,
 			proved
 		});
@@ -210,7 +210,8 @@ export function movesOf(model: ProofModel): Moves {
 						id,
 						kind: 'claim',
 						col,
-						title: parent?.lines[0] ? [{ t: 'code', s: parent.lines[0].name }] : [],
+						// the reading's own lead for the claim ("Claim np.")
+						title: parent ? stepSay(parent).lead : [],
 						say: prop(f1),
 						from: null
 					});
@@ -280,7 +281,7 @@ export function movesOf(model: ProofModel): Moves {
 						id,
 						kind: 'claim',
 						col,
-						title: [],
+						title: stepSay(parent).lead,
 						say: prop(parent.label),
 						from: null
 					});
@@ -316,7 +317,7 @@ export function movesOf(model: ProofModel): Moves {
 					name: l.name,
 					say: l.value
 						? [
-								{ t: 'text', s: 'is ' },
+								{ t: 'text', s: ' is ' },
 								{ t: 'math', f: { text: l.value } }
 							]
 						: [
