@@ -582,7 +582,9 @@ shows what one page at a time does not.
     which today keeps its column for the whole row.
 84. The conditions of a statement do not share a left edge on a phone
     ("n ≤ p" and, under it, "and Prime p" in Euclid's statement); at
-    1440 px they do.
+    1440 px they do. The board at 1440 px is as narrow as a phone and has
+    the same fault: the two sides of "if and only if" in what is still to
+    show start 52 px apart (the IMO problem, at "Take any x y").
 
 Not polish, for the extractor: a theorem's statement is printed without
 the file's own notation while its goals are printed with it. The birthday
@@ -621,3 +623,50 @@ On the accepted round 2 build. Fewer than on the phone; the rows hold up.
     `apply … (H := fun a b => …)` the same. Lean shown as Lean keeps its
     own lines and indents, as the drawer shows them; a line too long for
     the box wraps hung under its own start.
+
+## The board at a chosen step, on the same fifteen (2026-12-04)
+
+Looked at on the accepted build and on round 3's build in progress, at a
+step six tenths of the way down each proof, and at three steps that add
+several things at once. Numbers 91 and 93 are about how a step's
+difference is drawn, which round 3 is building.
+
+90. When a group's note ("other facts") stands on a line of its own above
+    a wide first member, that member's bracket runs up beside the note
+    (Sensitivity `H_max`, Vitali `hB`), and on the accepted build so does
+    its box (Königsberg `h`). The note names the group. A member's box and
+    bracket span the member's own lines and nothing else. (Round 3's build
+    already has this right for the box.)
+91. **What one step adds is drawn as a pile of boxes.** Sensitivity,
+    "Obtain y": `y : V m.succ` in a box as wide as the column; under it
+    `y_ne : y ≠ 0` in a small box that touches the first; then, after one
+    used fact, `y_mem_H` and `y_mem_g` in two boxes 2 px apart. Four
+    outlines, three widths, two of them touching. This is the user's
+    "where we draw boxes around things the spacing is not clean".
+    Rule: **what one step added, standing in rows next to each other, is
+    one outline.** An object and the facts about it that came with it are
+    one outline; added facts in adjacent rows are one outline. Inside it
+    the rows keep the pitch and the indents they have outside. Two
+    outlines are therefore never neighbours: something not added always
+    stands between them. An outline spans the column, as today. A fact
+    added under an object that was there before is outlined at its own
+    indent and keeps 4 px from the row above. Here: one outline around `y`
+    and `y_ne`, one around `y_mem_H` and `y_mem_g`.
+92. A line is cut by the board's edge: Vitali at `choose`, the fact `h't`
+    reads "IsClosed[PseudoMetricSpace.toUniformSpa" and stops. Round 3's
+    build breaks this name before ".toTopologicalSpace", and the first
+    piece is still wider than its line. A name wider than its line breaks
+    before a dot as often as it must; this is the only case in which a
+    name breaks. The gate says no text is cut and did not see this one:
+    it must look at the board at steps with long facts, not only at the
+    cold page.
+93. One fact opened into three is drawn as three changed facts. Vitali,
+    `choose R hR0 hR1 hRμ using this`: Lean's own account of the step is
+    `this` removed and `R`, `hR0`, `hR1`, `hRμ` inserted. The page boxes
+    `R` and draws the three facts unboxed with the sign of a change (↻),
+    because the data also says each was made from `this`. "Changed" is
+    for a fact that keeps its name (`what-a-step-does.md`). A fact made
+    from another under a new name is added, and the old one is gone; where
+    it came from ("from `this`") belongs in the row's sentence and on the
+    fact's card. Here: `R` and the three facts added (one outline, by 91,
+    where they are neighbours), `this` in "gone with this step".
