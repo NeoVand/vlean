@@ -1,8 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { codeSpans, namespacesOf, resolveName, type ConstantInfo } from '#lib/derive/index.js';
-import { isBenchmark, isFileId } from '#lib/data/files.js';
+import { describeFile } from '#lib/data/catalog.js';
+import { isFileId } from '#lib/data/files.js';
 import { loadFile, summarize } from '#lib/data/load.js';
-import type { GalleryEntry } from '#lib/data/shelf.js';
 import type { PageServerLoad } from './$types';
 
 // Summarised when the site is built, so the chapter page does not download the
@@ -33,10 +33,12 @@ export const load: PageServerLoad = async ({ fetch, params }) => {
 		for (const s of d.sections) collect(s, ns);
 	}
 
-	let entry: GalleryEntry | undefined;
-	if (!isBenchmark(params.file)) {
-		const res = await fetch('/data/gallery/index.json');
-		if (res.ok) entry = ((await res.json()) as GalleryEntry[]).find((e) => e.slug === params.file);
-	}
-	return { summary, names, title: entry?.title ?? null, path: entry?.file ?? summary.path };
+	const info = await describeFile(fetch, params.file);
+	return {
+		summary,
+		names,
+		title: info.title,
+		path: info.path ?? summary.path,
+		book: info.book
+	};
 };

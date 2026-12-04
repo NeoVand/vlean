@@ -5,6 +5,7 @@
  */
 import { createContext } from 'svelte';
 import type { ConstantInfo, Hyp, Term } from '#lib/derive/index.js';
+import type { DeclExercise } from '#lib/data/book.js';
 import type { Reader } from './reader.svelte';
 
 export interface ReaderBox {
@@ -85,3 +86,20 @@ export function getRowFocus(): RowFocus | null {
 }
 
 export { setRowFocus };
+
+/** On a book's page: whether this declaration is an exercise, and where its solution is. */
+export interface ExerciseBox {
+	readonly current: DeclExercise;
+}
+
+const [getExerciseBox, setExercise] = createContext<ExerciseBox>();
+
+export function getExercise(): ExerciseBox | null {
+	try {
+		return getExerciseBox();
+	} catch {
+		return null;
+	}
+}
+
+export { setExercise };
