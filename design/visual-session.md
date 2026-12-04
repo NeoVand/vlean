@@ -37,10 +37,15 @@ This was plotted from the real data before anything else was decided
 
 | Proof | Steps | Facts | Nothing uses | Needed at once, most | Most used |
 |---|---|---|---|---|---|
-| Schröder–Bernstein | 44 | 36 | 7 | 12 | `hβ` 7, `hns` 5, `g'g` 3 |
+| Schröder–Bernstein | 44 | 28 | 4 | 11 | `hβ` 7, `hns` 5, `hxy` 4, `g'g` 3 |
 | Bertrand, main inequality | 65 | 15 | 0 | 9 | `hf` 3 |
-| Machine-written proof | 58 | 26 | 7 | 10 | `h₄` 6, `h₃` 4 |
-| Vitali covering | 111 | 88 | 10 | 24 | `vu` 10, `hB` 9, `ut` 8 |
+| Machine-written proof | 58 | 23 | 6 | 10 | `h₄` 6, `h₃` 4 |
+| Vitali covering | 111 | 75 | 2 | 23 | `vu` 10, `hB` 9, `ut` 8 |
+
+Of the unused facts: in Schröder–Bernstein three are parts the author threw
+away with `_` and one comes from a case split; in the machine-written proof
+four are real (lines 49 to 53) and two are copies of earlier facts made by
+`cases n`, which the data does not yet link to their originals.
 
 What it shows that the text does not:
 
@@ -56,7 +61,7 @@ What it shows that the text does not:
 - **Phases.** Vitali from far away: a set-up carried to the end, a busy middle
   of facts that live three rows, a later part with a set-up of its own.
 - **Load.** "Facts made and still needed" is a measure of how much the reader
-  must hold at a step. It peaks at 9 to 24 in these proofs while 14 to 61
+  must hold at a step. It peaks at 9 to 23 in these proofs while 14 to 61
   things are in scope.
 
 Rules found while plotting:
@@ -67,6 +72,9 @@ Rules found while plotting:
   the innermost step. The extractor should record direct uses.
 - A hypothesis rewritten in place is a new variable in Lean. Its line must
   continue the old one (`replaces`), or it shows up as a fact nothing uses.
+  The first plot did not do this and reported 7, 7 and 10 unused facts where
+  the real numbers are 4, 4 and 2. A case split that re-creates hypotheses
+  needs the same link and does not have it yet.
 - "Nothing uses it" means: it does not occur in the proof term Lean built.
   Say it in those words.
 - Uses by name and silent uses (instances, automation picking from the
