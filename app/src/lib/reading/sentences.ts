@@ -1272,3 +1272,22 @@ export function liftNote(x: string, type?: string): string {
 export function knownFact(name: string, type: Formula): Say {
 	return [code(name), text(': '), ...prop(type)];
 }
+
+// ---------------------------------------------------------------- how a proof moves (a trial)
+
+/** The words of the trial picture of how a proof moves (`/shape/<file>`, briefShape.md). */
+export const SHAPE = {
+	title: 'How this proof moves',
+	caption:
+		'Read from top to bottom, one row for each step. On the left, each fact at the row where the proof comes to know it. On the right, what is left to prove, each time it changes. A line runs from a fact to the step that uses it. The proof is finished when nothing is left on the right.',
+	known: 'What is known',
+	step: 'The step',
+	left: 'What is left to prove',
+	start: 'At the start',
+	nothingLeft: 'Nothing left',
+	provedHere: 'Proved here, so now known.',
+	showWhole: 'Show the whole statement',
+	notice:
+		'A trial picture, not linked from the site: it is here to be judged on real proofs. It is drawn from Lean’s record of each step.',
+	none: 'This file has no proofs with steps to draw.'
+};
