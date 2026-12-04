@@ -611,7 +611,8 @@ structure Anatomy where
   text? : Option String
   derived : Array Derived
   isProof? : Option Bool := none  -- true: the term is a proof (its type is a proposition)
-  prop? : Option String := none   -- then: the statement it proves, as Lean prints it
+  prop? : Option Json := none     -- then: the statement it proves (a Relation, replaced by an
+                                  -- index into the top-level `props` table when registered)
   deriving ToJson, Inhabited
 
 structure ConstInfo where
@@ -732,17 +733,50 @@ def headOf (outer : LocalContext) (fn : Expr) : MetaM (String × Option String) 
   | .sort .. => return ("sort", none) | .forallE .. => return ("forall", none)
   | _ => return ("other", none)
 
+/-- A relation (the statement of a `calc` step, what a `calc` block proves, what a proof term
+proves), printed with typed spans as goal targets are, and the spans of its two sides: for an
+application whose last two arguments are explicit (`a = b`, `a ≤ b`, `p ∧ q`, `a ∈ s`), those
+two arguments' spans (`SubExpr` positions `/0/1` and `/1`), the one printed first as `lhs`. -/
+def relationJson (root : LocalContext) (e : Expr) : MetaM (Json × Array Name) := do
+  let e ← instantiateMVars e
+  let (txt, pos, terms, cs) ← termsOf root e
+  let side (tag : String) : Option (Nat × Nat) := (pos.find? (·.tag == tag)).map fun sp => (sp.s, sp.e)
+  let e' := e.consumeMData
+  let fn := e'.getAppFn.consumeMData
+  let head := fn.constName?.map toString
+  let n := e'.getAppNumArgs
+  let explicit2 ← if n ≥ 2 then
+      try
+        let fi ← getFunInfoNArgs fn n
+        pure (fi.paramInfo.size == n && fi.paramInfo[n-1]!.binderInfo.isExplicit &&
+              fi.paramInfo[n-2]!.binderInfo.isExplicit)
+      catch _ => pure false
+    else pure false
+  let sides := if explicit2 then
+      match side "/0/1", side "/1" with
+      | some a, some b =>
+        let (l, r) := if a.1 ≤ b.1 then (a, b) else (b, a)
+        [("lhs", toJson #[l.1, l.2]), ("rhs", toJson #[r.1, r.2])]
+      | _, _ => []
+    else []
+  return (Json.mkObj ([("text", toJson txt), ("spans", toJson pos), ("terms", toJson terms)] ++
+    (match head with | some h => [("head", toJson h)] | none => []) ++ sides), cs)
+
 /-- `some statement` when `e` is a proof (its type is a proposition), in the current local
-context: the statement as Lean prints it. -/
-def propOf? (e : Expr) : MetaM (Option String) := do
+context: the statement as a Relation (`root`: the context whose fvars are hypotheses), its
+printed text, and the constants it names. -/
+def propOf? (root : LocalContext) (e : Expr) : MetaM (Option (Json × String × Array Name)) := do
   try
     let ty ← instantiateMVars (← inferType e)
-    if ← isProp ty then return some (← ppCached ty) else return none
+    if ← isProp ty then
+      let (j, cs) ← relationJson root ty
+      return some (j, (j.getObjValAs? String "text").toOption.getD "", cs)
+    else return none
   catch _ => return none
 
-def proofFields (p? : Option String) : List (String × Option Json) :=
+def proofFields (p? : Option (Json × String × Array Name)) : List (String × Option Json) :=
   match p? with
-  | some p => [("isProof", some (toJson true)), ("prop", some (toJson p))]
+  | some (p, _, _) => [("isProof", some (toJson true)), ("prop", some p)]
   | none => []
 
 def objOpt (fs : List (String × Option Json)) : Json :=
@@ -779,24 +813,29 @@ partial def argsJson (outer : LocalContext) (fn : Expr) (args : Array Expr) (pro
           else pure ("bound", some (displayName (← f.getUserName)))   -- bound by an enclosing `fun`
         | _ => pure ("term", none)
     let text? ← if kind == "term" || kind == "hole" then ppSmall a else pure none
-    let pr ← propOf? a
+    let pr ← propOf? outer a
+    if let some (_, _, cs) := pr then modify (cs.toList ++ ·)
     -- what the function expects at this position (its parameter type, instantiated with the
     -- arguments before it), when it prints differently from what the argument proves: Lean
     -- accepted the one as the other (by unfolding, coercion, …)
     let exp? ← match pr with
-      | some p => do
+      | some (_, p, _) => do
         try
           let t ← instantiateMVars (← instantiateForall (← inferType fn) (args.extract 0 i))
           match t with
           | .forallE _ d _ _ =>
-            let ds ← ppCached (← instantiateMVars d)
-            pure (if ds != p then some ds else none)
+            let d ← instantiateMVars d
+            if (← ppCached d) == p then pure none
+            else
+              let (j, cs) ← relationJson outer d
+              modify (cs.toList ++ ·)
+              pure (some j)
           | _ => pure none
         catch _ => pure none
       | none => pure none
     let base := [("idx", some (toJson i)), ("binder", some (toJson binder)), ("kind", some (toJson kind)),
                  ("ref", ref?.map toJson), ("text", text?.map toJson), ("size", some (toJson sz))] ++
-                proofFields pr ++ [("expected", exp?.map toJson)]
+                proofFields pr ++ [("expected", exp?)]
     -- only explicit arguments are broken down (implicit ones are types and instances)
     let extra ← if kind == "term" then termParts outer a produced (if binder == "explicit" then depth else 0)
       else pure []
@@ -825,7 +864,10 @@ partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId)
       return common ++ [("lambda", some (toJson names)),
         ("body", some (objOpt ([("headKind", some (toJson hk)), ("head", h.map toJson),
                                ("args", args.map toJson), ("text", (← ppSmall b).map toJson)] ++
-                               proofFields (← propOf? b))))]
+                               (← do
+                                  let pb ← propOf? outer b
+                                  if let some (_, _, cs) := pb then modify (cs.toList ++ ·)
+                                  pure (proofFields pb)))))]
   else if a.isApp then
     let fn := a.getAppFn.consumeMData
     let (hk, h) ← headOf outer fn
@@ -854,13 +896,13 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
         return ns)) else none
   -- huge automation terms: no argument breakdown
   let outer ← getLCtx
+  let prop? ← timed "ana.prop" <| propOf? outer e
   let (args, heads) ← timed "ana.args" <| (if e.isApp && size ≤ 5000 then argsJson outer fn e.getAppArgs produced rawArgs? 3
-      else pure #[]).run (match fn with | .const n _ => [n] | _ => [])
+      else pure #[]).run ((match fn with | .const n _ => [n] | _ => []) ++ (prop?.map (·.2.2.toList) |>.getD []))
   let derived ← timed "ana.derived" <| collectDerived e
   let text? ← timed "ana.text" <| ppSmall e 300 300
-  let prop? ← timed "ana.prop" <| propOf? e
   return ({ goal?, headKind, head?, lambdaBinders?, args, usedFVars, constants := #[]
-            size, text?, derived, isProof? := prop?.map fun _ => true, prop? },
+            size, text?, derived, isProof? := prop?.map fun _ => true, prop? := prop?.map (·.1) },
           (← expandAux heads.toArray).toList, consts)
 
 /-! ## Copies made by eliminators (`cases`, `induction`, `rcases`, …)
@@ -1244,6 +1286,8 @@ structure St where
   constNames : Array String := #[]
   constIdx : Std.HashMap String Nat := {}
   anatomyKeys : Std.HashMap String Nat := {}
+  props : Array Json := #[]                 -- what proof terms prove (Relations), deduplicated
+  propKeys : Std.HashMap String Nat := {}
   named : Std.HashMap Nat (Array String) := {}   -- step id -> constants its own syntax names
   namedAt : Array (Nat × String) := #[]          -- byte offset of the identifier, constant
   patBinders : Array (Nat × String) := #[]       -- pattern variables: byte offset, fvar id
@@ -1258,7 +1302,33 @@ abbrev M := StateT St IO
 def fresh : M Nat := modifyGet fun s => (s.nextId, { s with nextId := s.nextId + 1 })
 
 /-- Anatomies are stored once: wrapper nodes around a tactic assign the same term. -/
+/-- The index of a Relation in the `props` table (added if new). -/
+def propIndex (j : Json) : M Nat := do
+  let key := j.compress
+  match (← get).propKeys[key]? with
+  | some i => return i
+  | none =>
+    let i := (← get).props.size
+    modify fun s => { s with props := s.props.push j, propKeys := s.propKeys.insert key i }
+    return i
+
+/-- Replace the Relations under `prop` and `expected` (at any depth of an anatomy's arguments)
+by their indices in the `props` table. -/
+partial def indexProps (j : Json) : M Json := do
+  match j with
+  | .obj kvs =>
+    let mut out : Array (String × Json) := #[]
+    for (k, v) in kvs.toArray do
+      if (k == "prop" || k == "expected") && (v matches .obj _) then
+        out := out.push (k, toJson (← propIndex v))
+      else out := out.push (k, ← indexProps v)
+    return Json.mkObj out.toList
+  | .arr xs => return .arr (← xs.mapM indexProps)
+  | _ => return j
+
 def registerAnatomy (a : Anatomy) (consts : Array Name) : M Nat := do
+  let a := { a with args := ← a.args.mapM indexProps
+                    prop? := ← a.prop?.mapM fun p => do return toJson (← propIndex p) }
   let consts := consts.map toString
   let mut ids := #[]
   for c in consts do
@@ -1381,23 +1451,6 @@ structure Down where
   rootMCtx : Option MetavarContext := none   -- mctxAfter of the outermost tactic node above
   discarded : Bool := false
   origParent : Option Nat := none            -- the nearest step above whose syntax is original
-
-/-- A relation (the statement of a `calc` step, or what a `calc` block proves), printed with
-typed spans as goal targets are, and the spans of its two sides: for `R a b` (an application
-with at least two arguments) the last two arguments, at `SubExpr` positions `/0/1` and `/1`. -/
-def relationJson (root : LocalContext) (e : Expr) : MetaM (Json × Array Name) := do
-  let e ← instantiateMVars e
-  let (txt, pos, terms, cs) ← termsOf root e
-  let side (tag : String) : Option Json := (pos.find? (·.tag == tag)).map fun sp => toJson #[sp.s, sp.e]
-  let e' := e.consumeMData
-  let head := e'.getAppFn.consumeMData.constName?.map toString
-  let sides := if e'.getAppNumArgs ≥ 2 then
-      match side "/0/1", side "/1" with
-      | some l, some r => [("lhs", l), ("rhs", r)]
-      | _, _ => []
-    else []
-  return (Json.mkObj ([("text", toJson txt), ("spans", toJson pos), ("terms", toJson terms)] ++
-    (match head with | some h => [("head", toJson h)] | none => []) ++ sides), cs)
 
 /-- The steps of a `calc` (term `Lean.calc` or tactic `Lean.calcTactic`), from its syntax:
 each step's term (`_ ≤ c` as written), its justification's range, and whether that is a `by`
@@ -2374,7 +2427,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     ("declarations", toJson decls), ("messages", toJson msgs), ("comments", toJson comments),
     ("goals", tableJson st.goals), ("hyps", tableJson st.hyps), ("constants", tableJson constsOut),
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
-    ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies),
+    ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies), ("props", toJson st.props),
     ("tacticSteps", toJson tactics), ("termSteps", toJson terms),
     ("tactics", tacTable)]
     let r := render fields

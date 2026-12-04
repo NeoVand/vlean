@@ -96,6 +96,8 @@
 	 * each time, the full text on pointing.
 	 */
 	const keepOf = new SvelteMap<string, number>();
+	/** Measured for this width and this face: another starts from the full labels. */
+	const fitAt = $derived(`${Math.round(W)}|${lens.typeset ? 't' : 'p'}`);
 	const MIN_KEEP = 2;
 
 	/**
@@ -137,12 +139,6 @@
 			live = false;
 		};
 	}
-	$effect(() => {
-		// a new picture or face starts from the full labels
-		void sets;
-		void lens.typeset;
-		keepOf.clear();
-	});
 
 	function factLit(id: string | null): boolean {
 		if (!id) return false;
@@ -358,12 +354,12 @@
 		<span class={['names', !cls.startsWith('half') && 'inline']}>
 			{#each r.labels.slice(0, 3) as l, i (i)}<span
 					class="name"
-					data-fit="{cls}/{r.labels[0]?.text}/{i}"
+					data-fit="{fitAt}/{cls}/{r.labels[0]?.text}/{i}"
 					data-text={l.formula.text}
 				>
 					{#if i}<span class="eq">=</span>{/if}{@render label(
 						l.formula,
-						`${cls}/${r.labels[0]?.text}/${i}`
+						`${fitAt}/${cls}/${r.labels[0]?.text}/${i}`
 					)}
 				</span>{/each}
 			{#if r.labels.length > 3}<span class="name"><span class="eq">= …</span></span>{/if}
