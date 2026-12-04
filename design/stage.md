@@ -193,6 +193,32 @@ came from the claim.
 Also: the counts line says "claim drawn" when it is, since "drawn 0" over a
 picture reads as a mistake.
 
+## After the second build (2026-12-04)
+
+The band, the bars, focus and Part 3 are built. On Schröder–Bernstein at
+`hns` the stage draws the picture the textbooks draw: `α` split into `s` and
+its complement, `β` split into `f '' s` and its complement, the piece the
+step adds outlined in gold. The line under Bertrand's main inequality reads
+across the full column, and `512` sits on its bar. Rules that the screens
+showed were missing:
+
+- **What only the claim names is dashed gold.** In Bertrand's statement the
+  `p` bound by `∃` was dashed; in the IMO problem `p'.2`, also bound by the
+  claim's `∃`, had a solid tick. One rule for both.
+- **An element is inside its shape.** In Vitali `e : α` stood beside `α`'s
+  label. When no region is known for an element it sits in the undivided
+  part of the shape.
+- **A mark with several equal names** shows the shortest and "+ n equal". A
+  formula is never cut in the middle; a long one fades at the edge, as in the
+  rows.
+- **Words about two things name both.** "u: relation not known" does not say
+  to what.
+- **One lane per arrow**, its label clear of the others. At the injectivity
+  step three maps share the space above the shapes and the picture is at the
+  edge of what can be read. If lanes do not fix it, the focus rule applies to
+  maps as it does to numbers: only the maps the step touches are drawn dark.
+- **Below 1180 px** the band folds to its one-line head. It does not vanish.
+
 ## Measured on the gallery (2026-12-04)
 
 Counted from the typed term trees of every hypothesis in the 16 gallery
