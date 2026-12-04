@@ -91,7 +91,10 @@ export const KEYWORDS = new Set([
 
 /** A letter that may begin a name (`λ`, `Π`, `Σ` are Lean's own signs). */
 const isLetter = (c: string) => /[\p{L}_]/u.test(c) && !'λΠΣ'.includes(c);
-const isNameRest = (c: string) => isLetter(c) || /[\p{N}'!?₀-₉ₐ-ₜᵢ-ᵪⱼ]/u.test(c);
+/** Subscript j (U+2C7C) is outside the other subscripts' runs; written as a number so no face must carry it. */
+const SUB_J = 0x2c7c;
+const isNameRest = (c: string) =>
+	isLetter(c) || /[\p{N}'!?₀-₉ₐ-ₜᵢ-ᵪ]/u.test(c) || c.codePointAt(0) === SUB_J;
 
 /** Cut a text into tokens; joined, their texts give the text back. */
 export function tokenize(src: string): Token[] {
