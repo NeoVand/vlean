@@ -144,11 +144,70 @@ The function's known points need nothing new: a fact `f a = b` with a
 function in scope applied to a number is already recognisable in the trees
 the data carries.
 
+## Decided before building (2026-12-04, evening)
+
+The data is there: the extractor's round 8 gives every step of a sequence
+its key and the file its holes (`spike/README.md`, "Shapes"). Counted on
+that data: the machine proof has two runs, of 5 and of 188. On the whole
+shelf and the book there is one run (four equal steps in one exercise's
+solution); pairs and triples of one shape occur about twenty times and are
+not runs. A run is a picture for proofs that repeat themselves, which today
+means the machine-written kind. It is built for that benchmark and must cost
+the others nothing.
+
+A test file of our own, `spike/Bench/Runs.lean`, has one of each case
+below, so that nothing depends on the 35 MB file being at hand.
+
+**The columns.** A rung's places come from two sources: its holes in the
+source, in order, and the places where the rungs' printed statements differ
+(a claim's statement, a case's goal). Five cases closed by `norm_num` have
+no holes at all, and their goals differ in one place; that place is a
+column.
+
+- A place that equals a source column in every rung is that column.
+- A column equal in every rung goes back into the shape.
+- Columns equal to each other in every rung are one column.
+- The name a rung gives its own claim labels the rung; it is not a column.
+  Names made inside a rung (`s`, `h₇₁`) get no column: they are shown as
+  the chosen rung has them.
+
+**A rule is stated only in one of these forms, and only when it holds for
+every rung.** Otherwise the column shows its first and last value and the
+strip, and says nothing.
+
+| Column | Rule | Said as |
+|---|---|---|
+| numbers | one difference throughout | "down by 5 each time, from 999 to 84" |
+| numbers | one difference, then another, changing once | "down by 1 five times, then down by 5 each time" |
+| numbers | two or three values in turn | "998 and 997 in turn" |
+| a fact leaned on | its statement fits the run's own shape, and one of its places is this rung's place plus a fixed number | "the claim for the number 5 higher" |
+
+The last one is checked on the statements, not on the order of the rungs:
+the first rung of a run leans on a claim made before the run, and the rule
+must hold for it too.
+
+**The words.** "188 claims of one shape", "5 cases of one shape",
+"4 rewrites of one shape"; for any other kind of step, "4 steps of one
+shape". A run with no column says how each is closed instead: "5 cases,
+each closed by `norm_num`".
+
+**A run inside a run** is a run: the shape of a rung is shown once, and the
+run inside it is drawn there as a run.
+
+**Folded by default.** A run is one row until opened. Opened, it shows its
+shape, the first two and last two rungs, the chosen rung with its own rows,
+and "N more" between; every rung can be reached.
+
+**The sign** of a run is three short bars. Like every sign of ours it
+answers for itself where it stands (`polish.md`).
+
 ## Order
 
-None of this is started. Runs and the function's points come after the
-polish rounds, the round that reads the new data, and the induction picture,
-which shares the slots. Windowing the rows is part of the finishing pass.
+None of this is started. Runs and the function's points are one round,
+for the second builder once the pages for Lean that is not a proof are in.
+Building only the rows near the eye is a round of its own after it: it
+touches how every row is found, focused and linked, and comes after the
+round on operating the page.
 The acceptance test for all of it is this file: after it, the first screen
 should say "188 claims of one shape, from 999 down to 84" before the reader
 has scrolled.
