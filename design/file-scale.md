@@ -151,7 +151,10 @@ Design:
 
 - Four kinds of use mark now (named and used, silent, named and not used,
   never). They must stay distinguishable at 7 px. To be tried in the gutter,
-  not assumed.
+  not assumed. Tried (phase G): at 1x the dotted ring reads as the pale ring.
+  On a thread, "named, not in the proof Lean built" is a short crossbar on
+  the lane: the thread is touched and nothing passes through. A chip keeps
+  the dotted outline, where there is room for it to read.
 - The mark for "not used in this file" must not be the gold diamond the page
   already uses for the steps where the author chose something. Decided: no
   mark. A dot where the result is stated, with no line below it, is the
