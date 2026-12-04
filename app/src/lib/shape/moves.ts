@@ -495,8 +495,24 @@ export function movesOf(model: ProofModel): Moves {
 			if (id && !host.uses.includes(id)) host.uses.push(id);
 		}
 
+	// the start's facts in the order the statement gives them: Lean's context at the start, else
+	// the order Lean made them in (`_uniq.1129` before `_uniq.1130`)
+	const fvarOf = new Map<string, string>();
+	for (const t of threads.list) {
+		const id = factBox.get(t.vars[0].fvarId);
+		if (t.made === null && id) fvarOf.set(id, t.vars[0].fvarId);
+	}
+	const context = boardAfter(model, null).goals[0]?.facts.map((x) => x.fvarId) ?? [];
+	const made = (fv: string) => Number(/(\d+)$/.exec(fv)?.[1] ?? Infinity);
+	const startRank = (k: KnownBox) => {
+		const fv = fvarOf.get(k.id) ?? '';
+		const i = context.indexOf(fv);
+		return i >= 0 ? i : context.length + made(fv);
+	};
+	start.known.sort((a, b) => startRank(a) - startRank(b));
+
 	// within a row, facts in the order the step introduced them
-	for (const m of out) {
+	for (const m of out.slice(1)) {
 		const order = (m.row?.lines ?? []).map((l) => l.name);
 		const rank = (k: KnownBox) => {
 			const i = order.indexOf(k.name);
@@ -511,7 +527,7 @@ export function movesOf(model: ProofModel): Moves {
 export const NARROW = 640;
 
 /**
- * Whether the picture is worth drawing: 3 to 30 rows, at most 3 columns on the
+ * Whether the picture is worth drawing: 4 to 30 rows, at most 3 columns on the
  * right (2 on a page narrower than `NARROW`: no picture is better than a
  * cramped one), and something to see (a line from a fact to a step, or what
  * is left to prove changing at least twice). The page asks with its own width;
@@ -523,7 +539,9 @@ export function movesWorth(
 	m: Moves = movesOf(model)
 ): boolean {
 	const most = width !== undefined && width < NARROW ? 2 : 3;
-	if (m.rows.length < 3 || m.rows.length > 30 || m.cols > most) return false;
+	// at least the start and three steps: a picture of two steps restates two lines of the
+	// reading beside it and pushes the prose apart, showing no shape the reading does not
+	if (m.rows.length < 4 || m.rows.length > 30 || m.cols > most) return false;
 	const uses = m.rows.some((r) => r.uses.length > 0);
 	const changes = m.rows.reduce(
 		(n, r) => n + r.left.filter((b) => b.kind !== 'done' && b.from !== null).length,

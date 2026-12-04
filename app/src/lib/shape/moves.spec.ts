@@ -132,7 +132,16 @@ describe('how a proof moves', () => {
 			}
 	});
 
+	it('the start: facts in the order the statement gives them', () => {
+		const m = moves('learn/why-lean', 'Learn.even_add_even');
+		expect(m.rows[0].known.map((k) => k.name)).toEqual(['ha', 'hb']);
+	});
+
 	it('drawn only where it is worth it', () => {
+		// the start and two steps restate the reading: no picture
+		for (const name of ['Learn.le_add_one_every', 'Learn.sq_le_sq_of_le'])
+			expect(movesWorth(model('learn/known-and-left-to-prove', name))).toBe(false);
+		expect(movesWorth(model('learn/why-lean', 'Learn.even_add_even'))).toBe(true);
 		expect(movesWorth(model('learn/known-and-left-to-prove', 'Learn.le_three_steps'))).toBe(true);
 		expect(movesWorth(model('gallery/infinitely-many-primes', 'Nat.exists_infinite_primes'))).toBe(
 			true
