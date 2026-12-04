@@ -684,9 +684,9 @@ def SkelCx.lctxAt? (cx : SkelCx) (p : SubExpr.Pos) (n : Nat) : Option LocalConte
       -- the shortest tag below `p` (deterministic: ties broken by the tag text)
       let best := cx.byTag.fold (init := (none : Option (String × LocalContext))) fun acc (k : String) (v : Nat × Nat × LocalContext) => let l := v.2.2
         if !k.startsWith pre then acc else match acc with
-          | some (k', _) => if k.length < k'.length || (k.length == k'.length && k < k') then some (k, l) else acc
+          | some ((k' : String), _) => if k.length < k'.length || (k.length == k'.length && k < k') then some (k, l) else acc
           | none => some (k, l)
-      best.map (·.2)
+      best.map (fun (x : String × LocalContext) => x.2)
   let some l := l? | return none
   if l.decls.size < cx.rootSize + n then return none
   let mut out := l
@@ -3826,6 +3826,8 @@ unsafe def main (args : List String) : IO UInt32 := do
           if let some k := statusKB s "RssAnon:" then peakAnon.modify (max · k)
           IO.sleep 50
     let (json, summary) ← VLean.timed "total" <| VLean.run inp cfg.tagged
+    let (sn, snp) ← VLean.skelStats.get
+    IO.eprintln s!"skeleton: {sn} nodes, {snp} not printed as such (printed: false)"
     if (← IO.getEnv "VLEAN_INFOVIEW_CHECK").isSome then
       let (n, a, b, c, o) ← VLean.infoviewStats.get
       IO.eprintln s!"infoview check: {n} goals, {a} strings equal, {b} different, {o} let values the infoview hides (⋯); local instances not recovered from the context: {c} goals"

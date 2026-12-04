@@ -402,3 +402,8 @@ The welcome page and a file's page (for round 3):
 56. The strip at the edge of a file with two theorems is a plain tall bar.
     It should show what the theorem page's strip shows, the rows inside each
     proof, or not be drawn for so short a file.
+57. Punctuation at a line's edge, on a phone: a comma starts a line after a
+    name chip (", a proof that every natural number …" in the four squares
+    file's documentation); a middle dot ends the line of the file's path. A
+    comma or full stop stays with what it follows. A separator (slash,
+    middle dot) is not drawn where the line breaks. This widens 52.
