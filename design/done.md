@@ -118,7 +118,9 @@ Measured today, compressed for transfer:
   (`npm run fonts` then rebuilds them). Licences: STIX Two is under the
   SIL Open Font License with no reserved name; DejaVu is under the
   Bitstream Vera licence, which allows changed copies under a name without
-  "Bitstream" or "Vera". Both licence texts sit beside the files.*
+  "Bitstream" or "Vera". Both licence texts sit beside the files. The test
+  that a rare sign fetches the rest of its face passes in all three
+  engines.*
 - The page is usable within a second on a laptop and three seconds on a
   slowed phone. *Measured on round 2's build, compressed as a host would
   (2026-12-04). Laptop: 0.3 to 0.8 s on six pages; holds. Slowed phone (a
