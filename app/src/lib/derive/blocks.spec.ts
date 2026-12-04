@@ -60,6 +60,16 @@ describe('blocks', () => {
 		expect(blocks.find((b) => b.text.includes('h₁'))!.depth).toBe(2);
 	});
 
+	it('keeps a run of imports in one block, blank lines included', () => {
+		const d = load(join(DATA, 'gallery/bertrand.json'))!;
+		const cmds = blocksOf(d, buildFile(d)).filter((b) => b.kind === 'command' && b.from < 14);
+		expect(cmds.map((b) => [b.word, b.from])).toEqual([
+			['module', 6],
+			['public', 8],
+			['import', 11]
+		]);
+	});
+
 	it("reads Cantor's supposition on the statement's line", () => {
 		const d = load(join(DATA, 'gallery/cantor.json'))!;
 		const st = blocksOf(d, buildFile(d)).find((b) => b.kind === 'statement')!;

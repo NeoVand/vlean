@@ -166,16 +166,27 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 	}
 
 	// lines that are neither: a block from each line that starts at the margin
+	// the command block lines may still join: only blank lines stand between
+	let open: Cut | null = null;
 	for (let l = 1; l <= n; l++) {
-		if (owner[l] || cuts.has(l)) continue;
 		const t = lines[l - 1];
-		if (!t.trim() || /^\s/u.test(t)) continue;
+		if (owner[l] || cuts.has(l)) {
+			open = null;
+			continue;
+		}
+		if (!t.trim()) continue;
+		if (/^\s/u.test(t)) {
+			open = null;
+			continue;
+		}
 		const word = /^\S+/u.exec(t)![0];
 		const kind: BlockKind = DECL_WORD.test(t) ? 'other' : 'command';
-		// lines of the same command in a row (`import`s, `open`s) are one block
-		const prev = cuts.get(l - 1);
-		if (kind === 'command' && prev?.kind === 'command' && prev.word === word) continue;
-		cut({ line: l, kind, depth: 0, word });
+		// lines of the same command in a row (`import`s, `open`s) are one block,
+		// blank lines between them included
+		if (kind === 'command' && open?.word === word) continue;
+		const c: Cut = { line: l, kind, depth: 0, word };
+		cut(c);
+		open = kind === 'command' ? c : null;
 	}
 	// the file's first line always starts a block
 	const sorted = [...cuts.keys()].sort((a, b) => a - b);

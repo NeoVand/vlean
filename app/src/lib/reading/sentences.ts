@@ -221,7 +221,7 @@ function list(items: Say[], and = 'and'): Say {
 }
 
 /** Split `h : P` at its first top-level ` : `; null when it has none. */
-export function nameAndType(s: string): [string, string] | null {
+function nameAndType(s: string): [string, string] | null {
 	let depth = 0;
 	for (let i = 0; i < s.length; i++) {
 		const c = s[i];
@@ -256,7 +256,7 @@ function splitTop(s: string, sep: string): string[] {
  * aloud like every string. The first word is said of one object, the second
  * of a negated one.
  */
-export const PREDICATES: Record<string, [string, string]> = {
+const PREDICATES: Record<string, [string, string]> = {
 	'Nat.Prime': ['is prime', 'is not prime'],
 	Prime: ['is prime', 'is not prime'],
 	Even: ['is even', 'is not even'],
@@ -274,7 +274,7 @@ export const PREDICATES: Record<string, [string, string]> = {
 	'Set.Infinite': ['is infinite', 'is not infinite']
 };
 /** Predicates of two objects. */
-export const PREDICATES2: Record<string, [string, string]> = {
+const PREDICATES2: Record<string, [string, string]> = {
 	'Nat.Coprime': ['are coprime', 'are not coprime'],
 	Coprime: ['are coprime', 'are not coprime']
 };
@@ -326,7 +326,7 @@ function fact(s: string | Formula): Say {
 }
 
 /** Types a reader knows by a name: ℕ is "natural number". */
-export const TYPE_WORDS: Record<string, [string, string]> = {
+const TYPE_WORDS: Record<string, [string, string]> = {
 	ℕ: ['natural number', 'natural numbers'],
 	ℤ: ['integer', 'integers'],
 	ℚ: ['rational number', 'rational numbers'],
@@ -368,7 +368,7 @@ const end = (say: Say): Say => [...say, text('.')];
 // ---------------------------------------------------------------- statements
 
 /** How a declaration is named, by its kind as the data records it. */
-export function declKind(kind: string): ReadKind {
+function declKind(kind: string): ReadKind {
 	if (kind === 'theorem' || kind === 'lemma') return 'theorem';
 	if (kind === 'def' || kind === 'definition' || kind === 'abbrev' || kind === 'opaque')
 		return 'definition';
@@ -407,7 +407,7 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[] } {
 }
 
 /** A proposition in words, from its shape; the leaves as Lean prints them. */
-export function propWords(sk: Skeleton, src = ''): Say {
+function propWords(sk: Skeleton, src = ''): Say {
 	const sub = (x: Skeleton) => propWords(x, src);
 	switch (sk.k) {
 		case 'leaf':
@@ -457,7 +457,7 @@ export function propWords(sk: Skeleton, src = ''): Say {
 }
 
 /** Capital at the start of a sentence. */
-export function capital(say: Say): Say {
+function capital(say: Say): Say {
 	const [first, ...rest] = say;
 	if (first?.t !== 'text' || !first.s) return say;
 	return [text(first.s[0].toUpperCase() + first.s.slice(1)), ...rest];
@@ -513,7 +513,7 @@ export function statementSay(d: {
  * (`∀ …,`) left out, the conditions before its arrows read as "if", the rest
  * as "then". A statement with no arrow is itself.
  */
-export function factParts(type: string): { ifs: string[]; then: string } {
+function factParts(type: string): { ifs: string[]; then: string } {
 	let s = type.trim();
 	const ifs: string[] = [];
 	for (;;) {
@@ -590,7 +590,7 @@ const SEARCHERS =
 	/^(?:aesop|tauto|itauto|trivial|assumption|exact\?|apply\?|grind|fun_prop|continuity|measurability)\b/u;
 
 /** The parts a splitting step leaves, from the headers that take them up. */
-export function partsSay(parts: Formula[]): Say {
+function partsSay(parts: Formula[]): Say {
 	if (!parts.length) return [];
 	return [
 		text(
@@ -893,7 +893,7 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 }
 
 /** A term cut into its head, the head's projection (`.mpr`, `.2`) and its arguments. */
-export function splitApp(t: string): { head: string; proj: string | null; args: string[] } | null {
+function splitApp(t: string): { head: string; proj: string | null; args: string[] } | null {
 	const words = splitTop(t.trim(), ' ').filter(Boolean);
 	if (!words.length) return null;
 	const pipe = words.indexOf('<|');
