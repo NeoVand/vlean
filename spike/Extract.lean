@@ -739,12 +739,12 @@ end
 un-instantiated arguments, so that `?_`-style holes can be recognised. Returns the anatomy,
 the constants appearing as heads (for the constants table) and all constants used. -/
 def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
-    (rawArgs? : Option (Array Expr) := none) : MetaM (Anatomy × List Name × Array String) := do
+    (rawArgs? : Option (Array Expr) := none) : MetaM (Anatomy × List Name × Array Name) := do
   let e ← timed "ana.expand" <| expandDelayed e
   let e := e.consumeMData
   let size ← timed "ana.size" <| exprSize e
   let usedFVars := (collectFVarIds e).map (toString ·.name)
-  let consts := e.getUsedConstants.map toString |>.qsort (· < ·)
+  let consts := e.getUsedConstants.qsort (toString · < toString ·)
   let fn := e.getAppFn.consumeMData
   let (headKind, head?) ← headOf (← getLCtx) fn
   let lambdaBinders? := if fn.isLambda then
@@ -770,7 +770,7 @@ structure AnatomyKey where
   opts : String
   deriving BEq, Hashable
 
-initialize anatomyCache : IO.Ref (Std.HashMap AnatomyKey (Anatomy × List Name × Array String)) ←
+initialize anatomyCache : IO.Ref (Std.HashMap AnatomyKey (Anatomy × List Name × Array Name)) ←
   IO.mkRef {}
 
 /-- What kind of constant this is, read from the environment: theorem, definition, axiom,
@@ -964,7 +964,8 @@ abbrev M := StateT St IO
 def fresh : M Nat := modifyGet fun s => (s.nextId, { s with nextId := s.nextId + 1 })
 
 /-- Anatomies are stored once: wrapper nodes around a tactic assign the same term. -/
-def registerAnatomy (a : Anatomy) (consts : Array String) : M Nat := do
+def registerAnatomy (a : Anatomy) (consts : Array Name) : M Nat := do
+  let consts := consts.map toString
   let mut ids := #[]
   for c in consts do
     match (← get).constIdx[c]? with
@@ -1065,7 +1066,10 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           anatomyCache.modify (·.insert key r)
           return some r
       let anas := anas.filterMap (fun x => x)
-      for (_, hc, _) in anas do registerConsts ci hc
+      -- every constant the term uses gets a table entry, not only the heads
+      for (_, hc, cs) in anas do
+        registerConsts ci hc
+        registerConsts ci cs.toList
       let anatomy := anas.map (·.1)
       let anatomyIds ← timed "registerAnatomy" <| anas.mapM fun (a, _, cs) => registerAnatomy a cs
       -- replacements: hypotheses of produced goals that are new, against assigned goals' contexts
@@ -1144,6 +1148,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
             return (et, ty, hd, hs, hc, ana)
         registerConsts ci hc.toList
         registerConsts ci ana.2.1
+        registerConsts ci ana.2.2.toList
         let anaId ← registerAnatomy ana.1 ana.2.2
         let ov ← registerHyps hs
         modify fun s => { s with seenTerm := s.seenTerm.insert key, terms := s.terms.push {

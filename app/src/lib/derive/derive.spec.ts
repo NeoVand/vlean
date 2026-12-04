@@ -16,7 +16,7 @@ import { isSeparator, seqTree } from './tactic';
 import { indexOf } from './model';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
-const FILES = ['Euclid', 'TacticHeavy', 'AIGenerated', 'Bertrand', 'Vitali'];
+const FILES = ['Euclid', 'TacticHeavy', 'AIGenerated', 'gallery/bertrand', 'gallery/vitali'];
 
 function load(name: string) {
 	const path = resolve(DATA, `${name}.json`);
@@ -166,9 +166,9 @@ describe('Euclid', () => {
 });
 
 describe('compression rules', () => {
-	const bertrand = load('Bertrand');
+	const bertrand = load('gallery/bertrand');
 	const ai = load('AIGenerated');
-	const vitali = load('Vitali');
+	const vitali = load('gallery/vitali');
 	const tactic = load('TacticHeavy');
 	const decl = (data: ReturnType<typeof load>, name: string) =>
 		buildFile(data!).find((m) => m.decl.name === name)!;
@@ -231,7 +231,7 @@ describe('compression rules', () => {
 		expect(new Set(decked.map((r) => r.children.map((c) => c.lean).join()))).toEqual(
 			new Set(['ring'])
 		);
-		const b = load('Bertrand');
+		const b = load('gallery/bertrand');
 		if (b) for (const mm of buildFile(b)) expect(rowsOf(mm).some((r) => r.same)).toBe(false);
 	});
 

@@ -15,6 +15,50 @@ export interface Span {
 	tag: string;
 }
 
+/** One tagged piece of a printed formula (schema 3); [s, e) are codepoint offsets, outer first. */
+export interface Term {
+	s: number;
+	e: number;
+	k: 'fvar' | 'bound' | 'const' | 'lit' | 'sort' | 'mvar' | 'sub' | (string & {});
+	ref?: string;
+	head?: string;
+	type?: string;
+}
+
+/** The logical shape of a proposition, read off the connectives Lean prints (schema 3). */
+export type Skeleton =
+	| { k: 'forall'; binders: SkeletonBinder[]; body: Skeleton }
+	| { k: 'implies'; premises: Skeleton[]; body: Skeleton }
+	| { k: 'exists'; binders: SkeletonBinder[]; body: Skeleton }
+	| { k: 'and' | 'or'; args: Skeleton[] }
+	| { k: 'iff'; args: Skeleton[] }
+	| { k: 'not'; arg: Skeleton }
+	| { k: 'leaf'; text: string };
+
+export interface SkeletonBinder {
+	name: string;
+	type: string;
+	binder?: string;
+	prop: boolean;
+	bound?: string;
+}
+
+export interface Comment {
+	range: Range;
+	kind: 'line' | 'block' | 'doc' | 'moduleDoc' | (string & {});
+	text: string;
+}
+
+export interface Tower {
+	total: number;
+	theorems: number;
+	definitions: number;
+	other: number;
+	axioms: string[];
+	layers: number;
+	areas?: [string, number][];
+}
+
 export interface Hyp {
 	userName: string;
 	inaccessible: boolean;
@@ -23,7 +67,11 @@ export interface Hyp {
 	isProp: boolean;
 	isInstImplicit: boolean;
 	isImplementationDetail: boolean;
-	isAuxDecl: boolean;
+		isAuxDecl: boolean;
+	typeTerms?: Term[];
+	valueTerms?: Term[];
+	typeTermsText?: string;
+	valueTermsText?: string;
 	[extra: string]: unknown;
 }
 
@@ -35,7 +83,10 @@ export interface Goal {
 	type: string;
 	hyps: string[];
 	hypOverrides?: HypOverride[];
-	targetSpans?: Span[];
+		targetSpans?: Span[];
+	targetTerms?: Term[];
+	targetTermsText?: string;
+	targetSkeleton?: Skeleton;
 	[extra: string]: unknown;
 }
 
@@ -139,8 +190,11 @@ export interface Declaration {
 	kind: string;
 	range: Range;
 	type: string;
-	valueConstants?: string[];
+		valueConstants?: string[];
 	typeConstants?: string[];
+	doc?: string;
+	skeleton?: Skeleton;
+	tower?: { all: Tower; statement: Tower };
 	[extra: string]: unknown;
 }
 
@@ -175,8 +229,9 @@ export interface LeanFile {
 	anatomies: Anatomy[];
 	diffs: Diff[];
 	fvarAliases?: { id: string; baseId: string; userName: string }[];
-	tacticSteps: TacticStep[];
+		tacticSteps: TacticStep[];
 	termSteps: TermStep[];
+	comments?: Comment[];
 	[extra: string]: unknown;
 }
 
