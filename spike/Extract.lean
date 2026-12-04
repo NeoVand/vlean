@@ -1747,7 +1747,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           pure (some i)
       tacticKindsRef.modify (·.insert (toString ti.stx.getKind) ti.stx.getKind)
       -- a rewrite rule: `← ` written or not, and the rule's term (`rwRule` = arrow? term)
-      let rule? : Option Json := if isRuleNode ti.stx then
+      let rule? : Option Json := if isRuleNode ti.stx && isOriginalStx ti.stx then
           let rl := ti.stx[0]
           some (objOpt [("reversed", some (toJson !rl[0].isNone)),
                         ("term", (stxRange? fm rl[1]).map toJson)])
@@ -1762,8 +1762,17 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         else none
       -- a location clause (`at h`, `at h₁ h₂ ⊢`, `at *`): its hypotheses resolved as Lean
       -- resolves them, by user name in the main goal's context (the last one of that name)
+      let lctxMain? := ti.goalsBefore.head?.bind fun g => (ti.mctxBefore.findDecl? g).map (·.lctx)
       let location? : Option Json ← match args.find? (·.getKind == ``Lean.Parser.Tactic.location) with
-        | none => pure none
+        | none =>
+          -- `rwa [rules] at h` has its own syntax: the hypothesis is the term after `at`
+          if ti.stx.getKind == ``Lean.Parser.Tactic.rwaAt then
+            let h := ti.stx.getArgs.back?.getD .missing
+            let hs := if h.isIdent then
+                ((lctxMain?.bind (·.findFromUserName? h.getId)).map (toString ·.fvarId.name)).toList.toArray
+              else #[]
+            pure (some (Json.mkObj [("hyps", toJson hs), ("goal", toJson false), ("wildcard", toJson false)]))
+          else pure none
         | some loc =>
           let l := loc[1]
           if l.getKind == ``Lean.Parser.Tactic.locationWildcard then
