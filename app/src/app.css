@@ -3,7 +3,8 @@
  *
  * Fonts are self-hosted from npm packages; nothing is requested from another host.
  *   serif  STIX Two Text (text, real italics), STIX Two Math behind it for symbols
- *          (its whole file, without the Latin-only unicode-range fontsource gives it),
+ *          (all of it, without the Latin-only unicode-range fontsource gives it,
+ *          in two files: the signs vlean shows and the rest, see fonts/faces.css),
  *          DejaVu Serif only for the modifier letters STIX lacks (ᶜ ᶠ), scaled to
  *          STIX's x-height, and DejaVu Sans Mono only for ✝.
  *   sans   Source Sans 3, for labels.
@@ -15,35 +16,9 @@
 @import '@fontsource/stix-two-text/600-italic.css';
 @import '@fontsource/source-sans-3/400.css';
 @import '@fontsource/source-sans-3/600.css';
-@import '@fontsource/dejavu-mono/400.css';
-
-@font-face {
-	font-family: 'vlean STIX Two Math';
-	font-style: normal;
-	font-weight: 400;
-	font-display: swap;
-	src: url('@fontsource/stix-two-math/files/stix-two-math-latin-400-normal.woff2') format('woff2');
-}
-
-@font-face {
-	font-family: 'vlean modifier letters';
-	font-style: normal;
-	font-weight: 400;
-	font-display: swap;
-	src: url('@fontsource/dejavu-serif/files/dejavu-serif-latin-400-normal.woff2') format('woff2');
-	unicode-range: U+1D2C-1DBF;
-	size-adjust: 91%;
-}
-
-@font-face {
-	font-family: 'vlean dagger';
-	font-style: normal;
-	font-weight: 400;
-	font-display: swap;
-	src: url('@fontsource/dejavu-mono/files/dejavu-mono-latin-400-normal.woff2') format('woff2');
-	unicode-range: U+271D;
-	size-adjust: 87%;
-}
+/* STIX Two Math, DejaVu Sans Mono and the two faces carried for a handful of signs: cut
+ * to the characters vlean shows and the rest of each face (`npm run fonts`). */
+@import './fonts/faces.css';
 
 :root {
 	/*

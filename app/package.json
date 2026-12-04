@@ -20,7 +20,8 @@
 		"test": "npm run test:unit -- --run && npm run test:e2e",
 		"test:e2e": "playwright test",
 		"audit:boxes": "node audit/boxes.ts",
-		"audit:sheet": "node audit/sheet.ts"
+		"audit:sheet": "node audit/sheet.ts",
+		"fonts": "python3 scripts/fonts.py"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

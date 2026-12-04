@@ -103,24 +103,34 @@ Measured today, compressed for transfer:
 |---|---|---|
 | Program | 137 KB | 150 KB |
 | Styles | 36 KB | 40 KB |
-| Type faces | 630 KB | 250 KB |
+| Type faces | 152 to 200 KB (was 630) | 250 KB |
 | The proof's data | 13 to 406 KB | 450 KB for a shelf proof |
 
-- The faces are the heaviest thing on every page: the whole mathematical
-  face (403 KB) and two faces carried for a handful of signs (143 KB each).
-  Measured: the whole shelf and the app use 246 distinct characters; cut to
-  those, the three files are 33, 19 and 25 KB. The plan is two files per
-  face: the common signs, always fetched, and the rest of the face, which
-  the browser fetches only when a page shows a sign from it. Nothing can
-  then go missing when someone brings Lean we have not seen. *Open.*
+- The faces were the heaviest thing on every page: the whole mathematical
+  face (394 KB) and two faces carried for a handful of signs (140 KB
+  each). *Done (2026-12-04): each heavy face is two files, the signs the
+  shelf and the app use (247 characters, plus ordinary text) and the rest
+  of the face, which the browser fetches only when a page shows a sign
+  from it. A theorem's page now fetches 152 to 169 KB of faces; no page of
+  the shelf fetches a rest file. Every kept character draws as before,
+  byte for byte, and no reference picture changed. A test fails when the
+  app or the data gains a sign that is not in the common files
+  (`npm run fonts` then rebuilds them). Licences: STIX Two is under the
+  SIL Open Font License with no reserved name; DejaVu is under the
+  Bitstream Vera licence, which allows changed copies under a name without
+  "Bitstream" or "Vera". Both licence texts sit beside the files.*
 - The page is usable within a second on a laptop and three seconds on a
   slowed phone. *Measured on round 2's build, compressed as a host would
   (2026-12-04). Laptop: 0.3 to 0.8 s on six pages; holds. Slowed phone (a
   processor four times slower, a 1.6 Mbit/s line with 150 ms delay): the
   welcome page 2.8 s; a theorem's page 3.1 to 4.4 s, and nothing is painted
-  before that. Fails. A theorem's page transfers 820 to 980 KB, of which
-  the faces are 630: cutting the faces is the first step, painting the
-  statement before the data arrives the second.*
+  before that. Fails. Cutting the faces (a theorem's page went from 820 to
+  980 KB down to 360 to 520) did not change it: 2.5 to 4.3 s after the
+  cut. The faces were never what the reader waits for. A theorem's page is
+  not drawn at build time, and it waits for the whole file's data and for
+  every model to be built before it paints anything. Open: the header,
+  the name and the statement are drawn at build time and painted at once;
+  the data follows, and only the one theorem's part of it.*
 - No file above 25 MB, so that any static host takes it. *Holds for the
   shelf (largest 4.9 MB). The large proof's 35 MB must arrive in parts
   before it can be shipped.*
