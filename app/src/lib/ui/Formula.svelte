@@ -505,20 +505,16 @@
 	 * steps in all (the formula's own, and two of units).
 	 */
 	.u {
-		padding-left: var(--h0);
-		text-indent: calc(-1 * var(--h0));
+		text-indent: var(--h0) hanging;
 	}
 	.formula[data-block]:not(.headed, .clip, .typeset) {
-		padding-left: 1em;
-		text-indent: -1em;
+		text-indent: 1em hanging;
 	}
 	[data-block] .u {
-		padding-left: var(--h1);
-		text-indent: calc(-1 * var(--h1));
+		text-indent: var(--h1) hanging;
 	}
 	.nm,
 	.card {
-		padding-left: 0;
 		text-indent: 0;
 	}
 	/* Rule 9: `h :` and the statement beside it, whose further lines hang from where it starts */
@@ -530,7 +526,6 @@
 	}
 	.headed > .hd {
 		flex: none;
-		padding-left: 0;
 		text-indent: 0;
 	}
 	.headed > .u:not(.hd) {
