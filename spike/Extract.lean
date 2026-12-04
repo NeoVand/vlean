@@ -53,27 +53,108 @@ def isOriginalStx (stx : Syntax) : Bool :=
   | .original .. => true
   | _ => false
 
+/-! ## Profiling -/
+
+initialize profRef : IO.Ref (Std.HashMap String (Nat × Nat)) ← IO.mkRef {}
+
+/-- Accumulate wall time (and call count) of `x` under `k`. -/
+@[inline] def timed {m α} [Monad m] [MonadLiftT BaseIO m] (k : String) (x : m α) : m α := do
+  let t0 ← (IO.monoNanosNow : BaseIO Nat)
+  let r ← x
+  let t1 ← (IO.monoNanosNow : BaseIO Nat)
+  (profRef.modify fun h => h.insert k (match h[k]? with
+    | some (t, n) => (t + (t1 - t0), n + 1) | none => (t1 - t0, 1)) : BaseIO Unit)
+  return r
+
+/-! ## Options -/
+
+structure Config where
+  tagged : Bool := true          -- `targetSpans` and the typed spans (`*Terms`)
+  typeDepth : Nat := 8           -- typed spans: print the type of subterms nested at most this deep
+  goalSkeleton : Bool := true    -- `targetSkeleton` on goals
+  tower : Bool := false
+  decls : Array Name := #[]      -- `--decl` filter (empty: everything)
+  cache : Bool := true           -- print each goal/hypothesis/term once (env `VLEAN_NOCACHE` turns off)
+  deriving Inhabited
+
+initialize configRef : IO.Ref Config ← IO.mkRef {}
+
+/-- Cache lookup (always a miss when caching is off, to check that caching changes nothing). -/
+def lookup {κ α} [BEq κ] [Hashable κ] (r : IO.Ref (Std.HashMap κ α)) (k : κ) : BaseIO (Option α) := do
+  if (← configRef.get).cache then return (← r.get)[k]? else return none
+
 /-! ## Rendering helpers -/
 
 /-- A binder name as the infoview shows it: hygienic names get a `✝`. -/
 def displayName (n : Name) : String :=
   if n.hasMacroScopes then toString n.eraseMacroScopes ++ "✝" else toString n
 
-def ppE (e : Expr) : MetaM String := do
+def ppE (e : Expr) : MetaM String := timed "ppE" do
   return toString (← ppExpr (← instantiateMVars e))
 
-/-- Expression size: number of distinct heap objects (sharing-aware, so huge proof terms
-with shared subterms are not blown up). -/
-def exprSize (e : Expr) : MetaM Nat := (e.numObjs : IO Nat)
+/-- Expression size: number of structurally distinct subterms (the term as a maximally shared
+DAG, so huge proof terms with repeated subterms are not blown up). Counting heap objects
+directly (`numObjs` alone) would depend on how the term happens to be shared in memory. -/
+def exprSize (e : Expr) : MetaM Nat := ((ShareCommon.shareCommon' e).numObjs : IO Nat)
+
+def collectFVarIds (e : Expr) : Array FVarId :=
+  (collectFVars {} e).fvarIds
+
+/-- Unassigned metavariables in `es`, with the user names the pretty-printer may show. -/
+def mvarNamesIn (es : Array Expr) : MetaM (Array (Name × Name)) := do
+  let ms := es.foldl (init := ({} : CollectMVars.State)) fun st e => e.collectMVars st
+  ms.result.mapM fun m => do
+    let mctx ← getMCtx
+    -- a named metavariable whose name now belongs to another one prints as `?n✝`
+    let live (m : MVarId) (n : Name) : Name :=
+      if n.isAnonymous || mctx.findUserName? n == some m then n else n ++ `dead
+    let n := (mctx.findDecl? m).map (live m ·.userName) |>.getD .anonymous
+    -- a delayed-assigned metavariable is shown through its pending goal
+    let p := match mctx.getDelayedMVarAssignmentCore? m with
+      | some d => `delayed ++ d.mvarIdPending.name ++
+          ((mctx.findDecl? d.mvarIdPending).map (live d.mvarIdPending ·.userName) |>.getD .anonymous)
+      | none => .anonymous
+    return (m.name, n ++ p)
+
+/-- An expression compared exactly, binder names included (`Expr`'s own `==` ignores binder
+names, but the printed text shows them). -/
+structure SExpr where
+  e : Expr
+
+instance : BEq SExpr := ⟨fun a b => a.e.equal b.e⟩
+instance : Hashable SExpr := ⟨fun a => a.e.hash⟩
+
+/-- What printing a term depends on (as for hypotheses, see `HypKey`). -/
+structure PPKey where
+  e : SExpr
+  ctxNames : Array Name
+  refs : Array (Name × SExpr)
+  mvars : Array (Name × Name)
+  opts : String
+  deriving BEq, Hashable
+
+initialize ppCache : IO.Ref (Std.HashMap PPKey String) ← IO.mkRef {}
+
+/-- `ppE`, printed once per term and context. -/
+def ppCached (e : Expr) : MetaM String := do
+  let e ← instantiateMVars e
+  let lctx ← getLCtx
+  let names := lctx.foldl (init := #[]) fun acc d => acc.push d.userName
+  let refs ← (collectFVarIds e).mapM fun f => do
+    return (f.name, SExpr.mk (← match lctx.find? f with
+      | some fd => instantiateMVars fd.type | none => pure (mkConst .anonymous)))
+  let key : PPKey := { e := ⟨e⟩, ctxNames := names, refs, mvars := ← mvarNamesIn #[e]
+                       opts := toString (← getOptions) }
+  if let some s := (← lookup ppCache key) then return s
+  let s ← ppE e
+  ppCache.modify (·.insert key s)
+  return s
 
 /-- Pretty-print only if small; truncate long strings. -/
 def ppSmall (e : Expr) (maxSize := 400) (maxChars := 200) : MetaM (Option String) := do
   if (← exprSize e) > maxSize then return none
-  let s ← ppE e
+  let s ← ppCached e
   return some (if s.length > maxChars then (s.take maxChars).toString ++ " …" else s)
-
-def collectFVarIds (e : Expr) : Array FVarId :=
-  (collectFVars {} e).fvarIds
 
 def binderStr : BinderInfo → String
   | .default => "explicit" | .implicit => "implicit"
@@ -86,6 +167,87 @@ def sanitized (lctx : LocalContext) : MetaM LocalContext := do
 
 /-! ## Goals and hypotheses (tables) -/
 
+structure Span where
+  s : Nat                   -- codepoint offsets into the rendered string, [s, e)
+  e : Nat
+  tag : String              -- diff tag, or subexpression position (`--tagged`)
+  deriving ToJson, BEq
+
+/-- A typed span: what one printed piece of a formula is. `[s, e)` are codepoint offsets into
+the printed string. `k`: `fvar` (a local hypothesis or variable: `ref` is its id in `hyps`),
+`bound` (a variable bound inside the formula: `ref` is its name), `const` (`ref` is the full
+constant name), `lit` (numeric or string literal), `sort` (`Prop`, `Type u`), `mvar` (an open
+metavariable: `ref` is its id), `sub` (a compound subterm: `head` is its head constant, if any).
+`type`: the subterm's type as printed text, for subterms nested at most `typeDepth` deep. -/
+structure TermSpan where
+  s : Nat
+  e : Nat
+  k : String
+  ref? : Option String := none
+  head? : Option String := none
+  type? : Option String := none
+  deriving ToJson, BEq
+
+/-- Flatten interactive code, recording every tagged piece with its nesting depth. -/
+partial def flattenInfos (t : Widget.CodeWithInfos) (depth : Nat) :
+    StateM (String × Nat × Array (Nat × Nat × Nat × Widget.SubexprInfo)) Unit := do
+  match t with
+  | .text s => modify fun (acc, n, sp) => (acc ++ s, n + s.length, sp)
+  | .append ts => for t in ts do flattenInfos t depth
+  | .tag i t =>
+    let s := (← get).2.1
+    flattenInfos t (depth + 1)
+    let e := (← get).2.1
+    modify fun (acc, n, sp) => (acc, n, sp.push (s, e, depth, i))
+
+def isLitExpr (e : Expr) : Bool :=
+  match e.consumeMData with
+  | .lit _ => true
+  | e => (e.isAppOfArity ``OfNat.ofNat 3 && e.appFn!.appArg!.consumeMData.isRawNatLit) ||
+         (e.isAppOfArity ``OfScientific.ofScientific 5 && e.appFn!.appFn!.appArg!.consumeMData.isRawNatLit)
+
+/-- Typed spans of a printed expression. `root`: the local context the expression lives in
+(fvars of it are hypotheses; others were bound inside the formula by the printer). Returns the
+printed text, the `SubExpr.Pos` spans (as `targetSpans`), the typed spans and the constants
+named. -/
+def termsOf (root : LocalContext) (e : Expr) : MetaM (String × Array Span × Array TermSpan × Array Name) := do
+  let cfg ← configRef.get
+  let c ← timed "ppExprTagged" <| Widget.ppExprTagged e
+  let (txt, _, infos) := ((flattenInfos c 0).run ("", 0, #[])).2
+  let mut out := #[]
+  let mut consts := #[]
+  for (s, e, depth, i) in infos do
+    let ti? := match i.info.val.info with
+      | .ofTermInfo ti => some ti
+      | .ofDelabTermInfo ti => some ti.toTermInfo
+      | _ => none
+    let some ti := ti? | out := out.push { s, e, k := "sub" }; continue
+    let x := ti.expr.consumeMData
+    let typeOf : MetaM (Option String) :=
+      if depth ≤ cfg.typeDepth then
+        withLCtx ti.lctx {} (try some <$> (ppCached (← inferType x)) catch _ => pure none)
+      else pure none
+    let sp : TermSpan ← match x with
+      | .fvar f =>
+        if root.contains f then pure { s, e, k := "fvar", ref? := some (toString f.name) }
+        else pure { s, e, k := "bound"
+                    ref? := (ti.lctx.find? f).map (displayName ·.userName), type? := ← typeOf }
+      | .const n _ => consts := consts.push n; pure { s, e, k := "const", ref? := some (toString n) }
+      | .sort _ => pure { s, e, k := "sort" }
+      | .mvar m => pure { s, e, k := "mvar", ref? := some (toString m.name), type? := ← typeOf }
+      | _ =>
+        if isLitExpr x then pure { s, e, k := "lit", type? := ← typeOf }
+        else
+          let head? := match x.getAppFn.consumeMData with
+            | .const n _ => some n | _ => none
+          if let some n := head? then consts := consts.push n
+          pure { s, e, k := "sub", head? := head?.map toString, type? := ← typeOf }
+    out := out.push sp
+  let pos := infos.map fun (s, e, _, i) => ({ s, e, tag := i.subexprPos.toString } : Span)
+  -- outer spans first
+  let sorted := out.qsort fun a b => a.s < b.s || (a.s == b.s && a.e > b.e)
+  return (txt, pos, sorted, consts)
+
 structure Hyp where
   userName : String         -- as displayed in this context (`✝` if inaccessible or shadowed)
   inaccessible : Bool       -- the name carries macro scopes (hygiene)
@@ -95,18 +257,14 @@ structure Hyp where
   isInstImplicit : Bool
   isImplementationDetail : Bool   -- includes auxiliary declarations (recursive self-reference)
   isAuxDecl : Bool
+  typeTerms? : Option (Array TermSpan) := none    -- what each printed piece of `type` is
+  valueTerms? : Option (Array TermSpan) := none   -- the same for `value`
   deriving ToJson, BEq
 
 structure HypOverride where
   fvarId : String
   userName? : Option String := none   -- set when only the displayed name differs
   hyp? : Option Hyp := none           -- set when anything else differs
-  deriving ToJson, BEq
-
-structure Span where
-  s : Nat                   -- codepoint offsets into the rendered string, [s, e)
-  e : Nat
-  tag : String              -- diff tag, or subexpression position (`--tagged`)
   deriving ToJson, BEq
 
 structure Goal where
@@ -118,26 +276,90 @@ structure Goal where
   (e.g. a name shadowed later, so displayed with `✝`) -/
   hypOverrides? : Option (Array HypOverride) := none
   targetSpans? : Option (Array Span) := none
+  targetTerms? : Option (Array TermSpan) := none   -- what each printed piece of `type` is
+  targetSkeleton? : Option Json := none            -- logical skeleton of the target
   deriving ToJson, BEq
 
-def hypOf (d : LocalDecl) (orig : LocalDecl) : MetaM Hyp := do
+initialize mismatchRef : IO.Ref Nat ← IO.mkRef 0
+
+/-- Typed spans for `e`, if enabled and if the tagged rendering prints exactly `text` (it
+should; otherwise the spans are dropped and counted in `stats.termsMismatched`). -/
+def termsFor (root : LocalContext) (e : Expr) (text : String) :
+    MetaM (Option (Array Span) × Option (Array TermSpan) × Array Name) := do
+  unless (← configRef.get).tagged do return (none, none, #[])
+  let (t, pos, terms, cs) ← termsOf root (← instantiateMVars e)
+  if t != text then
+    mismatchRef.modify (· + 1)
+    return (none, none, #[])
+  return (some pos, some terms, cs)
+
+def hypOf (d : LocalDecl) (orig : LocalDecl) (root : LocalContext) : MetaM (Hyp × Array Name) := do
   let ty ← instantiateMVars d.type
   let isProp ← try Meta.isProp ty catch _ => pure false
-  return {
+  let tyS ← ppE ty
+  let (_, tt, c1) ← termsFor root ty tyS
+  let (valS, vt, c2) ← match d.value? with
+    | some v => do
+      let vs ← ppE v
+      let (_, vt, c2) ← termsFor root v vs
+      pure (some vs, vt, c2)
+    | none => pure (none, none, #[])
+  return ({
     userName := toString d.userName, inaccessible := orig.userName.hasMacroScopes
-    type := ← ppE ty, value? := ← d.value?.mapM ppE
+    type := tyS, value? := valS
     isProp, isInstImplicit := d.binderInfo.isInstImplicit
-    isImplementationDetail := d.isImplementationDetail, isAuxDecl := d.isAuxDecl }
+    isImplementationDetail := d.isImplementationDetail, isAuxDecl := d.isAuxDecl
+    typeTerms? := tt, valueTerms? := vt }, c1 ++ c2)
+
+/-- What one hypothesis's rendering depends on: its own instantiated type and value, its
+displayed name, the displayed names of the whole context (binder names are chosen to avoid
+them), the instantiated types of the locals it mentions (delaborators may infer types), the
+unassigned metavariables in it and the options. -/
+structure HypKey where
+  fvar : Name
+  name : Name
+  type : SExpr
+  value : Option SExpr
+  flags : Bool × Bool × Bool × Bool
+  ctxNames : Array Name
+  refs : Array (Name × SExpr)
+  mvars : Array (Name × Name)
+  opts : String
+  tagged : Bool
+  deriving BEq, Hashable
+
+initialize hypCache : IO.Ref (Std.HashMap HypKey (Hyp × Array Name)) ← IO.mkRef {}
 
 /-- Render a local context (sanitized names), returning (fvarId, Hyp) in order. Must run
 inside `withLCtx` of the sanitized context. -/
-def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp)) := do
+def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp) × Array Name) := do
   let mut out := #[]
+  let mut consts := #[]
+  let names := san.foldl (init := #[]) fun acc d => acc.push d.userName
+  let opts := toString (← getOptions)
+  let tagged := (← configRef.get).tagged
   for d? in san.decls do
     let some d := d? | continue
     let some o := orig.find? d.fvarId | continue
-    out := out.push (toString d.fvarId.name, ← hypOf d o)
-  return out
+    let ty ← instantiateMVars d.type
+    let v ← d.value?.mapM instantiateMVars
+    let es := match v with | some v => #[ty, v] | none => #[ty]
+    let refs ← (es.foldl (init := ({} : CollectFVars.State)) fun st e => collectFVars st e).fvarIds.mapM
+      fun f => do return (f.name, SExpr.mk (← match san.find? f with
+        | some fd => instantiateMVars fd.type | none => pure (mkConst .anonymous)))
+    let key : HypKey := { fvar := d.fvarId.name, name := d.userName, type := ⟨ty⟩, value := v.map (⟨·⟩)
+                          flags := (o.userName.hasMacroScopes, d.binderInfo.isInstImplicit,
+                                    d.isImplementationDetail, d.isAuxDecl)
+                          ctxNames := names, refs, mvars := ← mvarNamesIn es, opts, tagged }
+    let (h, cs) ← match (← lookup hypCache key) with
+      | some h => pure h
+      | none => do
+        let h ← hypOf d o san
+        hypCache.modify (·.insert key h)
+        pure h
+    out := out.push (toString d.fvarId.name, h)
+    consts := consts ++ cs
+  return (out, consts)
 
 /-- Flatten interactive code into a string plus spans. -/
 partial def flatten (t : Widget.CodeWithInfos) (f : Widget.SubexprInfo → Option String) :
@@ -155,19 +377,168 @@ def flattenWith (t : Widget.CodeWithInfos) (f : Widget.SubexprInfo → Option St
     String × Array Span :=
   ((flatten t f).run ("", #[])).2
 
-def goalOf (g : MVarId) (tagged : Bool) : MetaM (Goal × Array (String × Hyp)) := do
+/-! ## Logical skeleton -/
+
+/-- Binary relations that Lean prints as a binder predicate (`∀ x > 0, …`, `∃ x ∈ s, …`), with
+the position of the bound variable among the explicit arguments counted from the end. -/
+def binderPredRel? (p : Expr) : Option (Expr × Expr) :=
+  let p := p.consumeMData
+  let rel2 := [``LT.lt, ``LE.le, ``GT.gt, ``GE.ge, ``Ne, ``HasSubset.Subset, ``HasSSubset.SSubset,
+               ``Superset, ``SSuperset]
+  match p.getAppFn.consumeMData with
+  | .const n _ =>
+    let as := p.getAppArgs
+    if rel2.contains n && as.size ≥ 2 then some (as[as.size - 2]!, as[as.size - 1]!)
+    else if n == ``Membership.mem && as.size ≥ 2 then some (as[as.size - 1]!, as[as.size - 2]!)
+    else if n == ``Not && as.size == 1 then
+      let q := as[0]!.consumeMData
+      if q.isAppOf ``Membership.mem && q.getAppNumArgs ≥ 2 then
+        let qs := q.getAppArgs
+        some (qs[qs.size - 1]!, qs[qs.size - 2]!)
+      else none
+    else none
+  | _ => none
+
+/-- Does `p` bound the variable `x` the way Lean prints as `x op t` in a binder? -/
+def boundsVar (x : Expr) (p : Expr) : Bool :=
+  match binderPredRel? p with
+  | some (lhs, rhs) => lhs.consumeMData == x && !rhs.containsFVar x.fvarId!
+  | none => false
+
+def leafJ (e : Expr) : MetaM Json := do
+  return Json.mkObj [("k", "leaf"), ("text", ← ppCached e)]
+
+/-- The logical skeleton of a proposition, read off the connectives Lean prints: ∀ binders
+(with `→` for non-dependent propositional premises), ∃ (merging nested ones, and bounded forms
+`∃ x ∈ s, …`), ∧, ∨ (flattened as printed), ↔ and ¬. Everything else is a leaf, printed. No
+definition is unfolded. -/
+partial def skeletonOf (e : Expr) : MetaM Json := do
+  let e := (← instantiateMVars e).consumeMData
+  match e with
+  | .forallE .. => forallJ e #[] #[]
+  | _ =>
+    if e.isAppOfArity ``Exists 2 && e.appArg!.consumeMData.isLambda then existsJ e #[]
+    else if e.isAppOfArity ``And 2 then naryJ "and" ``And e
+    else if e.isAppOfArity ``Or 2 then naryJ "or" ``Or e
+    else if e.isAppOfArity ``Iff 2 then
+      return Json.mkObj [("k", "iff"), ("args", toJson #[← skeletonOf e.appFn!.appArg!, ← skeletonOf e.appArg!])]
+    else if e.isAppOfArity ``Not 1 then
+      return Json.mkObj [("k", "not"), ("arg", ← skeletonOf e.appArg!)]
+    else leafJ e
+where
+  naryJ (k : String) (n : Name) (e : Expr) : MetaM Json := do
+    let mut parts := #[]
+    let mut x := e
+    while x.isAppOfArity n 2 do
+      parts := parts.push x.appFn!.appArg!
+      x := x.appArg!.consumeMData
+    parts := parts.push x
+    return Json.mkObj [("k", k), ("args", toJson (← parts.mapM skeletonOf))]
+  /-- Collect binders of a ∀ chain; premises (non-dependent propositions) become `implies`. -/
+  forallJ (e : Expr) (binders : Array Json) (premises : Array Json) : MetaM Json := do
+    match e with
+    | .forallE n t b bi =>
+      let isP ← try Meta.isProp t catch _ => pure false
+      let dep := b.hasLooseBVars
+      if isP && !dep then
+        -- an implication premise: first close a pending binder group
+        if !binders.isEmpty then
+          let rest ← forallJ e #[] #[]
+          return Json.mkObj [("k", "forall"), ("binders", toJson binders), ("body", rest)]
+        let pj ← skeletonOf t
+        forallJ b.consumeMData #[] (premises.push pj)
+      else
+        if !premises.isEmpty then
+          let rest ← forallJ e #[] #[]
+          return Json.mkObj [("k", "implies"), ("premises", toJson premises), ("body", rest)]
+        withLocalDecl n bi t fun x => do
+          let b' := (b.instantiate1 x).consumeMData
+          let base := [("name", toJson (displayName n)), ("type", toJson (← ppCached t)),
+                       ("binder", toJson (binderStr bi)), ("prop", toJson isP)]
+          -- `∀ x, x ∈ s → P` is printed `∀ x ∈ s, P`
+          match b' with
+          | .forallE _ pt pb _ =>
+            if !pb.hasLooseBVars && bi == .default && boundsVar x pt then
+              let bj := Json.mkObj (base ++ [("bound", toJson (← ppCached pt))])
+              forallJ (pb.instantiate1 x).consumeMData (binders.push bj) #[]
+            else forallJ b' (binders.push (Json.mkObj base)) #[]
+          | _ => forallJ b' (binders.push (Json.mkObj base)) #[]
+    | _ =>
+      let body ← skeletonOf e
+      if !premises.isEmpty then
+        return Json.mkObj [("k", "implies"), ("premises", toJson premises), ("body", body)]
+      if !binders.isEmpty then
+        return Json.mkObj [("k", "forall"), ("binders", toJson binders), ("body", body)]
+      return body
+  existsJ (e : Expr) (binders : Array Json) : MetaM Json := do
+    let e := e.consumeMData
+    if e.isAppOfArity ``Exists 2 && e.appArg!.consumeMData.isLambda then
+      let .lam n t b bi := e.appArg!.consumeMData | unreachable!
+      withLocalDecl n bi t fun x => do
+        let b' := (b.instantiate1 x).consumeMData
+        let isP ← try Meta.isProp t catch _ => pure false
+        let base := [("name", toJson (displayName n)), ("type", toJson (← ppCached t)), ("prop", toJson isP)]
+        -- `∃ x, x ∈ s ∧ P` is printed `∃ x ∈ s, P`
+        if b'.isAppOfArity ``And 2 && boundsVar x b'.appFn!.appArg! then
+          let bj := Json.mkObj (base ++ [("bound", toJson (← ppCached b'.appFn!.appArg!))])
+          existsJ b'.appArg! (binders.push bj)
+        else existsJ b' (binders.push (Json.mkObj base))
+    else
+      return Json.mkObj [("k", "exists"), ("binders", toJson binders), ("body", ← skeletonOf e)]
+
+/-- Everything a goal's rendering depends on (besides the environment): the goal, its case tag,
+its instantiated target and hypotheses with their displayed names, the unassigned
+metavariables that remain in them (with their names), and the options. Two nodes with equal
+keys print identically, so the goal is printed once. -/
+structure GoalKey where
+  mvar : Name
+  tag : Name
+  type : SExpr
+  hyps : Array (Name × Name × SExpr × Option SExpr × Bool × Bool × Bool)
+  mvars : Array (Name × Name)
+  opts : String
+  tagged : Bool
+  deriving BEq, Hashable
+
+initialize goalCache : IO.Ref (Std.HashMap GoalKey (Goal × Array (String × Hyp) × Array Name)) ←
+  IO.mkRef {}
+
+def goalKeyOf (g : MVarId) (decl : MetavarDecl) (san : LocalContext) (tagged : Bool) : MetaM GoalKey := do
+  let ty ← instantiateMVars decl.type
+  let mut hs := #[]
+  let mut es := #[ty]
+  for d? in san.decls do
+    let some d := d? | continue
+    let t ← instantiateMVars d.type
+    let v ← d.value?.mapM instantiateMVars
+    es := es.push t
+    if let some v := v then es := es.push v
+    hs := hs.push (d.fvarId.name, d.userName, ⟨t⟩, v.map (⟨·⟩), d.binderInfo.isInstImplicit,
+                   d.isImplementationDetail, d.isAuxDecl)
+  return { mvar := g.name, tag := decl.userName, type := ⟨ty⟩, hyps := hs
+           mvars := ← mvarNamesIn es, opts := toString (← getOptions), tagged }
+
+def goalOf (g : MVarId) (tagged : Bool) : MetaM (Goal × Array (String × Hyp) × Array Name) := do
   let some decl := (← getMCtx).findDecl? g
-    | return ({ mvarId := toString g.name, type := "<unknown mvar>", hyps := #[] }, #[])
+    | return ({ mvarId := toString g.name, type := "<unknown mvar>", hyps := #[] }, #[], #[])
   let san ← sanitized decl.lctx
-  withLCtx san decl.localInstances do
+  let key ← timed "goalKey" <| goalKeyOf g decl san tagged
+  if let some r := (← lookup goalCache key) then return r
+  let r ← withLCtx san decl.localInstances do
     let tag := if decl.userName.isAnonymous then none else some (toString decl.userName.eraseMacroScopes)
-    let hs ← hypsOf decl.lctx san
-    let spans ← if tagged then
-        let c ← Widget.ppExprTagged (← instantiateMVars decl.type)
-        pure (some (flattenWith c (fun i => some i.subexprPos.toString)).2)
+    let (hs, hc) ← hypsOf decl.lctx san
+    let ty ← instantiateMVars decl.type
+    let tyS ← ppE ty
+    let (spans, terms, tc) ← termsFor san ty tyS
+    let skel ← if (← configRef.get).goalSkeleton then
+        timed "skeleton" <| (some <$> skeletonOf ty)
       else pure none
-    return ({ mvarId := toString g.name, caseTag? := tag, type := ← ppE decl.type
-              hyps := hs.map (·.1), targetSpans? := spans }, hs)
+    let skel := skel.filter fun j => j.getObjValD "k" != Json.str "leaf"
+    return (({ mvarId := toString g.name, caseTag? := tag, type := tyS
+               hyps := hs.map (·.1), targetSpans? := spans, targetTerms? := terms
+               targetSkeleton? := skel } : Goal), hs, hc ++ tc)
+  goalCache.modify (·.insert key r)
+  return r
 
 /-! ## Step anatomy -/
 
@@ -202,6 +573,9 @@ structure Anatomy where
 structure ConstInfo where
   type : String
   binders : Array (String × String × String)   -- (name, binder info, pretty-printed type)
+  doc? : Option String := none                 -- docstring, if any
+  module? : Option String := none              -- home module (absent: declared in this file)
+  kind : String := ""                          -- see `constKind`
   deriving ToJson
 
 /-- Follow a delayed assignment and plain mvar-to-mvar assignments to the goal it stands for. -/
@@ -255,10 +629,14 @@ partial def expandDelayed (e : Expr) : MetaM Expr := do
             return .done (mkAppN r (args.extract n args.size))
     return .continue)
 
-def headOf (fn : Expr) : MetaM (String × Option String) := do
+/-- Head of an application. A variable bound inside the term itself (not in `outer`) is
+`bound`, named by its display name: its internal id is a fresh, meaningless one. -/
+def headOf (outer : LocalContext) (fn : Expr) : MetaM (String × Option String) := do
   match fn with
   | .const n _ => return ("const", some (toString n))
-  | .fvar f => return ("fvar", some (toString f.name))
+  | .fvar f =>
+    if outer.contains f then return ("fvar", some (toString f.name))
+    else return ("bound", some (displayName (← f.getUserName)))
   | .mvar m => return ("mvar", some (toString (← resolveMVar m).name))
   | .lam .. => return ("lambda", none) | .letE .. => return ("let", none)
   | .proj .. => return ("proj", none) | .lit .. => return ("lit", none)
@@ -323,7 +701,7 @@ partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId)
       let names ← xs.mapM fun x => return displayName (← x.fvarId!.getUserName)
       let b := body.consumeMData
       let fn := b.getAppFn.consumeMData
-      let (hk, h) ← headOf fn
+      let (hk, h) ← headOf outer fn
       if let .const n _ := fn then modify (n :: ·)
       let args ← if b.isApp then some <$> argsJson outer fn b.getAppArgs produced none (depth - 1) else pure none
       return common ++ [("lambda", some (toJson names)),
@@ -331,7 +709,7 @@ partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId)
                                ("args", args.map toJson), ("text", (← ppSmall b).map toJson)]))]
   else if a.isApp then
     let fn := a.getAppFn.consumeMData
-    let (hk, h) ← headOf fn
+    let (hk, h) ← headOf outer fn
     if let .const n _ := fn then modify (n :: ·)
     let args ← argsJson outer fn a.getAppArgs produced none (depth - 1)
     return common ++ [("headKind", some (toJson hk)), ("head", h.map toJson), ("args", some (toJson args))]
@@ -343,13 +721,13 @@ un-instantiated arguments, so that `?_`-style holes can be recognised. Returns t
 the constants appearing as heads (for the constants table) and all constants used. -/
 def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
     (rawArgs? : Option (Array Expr) := none) : MetaM (Anatomy × List Name × Array String) := do
-  let e ← expandDelayed e
+  let e ← timed "ana.expand" <| expandDelayed e
   let e := e.consumeMData
-  let size ← exprSize e
+  let size ← timed "ana.size" <| exprSize e
   let usedFVars := (collectFVarIds e).map (toString ·.name)
   let consts := e.getUsedConstants.map toString |>.qsort (· < ·)
   let fn := e.getAppFn.consumeMData
-  let (headKind, head?) ← headOf fn
+  let (headKind, head?) ← headOf (← getLCtx) fn
   let lambdaBinders? := if fn.isLambda then
       some ((Id.run do
         let mut b := fn; let mut ns := #[]
@@ -357,12 +735,42 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
         return ns)) else none
   -- huge automation terms: no argument breakdown
   let outer ← getLCtx
-  let (args, heads) ← (if e.isApp && size ≤ 5000 then argsJson outer fn e.getAppArgs produced rawArgs? 3
+  let (args, heads) ← timed "ana.args" <| (if e.isApp && size ≤ 5000 then argsJson outer fn e.getAppArgs produced rawArgs? 3
       else pure #[]).run (match fn with | .const n _ => [n] | _ => [])
-  let derived ← collectDerived e
-  let text? ← ppSmall e 300 300
+  let derived ← timed "ana.derived" <| collectDerived e
+  let text? ← timed "ana.text" <| ppSmall e 300 300
   return ({ goal?, headKind, head?, lambdaBinders?, args, usedFVars, constants := #[]
             size, text?, derived }, heads, consts)
+
+/-- What a tactic step's anatomy depends on: the goal (hence its local context), the term
+assigned to it with delayed assignments expanded, and which goals count as new. -/
+structure AnatomyKey where
+  goal : Name
+  term : SExpr
+  produced : List Name
+  opts : String
+  deriving BEq, Hashable
+
+initialize anatomyCache : IO.Ref (Std.HashMap AnatomyKey (Anatomy × List Name × Array String)) ←
+  IO.mkRef {}
+
+/-- What kind of constant this is, read from the environment: theorem, definition, axiom,
+opaque, quot, inductive, structure, class, constructor, recursor, projection (a structure
+field accessor), instance (a definition registered as an instance). -/
+def constKind (env : Environment) (ci : ConstantInfo) : String :=
+  let n := ci.name
+  match ci with
+  | .thmInfo _ => "theorem"
+  | .axiomInfo _ => "axiom"
+  | .opaqueInfo _ => "opaque"
+  | .quotInfo _ => "quot"
+  | .ctorInfo _ => "constructor"
+  | .recInfo _ => "recursor"
+  | .inductInfo _ => if isClass env n then "class" else if isStructure env n then "structure" else "inductive"
+  | .defnInfo _ =>
+    if env.isProjectionFn n then "projection"
+    else if Meta.isInstanceCore env n then "instance"
+    else "definition"
 
 def constInfoOf (n : Name) : MetaM ConstInfo := do
   let ci ← getConstInfo n
@@ -371,7 +779,10 @@ def constInfoOf (n : Name) : MetaM ConstInfo := do
   let binders ← forallTelescope ty fun xs _ => xs.mapM fun x => do
     let d ← x.fvarId!.getDecl
     return ((displayName d.userName), binderStr d.binderInfo, ← ppE d.type)
-  return { type := tyStr, binders }
+  let env ← getEnv
+  let doc? ← findDocString? env n
+  let module? := (env.getModuleIdxFor? n).map fun i => toString env.header.moduleNames[i.toNat]!
+  return { type := tyStr, binders, doc?, module?, kind := constKind env ci }
 
 /-! ## Goal diffs (the infoview's own machinery) -/
 
@@ -412,6 +823,18 @@ def goalDiffOf (ig : Widget.InteractiveGoal) : GoalDiff :=
   { mvarId := toString ig.mvarId.name, inserted? := ig.isInserted?, removed? := ig.isRemoved?
     type := ty, spans := sp, hyps := hs }
 
+initialize interactiveCache : IO.Ref (Std.HashMap GoalKey Widget.InteractiveGoal) ← IO.mkRef {}
+
+/-- `Widget.goalToInteractive`, computed once per `GoalKey`. The diff below reads only the
+text and subexpression positions of the result, which the key determines. -/
+def interactiveGoalCached (g : MVarId) : MetaM Widget.InteractiveGoal := do
+  let some decl := (← getMCtx).findDecl? g | Widget.goalToInteractive g
+  let key ← goalKeyOf g decl (← sanitized decl.lctx) true
+  if let some r := (← lookup interactiveCache key) then return r
+  let r ← Widget.goalToInteractive g
+  interactiveCache.modify (·.insert key r)
+  return r
+
 /-- Exactly what the language server does for `$/lean/plainGoal` / interactive goals:
 render goals in the before (resp. after) mctx, then diff in the after mctx. -/
 def diffOf (ci : ContextInfo) (ti : TacticInfo) : IO Diff := do
@@ -419,8 +842,9 @@ def diffOf (ci : ContextInfo) (ti : TacticInfo) : IO Diff := do
   let side (useAfter : Bool) : IO (Array GoalDiff) := do
     let ci' := if useAfter then ciAfter else { ci with mctx := ti.mctxBefore }
     let gs := List.toArray <| if useAfter then ti.goalsAfter else ti.goalsBefore
-    let igs ← ci'.runMetaM {} (do return (⟨← gs.mapM Widget.goalToInteractive⟩ : Widget.InteractiveGoals))
-    let igs ← ciAfter.runMetaM {} (do
+    let igs ← timed "diff.render" <| ci'.runMetaM {} (do
+      return (⟨← gs.mapM interactiveGoalCached⟩ : Widget.InteractiveGoals))
+    let igs ← timed "diff.diff" <| ciAfter.runMetaM {} (do
       try Widget.diffInteractiveGoals useAfter ti igs catch _ => return igs)
     return igs.goals.map goalDiffOf
   return { before := ← side false, after := ← side true }
@@ -561,17 +985,18 @@ def registerGoal (g : Goal) (hs : Array (String × Hyp)) : M String := do
     k := k + 1
   return g.mvarId
 
-def goalsIn (ci : ContextInfo) (mctx : MetavarContext) (gs : List MVarId) : M (Array String) := do
-  let tagged := (← get).tagged
-  let rs ← liftM <| { ci with mctx }.runMetaM {} (gs.toArray.mapM (goalOf · tagged))
-  rs.mapM fun (g, hs) => registerGoal g hs
-
 def registerConsts (ci : ContextInfo) (ns : List Name) : M Unit := do
   for n in ns do
     unless (← get).consts.contains (toString n) do
-      let info ← liftM <| ci.runMetaM {} (try some <$> constInfoOf n catch _ => pure none)
+      let info ← timed "constInfo" <| liftM <| ci.runMetaM {} (try some <$> constInfoOf n catch _ => pure none)
       if let some info := info then
         modify fun s => { s with consts := s.consts.insert (toString n) info }
+
+def goalsIn (ci : ContextInfo) (mctx : MetavarContext) (gs : List MVarId) : M (Array String) := do
+  let tagged := (← get).tagged
+  let rs ← timed "goalsIn" <| liftM <| { ci with mctx }.runMetaM {} (gs.toArray.mapM (goalOf · tagged))
+  for (_, _, cs) in rs do registerConsts ci cs.toList
+  timed "registerGoal" <| rs.mapM fun (g, hs, _) => registerGoal g hs
 
 /-- Context passed down the tree. -/
 structure Down where
@@ -603,14 +1028,21 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       let produced := ti.goalsAfter.filter (fun g => !ti.goalsBefore.contains g)
       -- anatomy: each assigned goal's term, instantiated in this step's own mctxAfter
       let ciA := { ci with mctx := ti.mctxAfter }
-      let anas ← liftM <| ciA.runMetaM {} <| assigned.toArray.mapM fun g => do
+      let anas ← timed "tacAnatomy" <| liftM <| ciA.runMetaM {} <| assigned.toArray.mapM fun g => do
         let some decl := (← getMCtx).findDecl? g | return none
         withLCtx (← sanitized decl.lctx) decl.localInstances do
-          some <$> anatomyOf (mkMVar g) produced (some (toString g.name))
+          -- wrapper nodes assign the same term to the same goal: compute its anatomy once
+          let e ← expandDelayed (mkMVar g)
+          let key : AnatomyKey := { goal := g.name, term := ⟨e⟩, produced := produced.map (·.name)
+                                    opts := toString (← getOptions) }
+          if let some r := (← lookup anatomyCache key) then return some r
+          let r ← anatomyOf e produced (some (toString g.name))
+          anatomyCache.modify (·.insert key r)
+          return some r
       let anas := anas.filterMap (fun x => x)
       for (_, hc, _) in anas do registerConsts ci hc
       let anatomy := anas.map (·.1)
-      let anatomyIds ← anas.mapM fun (a, _, cs) => registerAnatomy a cs
+      let anatomyIds ← timed "registerAnatomy" <| anas.mapM fun (a, _, cs) => registerAnatomy a cs
       -- replacements: hypotheses of produced goals that are new, against assigned goals' contexts
       let ctxOf (mctx : MetavarContext) (gs : List MVarId) : Array (FVarId × Name) :=
         gs.foldl (init := #[]) fun acc g => match mctx.findDecl? g with
@@ -645,7 +1077,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         match (← get).diffKeys[key]? with
         | some i => pure (some i)
         | none =>
-          let df ← liftM <| diffOf ci ti
+          let df ← timed "diff" <| liftM <| diffOf ci ti
           let i := (← get).diffs.size
           modify fun s => { s with diffs := s.diffs.push df, diffKeys := s.diffKeys.insert key i }
           pure (some i)
@@ -668,14 +1100,14 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       let key := (r.map (·.sb) |>.getD 0, r.map (·.eb) |>.getD 0, toString k)
       if emit && !(← get).seenTerm.contains key && r.isSome then
         let id ← fresh
-        let (et, ty, hd, hs, ana) ← ci.runMetaM te.lctx do
+        let (et, ty, hd, hs, hc, ana) ← timed "termStep" <| ci.runMetaM te.lctx do
           let san ← sanitized te.lctx
           withLCtx san {} do
             let et ← te.expectedType?.mapM ppE
             let e ← instantiateMVars te.expr
             let ty ← try some <$> (ppE (← inferType e)) catch _ => pure none
             let hd := (e.consumeMData.getAppFn.constName?).map toString
-            let hs ← hypsOf te.lctx san
+            let (hs, hc) ← timed "termHyps" <| hypsOf te.lctx san
             -- keep the holes the source wrote (`?_`, `by …` blocks: synthetic-opaque mvars) as
             -- holes, instead of showing what later filled them
             let mctx0 ← getMCtx
@@ -684,7 +1116,8 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
             modifyMCtx fun mctx => holes.foldl (init := mctx) fun mctx m =>
               { mctx with eAssignment := mctx.eAssignment.erase m, dAssignment := mctx.dAssignment.erase m }
             let ana ← anatomyOf te.expr [] none (rawArgs? := some te.expr.consumeMData.getAppArgs)
-            return (et, ty, hd, hs, ana)
+            return (et, ty, hd, hs, hc, ana)
+        registerConsts ci hc.toList
         registerConsts ci ana.2.1
         let anaId ← registerAnatomy ana.1 ana.2.2
         let ov ← registerHyps hs
@@ -730,7 +1163,170 @@ structure Decl where
   type : String
   valueConstants : Array String
   typeConstants : Array String
+  doc? : Option String := none
+  skeleton? : Option Json := none     -- logical skeleton of `type`, see `skeletonOf`
+  tower? : Option Json := none        -- `--tower`
   deriving ToJson
+
+/-! ## What a declaration stands on (`--tower`) -/
+
+/-- Library area of a module: its first two name components (`Mathlib.Topology`), with Lean's
+own `Init`, `Std` and `Lean` modules grouped as `Lean core`. -/
+def areaOf (env : Environment) (n : Name) : String :=
+  match env.getModuleIdxFor? n with
+  | none => "this file"
+  | some i =>
+    match env.header.moduleNames[i.toNat]!.components.map toString with
+    | "Init" :: _ | "Std" :: _ | "Lean" :: _ => "Lean core"
+    | a :: b :: _ => a ++ "." ++ b
+    | [a] => a
+    | [] => "?"
+
+/-- Where `--tower` looks constants up. A `module` file imports only the exported view of its
+imports, in which theorems have no proofs; so the imports are loaded a second time in full
+(`private` level, as for a non-module file), and the file's own declarations come from the
+elaborated environment. -/
+structure TowerEnv where
+  full : Environment
+  file : Environment
+
+def TowerEnv.find? (te : TowerEnv) (n : Name) : Option (ConstantInfo × String) :=
+  if (te.file.getModuleIdxFor? n).isNone then
+    match te.file.find? n with
+    | some ci => some (ci, "this file")
+    | none => (te.full.find? n).map (·, areaOf te.full n)
+  else (te.full.find? n).map (·, areaOf te.full n)
+
+structure TowerCache where
+  deps : Std.HashMap (Name × Bool) (Array Name) := {}
+  depth : Std.HashMap (Name × Bool) Nat := {}
+  deriving Inhabited
+
+initialize towerCache : IO.Ref TowerCache ← IO.mkRef {}
+
+abbrev TowerM := StateT TowerCache IO
+
+/-- Constants a constant refers to: its type, and its value unless it is a theorem and
+`proofs` is false (the statement-only tower still follows definitions' values). -/
+def towerDeps (env : TowerEnv) (n : Name) (proofs : Bool) : TowerM (Array Name) := do
+  if let some ds := (← get).deps[(n, proofs)]? then return ds
+  let ds := match env.find? n with
+    | none => #[]
+    | some (ci, _) =>
+      let v := match ci with
+        | .thmInfo _ => if proofs then ((ci.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[]) else #[]
+        | _ => ((ci.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[])
+      ci.type.getUsedConstants ++ v
+  modify fun c => { c with deps := c.deps.insert (n, proofs) ds }
+  return ds
+
+/-- Everything reachable from `root` (itself included, as in `tools/Tower.lean`): counts by
+kind, the axioms reached, the longest dependency chain (`layers`, counted in constants) and the
+counts by library area. Dependencies and depths are cached across declarations. -/
+def towerOfM (env : TowerEnv) (root : Name) (proofs : Bool) : TowerM Json := do
+  let mut seen : Std.HashSet Name := {}
+  let mut stack : Array (Name × Bool) := #[(root, false)]
+  let mut nThm := 0; let mut nDef := 0; let mut nOther := 0
+  let mut axioms : Array Name := #[]
+  let mut areas : Std.HashMap String Nat := {}
+  while !stack.isEmpty do
+    let (n, expanded) := stack.back!
+    stack := stack.pop
+    let some (ci, a) := env.find? n | continue
+    if expanded then
+      if !(← get).depth.contains (n, proofs) then
+        let mut d := 0
+        for x in ← towerDeps env n proofs do
+          d := max d ((← get).depth.getD (x, proofs) 0)
+        modify fun c => { c with depth := c.depth.insert (n, proofs) (d + 1) }
+    else if seen.contains n then pure ()
+    else
+      seen := seen.insert n
+      match ci with
+      | .thmInfo _ => nThm := nThm + 1
+      | .defnInfo _ => nDef := nDef + 1
+      | .axiomInfo _ => axioms := axioms.push n
+      | _ => nOther := nOther + 1
+      areas := areas.insert a (areas.getD a 0 + 1)
+      stack := stack.push (n, true)
+      for x in ← towerDeps env n proofs do
+        if !seen.contains x then stack := stack.push (x, false)
+  let sorted := areas.toArray.qsort fun a b => a.2 > b.2 || (a.2 == b.2 && a.1 < b.1)
+  return Json.mkObj [("total", toJson seen.size), ("theorems", toJson nThm),
+    ("definitions", toJson nDef), ("other", toJson nOther),
+    ("axioms", toJson ((axioms.map toString).qsort (· < ·))),
+    ("layers", toJson ((← get).depth.getD (root, proofs) 0)),
+    ("areas", toJson (sorted.map fun (a, n) => toJson #[toJson a, toJson n]))]
+
+def towerOf (env : TowerEnv) (root : Name) (proofs : Bool) : IO Json := do
+  let c ← towerCache.modifyGet fun c => (c, {})
+  let (j, c) ← (towerOfM env root proofs).run c
+  towerCache.set c
+  return j
+
+/-! ## Comments -/
+
+structure Comment where
+  range : Range
+  kind : String                 -- line (`--`), block (`/- -/`), doc (`/-- -/`), moduleDoc (`/-! -/`)
+  text : String                 -- without the delimiters
+  deriving ToJson
+
+/-- Comments inside a stretch of whitespace trivia (bytes `[a, b)` of the source). Trivia holds
+only whitespace and comments, so a double dash runs to the end of the line and slash-dash
+opens a (nested) block comment; doc comments are tokens, never trivia. -/
+def lexTrivia (bs : ByteArray) (a b : Nat) : Array (Nat × Nat × String) := Id.run do
+  let mut out := #[]
+  let mut i := a
+  let dash : UInt8 := 45; let slash : UInt8 := 47; let nl : UInt8 := 10
+  while i < b do
+    if bs[i]! == dash && i + 1 < b && bs[i+1]! == dash then
+      let mut j := i + 2
+      while j < b && bs[j]! != nl do j := j + 1
+      out := out.push (i, j, "line"); i := j
+    else if bs[i]! == slash && i + 1 < b && bs[i+1]! == dash then
+      let mut j := i + 2
+      let mut depth := 1
+      while j < b && depth > 0 do
+        if bs[j]! == slash && j + 1 < b && bs[j+1]! == dash then depth := depth + 1; j := j + 2
+        else if bs[j]! == dash && j + 1 < b && bs[j+1]! == slash then depth := depth - 1; j := j + 2
+        else j := j + 1
+      out := out.push (i, j, "block"); i := j
+    else i := i + 1
+  return out
+
+/-- Every comment of the file, from the syntax: whitespace trivia of original tokens, and the
+`docComment` / `moduleDoc` nodes. Sorted by position. -/
+partial def commentsOf (input : String) (fm : FileMap) (stxs : Array Syntax) : Array Comment := Id.run do
+  let bs := input.toUTF8
+  let mut trivia : Std.HashSet (Nat × Nat) := {}
+  let mut docs : Array (Nat × Nat × String) := #[]
+  let mut todo := stxs.toList
+  while !todo.isEmpty do
+    let stx := todo.head!
+    todo := todo.tail!
+    match stx with
+    | .node _ k args =>
+      let last := k.components.getLast?.map toString
+      if last == some "docComment" || last == some "moduleDoc" then
+        if let (some sp, some ep) := (stx.getPos?, stx.getTailPos?) then
+          docs := docs.push (sp.byteIdx, ep.byteIdx, if last == some "docComment" then "doc" else "moduleDoc")
+      todo := args.toList ++ todo
+    | .atom (.original l _ t _) _ | .ident (.original l _ t _) .. =>
+      trivia := trivia.insert (l.startPos.byteIdx, l.stopPos.byteIdx)
+      trivia := trivia.insert (t.startPos.byteIdx, t.stopPos.byteIdx)
+    | _ => pure ()
+  let mut out : Array (Nat × Nat × String) := docs
+  for (a, b) in trivia do
+    out := out ++ lexTrivia bs a b
+  let sorted := out.qsort fun x y => x.1 < y.1
+  let text (a b : Nat) : String := String.fromUTF8! (bs.extract a b)
+  return sorted.map fun (a, b, k) =>
+    let body := match k with
+      | "line" => text (a + 2) b
+      | "block" => text (a + 2) (b - 2)
+      | _ => text (a + 3) (b - 2)
+    { range := mkRange fm ⟨a⟩ ⟨b⟩, kind := k, text := body }
 
 def declKind (env : Environment) (c : ConstantInfo) : String :=
   if isStructure env c.name then "structure"
@@ -772,22 +1368,51 @@ def render (fields : List (String × Json)) : String := Id.run do
     | j => out := out ++ j.compress
   return out ++ "\n}\n"
 
+/-- Byte range of a declaration in the file, if Lean recorded one. -/
+def declRange? (env : Environment) (path : System.FilePath) (fm : FileMap) (n : Name) : IO (Option Range) := do
+  let r ← (findDeclarationRanges? n : CoreM _).run' { fileName := path.toString, fileMap := fm } { env }
+    |>.toBaseIO
+  match r with
+  | .ok (some ranges) =>
+    return some (mkRange fm (fm.ofPosition ranges.range.pos) (fm.ofPosition ranges.range.endPos))
+  | _ => return none
+
+def overlaps (a : Range) (b : Range) : Bool := a.sb < b.eb && b.sb < a.eb
+
 def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
+  let cfg ← configRef.get
   let input ← IO.FS.readFile path
   let inputCtx := Parser.mkInputContext input path.toString
-  let (header, parserState, messages) ← Parser.parseHeader inputCtx
+  let (header, parserState, messages) ← timed "header" <| Parser.parseHeader inputCtx
   let opts : Options := ({} : Options) |>.set `Elab.async false |>.set `maxHeartbeats (400000 : Nat)
-  let (env, messages) ← processHeader header opts messages inputCtx (trustLevel := 1024)
+  let (env, messages) ← timed "import" <| processHeader header opts messages inputCtx (trustLevel := 1024)
     (mainModule := `VLeanExtractTarget)
   let cmdState := { Command.mkState env messages opts with infoState.enabled := true }
-  let s ← IO.processCommands inputCtx parserState cmdState
+  let s ← timed "elab" <| IO.processCommands inputCtx parserState cmdState
   let finalEnv := s.commandState.env
+  let fm := inputCtx.fileMap
   let trees := s.commandState.infoState.trees.toArray
-  let (_, st) ← (trees.forM (walk none {})).run { tagged }
+  -- `--decl`: the commands that define the named declarations
+  let cmdRange? : InfoTree → Option Range
+    | .context (.commandCtx _) (.node i _) => stxRange? fm i.stx
+    | _ => none
+  let mut selRanges : Array Range := #[]
+  for n in cfg.decls do
+    match ← declRange? finalEnv path fm n with
+    | some r => selRanges := selRanges.push r
+    | none => throw (IO.userError s!"--decl {n}: no such declaration in {path}")
+  let selected (r? : Option Range) : Bool :=
+    cfg.decls.isEmpty || r?.any fun r => selRanges.any (overlaps r)
+  let cmdRanges := (trees.filterMap cmdRange?).filter (selected <| some ·)
+  let walkTrees := trees.filter fun t => selected (cmdRange? t)
+  let (_, st) ← timed "walk" <| (walkTrees.forM (walk none {})).run { tagged }
   let tactics := markReaderLevel st.tactics
   let nOverrides := st.goals.fold (init := 0) (fun n _ g => n + (g.hypOverrides?.map (·.size) |>.getD 0))
     + st.terms.foldl (init := 0) (fun n t => n + (t.ctxOverrides?.map (·.size) |>.getD 0))
-  let fm := inputCtx.fileMap
+  let tenv : TowerEnv ← if cfg.tower then timed "towerImport" do
+      let full ← importModules (headerToImports header) opts (trustLevel := 1024) (level := .private)
+      pure { full, file := finalEnv.setExporting false }
+    else pure { full := finalEnv, file := finalEnv }
   let mut decls := #[]
   let cmdCtxs : Array (Option Range × CommandContextInfo) := trees.filterMap fun
     | .context (.commandCtx cci) (.node i _) => some (stxRange? fm i.stx, cci)
@@ -796,11 +1421,8 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     let c := ac.toConstantInfo
     if c.name.isInternalDetail || isAuxRecursor finalEnv c.name || isNoConfusion finalEnv c.name then
       continue
-    let some ranges ← (findDeclarationRanges? c.name : CoreM _).run'
-        { fileName := path.toString, fileMap := fm } { env := finalEnv } |>.toBaseIO
-        |> fun x => do match ← x with | .ok r => pure r | .error _ => pure none
-      | continue
-    let r := mkRange fm (fm.ofPosition ranges.range.pos) (fm.ofPosition ranges.range.endPos)
+    let some r ← declRange? finalEnv path fm c.name | continue
+    unless selected (some r) do continue
     let cci := (cmdCtxs.find? fun (cr, _) => match cr with
       | some cr => cr.sb ≤ r.sb && r.eb ≤ cr.eb
       | none => false).map (·.2)
@@ -808,47 +1430,96 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       | some cci => { cci with env := finalEnv, mctx := {} }
       | none => { env := finalEnv, fileMap := fm, options := opts, currNamespace := .anonymous
                   openDecls := [], ngen := {} }
-    let ty ← ci.runMetaM {} (do return toString (← ppExpr c.type))
+    let ty ← timed "declType" <| ci.runMetaM {} (do return toString (← ppExpr c.type))
+    let skel ← timed "skeleton" <| ci.runMetaM {} (try some <$> skeletonOf c.type catch _ => pure none)
+    let doc ← findDocString? finalEnv c.name
+    let tower ← if cfg.tower then timed "tower" do
+        pure (some (Json.mkObj [("all", ← towerOf tenv c.name true),
+                                ("statement", ← towerOf tenv c.name false)]))
+      else pure none
     let sortNames (ns : Array Name) := ns.map toString |>.qsort (· < ·)
     decls := decls.push {
       name := toString c.name, kind := declKind finalEnv c, range := some r, type := ty
       -- `allowOpaque`: without it `value?` returns none for theorems
       valueConstants := sortNames ((c.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[])
-      typeConstants := sortNames c.type.getUsedConstants : Decl }
-  let msgs ← s.commandState.messages.toArray.mapM fun m => do
+      typeConstants := sortNames c.type.getUsedConstants
+      doc? := doc, skeleton? := skel, tower? := tower : Decl }
+  let inSel (p : Position) : Bool :=
+    cfg.decls.isEmpty || (let b := (fm.ofPosition p).byteIdx; cmdRanges.any fun r => r.sb ≤ b && b ≤ r.eb)
+  let msgs ← (s.commandState.messages.toArray.filter (inSel ·.pos)).mapM fun m => do
     return { severity := match m.severity with
                | .error => "error" | .warning => "warning" | .information => "info"
              pos := #[m.pos.line, m.pos.column], text := (← m.data.toString) : Message' }
-  let json := render [
-    ("schema", toJson "vlean-spike/2"),
+  let comments := timed "comments" <| pure (commentsOf input fm (#[header] ++ s.commands))
+  let comments ← comments
+  -- with `--decl`: the comments inside the selected commands, and every module doc
+  let comments := comments.filter fun c =>
+    cfg.decls.isEmpty || c.kind == "moduleDoc" || cmdRanges.any fun r => r.sb ≤ c.range.sb && c.range.eb ≤ r.eb
+  let mismatched ← mismatchRef.get
+  let json ← timed "render" do
+    let fields := [
+    ("schema", toJson "vlean-spike/3"),
     ("file", toJson path.toString), ("leanVersion", toJson Lean.versionString),
-    ("source", toJson input),
+    ("source", toJson input)] ++
+    (if cfg.decls.isEmpty then [] else [("selected", toJson (cfg.decls.map toString))]) ++ [
     ("stats", Json.mkObj [("goals", toJson st.goals.size), ("hyps", toJson st.hyps.size),
        ("goalVariants", toJson st.goalVariants), ("hypOverrides", toJson nOverrides),
        ("tacticSteps", toJson tactics.size), ("termSteps", toJson st.terms.size),
-       ("diffs", toJson st.diffs.size), ("anatomies", toJson st.anatomies.size)]),
-    ("declarations", toJson decls), ("messages", toJson msgs),
+       ("diffs", toJson st.diffs.size), ("anatomies", toJson st.anatomies.size),
+       ("termsMismatched", toJson mismatched)]),
+    ("declarations", toJson decls), ("messages", toJson msgs), ("comments", toJson comments),
     ("goals", tableJson st.goals), ("hyps", tableJson st.hyps), ("constants", tableJson st.consts),
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies),
     ("tacticSteps", toJson tactics), ("termSteps", toJson st.terms)]
-  let summary := s!"{decls.size} decls, {tactics.size} tactic steps, {st.terms.size} term steps, {st.goals.size} goals ({st.goalVariants} variants), {st.hyps.size} hyps ({nOverrides} overrides), {st.diffs.size} diffs, {msgs.size} messages"
+    let r := render fields
+    IO.FS.writeFile "/dev/null" (toString r.length)
+    pure r
+  let summary := s!"{decls.size} decls, {tactics.size} tactic steps, {st.terms.size} term steps, {st.goals.size} goals ({st.goalVariants} variants), {st.hyps.size} hyps ({nOverrides} overrides), {st.diffs.size} diffs, {msgs.size} messages, {comments.size} comments"
+  let summary := if mismatched > 0 then summary ++ s!", {mismatched} typed-span renderings dropped" else summary
   let summary := if msgs.any (·.severity == "error") then "ERRORS; " ++ summary else summary
   return (json, summary)
 
 end VLean
 
+def usage : String :=
+  "usage: lake exe extract <file.lean> [out.json] [--no-tagged] [--type-depth N] " ++
+  "[--no-goal-skeleton] [--tower] [--decl NAME]..."
+
+/-- Parse a dotted Lean name, honouring `«»` quoting. -/
+def parseName (s : String) : Lean.Name := s.toName
+
 unsafe def main (args : List String) : IO UInt32 := do
-  let tagged := !args.contains "--no-tagged"
-  match args.filter (· != "--no-tagged") with
+  let mut cfg : VLean.Config := {}
+  let mut pos : Array String := #[]
+  let mut rest := args
+  while !rest.isEmpty do
+    match rest with
+    | "--no-tagged" :: r => cfg := { cfg with tagged := false }; rest := r
+    | "--no-goal-skeleton" :: r => cfg := { cfg with goalSkeleton := false }; rest := r
+    | "--tower" :: r => cfg := { cfg with tower := true }; rest := r
+    | "--decl" :: n :: r => cfg := { cfg with decls := cfg.decls.push (parseName n) }; rest := r
+    | "--type-depth" :: n :: r => cfg := { cfg with typeDepth := n.toNat! }; rest := r
+    | a :: r =>
+      if a.startsWith "--" then IO.eprintln usage; return 1
+      pos := pos.push a; rest := r
+    | [] => rest := []
+  if (← IO.getEnv "VLEAN_NOCACHE").isSome then cfg := { cfg with cache := false }
+  VLean.configRef.set cfg
+  match pos.toList with
   | [inp] | [inp, _] =>
     initSearchPath (← findSysroot)
     enableInitializersExecution
-    let (json, summary) ← VLean.run inp tagged
-    match args.filter (· != "--no-tagged") with
+    let (json, summary) ← VLean.timed "total" <| VLean.run inp cfg.tagged
+    if (← IO.getEnv "VLEAN_PROFILE").isSome then
+      let h ← VLean.profRef.get
+      for (k, (t, n)) in h.toArray.qsort (fun a b => a.2.1 > b.2.1) do
+        IO.eprintln s!"{k}: {t / 1000000} ms ({n} calls)"
+    match pos.toList with
     | [_, o] => IO.FS.writeFile o json; IO.eprintln s!"wrote {o}: {summary}"
     | _ => IO.print json
-    return if summary.startsWith "ERRORS" then 2 else 0
+    -- exit at once: freeing the imported environments takes longer than the extraction
+    IO.Process.exit (if summary.startsWith "ERRORS" then 2 else 0)
   | _ =>
-    IO.eprintln "usage: lake exe extract <file.lean> [out.json] [--no-tagged]"
+    IO.eprintln usage
     return 1
