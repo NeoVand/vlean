@@ -131,3 +131,82 @@ test('in the tutorial a step without a guide’s note reads in at most three lin
 		expect(over, c).toEqual([]);
 	}
 });
+
+/** The contrast of two CSS colours (`rgb(…)`), as WCAG reckons it. */
+function contrast(a: string, b: string): number {
+	const lum = (c: string) => {
+		const [r, g, bl] = (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map((x) => {
+			const v = Number(x) / 255;
+			return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+	};
+	const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+	return (x + 0.05) / (y + 0.05);
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+	test(`a pointed block keeps its reading readable, and its cards stand out (${scheme})`, async ({
+		page
+	}) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page, '/side/infinitely-many-primes');
+		const pair = page.locator('section.pair', {
+			has: page.locator('.lean-cell', { hasText: 'have f1' })
+		});
+		await pair.hover();
+		await page.waitForTimeout(250);
+		const [ink, bg] = await pair.evaluate((n) => [
+			getComputedStyle(n.querySelector('.reading .sentence')!).color,
+			getComputedStyle(n).backgroundColor
+		]);
+		expect(contrast(ink, bg), `${ink} on ${bg}`).toBeGreaterThanOrEqual(7);
+		// "Known here" open: the card is drawn with a hairline, so it does not melt into the tint
+		await pair.getByRole('button', { name: 'Known here' }).click();
+		const card = pair.locator('.known').last();
+		await expect(card).toContainText('What we know');
+		await expect(card).toContainText('f1: ');
+		const border = await card.evaluate((n) => getComputedStyle(n).borderTopWidth);
+		expect(border).toBe('1px');
+		// a library name pressed in the Lean opens the same card
+		await pair.locator('button.p-library', { hasText: 'factorial_pos' }).click();
+		const opened = pair.locator('.opened');
+		await expect(opened).toContainText('Nat.factorial_pos');
+		expect(await opened.evaluate((n) => getComputedStyle(n).borderTopWidth)).toBe('1px');
+	});
+}
+
+test('“Known here” says facts in words and names what the proof is talking about', async ({
+	page
+}) => {
+	await open(page, '/side/infinitely-many-primes');
+	const pair = page.locator('section.pair', {
+		has: page.locator('.lean-cell', { hasText: 'have np' })
+	});
+	await pair.getByRole('button', { name: 'Known here' }).first().click();
+	const card = pair.locator('.known').first();
+	await expect(card).toContainText('What the proof is talking about');
+	await expect(card).toContainText('pp: p is prime');
+});
+
+test('the header opens, and each of the three views shows what it says', async ({ page }) => {
+	await open(page, '/side/infinitely-many-primes');
+	await page.getByRole('button', { name: 'Show these 32 lines' }).click();
+	await expect(
+		page.locator('.lean-cell .line', { hasText: 'import Mathlib' }).first()
+	).toBeVisible();
+	for (const [name, lean, reading] of [
+		['Reading only', 0, 1],
+		['Lean only', 1, 0],
+		['Side by side', 1, 1]
+	] as const) {
+		await page.getByRole('button', { name, exact: true }).click();
+		const pair = page.locator('section.pair', {
+			has: page.locator('.lean-cell', { hasText: 'have pp' })
+		});
+		await expect(pair.locator('.lean-cell')).toHaveCount(1);
+		expect(await pair.locator('.lean-cell').isVisible()).toBe(!!lean);
+		expect(await pair.locator('.reading').first().isVisible()).toBe(!!reading);
+	}
+});

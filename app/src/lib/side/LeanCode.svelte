@@ -143,9 +143,11 @@
 	}
 	.opened {
 		margin: 0.3rem 0 0.5rem 4.4ch;
-		padding: 0.5rem 0.75rem;
-		background: var(--paper-2);
-		border-radius: var(--r-small, 4px);
+		/* the same plain card as "Known here": it holds on the page and on a pointed block */
+		padding: 0.6rem 0.75rem;
+		background: var(--paper);
+		border: var(--line) solid var(--hairline-strong);
+		border-radius: 0;
 		font-family: var(--sans);
 		font-size: 0.92rem;
 		line-height: 1.5;

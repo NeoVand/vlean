@@ -124,7 +124,7 @@
 				{#if r.model}
 					<button
 						type="button"
-						class="quiet known"
+						class="quiet known-toggle"
 						aria-expanded={shown.has(`known:${s.row.id}`)}
 						onclick={() => flip(`known:${s.row.id}`)}
 					>
@@ -244,7 +244,7 @@
 	.quiet:hover {
 		color: var(--ink);
 	}
-	.known {
+	.known-toggle {
 		margin-left: auto;
 	}
 	.why {

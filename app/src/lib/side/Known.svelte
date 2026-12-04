@@ -1,7 +1,7 @@
 <!-- Everything known after a step, and what is left to prove: Lean's own record of that point. -->
 <script lang="ts">
 	import { boardAfter, type ProofModel, type Row } from '#lib/derive/index.js';
-	import { S, knownLine } from '#lib/reading/sentences.js';
+	import { S, knownFact, knownLine } from '#lib/reading/sentences.js';
 	import Say from './Say.svelte';
 
 	let { model, row }: { model: ProofModel; row: Row } = $props();
@@ -33,7 +33,7 @@
 			{#if g.facts.length}
 				<ul>
 					{#each g.facts as o (o.fvarId)}<li>
-							<Say say={knownLine(o.name, o.type, o.inst)} />
+							<Say say={o.inst ? knownLine(o.name, o.type, true) : knownFact(o.name, o.type)} />
 						</li>{/each}
 				</ul>
 			{:else}
@@ -48,9 +48,11 @@
 <style>
 	.known {
 		margin-top: 0.4rem;
-		padding: 0.5rem 0.75rem;
-		background: var(--paper-2);
-		border-radius: var(--r-small, 4px);
+		/* a plain card that holds on the page and on a pointed block alike */
+		padding: 0.6rem 0.75rem;
+		background: var(--paper);
+		border: var(--line) solid var(--hairline-strong);
+		border-radius: 0;
 		font-size: 0.93em;
 	}
 	.label {

@@ -125,7 +125,7 @@ export const S = {
 	known: 'Known here',
 	knownGoal: 'Left to prove',
 	knownFacts: 'What we know',
-	knownObjects: 'The objects',
+	knownObjects: 'What the proof is talking about',
 	knownNone: 'Nothing yet.',
 	knownClosed: 'Nothing is left to prove here: this step finishes this part.',
 	knownUnavailable: 'Lean recorded no state for this point.',
@@ -1132,4 +1132,9 @@ export function leftSay(target: Formula): Say {
 /** One line of what is known: an object with its type, a fact with its statement. */
 export function knownLine(name: string, type: Formula, inst?: boolean): Say {
 	return inst ? [math(type)] : [code(name), text(' : '), math(type)];
+}
+
+/** A known fact on its line: "pp: p is prime", or Lean's statement where there are no words for it. */
+export function knownFact(name: string, type: Formula): Say {
+	return [code(name), text(': '), ...prop(type)];
 }
