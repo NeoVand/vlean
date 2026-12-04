@@ -1808,11 +1808,15 @@ def exampleOf (fm : FileMap) (t : InfoTree) :
   let sig := stx[1][1]; let val := stx[1][2]
   let body := if val.getKind == ``Parser.Command.declValSimple then val[1] else val
   let some br := stxRange? fm body | return none
-  let some (ci, te) := findTermAt fm br.sb br.eb none t | return none
+  let some (ci, te) := findTermAt fm br.sb br.eb none t
+    | do if (← IO.getEnv "VLEAN_DEBUG_EX").isSome then IO.eprintln s!"no body node at {r.sl} {body.getKind}"
+         return none
   let some sr := stxRange? fm sig | return none
   let own := bindersIn fm sr.sb sr.eb t
   let res ← ci.runMetaM te.lctx do
-    let some ety := te.expectedType? | return none
+    let some ety := te.expectedType?
+      | do if (← IO.getEnv "VLEAN_DEBUG_EX").isSome then IO.eprintln s!"no expected type at {r.sl}"
+           return none
     let ety ← instantiateMVars ety
     let v ← instantiateMVars te.expr
     -- the example's own binders, and whatever the statement needs from the section variables
