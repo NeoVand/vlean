@@ -486,3 +486,30 @@ The measurement as a gate: it fails on any finding that is not in a list
 of known ones kept beside it, and on any known one that is no longer found,
 so the list can only shrink. Each line of the list names its defect here.
 The reader is finished when the list is empty.
+
+### Round 2 in the other two engines, and on another machine
+
+The run on round 2's build (2026-12-04) also saves pictures of nine pages in
+each engine, so they can be looked at. Chromium on GitHub's machine: 76 of
+84. Safari's engine: 75. Firefox's: 73.
+
+70. Firefox and Safari's engine: a word and the formula after it come apart.
+    In Firefox the prime lemma's row reads "Obtain", a gap, the lemma's
+    name, "using this", and the things obtained fall to the line below: the
+    sentence is out of order. At 390 px four pages scroll sideways in both
+    engines (503, 431, 413 and 586 px wide): a row's text runs off the edge
+    of a box that cannot shrink. The cause is a layout feature only one
+    engine has, with a fallback that does not hold. A phrase is laid out
+    one way in all three engines.
+71. Both other engines: a sign alone on a line ("↔" in the board's
+    `natAbs_iff`, its right side on the next line).
+72. The same engine on another machine gives other findings: type is drawn
+    a fraction of a pixel differently, and what fitted by less than a pixel
+    no longer fits. There the find and theme controls are 23 px wide on a
+    phone, not 24, and a fact on the Fermat page breaks. Nothing may depend
+    on a text's width to the pixel: sizes that a kind fixes are set
+    outright, and a break computed from measured widths keeps a pixel or
+    two of slack.
+
+58, 60 and 61 stand as they were. 58's cause is found: the skyline's
+drawing is 720 px wide and Firefox does not clip it to its strip.

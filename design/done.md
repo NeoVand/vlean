@@ -109,7 +109,13 @@ Measured today, compressed for transfer:
   the browser fetches only when a page shows a sign from it. Nothing can
   then go missing when someone brings Lean we have not seen. *Open.*
 - The page is usable within a second on a laptop and three seconds on a
-  slowed phone. *Not yet measured on the slowed phone.*
+  slowed phone. *Measured on round 2's build, compressed as a host would
+  (2026-12-04). Laptop: 0.3 to 0.8 s on six pages; holds. Slowed phone (a
+  processor four times slower, a 1.6 Mbit/s line with 150 ms delay): the
+  welcome page 2.8 s; a theorem's page 3.1 to 4.4 s, and nothing is painted
+  before that. Fails. A theorem's page transfers 820 to 980 KB, of which
+  the faces are 630: cutting the faces is the first step, painting the
+  statement before the data arrives the second.*
 - No file above 25 MB, so that any static host takes it. *Holds for the
   shelf (largest 4.9 MB). The large proof's 35 MB must arrive in parts
   before it can be shipped.*
@@ -151,8 +157,14 @@ made.
 engine 71 of 79, all eight failures being the centring of text in controls
 by 0.8 px; Firefox's 68 of 79, with a welcome page that scrolls sideways on
 a phone, names in the mono face sitting low in their chips, and a copy test
-that reads nothing. Listed as defects 58 to 61 in `polish.md`. Open until
-all three are green; until then the two new jobs report without failing the
+that reads nothing. Listed as defects 58 to 61 in `polish.md`.*
+
+*Second run, on round 2's build: Chromium on GitHub's machine 76 of 84,
+Safari's engine 75, Firefox's 73. Round 2 added a layout that only one
+engine has: in the other two a row's sentence comes apart and four pages
+scroll sideways on a phone (defects 70 to 72). Each run now saves pictures
+of nine pages per engine, which is how these were seen. Open until all
+three are green; until then the two new jobs report without failing the
 run.*
 
 ### 9. The house in order
