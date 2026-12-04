@@ -75,6 +75,52 @@ export function fieldUse(
 	return { full: head, receiver: m[1], suffix: `.${m[2]}` };
 }
 
+/** A written argument without its direction or `using`: `← foo` and `using foo` are `foo`. */
+export function writtenName(arg: string): string {
+	return arg.replace(/^using\s+/u, '').replace(/^←\s*/u, '').trim();
+}
+
+const NAME_ONLY = /^[\p{L}_][\p{L}\p{N}_'!?₀-₉ₐ-ₜ.]*$/u;
+
+/**
+ * Field notation in a tactic's written arguments, where no term step records
+ * it (`simpa using Nat.prime_two.irrational_sqrt`): an argument written
+ * `R.s` that is a name only, a constant the step names whose last part is
+ * `s` and which is not the name written, and a receiver `R` the step also
+ * names.
+ */
+export function writtenFields(args: string[], named: string[]): FieldUse[] {
+	const out: FieldUse[] = [];
+	for (const arg of args) {
+		const t = writtenName(arg);
+		if (!NAME_ONLY.test(t)) continue;
+		const dot = t.lastIndexOf('.');
+		if (dot <= 0) continue;
+		const receiver = t.slice(0, dot);
+		const s = t.slice(dot + 1);
+		const head = named.find((n) => n.endsWith(`.${s}`) && n !== t && !n.endsWith(`.${t}`));
+		const recv = named.some((n) => n === receiver || n.endsWith(`.${receiver}`));
+		if (head && recv) out.push({ full: head, receiver, suffix: `.${s}` });
+	}
+	return out;
+}
+
+/** Whether a written argument is a name a chip draws (as written, field suffix included). */
+export function drawnAsChip(arg: string, chips: FactChip[]): boolean {
+	const t = writtenName(arg);
+	if (!NAME_ONLY.test(t)) return false;
+	return chips.some((c) => {
+		const written = `${c.name}${c.suffix?.text ?? ''}`;
+		return (
+			t === written ||
+			t === c.full ||
+			c.full.endsWith(`.${t}`) ||
+			(!!c.suffix && (c.full.endsWith(`.${t.slice(0, t.length - c.suffix.text.length)}`) ||
+				t.endsWith(`${c.name}${c.suffix.text}`)))
+		);
+	});
+}
+
 const IDENT_CHAR = /[\p{L}\p{N}_'!?₀-₉ₐ-ₜ]/u;
 
 /** Where a name is first written in a text, as a whole name (a dotted prefix allowed), or -1. */

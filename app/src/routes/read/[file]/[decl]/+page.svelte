@@ -68,13 +68,29 @@
 			return reader.pointed;
 		}
 	});
+	/** The file's own declarations (not this one): a name card leads to their pages. */
+	const declaredHere = $derived(
+		new Map(
+			data.data.declarations
+				.filter((d) => d.name !== data.model.decl.name)
+				.map((d) => [
+					d.name,
+					{
+						kind: d.kind,
+						line: d.range[0],
+						href: resolve('/read/[file]/[decl]', { file: data.file, decl: d.name })
+					}
+				])
+		)
+	);
 	setNames({
 		get current() {
 			return data.data.constants;
 		},
 		get namespaces() {
 			return namespacesOf(data.model.decl.name);
-		}
+		},
+		here: (full: string) => declaredHere.get(full) ?? null
 	});
 	const exercise = $derived(exerciseOf(data.book, model.decl.name, model.decl.sorry === true));
 	setExercise({
@@ -620,11 +636,13 @@
 			<pre class="bare">{model.source}</pre>
 		{:else}
 			<div class="controls" role="toolbar" aria-label="Folding">
-				<button onclick={() => reader.foldAll()} disabled={reader.open.size === 0}>Fold all</button>
-				<button onclick={() => reader.unfoldLevel()} disabled={!reader.canUnfold}>
-					Unfold one more level
-				</button>
-				<button onclick={() => reader.unfoldAll()} disabled={reader.allOpen}>Unfold all</button>
+				{#if reader.canFold}
+					<button onclick={() => reader.foldAll()} disabled={reader.open.size === 0}>Fold all</button>
+					<button onclick={() => reader.unfoldLevel()} disabled={!reader.canUnfold}>
+						Unfold one more level
+					</button>
+					<button onclick={() => reader.unfoldAll()} disabled={reader.allOpen}>Unfold all</button>
+				{/if}
 				<span class="visible">{plural(reader.visible.length, 'row')} shown</span>
 			</div>
 

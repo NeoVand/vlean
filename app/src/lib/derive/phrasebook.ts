@@ -97,6 +97,13 @@ export const WORDS = {
 	notInProof: 'not in the proof Lean built',
 	/** A use named by a row's text that left no trace in the term that row built. */
 	namedHere: 'named here, not in the proof Lean built',
+	/** On a name's card, when the file declares it: where, with a link to its page. */
+	provedHere: (line: number) => `proved in this file, line ${line}`,
+	definedHere: (line: number) => `defined in this file, line ${line}`,
+	/** On the card of a name Lean printed with `_root_.` (drawn without it). */
+	writtenRoot: 'written',
+	rootHere: 'here because another',
+	rootNearer: 'is nearer',
 	/** A fact or lemma named somewhere and in no step's term. */
 	namedNever: 'named, never in the proof Lean built',
 	namedNotInTermAt: 'named, not in the proof Lean built, at',

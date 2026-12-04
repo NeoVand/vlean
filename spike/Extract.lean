@@ -1567,7 +1567,12 @@ def matchPartsOf (fm : FileMap) (stx : Syntax) : Array (Option Range) × Array (
   let alts := stx[5][0].getArgs.map fun a =>
     let pats := a[1].getSepArgs.foldl (init := #[]) fun acc ps =>
       acc ++ (ps.getSepArgs.filterMap (stxRange? fm ·))
-    (pats, stxRange? fm (unclearStx a[3]))
+    -- an unwrapped right side counts only where the author wrote it (a notation's own
+    -- generated `match` carries the whole command's position)
+    let rhs := if a[3].getKind == ``Lean.Parser.Term.clear then
+        (let u := unclearStx a[3]; if isOriginalStx u then stxRange? fm u else none)
+      else stxRange? fm a[3]
+    (pats, rhs)
   (discrs, alts)
 
 /-- The arguments of a tactic's syntax, with optional parts (`null` nodes) opened one level. -/

@@ -285,6 +285,11 @@ export class Reader {
 		for (const id of allDecks(this.model)) this.decks.add(id);
 	}
 
+	/** Whether any row can fold at all: a proof of one flat row has nothing for the fold controls to do. */
+	get canFold() {
+		return allBlocks(this.model).length > 0 || allDecks(this.model).length > 0;
+	}
+
 	get canUnfold() {
 		return nextLevel(this.model, this.open, this.decks).length > 0;
 	}
