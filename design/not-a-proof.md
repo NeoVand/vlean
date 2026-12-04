@@ -163,6 +163,40 @@ extractor round.
 - For every declaration: the variables it really takes, apart from the ones
   merely in scope.
 
+### What Lean now gives (the extractor's round 9b, accepted 2026-12-04)
+
+Checked here: the extractor's checker passes on all 39 files; against the
+round before, nothing changed outside the places named below; one real
+example of each read by eye.
+
+- A notation's own symbols and the declaration it stands for (`≼` is
+  `Le3`). Nine on the shelf; one cannot be resolved, because its right side
+  is itself a notation, and says nothing.
+- For every argument, whether its name is the author's or Lean's. One
+  test, used everywhere a name might be shown.
+- A form printed twice, with and without notation. They differ exactly
+  where there is a notation to show. A record's braces count:
+  `{ x := x, y := y }` is how a `Point` is written.
+- Whether an inductive's values are proofs.
+- Every `#` command with the term it asks about, the names in it, and the
+  messages Lean answered with (60 on the shelf; the book asks in batches of
+  2 to 15).
+- Every pattern of a definition by cases as Lean read it, so that
+  `a :: as` is known to be `List.cons` (181 on the shelf, none missing).
+- Which universe names the author wrote. Of 94 on the shelf, 6. The other
+  88 are names like `u_1` that Lean made up for `Type*`.
+
+**A universe the author left open is drawn open.** `{α : Type*}` comes
+back from Lean as `α : Type u_1`, and a newcomer meets `u_1` as if it
+meant something. Where an argument's printed type is exactly `Type u` or
+`Sort u` and the author did not write `u`, the reader shows `Type*` or
+`Sort*`, which is what the author wrote and what Mathlib's readers know.
+Its card gives Lean's name. Inside a larger formula nothing is touched.
+
+Still missing, for a later round: a helper defined with `where` has no
+table of its own; a call written through `<|` is not marked as the
+definition using itself; whether an instance's name is the author's.
+
 ## Acceptance
 
 - `MyListSpace3.reverse`: the two-line table; the dot under `reverse as`;
