@@ -855,8 +855,9 @@ which no elaborator in our corpora does) would not be detected.
 
 Caches. There is one exact key per print (`PPKey`, `HypKey`, the interactive bundle key):
 the expression; the displayed names, types and values of the locals the printer can reach
-from it (with whether a later local of the context has the same name: the printer then shows
-`m✝`, as under a `fun m =>` an anatomy entered; before round 8 that was missing, and four
+from it (for a local that a later one of the same name shadows, or that is inaccessible: how
+many locals of its base name come before and after it, which decides whether it prints `m✝`
+or `m✝¹`, as under a `fun m =>` an anatomy entered; before round 8 this was missing, and four
 files differed with caches off: four-squares, IMO 1988 Q6 and both MIL primes files); the types of its open metavariables and their names; the local instances in scope
 (`instsKey`); the options, the current namespace and the open namespaces (`printOptsKey`:
 whether a constant prints `instPreorder` or `Real.instPreorder` depends on them; before round 8
