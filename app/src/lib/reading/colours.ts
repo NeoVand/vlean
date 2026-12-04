@@ -32,6 +32,7 @@ export function opensOf(source: string): string[] {
 export class Painter {
 	private readonly known: (n: string) => boolean;
 	private readonly locals = new Set<string>();
+	private readonly facts = new Set<string>();
 	private readonly tacticAt = new Set<string>();
 	private readonly opens: string[];
 	private readonly ownNames = new Set<string>();
@@ -39,7 +40,10 @@ export class Painter {
 	constructor(private readonly data: LeanFile) {
 		this.known = (n) => n in data.constants;
 		for (const h of Object.values(data.hyps ?? {}))
-			if (!h.isAuxDecl && !h.isImplementationDetail) this.locals.add(h.userName);
+			if (!h.isAuxDecl && !h.isImplementationDetail) {
+				this.locals.add(h.userName);
+				if (h.isProp) this.facts.add(h.userName);
+			}
 		for (const t of data.tacticSteps ?? [])
 			if (t.range && !t.isContainer) this.tacticAt.add(`${t.range[0]}:${t.range[1]}`);
 		this.opens = opensOf(data.source);
@@ -49,6 +53,11 @@ export class Painter {
 	/** A name of a hypothesis or object somewhere in the file's proofs. */
 	isLocal(name: string): boolean {
 		return this.locals.has(name);
+	}
+
+	/** A name of a hypothesis that is a proposition (a fact of a proof, not an object). */
+	isFactName(name: string): boolean {
+		return this.facts.has(name);
 	}
 
 	/** The constant a name written in `decl` stands for, if the data knows it. */
@@ -72,7 +81,7 @@ export class Painter {
 	 * The pieces of a block's text, painted. `firstLine` is the block's first
 	 * line in the file; `decl` the declaration it belongs to.
 	 */
-	paint(text: string, firstLine: number, decl?: Declaration): Piece[][] {
+	paint(text: string, firstLine: number, decl?: Declaration, extra?: Set<string>): Piece[][] {
 		const lines: Piece[][] = [[]];
 		let line = firstLine;
 		let col = 0;
@@ -98,20 +107,32 @@ export class Painter {
 				push({ text: t.text, paint: 'tactic' });
 				continue;
 			}
-			for (const p of this.name(t.text, decl)) push(p);
+			for (const p of this.name(t.text, decl, extra)) push(p);
 		}
 		return lines;
 	}
 
 	/** A name, whole or as `local.field`, painted. */
-	private name(text: string, decl?: Declaration): Piece[] {
-		if (decl && this.ownNames.has(text)) return [{ text, paint: 'own' }];
+	private name(text: string, decl?: Declaration, extra?: Set<string>): Piece[] {
+		const local = (n: string) => this.locals.has(n) || !!extra?.has(n);
+		if (decl && this.ownNames.has(text)) return [{ text, paint: 'own', full: text }];
+		if (decl && extra?.has(text)) return [{ text, paint: 'local' }];
 		const full = this.resolve(text, decl);
 		if (full) return [{ text, paint: this.ownNames.has(full) ? 'own' : 'library', full }];
-		if (decl && this.locals.has(text)) return [{ text, paint: 'local' }];
+		if (decl && local(text)) return [{ text, paint: 'local' }];
+		// `foo_iff.mpr`: a library fact read in one direction
+		const pm = /^(.+)(\.(?:mpr|mp))$/u.exec(text);
+		if (pm) {
+			const head = this.resolve(pm[1], decl);
+			if (head)
+				return [
+					{ text: pm[1], paint: this.ownNames.has(head) ? 'own' : 'library', full: head },
+					{ text: pm[2], paint: 'symbol' }
+				];
+		}
 		// `pp.not_dvd_one`: a local fact, then a library lemma reached through it
 		const dot = text.indexOf('.');
-		if (decl && dot > 0 && this.locals.has(text.slice(0, dot))) {
+		if (decl && dot > 0 && local(text.slice(0, dot))) {
 			const rest = text.slice(dot);
 			const fullRest = this.resolve(rest, decl);
 			return [

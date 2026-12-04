@@ -101,8 +101,6 @@ export const S = {
 		'This is a first, rough version of a new way to read: the Lean on the left, its reading on the right. It is shown so that its direction can be judged; much is not finished.',
 	contents: 'In this file',
 	contentsNone: 'This file has no declarations the page can read yet.',
-	columnLean: 'Lean',
-	columnReading: 'Reading',
 	// the bar
 	view: 'View',
 	viewSide: 'Side by side',
@@ -122,10 +120,9 @@ export const S = {
 	// a block
 	noReading: 'No reading for this piece yet.',
 	why: 'Why',
-	whyMore: (n: number) => `And ${n} more ${n === 1 ? 'fact' : 'facts'} from the library`,
+	whyMore: (n: number) => `and ${n} more`,
 	whyLess: 'Show fewer',
-	known: 'Everything known at this point',
-	knownHide: 'Hide what is known',
+	known: 'Known here',
 	knownGoal: 'Left to prove',
 	knownFacts: 'What we know',
 	knownObjects: 'The objects',
@@ -135,26 +132,41 @@ export const S = {
 	authorsWords: 'The author’s words',
 	authorsIntro: 'The author’s introduction to the file',
 	authorsDescription: 'The author’s description',
-	/** Followed by the name, in the code face. */
-	libraryWords: (lib: string) => `${lib}’s description of`,
-	/** Followed by the word, in the code face. */
-	leanWord: 'The Lean word',
+	/** After a library name and its docstring's first sentence. */
+	libraryMark: (lib: string) => `(${lib}’s description)`,
 	guideNote: 'Guide’s note',
-	leanOwn: 'Lean’s own description',
-	leanOwnHide: 'Hide Lean’s description',
 	statementOpen: (name: string) => `Show what ${name} says`,
 	statementClose: (name: string) => `Hide what ${name} says`,
-	statementIs: 'It says:',
 	fromLibrary: (lib: string) => `From ${lib}.`,
 	fromThisFile: 'Declared in this file.',
 	// a run of declarations the page does not read
 	foldSay: (lines: [number, number], n: number) =>
 		n === 0
-			? `Lines ${lines[0]} to ${lines[1]} of the file are not read by this page yet.`
-			: `Lines ${lines[0]} to ${lines[1]} of the file hold ${n === 1 ? 'one declaration' : `${n} declarations`} that this page does not read yet. Their Lean is folded away.`,
-	foldNames: 'They are:',
+			? `Lines ${lines[0]} to ${lines[1]} of the file are not read on this page.`
+			: `Lines ${lines[0]} to ${lines[1]} of the file are not read on this page: ${n === 1 ? 'one more declaration' : `${n} more declarations`}.`,
+	/** The lines before the first declaration the page reads, with what they hold. */
+	headerSay: (lines: [number, number], parts: string[], n: number) => {
+		const all = [
+			...parts,
+			...(n
+				? [
+						n === 1
+							? 'one declaration not read on this page'
+							: `${n} declarations not read on this page`
+					]
+				: [])
+		];
+		const what =
+			all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0];
+		return `Lines ${lines[0]} to ${lines[1]} are the file’s header${what ? `: ${what}` : ''}.`;
+	},
+	headerLicence: 'its licence',
+	headerIntro: 'the author’s introduction',
+	headerImports: 'the files it builds on',
+	headerOpens: 'the names it opens',
+	foldNames: 'Among them:',
 	foldMoreNames: (n: number) => `and ${n} more.`,
-	foldOpen: (n: number) => `Show these ${n} lines of Lean`,
+	foldOpen: (n: number) => `Show these ${n} lines`,
 	foldClose: 'Fold these lines away',
 	unreadBody:
 		'The proof of this statement is not read yet: Lean’s data for this file records no steps for it.',
@@ -182,8 +194,6 @@ export const S = {
 	contentsLink: 'All chapters',
 	showReading: 'Show the reading',
 	hideReading: 'Hide the reading',
-	// the icon sheet
-	sheetTitle: 'The kinds of reading, each with its icon and its word',
 	// libraries
 	mathlib: 'Mathlib',
 	leanLib: 'Lean’s library',
@@ -241,12 +251,78 @@ function splitTop(s: string, sep: string): string[] {
 	return out;
 }
 
-/** `h : P` as "h: P" (name in code, statement typeset); a bare statement as itself. */
+/**
+ * Predicates said in words: `Prime p` is "p is prime". Ours, one table, read
+ * aloud like every string. The first word is said of one object, the second
+ * of a negated one.
+ */
+export const PREDICATES: Record<string, [string, string]> = {
+	'Nat.Prime': ['is prime', 'is not prime'],
+	Prime: ['is prime', 'is not prime'],
+	Even: ['is even', 'is not even'],
+	Odd: ['is odd', 'is not odd'],
+	Irrational: ['is irrational', 'is not irrational'],
+	'Function.Surjective': ['is surjective', 'is not surjective'],
+	Surjective: ['is surjective', 'is not surjective'],
+	'Function.Injective': ['is injective', 'is not injective'],
+	Injective: ['is injective', 'is not injective'],
+	'Function.Bijective': ['is a bijection', 'is not a bijection'],
+	Bijective: ['is a bijection', 'is not a bijection'],
+	IsSquare: ['is a perfect square', 'is not a perfect square'],
+	Squarefree: ['is squarefree', 'is not squarefree'],
+	'Set.Finite': ['is finite', 'is not finite'],
+	'Set.Infinite': ['is infinite', 'is not infinite']
+};
+/** Predicates of two objects. */
+export const PREDICATES2: Record<string, [string, string]> = {
+	'Nat.Coprime': ['are coprime', 'are not coprime'],
+	Coprime: ['are coprime', 'are not coprime']
+};
+
+/** An argument without its outer brackets, when they hold all of it. */
+function bare(a: string): string {
+	if (!a.startsWith('(') || !a.endsWith(')')) return a;
+	const inner = a.slice(1, -1);
+	return splitTop(inner, ')').length === 1 || !/[()]/u.test(inner) ? inner : a;
+}
+
+/** A statement as words when it is a predicate of the table ("p is prime"), else as Lean prints it. */
+export function prop(s: string | Formula): Say {
+	const f = typeof s === 'string' ? { text: s } : s;
+	const t = f.text.trim();
+	const neg = t.startsWith('¬');
+	const body = neg ? t.slice(1).trim() : t;
+	const words = splitTop(body, ' ').filter(Boolean);
+	const k = neg ? 1 : 0;
+	if (words.length === 2 && PREDICATES[words[0]])
+		return [math(bare(words[1])), text(` ${PREDICATES[words[0]][k]}`)];
+	if (words.length === 3 && PREDICATES2[words[0]])
+		return [
+			math(bare(words[1])),
+			text(' and '),
+			math(bare(words[2])),
+			text(` ${PREDICATES2[words[0]][k]}`)
+		];
+	// Lean's dotted printing: `s.Infinite`, `a.Coprime b`
+	const dot = /^(.+)\.(Finite|Infinite|Coprime)$/u.exec(words[0] ?? '');
+	if (dot && words.length === 1 && dot[2] !== 'Coprime')
+		return [math(bare(dot[1])), text(` ${PREDICATES[`Set.${dot[2]}`][k]}`)];
+	if (dot && words.length === 2 && dot[2] === 'Coprime')
+		return [
+			math(bare(dot[1])),
+			text(' and '),
+			math(bare(words[1])),
+			text(` ${PREDICATES2.Coprime[k]}`)
+		];
+	return [math(f)];
+}
+
+/** `h : P` as "h: P" (name in code, statement in words or typeset); a bare statement as itself. */
 function fact(s: string | Formula): Say {
 	const f = typeof s === 'string' ? { text: s } : s;
 	const nt = nameAndType(f.text);
-	if (!nt) return [math(f)];
-	return [code(nt[0]), text(': '), math(nt[1])];
+	if (!nt) return prop(f);
+	return [code(nt[0]), text(': '), ...prop(nt[1])];
 }
 
 /** Types a reader knows by a name: ℕ is "natural number". */
@@ -310,9 +386,7 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[] } {
 	while (i < bs.length) {
 		const b = bs[i];
 		if (b.prop) {
-			ifs.push(
-				b.nameShown === false || b.inaccessible ? [math(b.type)] : fact(`${b.name} : ${b.type}`)
-			);
+			ifs.push(b.nameShown === false || b.inaccessible ? prop(b.type) : prop(b.type));
 			i++;
 			continue;
 		}
@@ -333,36 +407,38 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[] } {
 }
 
 /** A proposition in words, from its shape; the leaves as Lean prints them. */
-export function propWords(sk: Skeleton): Say {
+export function propWords(sk: Skeleton, src = ''): Say {
+	const sub = (x: Skeleton) => propWords(x, src);
 	switch (sk.k) {
 		case 'leaf':
-			return [math(sk.text)];
-		case 'not':
-			return [text('it is not true that '), ...propWords(sk.arg)];
+			return prop(sk.text);
+		case 'not': {
+			if (sk.arg.k === 'leaf') return prop(`¬${sk.arg.text}`);
+			// a negation of more than a predicate: as Lean prints it
+			const r = (sk as { range?: [number, number] }).range;
+			return r && src
+				? [math(src.slice(r[0], r[1]))]
+				: [math('¬'), text(' ('), ...sub(sk.arg), text(')')];
+		}
 		case 'and':
-			return list(sk.args.map(propWords));
+			return list(sk.args.map(sub));
 		case 'or':
-			return list(sk.args.map(propWords), 'or');
+			return list(sk.args.map(sub), 'or');
 		case 'iff':
-			return [...propWords(sk.args[0]), text(' exactly when '), ...propWords(sk.args[1])];
+			return [...sub(sk.args[0]), text(' exactly when '), ...sub(sk.args[1])];
 		case 'implies':
-			return [
-				text('if '),
-				...list(sk.premises.map(propWords)),
-				text(', then '),
-				...propWords(sk.body)
-			];
+			return [text('if '), ...list(sk.premises.map(sub)), text(', then '), ...sub(sk.body)];
 		case 'forall': {
 			const { objects, ifs } = binderWords(sk.binders);
 			const out: Say = [];
 			if (objects.length) out.push(text('for '), ...list(objects), text(', '));
 			if (ifs.length) out.push(text('if '), ...list(ifs), text(', then '));
-			return [...out, ...propWords(sk.body)];
+			return [...out, ...sub(sk.body)];
 		}
 		case 'exists': {
 			const shown = sk.binders.filter((b) => !b.prop);
 			const props = sk.binders.filter((b) => b.prop);
-			const body = propWords(sk.body);
+			const body = sub(sk.body);
 			return [
 				text('there is '),
 				...list(
@@ -373,7 +449,7 @@ export function propWords(sk: Skeleton): Say {
 					)
 				),
 				text(' such that '),
-				...(props.length ? [...list(props.map((b) => [math(b.type)])), text(' and ')] : []),
+				...(props.length ? [...list(props.map((b) => prop(b.type))), text(' and ')] : []),
 				...body
 			];
 		}
@@ -398,7 +474,7 @@ export function statementSay(d: {
 	const short = d.name.split('.').pop()!;
 	if (kind === 'theorem' || kind === 'example') {
 		const lead = [text(`${KIND_WORDS[kind]}.`)];
-		const say = d.skeleton ? end(capital(propWords(d.skeleton))) : end([math(d.type)]);
+		const say = d.skeleton ? end(capital(propWords(d.skeleton, d.type))) : end(prop(d.type));
 		return { kind, lead, say };
 	}
 	if (kind === 'definition')
@@ -455,27 +531,33 @@ export function factParts(type: string): { ifs: string[]; then: string } {
 	return { ifs, then: s };
 }
 
-/** A fact's statement as a sentence: "If A and B, then C." or "C." */
+/** A fact's statement, after its name and a colon: "if A and B, then C." or "C." */
 export function factSay(type: string, kind?: string): Say {
 	if (kind && kind !== 'theorem') return end([math(type)]);
 	const { ifs, then } = factParts(type);
-	if (!ifs.length) return end([math(then)]);
-	return end([text('If '), ...list(ifs.map((i) => [math(i)])), text(', then '), math(then)]);
+	if (!ifs.length) return end(prop(then));
+	return end([text('if '), ...list(ifs.map((i) => prop(i))), text(', then '), ...prop(then)]);
 }
 
-/** "It is applied to f1." for the facts of the proof a step hands to the library's. */
-export function appliedTo(hyps: string[], facts: number): Say {
+/** "Given f1." after a fact: the proof's own facts it is handed. */
+export function givenSay(hyps: string[]): Say {
 	if (!hyps.length) return [];
-	return end([
-		text(facts > 1 ? 'They are applied to ' : 'It is applied to '),
-		...list(hyps.map((h) => [code(h)]))
-	]);
+	return end([text(' Given '), ...list(hyps.map((h) => [code(h)]))]);
 }
 
-/** "On the way it shows 1 < n ! + 1." for a nested application's pieces. */
-export function onTheWay(from: Formula[]): Say {
-	if (!from.length) return [];
-	return end([text('On the way it shows that '), ...list(from.map((f) => [math(f)]))]);
+/** "Here: 1 < n ! + 1." after a fact: what Lean records it proves at this place. */
+export function hereSay(f: Formula): Say {
+	return end([text(' Here: '), math(f)]);
+}
+
+/** The first sentence of a docstring: cut at a full stop followed by a space or a line break. */
+export function firstSentence(doc: string): string {
+	const t = doc
+		.replace(/\[([^\]]*)\]\([^)]*\)/gu, '$1')
+		.replace(/\[([^\]]*)\]\[[^\]]*\]/gu, '$1')
+		.trim();
+	const m = /^[\s\S]*?\.(?=\s|$)/u.exec(t);
+	return (m ? m[0] : t).replace(/\s+/gu, ' ').trim();
 }
 
 /** Which library a constant is from, by its module. */
@@ -539,9 +621,19 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 				saidGoal: true
 			};
 		const name = r.caseTag ?? r.arm;
+		const known: Record<string, string> = {
+			mp: 'First direction, left to right.',
+			mpr: 'Second direction, right to left.',
+			left: 'First part.',
+			right: 'Second part.'
+		};
 		return {
 			kind: 'part',
-			lead: name ? [text('Case '), code(name), text('.')] : [text('Part.')],
+			lead: name
+				? known[name]
+					? [text(known[name])]
+					: [text('Case '), code(name), text('.')]
+				: [text('Part.')],
 			say: label.length ? end([text(' Left to prove in this part: '), ...label]) : [],
 			saidGoal: true
 		};
@@ -627,12 +719,12 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 				return {
 					kind,
 					lead: [text(`${KIND_WORDS[kind]}.`)],
-					say: [text(' '), math(nt[1]), text('. (Lean calls it '), code('this'), text('.)')]
+					say: [text(' '), ...prop(nt[1]), text('. (Lean calls it '), code('this'), text('.)')]
 				};
 			return {
 				kind,
 				lead: [text(`${KIND_WORDS[kind]} `), code(nt[0]), text('.')],
-				say: end([text(' '), math(nt[1])])
+				say: end([text(' '), ...prop(nt[1])])
 			};
 		}
 		case 'take': {
@@ -800,24 +892,40 @@ export function stepSay(r: Row, parts: Formula[] = []): StepSay {
 	};
 }
 
+/** A term cut into its head, the head's projection (`.mpr`, `.2`) and its arguments. */
+export function splitApp(t: string): { head: string; proj: string | null; args: string[] } | null {
+	const words = splitTop(t.trim(), ' ').filter(Boolean);
+	if (!words.length) return null;
+	const pipe = words.indexOf('<|');
+	const args =
+		pipe >= 0 ? [...words.slice(1, pipe), words.slice(pipe + 1).join(' ')] : words.slice(1);
+	if (args.some((x) => x === '<|' || x === '|>' || x === '$')) return null;
+	let head = words[0];
+	if (/[()⟨⟩]/u.test(head)) return null;
+	const pm = /^(.+)\.(mp|mpr|1|2)$/u.exec(head);
+	const proj = pm ? pm[2] : null;
+	if (pm) head = pm[1];
+	return { head, proj, args: args.filter((x) => x !== '<|').map(bare) };
+}
+
 /**
  * A term that proves what is left at once: "This is `Nat.zero_add`, used for
- * n." when it is a name applied to plain arguments, else the term itself.
+ * n." when it is a name applied to arguments; through `.mpr` or `.2` "read from
+ * right to left". Else the term itself.
  */
 function conclusion(lean: string): StepSay {
 	const t = lean.replace(/^exact\s+/u, '').trim();
-	const m = /^([^\s()⟨⟩]+)((?:\s+[^\s()⟨⟩]+)+)$/u.exec(t);
-	const say: Say = m
+	const app = splitApp(t);
+	const say: Say = app
 		? [
 				text(' This is '),
-				code(m[1]),
-				text(', used for '),
-				...list(
-					m[2]
-						.trim()
-						.split(/\s+/u)
-						.map((a) => [code(a)])
-				),
+				code(app.head),
+				...(app.proj === 'mpr' || app.proj === '2'
+					? [text(', read from right to left')]
+					: app.proj
+						? [text(', read from left to right')]
+						: []),
+				...(app.args.length ? [text(', used for '), ...list(app.args.map((a) => [code(a)]))] : []),
 				text('.')
 			]
 		: [text(' This is '), code(t), text('.')];
@@ -838,8 +946,8 @@ export function termSay(body: string, isFact: (name: string) => boolean): StepSa
 			say: [text(' this by working out both sides: they are the same ('), code('rfl'), text(').')],
 			saidGoal: true
 		};
-	const words = t.split(/\s+/u);
-	if (!words.every((w) => /^[^\s()⟨⟩[\]{},]+$/u.test(w)) || !isFact(words[0])) return null;
+	const app = splitApp(t);
+	if (!app || !isFact(app.head)) return null;
 	return conclusion(t);
 }
 

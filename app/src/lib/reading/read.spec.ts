@@ -18,12 +18,41 @@ describe('the reading', () => {
 		const bs = blocks('gallery/infinitely-many-primes', 'infinitely-many-primes');
 		const st = bs.find((b) => b.statement)!;
 		expect(flat(st.statement!.say)).toBe(
-			'For every natural number n, there is a natural number p such that n ≤ p and Prime p.'
+			'For every natural number n, there is a natural number p such that n ≤ p and p is prime.'
 		);
 		const pp = bs.find((b) => b.block.text.includes('have pp'))!.steps[0];
 		expect(flat(pp.lead)).toBe('Fact pp.');
 		expect(pp.why.map((f) => f.full)).toEqual(['Nat.minFac_prime']);
-		expect(flat(pp.why[0].say)).toBe('If n ≠ 1, then Prime n.minFac.');
+		expect(flat(pp.why[0].say) + flat(pp.why[0].more)).toBe(
+			'if n ≠ 1, then n.minFac is prime. Given f1.'
+		);
+	});
+
+	it('names every library fact a step writes, in the order written', () => {
+		const bs = blocks('gallery/infinitely-many-primes', 'infinitely-many-primes');
+		const step = (h: string) => bs.find((b) => b.block.text.includes(`have ${h}`))!.steps[0];
+		const names = (h: string) => step(h).why.map((f) => f.full);
+		expect(names('f1')).toEqual(['ne_of_gt', 'Nat.succ_lt_succ', 'Nat.factorial_pos']);
+		expect(names('h₁')).toEqual(['Nat.dvd_factorial', 'Nat.minFac_pos']);
+		expect(names('h₂')).toEqual(['Nat.dvd_add_iff_right', 'Nat.minFac_dvd']);
+		expect(flat(step('f1').why[1].more)).toContain('Here: 1 < n ! + 1.');
+		expect(flat(step('h₁').why[0].more)).toContain('Given h.');
+	});
+
+	it('says common predicates in words', () => {
+		const bs = blocks('gallery/cantor', 'cantor');
+		expect(flat(bs.find((b) => b.statement)!.statement!.say)).toContain('f is not surjective');
+	});
+
+	it('reads one-term proofs that go through .mpr and nested applications', () => {
+		const root = blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational').find(
+			(b) => b.block.from <= 135 && b.block.to >= 135 && b.statement
+		)!.statement!.proof!;
+		expect(flat(root.say)).toContain('read from right to left');
+		const l3 = blocks('learn/known-and-left-to-prove', 'learn-known-and-left-to-prove').find(
+			(b) => b.block.from <= 103 && b.block.to >= 103 && b.statement
+		)!.statement!.proof!;
+		expect(l3.why.map((f) => f.full)).toEqual(['Nat.le_add_right_of_le', 'Nat.le_trans']);
 	});
 
 	it('reads a proof that is one term with no steps recorded', () => {

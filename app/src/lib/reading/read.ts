@@ -7,18 +7,20 @@
 import { blocksOf, type Block } from '#lib/derive/blocks.js';
 import { boardAfter, boardAtStart } from '#lib/derive/index.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
-import type { Formula, ProofModel, Row } from '#lib/derive/index.js';
+import type { Formula, ProofModel, Row, Skeleton } from '#lib/derive/index.js';
 import { tokenize } from './lean-tokens';
 import { Painter } from './colours';
 import WORDS from './lean-words.json';
 import {
-	appliedTo,
+	S,
 	changedSay,
 	commandSay,
 	factSay,
+	firstSentence,
+	givenSay,
+	hereSay,
 	leftSay,
 	libraryOf,
-	onTheWay,
 	startSay,
 	statementSay,
 	stepSay,
@@ -33,6 +35,8 @@ export interface WhyFact {
 	name: string;
 	full: string;
 	say: Say;
+	/** "Given f1." and "Here: …", on the fact's own line. */
+	more: Say;
 }
 
 export interface StepReading {
@@ -41,21 +45,19 @@ export interface StepReading {
 	lead: Say;
 	say: Say;
 	why: WhyFact[];
-	whyNote: Say[];
 	changed: Say[];
 }
 
 export interface LibDoc {
 	full: string;
 	library: string | null;
+	/** The docstring's first sentence. */
 	doc: string;
 }
 
 export interface WordNote {
 	word: string;
 	plain: string;
-	/** Lean's own description, when the data has one. */
-	lean?: string;
 }
 
 export interface GuideNote {
@@ -90,11 +92,17 @@ export interface ReadBlock {
 
 export interface Fold {
 	fold: true;
+	/** The file's header (before the first declaration read), or a run the page does not read. */
+	kind: 'header' | 'unread';
 	blocks: Block[];
+	/** For the header: its blocks read, shown when it is opened. */
+	inner: ReadBlock[];
 	from: number;
 	to: number;
 	/** The declarations in it, by name as written. */
 	names: string[];
+	/** The fold's sentence. */
+	say: string;
 }
 
 export type Item = ReadBlock | Fold;
@@ -162,15 +170,6 @@ function wordsIn(text: string): string[] {
 	return found.sort((a, b) => a.at - b.at).map((f) => f.k);
 }
 
-/** Lean's own description of a word, from the data's syntax and tactic records. */
-function leanDocs(data: LeanFile): Map<string, string> {
-	const out = new Map<string, string>();
-	const sd = (data.syntaxDocs ?? {}) as Record<string, { name?: string; doc?: string }>;
-	for (const v of [...Object.values(sd), ...Object.values(data.tactics ?? {})])
-		if (v.name && v.doc && !out.has(v.name)) out.set(v.name, v.doc);
-	return out;
-}
-
 /** The headers that take up the parts a splitting row leaves, in order. */
 function partsAfter(model: ProofModel, r: Row): Formula[] {
 	const sibs = r.parentId ? (model.byId.get(r.parentId)?.children ?? []) : model.rows;
@@ -183,9 +182,67 @@ function partsAfter(model: ProofModel, r: Row): Formula[] {
 	return out;
 }
 
+/** The binders of a statement's shape, all levels. */
+function bindersOf(sk: Skeleton): { name: string; prop: boolean }[] {
+	if (sk.k === 'forall' || sk.k === 'exists') return [...sk.binders, ...bindersOf(sk.body)];
+	if (sk.k === 'implies') return bindersOf(sk.body);
+	return [];
+}
+
 export interface ReadOptions {
 	/** The file's id, for its guide's notes. */
 	file: string;
+	/** Fold the lines before the first declaration read into one row (a shelf file; not a chapter). */
+	foldHeader?: boolean;
+}
+
+/** Offset in a block's text of a (line, column) of the file; the column counts code points. */
+function offsetIn(b: Block, line: number, col: number): number {
+	const lines = b.text.split('\n');
+	let off = 0;
+	for (let l = b.from; l < line && l - b.from < lines.length; l++)
+		off += lines[l - b.from].length + 1;
+	const here = lines[line - b.from] ?? '';
+	return off + Array.from(here).slice(0, col).join('').length;
+}
+
+/** The arguments written after a name at `at` in `t`: atoms (names, `_`, numbers, bracketed groups), then a `<|` rest. */
+function argsAfter(t: string, at: number): string[] {
+	let i = at;
+	const proj = /^\.(?:mpr|mp|1|2)\b/u.exec(t.slice(i));
+	if (proj) i += proj[0].length;
+	const out: string[] = [];
+	for (;;) {
+		const ws = /^\s*/u.exec(t.slice(i))![0];
+		const j = i + ws.length;
+		const c = t[j];
+		if (c === '(' || c === '⟨') {
+			let depth = 0;
+			let k = j;
+			for (; k < t.length; k++) {
+				if ('(⟨['.includes(t[k])) depth++;
+				else if (')⟩]'.includes(t[k]) && --depth === 0) break;
+			}
+			out.push(t.slice(j, k + 1));
+			i = k + 1;
+			continue;
+		}
+		const m = /^[^\s()⟨⟩[\],:<|]+/u.exec(t.slice(j));
+		if (m && !/^(?:fun|by|at|with|using|from|then|else|have|show)$/u.test(m[0])) {
+			out.push(m[0]);
+			i = j + m[0].length;
+			continue;
+		}
+		if (t.startsWith('<|', j))
+			out.push(
+				t
+					.slice(j + 2)
+					.trim()
+					.split('\n')[0]
+			);
+		break;
+	}
+	return out;
 }
 
 /** Read a file: its blocks in order, runs of what the page does not read folded. */
@@ -194,54 +251,80 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const painter = new Painter(data);
 	const modelOf = new Map(models.map((m) => [m.decl.name, m]));
 	const declOf = new Map<string, Declaration>(data.declarations.map((d) => [d.name, d]));
-	const docs = leanDocs(data);
 	const notes = guideOf(opts.file);
 	const metNames = new Set<string>();
 	const metWords = new Set<string>();
 	const metCommands = new Set<string>();
 
-	// runs of blocks around declarations the data does not read fold away
+	const isRead = (b: Block) => b.kind === 'statement' || b.kind === 'step';
+	const declName = (b: Block) => DECL_NAME.exec(b.text)?.[1];
 	const items: (Block | Fold)[] = [];
-	const quiet = new Set(['other', 'command', 'comment', 'doc']);
-	for (let i = 0; i < blocks.length;) {
-		if (!quiet.has(blocks[i].kind)) {
+	const firstRead = blocks.findIndex(isRead);
+	let start = 0;
+	if (opts.foldHeader && firstRead > 0) {
+		// the header ends before the first read declaration's own docstring
+		let e = firstRead;
+		while (e > 0 && blocks[e - 1].kind === 'doc') e--;
+		if (e > 0) {
+			const hb = blocks.slice(0, e);
+			const parts: string[] = [];
+			if (hb.some((x) => x.kind === 'comment' && /licen[cs]e|copyright/iu.test(x.text)))
+				parts.push(S.headerLicence);
+			if (hb.some((x) => x.kind === 'moduleDoc')) parts.push(S.headerIntro);
+			if (hb.some((x) => x.kind === 'command' && /^(?:public\s+)?import\b/u.test(x.text)))
+				parts.push(S.headerImports);
+			if (hb.some((x) => x.kind === 'command' && /^(?:open|namespace)\b/u.test(x.text)))
+				parts.push(S.headerOpens);
+			const names = hb.filter((x) => x.kind === 'other').flatMap((x) => declName(x) ?? []);
+			const from = hb[0].from;
+			const to = hb[hb.length - 1].to;
+			items.push({
+				fold: true,
+				kind: 'header',
+				blocks: hb,
+				inner: [],
+				from,
+				to,
+				names,
+				say: S.headerSay([from, to], parts, names.length)
+			});
+			start = e;
+		}
+	}
+	// after it: runs of what the page does not read fold away, module docs inside them too
+	for (let i = start; i < blocks.length;) {
+		if (isRead(blocks[i])) {
 			items.push(blocks[i++]);
 			continue;
 		}
 		let j = i;
-		while (j < blocks.length && quiet.has(blocks[j].kind)) j++;
-		const run = blocks.slice(i, j);
-		const others = run.filter((b) => b.kind === 'other');
-		if (!others.length) {
-			items.push(...run);
-		} else {
-			// the lines before the first unread declaration stay open, its own docstring and attributes fold with it
-			let k = run.indexOf(others[0]);
-			while (k > 0 && (run[k - 1].kind === 'doc' || run[k - 1].kind === 'other')) k--;
-			// a docstring of a read declaration after the run stays open
-			let e = run.length;
-			while (e > k && run[e - 1].kind === 'doc') e--;
-			items.push(...run.slice(0, k));
-			const folded = run.slice(k, e);
+		while (j < blocks.length && !isRead(blocks[j])) j++;
+		// a read declaration's docstring before it stays open
+		let e = j;
+		while (e > i && j < blocks.length && blocks[e - 1].kind === 'doc') e--;
+		const run = blocks.slice(i, e);
+		const others = run.filter((x) => x.kind === 'other');
+		if (!others.length) items.push(...run);
+		else {
+			const from = run[0].from;
+			const to = run[run.length - 1].to;
+			const names = others.flatMap((x) => declName(x) ?? []);
 			items.push({
 				fold: true,
-				blocks: folded,
-				from: folded[0].from,
-				to: folded[folded.length - 1].to,
-				names: folded.flatMap((b) => {
-					if (b.kind !== 'other') return [];
-					const m = DECL_NAME.exec(b.text);
-					return m ? [m[1]] : [];
-				})
+				kind: 'unread',
+				blocks: run,
+				inner: [],
+				from,
+				to,
+				names,
+				say: S.foldSay([from, to], names.length)
 			});
-			items.push(...run.slice(e));
 		}
+		items.push(...blocks.slice(e, j));
 		i = j;
 	}
 
-	return items.map((it): Item => {
-		if ('fold' in it) return it;
-		const b = it;
+	const readBlock = (b: Block): ReadBlock => {
 		const decl = b.decl ? declOf.get(b.decl) : undefined;
 		const model = b.decl ? modelOf.get(b.decl) : undefined;
 		const out: ReadBlock = {
@@ -266,67 +349,71 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			out.statement = { ...st };
 			if (model?.mode === 'tactic') out.statement.start = startSay(boardAtStart(model));
 			if (b.bodyUnread) {
-				const named = (decl.namedConstants as string[] | undefined) ?? [];
 				const at = b.text.indexOf(':=');
 				const body = at >= 0 ? b.text.slice(at + 2).replace(/--.*$/gmu, '') : '';
-				const full = (w: string) => {
-					const f = painter.resolve(w, decl);
-					return f && named.includes(f) ? f : null;
-				};
+				// the names the statement binds: `(hp : …)`, `{a b : ℕ}`
+				const binders = new Set(
+					[...b.text.slice(0, Math.max(0, at)).matchAll(/[({[]\s*([^:(){}[\]]+?)\s*:/gu)].flatMap(
+						(m) => m[1].split(/\s+/u)
+					)
+				);
+				const pieces = painter.paint(body, b.from, decl, binders).flat();
+				// every name in the term is the library's (as Lean resolved it) or the statement's own
+				const named = (decl.namedConstants as string[] | undefined) ?? [];
+				const all = pieces.every(
+					(x) =>
+						x.paint !== 'name' &&
+						(x.paint !== 'library' || (x.full && (named.includes(x.full) || x.full === 'rfl')))
+				);
 				const p =
-					body.trim() && !/^by\b/u.test(body.trim()) ? termSay(body, (w) => !!full(w)) : null;
+					all && body.trim() && !/^by\b/u.test(body.trim())
+						? termSay(body, (w) => !!painter.resolve(w, decl) || /\./u.test(w))
+						: null;
 				if (p) {
-					const seen = new Set<string>();
-					const why = body
-						.trim()
-						.split(/\s+/u)
-						.flatMap((w) => {
-							const f = full(w);
-							const c = f ? data.constants[f] : undefined;
-							if (!f || !c || seen.has(f) || f === 'rfl') return [];
-							seen.add(f);
-							return [{ name: w, full: f, say: factSay(c.type, c.kind) }];
-						});
-					out.statement.proof = { kind: p.kind, lead: p.lead, say: p.say, why };
+					out.statement.proof = {
+						kind: p.kind,
+						lead: p.lead,
+						say: p.say,
+						why: whyIn(
+							body,
+							b.from,
+							[],
+							binders,
+							undefined,
+							new Set(
+								[...b.text.slice(0, Math.max(0, at)).matchAll(/\(\s*([^:()]+?)\s*:\s*([^()]*)\)/gu)]
+									.filter((m) =>
+										(decl.skeleton ? bindersOf(decl.skeleton) : []).some(
+											(x) => x.name === m[1].trim() && x.prop
+										)
+									)
+									.map((m) => m[1].trim())
+							)
+						)
+					};
 					out.block = { ...b, bodyUnread: false };
 				}
 			}
 		}
-		const why = (r: Row): WhyFact[] => {
-			const seen = new Set<string>();
-			const facts: { name: string; full: string }[] = [
-				...r.facts,
-				...(r.hintRules ?? []).flatMap((x) => (x ? [x] : [])),
-				...r.phrase.flatMap((s) => (s.k === 'name' && s.full ? [{ name: s.s, full: s.full }] : []))
-			];
-			for (const h of r.hints) {
-				const head = /^(?:←\s*)?([^\s()]+)/u.exec(h)?.[1];
-				const full = head ? painter.resolve(head, decl) : null;
-				if (head && full) facts.push({ name: head, full });
-			}
-			// a whole-term proof that is a library name applied (`Nat.zero_add n`)
-			const head = /^(?:exact\s+)?([^\s()⟨⟩]+)/u.exec(r.lean.trim())?.[1];
-			if (head && r.closes) {
-				const full = painter.resolve(head, decl);
-				if (full) facts.push({ name: head, full });
-			}
-			return facts.flatMap((f) => {
-				const c = data.constants[f.full];
-				if (!c || seen.has(f.full) || f.full === decl?.name) return [];
-				seen.add(f.full);
-				return [{ name: f.name, full: f.full, say: factSay(c.type, c.kind) }];
-			});
-		};
 		for (const r of b.rows) {
 			const lone = /^exact\s+([^\s()]+)$/u.exec(r.lean.trim())?.[1];
 			const s =
 				lone && r.closes && painter.isLocal(lone) && !painter.resolve(lone, decl)
 					? localConclusion(lone)
 					: stepSay(r, model ? partsAfter(model, r) : []);
-			const w = why(r);
-			const whyNote: Say[] = [];
-			if (w.length && !s.saidUsing) whyNote.push(appliedTo(r.using, w.length));
-			if (r.from?.length && s.kind !== 'contradiction') whyNote.push(onTheWay(r.from));
+			// the row's own text in the block: from where it starts to where the next row starts
+			const k = b.rows.indexOf(r);
+			const own = b.text.slice(
+				offsetIn(b, r.range![0], r.range![1]),
+				b.rows[k + 1] ? offsetIn(b, b.rows[k + 1].range![0], b.rows[k + 1].range![1]) : undefined
+			);
+			const w = whyIn(
+				own,
+				r.range![0],
+				s.kind === 'contradiction' ? [] : (r.from ?? []),
+				undefined,
+				r
+			);
 			const changed = changedSay(r, s);
 			// a tactic step that leaves one goal: say what is left, from Lean's record of the state after it
 			if (
@@ -350,37 +437,131 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				lead: s.lead,
 				say: s.say,
 				why: w,
-				whyNote: whyNote.filter((x) => x.length),
 				changed
 			});
 		}
 		out.unread = b.kind === 'other' || (b.kind === 'step' && !out.steps.length);
 
 		// what is met here for the first time: library descriptions, Lean words
-		if (b.kind !== 'comment' && b.kind !== 'doc' && b.kind !== 'moduleDoc') {
-			const fulls: string[] = [
-				...out.steps.flatMap((s) => s.why.map((f) => f.full)),
-				...painter
-					.paint(b.text, b.from, decl)
-					.flat()
-					.flatMap((p) => (p.paint === 'library' && p.full ? [p.full] : []))
-			];
+		if (b.kind !== 'comment' && b.kind !== 'doc' && b.kind !== 'moduleDoc' && b.kind !== 'other') {
+			// a description of a name that is not a fact (a definition, a type), where it is first met in a declaration
+			const fulls =
+				b.kind === 'command'
+					? []
+					: painter
+							.paint(b.text, b.from, decl)
+							.flat()
+							.flatMap((p) => (p.paint === 'library' && p.full ? [p.full] : []));
 			for (const f of fulls) {
 				if (metNames.has(f)) continue;
 				metNames.add(f);
 				const c = data.constants[f];
-				if (c?.doc && c.module)
-					out.docs.push({ full: f, library: libraryOf(c.module), doc: c.doc });
+				if (c?.doc && c.module && c.kind !== 'theorem')
+					out.docs.push({ full: f, library: libraryOf(c.module), doc: firstSentence(c.doc) });
 			}
 			for (const w of wordsIn(b.text)) {
 				if (metWords.has(w)) continue;
 				metWords.add(w);
 				const entry = (WORDS as Record<string, { plain: string }>)[w];
-				out.words.push({ word: w, plain: entry.plain, lean: docs.get(w) });
+				out.words.push({ word: w, plain: entry.plain });
 			}
 			for (const t of tokenize(b.text))
 				if (t.kind === 'comment' || t.kind === 'doc') out.comments.push(t.text);
 		}
 		return out;
+	};
+
+	/**
+	 * The library's facts written in a piece of Lean, in the order written, each
+	 * with what it is given (the proof's own facts among its arguments) and,
+	 * where Lean recorded what a nested proof shows, that. Then the facts the
+	 * row's record names that the text does not show.
+	 */
+	function whyIn(
+		t: string,
+		line: number,
+		from: Formula[],
+		extra?: Set<string>,
+		r?: Row,
+		propBinders?: Set<string>
+	): WhyFact[] {
+		const decl = currentDecl;
+		const pieces = painter.paint(t, line, decl, extra).flat();
+		const occ: { name: string; full: string; at: number; local?: string }[] = [];
+		let at = 0;
+		pieces.forEach((p, i) => {
+			if ((p.paint === 'library' || p.paint === 'own') && p.full) {
+				const prev = pieces[i - 1];
+				occ.push({
+					name: p.text.replace(/^\./u, ''),
+					full: p.full,
+					at: at + p.text.length,
+					local: prev?.paint === 'local' && p.text.startsWith('.') ? prev.text : undefined
+				});
+			}
+			at += p.text.length;
+		});
+		const isLocal = (a: string) => painter.isLocal(a) || !!extra?.has(a);
+		// what a fact is given: the proof's own facts (propositions), not its objects
+		const isFact = (a: string) => painter.isFactName(a) || !!propBinders?.has(a);
+		const facts = occ.filter(
+			(o) => data.constants[o.full]?.kind === 'theorem' && o.full !== decl?.name
+		);
+		// what a nested proof fed to the first fact shows, from Lean's record (`from`), paired one to one
+		const here = new Map<number, Formula>();
+		if (facts.length && from.length) {
+			const head = facts[0];
+			const fed = argsAfter(t, head.at).filter((a) => {
+				const first = /^[(⟨]?\s*([^\s()⟨⟩]+)/u.exec(a)?.[1];
+				return first && !isLocal(first) && painter.resolve(first, decl);
+			});
+			if (fed.length === from.length)
+				fed.forEach((a, i) => {
+					const where = t.indexOf(a, head.at);
+					const o = facts.find((f) => f.at - f.name.length >= where);
+					if (o) here.set(facts.indexOf(o), from[i]);
+				});
+		}
+		const seen = new Set<string>();
+		const out: WhyFact[] = [];
+		facts.forEach((o, i) => {
+			if (seen.has(o.full)) return;
+			seen.add(o.full);
+			const c = data.constants[o.full];
+			const given = [...(o.local ? [o.local] : []), ...argsAfter(t, o.at).filter((a) => isFact(a))];
+			const h = here.get(i);
+			out.push({
+				name: o.name,
+				full: o.full,
+				say: factSay(c.type, c.kind),
+				more: [...givenSay(given), ...(h ? hereSay(h) : [])]
+			});
+		});
+		for (const f of [...(r?.facts ?? []), ...(r?.hintRules ?? []).flatMap((x) => (x ? [x] : []))]) {
+			const c = data.constants[f.full];
+			if (!c || seen.has(f.full) || c.kind !== 'theorem' || f.full === decl?.name) continue;
+			seen.add(f.full);
+			out.push({ name: f.name, full: f.full, say: factSay(c.type, c.kind), more: [] });
+		}
+		return out;
+	}
+
+	let currentDecl: Declaration | undefined;
+	const readOne = (b: Block) => {
+		currentDecl = b.decl ? declOf.get(b.decl) : undefined;
+		return readBlock(b);
+	};
+	return items.map((it): Item => {
+		if (!('fold' in it)) return readOne(it);
+		if (it.kind === 'header') {
+			// folded away: what is met in it is still to be met on the page
+			const kept = [new Set(metNames), new Set(metWords), new Set(metCommands)];
+			it.inner = it.blocks.map(readOne);
+			for (const [k, set] of [metNames, metWords, metCommands].entries()) {
+				set.clear();
+				for (const x of kept[k]) set.add(x);
+			}
+		}
+		return it;
 	});
 }
