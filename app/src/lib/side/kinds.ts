@@ -10,7 +10,7 @@ import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Puzzle from '@lucide/svelte/icons/puzzle';
 import Boxes from '@lucide/svelte/icons/boxes';
 import Tag from '@lucide/svelte/icons/tag';
-import CircleCheck from '@lucide/svelte/icons/circle-check';
+import Pin from '@lucide/svelte/icons/pin';
 import Flag from '@lucide/svelte/icons/flag';
 import Hand from '@lucide/svelte/icons/hand';
 import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
@@ -18,7 +18,7 @@ import PackageOpen from '@lucide/svelte/icons/package-open';
 import Target from '@lucide/svelte/icons/target';
 import Replace from '@lucide/svelte/icons/replace';
 import KeyRound from '@lucide/svelte/icons/key-round';
-import CircleCheckBig from '@lucide/svelte/icons/circle-check-big';
+import SquareCheckBig from '@lucide/svelte/icons/square-check-big';
 import Contrast from '@lucide/svelte/icons/contrast';
 import Zap from '@lucide/svelte/icons/zap';
 import GitFork from '@lucide/svelte/icons/git-fork';
@@ -44,7 +44,7 @@ export const KIND_ICONS: Record<ReadKind, Component> = {
 	type: Boxes,
 	declaration: FileText,
 	define: Tag,
-	fact: CircleCheck,
+	fact: Pin,
 	claim: Flag,
 	take: Hand,
 	suppose: CornerDownRight,
@@ -52,7 +52,7 @@ export const KIND_ICONS: Record<ReadKind, Component> = {
 	choose: Target,
 	rewrite: Replace,
 	by: KeyRound,
-	conclusion: CircleCheckBig,
+	conclusion: SquareCheckBig,
 	opposite: Contrast,
 	contradiction: Zap,
 	cases: GitFork,
