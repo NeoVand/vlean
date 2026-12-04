@@ -50,15 +50,26 @@ def hyps(gs):
     return s
 def isfact(h):
     hy=d['hyps'][h]; return hy.get('isProp') and not hy.get('isInstImplicit') and not hy.get('isImplementationDetail')
+# A hypothesis rewritten in place (rw ... at h, subst, rcases on h) is a new variable in Lean.
+# Its line continues the old one: follow the extractor's `replaces` links back to the first.
+# Links with basis sameName are the extractor's heuristic; this sketch follows them too.
+alias={}
+for t in ts:
+    if t.get('range') and r[2]<=t['range'][2]<r[5]:
+        for rp in t.get('replaces') or []:
+            if rp['newFVar']!=rp['oldFVar']: alias.setdefault(rp['newFVar'],rp['oldFVar'])
+def root(h):
+    seen=set()
+    while h in alias and h not in seen: seen.add(h); h=alias[h]
+    return h
 birth={}; usedat=collections.defaultdict(list)
-for h in hyps(rows[0].get('goalsBefore')): birth[h]=-1
+for h in hyps(rows[0].get('goalsBefore')): birth.setdefault(root(h),-1)
 for i,t in enumerate(rows):
     before=set(hyps(t.get('goalsBefore')))
     for h in hyps(t.get('produced') or t.get('goalsAfter')):
-        if h not in before and h not in birth: birth[h]=i
-    # replaced hyps continue the thread of what they replace
+        if h not in before and root(h) not in birth and root(h) in d['hyps']: birth[root(h)]=i
 for i,t in enumerate(rows):
-    for h in uses[t['id']]:
+    for h in sorted({root(h) for h in uses[t['id']]}):
         if h in birth and birth[h]<i: usedat[h].append(i)
 facts=[h for h in birth if isfact(h)]
 facts.sort(key=lambda h:(birth[h], -(usedat[h][-1] if usedat[h] else birth[h])))
