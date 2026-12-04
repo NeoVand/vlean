@@ -1,7 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { allRows, asLeanFile, boardAtStep, buildFile, type LeanFile, type Row } from './index';
+import {
+	allRows,
+	asLeanFile,
+	boardAtStep,
+	buildFile,
+	WORDS,
+	type LeanFile,
+	type Row
+} from './index';
 import { lineAtAddress, stateAddress, stateOf, stopsOf } from './selection';
 import { stagesAfter } from './stage/replay';
 
@@ -44,6 +52,12 @@ describe('selection by step', () => {
 		expect(b.closed).toBe(false);
 		// the board's head names the rule the state follows, as written
 		expect(b.at?.text).toBe(row.chains?.[0].reasons[1].text);
+		// the rule is written twice in the row: the board counts which one
+		expect(b.at?.place).toEqual({ k: 2, of: 3, source: 'rw', hyp: undefined });
+		expect(boardAtStep(m, row, stops[1].state).at?.place?.k).toBe(1);
+		expect(boardAtStep(m, row, stops[0].state).at?.place).toMatchObject({ k: 1, of: 3 });
+		expect(WORDS.ruleAt('after', 2, 3, 'rw')).toBe('rewrite 2 of 3');
+		expect(WORDS.ruleAt('before', 1, 3, 'rw')).toBe('the first rewrite');
 		// the address is inside the brackets and comes back to the same line
 		const a = stateAddress(m, st);
 		expect(a).toMatch(/^L35\.\d+$/);

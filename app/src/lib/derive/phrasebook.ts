@@ -35,8 +35,16 @@ export const WORDS = {
 	after: 'After',
 	/** On the board, at a line of a chain: the state before the rule. */
 	before: 'Before',
-	/** After the rule, on the board: the row's mark follows. */
-	inRow: 'in the row',
+	/**
+	 * Which rule of the chain the board's state follows (after) or precedes
+	 * (before the first), counted: "rewrite 2 of 3", "the first rewrite".
+	 */
+	ruleAt: (side: 'before' | 'after', k: number, of: number, source: string, hyp?: string) => {
+		const noun = source === 'rw' ? 'rewrite' : 'step';
+		const at = hyp ? ` in ${hyp}` : '';
+		if (of === 1) return `the ${noun}${at}`;
+		return side === 'before' ? `the first ${noun}${at}` : `${noun} ${k} of ${of}${at}`;
+	},
 	asLeanStates: 'as Lean states it',
 	stepDef:
 		'A step is one tactic or term the author wrote, drawn as one row. Case headers are not steps.',

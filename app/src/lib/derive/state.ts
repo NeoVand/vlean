@@ -6,7 +6,7 @@
 import { tacticEffect } from './effect';
 import { goalTerms, type FileIndex, type Local } from './file';
 import { indexOf } from './model';
-import type { StepState } from './chain';
+import type { Chain, StepState } from './chain';
 import type { Goal } from './schema';
 import type { Formula, ProofModel, Row } from './types';
 
@@ -44,7 +44,36 @@ export interface Board {
 	 * Set when the board is at a state inside the row (a line of its chain):
 	 * the recorded step, and its source as written (the rule the state follows).
 	 */
-	at?: { state: StepState; text: string };
+	at?: { state: StepState; text: string; place?: RulePlace };
+}
+
+/**
+ * Which rule of its chain a state follows (or, before the first, precedes):
+ * counted in the chain, so a rule written twice is told apart.
+ */
+export interface RulePlace {
+	/** The rule's number in the chain, from 1. */
+	k: number;
+	/** How many rules the chain has. */
+	of: number;
+	source: Chain['source'];
+	/** The hypothesis the chain rewrites, when it is one. */
+	hyp?: string;
+}
+
+/** Where a state stands in the row's chains: the rule it follows, counted. */
+export function placeOf(row: Row, at: StepState): RulePlace | undefined {
+	for (const c of row.chains ?? []) {
+		const i = c.lines.findIndex((l) => l.state?.step === at.step && l.state.side === at.side);
+		if (i < 0) continue;
+		return {
+			k: at.side === 'before' ? 1 : i,
+			of: c.reasons.length,
+			source: c.source,
+			hyp: c.what.k === 'hyp' ? c.what.name : undefined
+		};
+	}
+	return undefined;
 }
 
 function goalOf(
@@ -206,7 +235,13 @@ export function boardAtStep(model: ProofModel, row: Row, at: StepState): Board {
 		.trim()
 		.replace(/,$/, '')
 		.trim();
-	const board: Board = { row, goals: [], closed: false, open: [], at: { state: at, text } };
+	const board: Board = {
+		row,
+		goals: [],
+		closed: false,
+		open: [],
+		at: { state: at, text, place: placeOf(row, at) }
+	};
 	const s = f.tactics.get(at.step);
 	if (!s) {
 		const t = f.terms.get(at.step);

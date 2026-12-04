@@ -103,9 +103,15 @@
 
 {#snippet reason(k: number)}
 	{@const r = chain.reasons[k]}
+	<!-- a click on the reason (not on its name) selects the state after its rule; the keys reach it as a line -->
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
-		class={['reason', hot === k && 'hot']}
+		class={['reason', hot === k && 'hot', selectable(chain.lines[k + 1]) && 'pickable']}
 		role="group"
+		onclick={(e) => {
+			if ((e.target as Element).closest('button, a, [data-fact], .name-card')) return;
+			pick(k + 1, chain.lines[k + 1]);
+		}}
 		onpointerenter={() => (hot = k)}
 		onpointerleave={() => (hot = null)}
 		onfocusin={() => (hot = k)}
