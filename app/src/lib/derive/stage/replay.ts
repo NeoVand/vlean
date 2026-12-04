@@ -76,3 +76,28 @@ export function stagesAfter(
 	}
 	return r.done.get(at)!;
 }
+
+/** A stage with nothing in it: nothing drawn, tagged or listed, no line and no set picture. */
+export function stageIsEmpty(s: Stage): boolean {
+	return (
+		!s.counts.drawn.length &&
+		!s.counts.tagged.length &&
+		!s.counts.listed.length &&
+		!s.axes.length &&
+		!s.sets
+	);
+}
+
+const everEmpty = new WeakMap<ProofModel, boolean>();
+
+/** Whether the stage has nothing at any state of the proof (its rows, not the lines inside them). */
+export function stageNeverDraws(model: ProofModel): boolean {
+	let v = everEmpty.get(model);
+	if (v === undefined) {
+		const r = replayOf(model);
+		stagesAfter(model, r.rows[r.rows.length - 1]);
+		v = [...r.done.values()].every((m) => [...m.values()].every(stageIsEmpty));
+		everEmpty.set(model, v);
+	}
+	return v;
+}

@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allRows, asLeanFile, boardAfter, buildFile, type ProofModel } from '../index';
 import type { BoardFact, BoardGoal } from '../state';
 import { stageOf, type Axis, type Stage } from './index';
+import { setsGeometry } from './setsGeometry';
 
 const DATA = resolve(import.meta.dirname, '../../../../static/data');
 
@@ -417,5 +418,75 @@ describe('sets and maps: Cantor', () => {
 		expect(names(g, s, 'drawn')).toEqual(['ha']);
 		// the contradiction row adds nothing to it
 		expect(shape(at('iff_not_self').s)).toEqual(shape(s));
+	});
+});
+
+describe('sets: every dot where its granted facts put it', () => {
+	const files = [
+		...readdirSync(resolve(DATA, 'gallery'))
+			.filter((f) => f.endsWith('.json') && f !== 'index.json')
+			.map((f) => `gallery/${f.slice(0, -5)}`),
+		'Euclid',
+		'AIGenerated',
+		'TacticHeavy'
+	];
+	it.each(files)('%s', (file) => {
+		const path = resolve(DATA, `${file}.json`);
+		if (!existsSync(path)) return;
+		const wrong: string[] = [];
+		let checked = 0;
+		for (const m of buildFile(asLeanFile(JSON.parse(readFileSync(path, 'utf8'))))) {
+			for (const r of [null, ...allRows(m)]) {
+				for (const g of boardAfter(m, r).goals) {
+					const sets = stageOf(g, undefined, r === null).sets;
+					if (!sets) continue;
+					for (const frame of [
+						{ W: 250, H: 112, top: 4, gap: 96 },
+						{ W: 112, H: 64, top: 36, gap: 48 }
+					]) {
+						const geo = setsGeometry(sets, frame);
+						for (const s of sets.shapes)
+							for (const d of s.dots) {
+								if (d.hollow) continue;
+								const at = geo.dotsAt.get(d.key)!;
+								for (const mem of d.memberships) {
+									if (mem.source.claim || mem.place === 'chip') continue;
+									const b = geo.regionBox(s.key, mem.place);
+									const inside =
+										at.x > b.x + 1 &&
+										at.x < b.x + b.w - 1 &&
+										at.y > b.y + 1 &&
+										at.y < b.y + b.h - 1;
+									const out =
+										at.x < b.x - 1 ||
+										at.x > b.x + b.w + 1 ||
+										at.y < b.y - 1 ||
+										at.y > b.y + b.h + 1;
+									checked++;
+									if (mem.not ? !out : !inside)
+										wrong.push(`${m.decl.name}@${r?.range?.[0] ?? 'start'} ${d.key} ${mem.text}`);
+								}
+							}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		if (file === 'gallery/vitali') expect(checked).toBeGreaterThan(0);
+	});
+});
+
+describe('sets: a point granted in two regions is in both (Vitali, line 409)', () => {
+	it('e is in B a and in B b, in the part they share', () => {
+		const m = model('gallery/vitali', 'Vitali.exists_disjoint_covering_ae');
+		const row = allRows(m).find((r) => r.range?.[0] === 409 && r.lean.startsWith('rcases'));
+		if (!row) throw new Error('no row at 409');
+		const [g] = boardAfter(m, row).goals;
+		const s = stageOf(g);
+		const α = s.sets!.shapes.find((x) => x.key === 'α')!;
+		const e = α.dots.find((d) => d.labels[0].text === 'e')!;
+		expect(e.where).toEqual({ k: 'both', half: 0 });
+		expect(e.hollow).toBe(false);
+		expect(α.second?.relation).toBe('unknown');
 	});
 });

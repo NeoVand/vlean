@@ -36,14 +36,37 @@ export interface SetRegion {
 export interface SetDot {
 	key: string;
 	labels: SetLabel[];
-	/** Which part of the shape: a half (0, 1), the second region, or the margin when no membership is granted. */
-	where: { k: 'half'; half: number } | { k: 'second' } | { k: 'outside' } | { k: 'margin' };
+	/**
+	 * Where the granted memberships put it: in a half (0, 1) and not in the second
+	 * region; in the second region, half not known; in both the second region and
+	 * a half; outside the second region, half not known; or the margin when no
+	 * membership places it, or when they cannot be laid out together.
+	 */
+	where:
+		| { k: 'half'; half: number }
+		| { k: 'second' }
+		| { k: 'both'; half: number }
+		| { k: 'outside' }
+		| { k: 'margin' };
 	hollow: boolean;
+	/** Its memberships in drawn regions, as the facts give them (the tests check the place against them). */
+	memberships: SetMembership[];
+	/** The memberships could not be laid out together: drawn as tags beside the hollow dot. */
+	tags: boolean;
 	fvar?: string;
 	sources: Source[];
 	claim: boolean;
 	added: boolean;
 	touched: boolean;
+}
+
+export interface SetMembership {
+	/** The drawn region: a half, the second region, or a chip (no place in the shape). */
+	place: 'part0' | 'part1' | 'second' | 'chip';
+	not: boolean;
+	source: Source;
+	/** The fact as written, `e ∈ B b`. */
+	text: string;
 }
 
 export interface SetShape {
@@ -283,6 +306,45 @@ class Classes {
  * Plan the sets picture: which facts it draws, and the picture. Returns null
  * when nothing of this part applies (no shape would hold anything).
  */
+/**
+ * Where a dot goes, from its memberships in drawn regions: which half (`h`) and
+ * whether in the second region (`s`). Each membership fixes one of them; the
+ * second region's relation to the halves links them. Null when they cannot all
+ * hold in the drawing (the dot is then hollow in the margin, its memberships
+ * tags): never a place that contradicts a granted fact.
+ */
+export function placeDot(shape: SetShape, mems: SetMembership[]): SetDot['where'] | null {
+	let h: number | null = null;
+	let sec: boolean | null = null;
+	let clash = false;
+	const setH = (v: number) => {
+		if (h !== null && h !== v) clash = true;
+		h = v;
+	};
+	const setS = (v: boolean) => {
+		if (sec !== null && sec !== v) clash = true;
+		sec = v;
+	};
+	for (const m of mems) {
+		if (m.place === 'part0') setH(m.not ? 1 : 0);
+		else if (m.place === 'part1') setH(m.not ? 0 : 1);
+		else if (m.place === 'second') setS(!m.not);
+	}
+	if (!clash && sec === true && shape.second) {
+		// inside a part: in the second region is in that part; apart: in the other half
+		if (shape.second.relation === 'inside') setH(shape.second.part ?? 0);
+		else if (shape.second.relation === 'apart') setH(1);
+	}
+	if (clash) return null;
+	if (h === null && sec === null) return { k: 'margin' };
+	if (sec === true) {
+		if (h === null) return { k: 'second' };
+		return shape.second?.relation === 'unknown' ? { k: 'both', half: h } : { k: 'second' };
+	}
+	if (h === null) return { k: 'outside' };
+	return { k: 'half', half: h };
+}
+
 export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsPicture | null } {
 	const { lt } = input;
 	const typeObjects = input.objects.filter((o) => {
@@ -582,7 +644,6 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	const dotShape = new Map<string, string>();
 	const dotFvar = new Map<string, string>();
 	const dotOrder: string[] = [];
-	const dotWhere = new Map<string, SetDot['where']>();
 	const maps: SetMap[] = [];
 	const eqUp = new Map<string, string>();
 	const dotFind = (k: string): string => {
@@ -619,26 +680,19 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 		return key;
 	};
 	const claimJoins: SetsPicture['claimJoins'] = [];
+	const dotMembers = new Map<string, SetMembership[]>();
 	for (const m of memberships) {
 		const k = registerDot(m.f, m.elem, m.source);
 		if (!k) continue;
 		if (m.source.fvarId) drawn.add(m.source.fvarId);
 		const at = placeOf.get(m.set);
-		const [root, side] = classes.find(m.set);
-		void root;
-		let where: SetDot['where'] = { k: 'margin' };
-		if (at?.where === 'part') {
-			const part = at.part;
-			where = m.not
-				? shapes.find((s) => s.key === at.shape)?.split
-					? { k: 'half', half: 1 - part }
-					: { k: 'outside' }
-				: { k: 'half', half: part };
-		} else if (at?.where === 'second') where = m.not ? { k: 'outside' } : { k: 'second' };
-		void side;
-		// the first place a granted membership gives wins; a chip's membership places nothing
-		const had = dotWhere.get(k);
-		if (!had || had.k === 'margin') dotWhere.set(k, where);
+		if (!at) continue;
+		const place: SetMembership['place'] =
+			at.where === 'part' ? (at.part ? 'part1' : 'part0') : at.where;
+		dotMembers.set(k, [
+			...(dotMembers.get(k) ?? []),
+			{ place, not: m.not, source: m.source, text: m.source.text }
+		]);
 	}
 	// an equation between elements is drawn when it is about the picture: a side is a map's
 	// value `f x`, or both sides are elements a membership places
@@ -695,23 +749,27 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	const roots = [...new Set(dotOrder.map(dotFind))];
 	for (const r of roots) {
 		const members = dotOrder.filter((k) => dotFind(k) === r);
-		const where = members.map((k) => dotWhere.get(k)).find((w) => w && w.k !== 'margin') ?? {
-			k: 'margin' as const
-		};
+		const shape = shapes.find((s) => s.key === dotShape.get(r));
+		const mems = members.flatMap((k) => dotMembers.get(k) ?? []);
+		// granted memberships place the dot; the claim's only when nothing granted does
+		const granted = mems.filter((m) => !m.source.claim);
+		const where = shape ? placeDot(shape, granted.length ? granted : mems) : null;
 		const sources = uniq(members.flatMap((k) => dotSources.get(k) ?? []));
 		const fvar = members.map((k) => dotFvar.get(k)).find((x) => x);
-		const granted = sources.filter((s) => !s.claim);
+		const grantedSources = sources.filter((s) => !s.claim);
 		const dot: SetDot = {
 			key: r,
 			labels: members.flatMap((k) => dotLabels.get(k)!),
-			where,
-			hollow: where.k === 'margin',
+			where: where ?? { k: 'margin' },
+			hollow: !where || where.k === 'margin',
+			memberships: mems.filter((m) => m.place !== 'chip'),
+			tags: where === null && mems.some((m) => m.place !== 'chip'),
 			fvar,
 			sources,
 			claim: granted.length === 0 && sources.length > 0,
 			added:
 				(!!fvar && input.objects.some((o) => o.fvarId === fvar && o.added)) ||
-				(granted.length > 0 && granted.every((s) => s.added)),
+				(grantedSources.length > 0 && grantedSources.every((s) => s.added)),
 			touched: focus(sources, fvar)
 		};
 		shapes.find((s) => s.key === dotShape.get(r))?.dots.push(dot);

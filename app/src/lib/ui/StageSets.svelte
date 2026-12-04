@@ -15,6 +15,7 @@
 <script lang="ts">
 	import type { SetsPicture, SetArrow, SetRegion, Source } from '#lib/derive/stage/index.js';
 	import { WORDS, shorten, type Formula as FormulaT } from '#lib/derive/index.js';
+	import { FOOT, setsGeometry } from '#lib/derive/stage/setsGeometry.js';
 	import { tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import Formula from './Formula.svelte';
@@ -41,9 +42,9 @@
 	/** A shape's height: its own, or more when its tallest region's labels need it. */
 	let tallest = $state(0);
 	const H = $derived(Math.max(compact ? 64 : 112, tallest));
+	/** The caption under a shape: one line, or more when its words need them. */
+	let footH = $state(FOOT);
 	const LANE = 22;
-	/** Under a shape: its type, chips and hollow dots. */
-	const FOOT = 24;
 	const LONG = 18;
 
 	let room = $state(720);
@@ -55,34 +56,15 @@
 	const aboveArrows = $derived(sets.arrows.filter((a) => a.above));
 	const belowArrows = $derived(sets.arrows.filter((a) => !a.above));
 	const top = $derived(aboveArrows.length * LANE + (aboveArrows.length ? 10 : 4));
-	const footY = $derived(top + H + 6);
-	const belowTop = $derived(footY + FOOT);
+	const geo = $derived(setsGeometry(sets, { W, H, top, gap: GAP, foot: footH }));
+	const footY = $derived(geo.footY);
+	const belowTop = $derived(geo.belowTop);
 	const height = $derived(belowTop + belowArrows.length * LANE + (belowArrows.length ? 8 : 0));
 	const width = $derived(n * W + (n - 1) * GAP);
-	const x0 = (shape: string) => (index.get(shape) ?? 0) * (W + GAP);
-
+	const x0 = (shape: string) => geo.x0(shape);
 	/** A region's box inside its shape (px, relative to the picture). */
-	function regionBox(shape: string, region: string | undefined) {
-		const s = sets.shapes.find((x) => x.key === shape)!;
-		const left = x0(shape);
-		if (region === 'part0') return { x: left, y: top, w: W / 2, h: H };
-		if (region === 'part1') return { x: left + W / 2, y: top, w: W / 2, h: H };
-		if (region === 'second' && s.second) return secondBox(shape);
-		return { x: left, y: top, w: W, h: H };
-	}
-	function secondBox(shape: string) {
-		const s = sets.shapes.find((x) => x.key === shape)!;
-		const left = x0(shape);
-		const sec = s.second!;
-		if (sec.relation === 'inside') {
-			const px = left + (sec.part ?? 0) * (W / 2);
-			return { x: px + 8, y: top + H * 0.5, w: W / 2 - 16, h: H * 0.5 - 8 };
-		}
-		if (sec.relation === 'apart')
-			return { x: left + W / 2 + 8, y: top + 10, w: W / 2 - 16, h: H - 20 };
-		// relation not known: straddles the cut, dashed
-		return { x: left + W * 0.27, y: top + H * 0.34, w: W * 0.46, h: H * 0.6 };
-	}
+	const regionBox = (shape: string, region: string | undefined) => geo.regionBox(shape, region);
+	const secondBox = (shape: string) => geo.secondBox(shape);
 
 	const cps = (s: string) => Array.from(s);
 	/**
@@ -137,6 +119,10 @@
 				}
 			}
 			if (tall !== tallest) tallest = tall;
+			let foot = FOOT;
+			for (const f of node.querySelectorAll<HTMLElement>('.foot'))
+				foot = Math.max(foot, f.offsetHeight + 2);
+			if (foot !== footH) footH = foot;
 			// shortened: measured again once drawn (each label only shortens, so this ends)
 			if (changed) void tick().then(run);
 		};
@@ -180,68 +166,7 @@
 		[r.labels.map((l) => l.text).join(' = '), ...r.sources.map(said)].join('; ');
 
 	/** Dots of a shape: their place (px). */
-	const dotsAt = $derived.by(() => {
-		// plain maps: built and read inside this derivation only
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const out = new Map<string, { x: number; y: number; left?: boolean }>();
-		for (const s of sets.shapes) {
-			const left = x0(s.key);
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity
-			const groups = new Map<string, string[]>();
-			for (const d of s.dots) {
-				const g =
-					d.where.k === 'half'
-						? `half${d.where.half}`
-						: d.where.k === 'outside'
-							? s.split
-								? 'margin'
-								: 'half1'
-							: d.where.k;
-				groups.set(g, [...(groups.get(g) ?? []), d.key]);
-			}
-			for (const [g, keys] of groups) {
-				keys.forEach((k, i) => {
-					if (g === 'margin' && !s.parts.length && !s.second) {
-						// an undivided shape: the element is inside it, where nothing divides it
-						const step = W / (keys.length + 1);
-						out.set(k, { x: left + step * (i + 1) - 10, y: top + H / 2 + 6 - (i % 2) * 18 });
-						return;
-					}
-					if (g === 'margin' && s.parts.length && s.second?.relation !== 'unknown') {
-						// a divided shape, and which part is not known: on the cut, inside the shape
-						out.set(k, { x: left + W / 2 - 6, y: top + H - 16 - i * 18 });
-						return;
-					}
-					if (g === 'margin') {
-						// under the shape, after its type and chips: no membership places it
-						const after = 18 + cps(s.label).length * 9 + s.chips.length * 50;
-						out.set(k, { x: left + after + i * 76, y: footY + 11 });
-						return;
-					}
-					const b =
-						g === 'second'
-							? secondBox(s.key)
-							: g === 'half0'
-								? regionBox(s.key, 'part0')
-								: regionBox(s.key, 'part1');
-					if (g !== 'second' && s.second?.relation === 'unknown') {
-						// beside the overlapping region: in the part's outer strip, one under another
-						const x = g === 'half0' ? b.x + 12 : b.x + b.w - 12;
-						out.set(k, { x, y: b.y + 30 + i * 20, left: g === 'half1' });
-						return;
-					}
-					if (g === 'second') {
-						const step = b.w / (keys.length + 1);
-						out.set(k, { x: b.x + step * (i + 1) - 6, y: b.y + b.h - 13 });
-						return;
-					}
-					const step = b.w / (keys.length + 1);
-					out.set(k, { x: b.x + step * (i + 1) - 10, y: b.y + b.h - 18 - (i % 2) * 18 });
-				});
-			}
-		}
-		return out;
-	});
+	const dotsAt = $derived(geo.dotsAt);
 
 	/**
 	 * Arrows on one side of the row: one lane each, the shortest nearest the
@@ -537,6 +462,10 @@
 										=
 									</span>{/if}{@render label(l.formula)}{/each}
 						</span>
+						{#if d.tags}
+							<!-- memberships that cannot be drawn together: said, not placed -->
+							{#each d.memberships as m, i (i)}<span class="mtag">{m.text}</span>{/each}
+						{/if}
 					</span>
 				{/if}
 			{/each}
@@ -698,7 +627,7 @@
 		margin-right: 0.25rem;
 	}
 	.note {
-		white-space: nowrap;
+		white-space: normal;
 		font-family: var(--sans);
 		font-size: 0.72rem;
 		font-style: italic;
@@ -713,12 +642,14 @@
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
+	/* the caption keeps to its shape's width: its words wrap, and what hangs under it moves down */
 	.foot {
 		position: absolute;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0.4rem;
-		height: 22px;
+		column-gap: 0.4rem;
+		min-height: 22px;
 		font-size: 1rem;
 		white-space: nowrap;
 	}
@@ -791,6 +722,12 @@
 		gap: 0.2rem;
 		padding: 0 0.15rem;
 		border-radius: 3px;
+	}
+	.mtag {
+		padding: 0 0.3rem;
+		font-size: 0.85rem;
+		border: 1px solid var(--hairline-strong);
+		border-radius: 4px;
 	}
 	.fn {
 		position: absolute;
