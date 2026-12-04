@@ -1,0 +1,394 @@
+/**
+ * How a proof moves (a trial, briefShape.md): one row per step, what is known
+ * on the left, what is left to prove on the right, the step between them.
+ *
+ * Everything is read from the model and Lean's data:
+ * - rows: `allRows` in page order, steps only (a header that only opens a
+ *   block is not a row), with a first row for the start;
+ * - facts and their uses: `threadsOf` (a named use draws a line);
+ * - what is left to prove, in a tactic proof: the goals each step worked on
+ *   and produced (`goalMvar`, `producedMvars`, the goals' printed types); in a
+ *   term proof, which has no goals, the expected type Lean recorded for the
+ *   body after a `fun` (the row's `label`), a claim's own statement, and the
+ *   row that closes it.
+ * Nothing is read from the text.
+ */
+import {
+	allRows,
+	indexOf,
+	threadsOf,
+	type Formula,
+	type ProofModel,
+	type Row
+} from '#lib/derive/index.js';
+import { KIND_WORDS, prop, stepSay, type ReadKind, type Say } from '#lib/reading/sentences.js';
+
+/** A box of the left lane: a fact (its name and statement), or an object the proof defined. */
+export interface KnownBox {
+	id: string;
+	kind: 'fact' | 'object';
+	name: string;
+	say: Say;
+	/** The box this one replaces (a fact rewritten in place): drawn under it, joined. */
+	from: string | null;
+	/** A claim proved inside: the goal box whose thread closed here. */
+	proved: string | null;
+}
+
+/** A box of the right lane: what is left to prove, a part of a split, or "nothing left". */
+export interface LeftBox {
+	id: string;
+	kind: 'goal' | 'claim' | 'done';
+	/** Column of the right lane (0 is the main thread; a split or a claim inside takes the next free). */
+	col: number;
+	/** A part's name in words ("First direction, left to right."), a claim's name. */
+	title: Say;
+	say: Say;
+	/** The box above it in the same thread, joined by a line. */
+	from: string | null;
+}
+
+export interface MoveRow {
+	/** -1 for the start. */
+	at: number;
+	row: Row | null;
+	kind: ReadKind | null;
+	word: string | null;
+	depth: number;
+	known: KnownBox[];
+	left: LeftBox[];
+	/** Fact boxes this step names (a line from each to the step). */
+	uses: string[];
+}
+
+export interface Moves {
+	rows: MoveRow[];
+	/** Columns the right lane needs. */
+	cols: number;
+	/** Where the data did not give what a rule needs: row id and what was missing. */
+	gaps: { row: string; what: string }[];
+}
+
+interface GoalThread {
+	col: number;
+	last: string;
+	text: string;
+	/** The claim row whose inside this thread is, when it is a claim's. */
+	claim: Row | null;
+}
+
+const formulaOfGoal = (g: {
+	type: string;
+	targetTerms?: Formula['terms'];
+	targetTermsText?: string;
+}): Formula =>
+	g.targetTermsText === undefined && g.targetTerms?.length
+		? { text: g.type, terms: g.targetTerms }
+		: { text: g.type };
+
+export function movesOf(model: ProofModel): Moves {
+	const f = indexOf(model.data);
+	const threads = threadsOf(model);
+	const all = allRows(model);
+	const gaps: Moves['gaps'] = [];
+	let nextBox = 0;
+	const box = (p: string) => `${p}${nextBox++}`;
+
+	// columns of the right lane: taken while a thread is open
+	const taken: boolean[] = [];
+	const take = (from = 0) => {
+		let c = from;
+		while (taken[c]) c++;
+		taken[c] = true;
+		return c;
+	};
+	const free = (c: number) => (taken[c] = false);
+
+	const start: MoveRow = {
+		at: -1,
+		row: null,
+		kind: null,
+		word: null,
+		depth: 0,
+		known: [],
+		left: [],
+		uses: []
+	};
+	const out: MoveRow[] = [start];
+	const rowOf = new Map<string, MoveRow>();
+
+	// the facts' boxes: the latest box of each thread variable
+	const factBox = new Map<string, string>(); // fvarId -> box id
+	const known = (
+		t: (typeof threads.list)[number],
+		v: number,
+		mr: MoveRow,
+		proved: string | null
+	) => {
+		const vr = t.vars[v];
+		const id = box('k');
+		mr.known.push({
+			id,
+			kind: 'fact',
+			name: vr.name,
+			say: prop(vr.type),
+			from: v > 0 ? (factBox.get(t.vars[v - 1].fvarId) ?? null) : null,
+			proved
+		});
+		factBox.set(vr.fvarId, id);
+	};
+	for (const t of threads.list) if (t.made === null) known(t, 0, start, null);
+
+	// what is left to prove at the start
+	const open = new Map<string, GoalThread>();
+	const startText = model.start?.goal !== undefined ? f.goal(model.start.goal) : undefined;
+	const claim0: Formula | null = startText
+		? formulaOfGoal(startText)
+		: model.conclusion
+			? { text: model.conclusion }
+			: null;
+	if (claim0) {
+		const id = box('g');
+		start.left.push({ id, kind: 'goal', col: take(), title: [], say: prop(claim0), from: null });
+		open.set(model.start?.goal ?? 'root', { col: 0, last: id, text: claim0.text, claim: null });
+	} else gaps.push({ row: 'start', what: 'no initial goal and no conclusion' });
+
+	const steps = all.filter((r) => r.role === 'step');
+	// a fact proved inside a claim appears where the claim closes
+	const deferred = new Map<string, string>(); // claim row id -> its thread key
+	const headerOf = new Map<string, Row>(); // goal mvar -> the header that takes it up
+	for (const r of all) if (r.role === 'header' && r.goalMvar) headerOf.set(r.goalMvar, r);
+
+	/** The term thread a row belongs to: its nearest ancestor claim, or the root. */
+	const termKey = (r: Row): string => {
+		for (
+			let p = r.parentId ? model.byId.get(r.parentId) : undefined;
+			p;
+			p = p.parentId ? model.byId.get(p.parentId) : undefined
+		)
+			if (p.role === 'step' && p.children.length) return p.id;
+		return 'root';
+	};
+
+	const close = (key: string, th: GoalThread, mr: MoveRow) => {
+		const id = box('d');
+		mr.left.push({ id, kind: 'done', col: th.col, title: [], say: [], from: th.last });
+		open.delete(key);
+		free(th.col);
+		if (th.claim) deferred.set(th.claim.id, id);
+	};
+
+	steps.forEach((r, at) => {
+		const s = stepSay(r);
+		const mr: MoveRow = {
+			at,
+			row: r,
+			kind: s.kind,
+			word: KIND_WORDS[s.kind],
+			depth: r.depth,
+			known: [],
+			left: [],
+			uses: []
+		};
+		out.push(mr);
+		rowOf.set(r.id, mr);
+
+		if (r.origin === 'tactic') {
+			const g = r.goalMvar;
+			let th = g ? open.get(g) : undefined;
+			if (g && !th) {
+				// a goal no step produced: the inside of a claim (`have … := by`), opened at its parent
+				const goal = f.goal(g);
+				const parent = r.parentId ? model.byId.get(r.parentId) : undefined;
+				const host = parent ? (rowOf.get(parent.id) ?? mr) : mr;
+				const outer = parent?.goalMvar ? open.get(parent.goalMvar) : undefined;
+				if (goal) {
+					const id = box('c');
+					const col = take((outer?.col ?? 0) + 1);
+					const f1 = formulaOfGoal(goal);
+					host.left.push({
+						id,
+						kind: 'claim',
+						col,
+						title: parent?.lines[0] ? [{ t: 'code', s: parent.lines[0].name }] : [],
+						say: prop(f1),
+						from: null
+					});
+					th = { col, last: id, text: f1.text, claim: parent ?? null };
+					open.set(g, th);
+				} else gaps.push({ row: r.id, what: `goal ${g} not in the data` });
+			}
+			if (!g) gaps.push({ row: r.id, what: 'a tactic step without the goal it worked on' });
+			if (th && g) {
+				const produced = r.producedMvars ?? [];
+				if (!produced.length) close(g, th, mr);
+				else if (produced.length === 1) {
+					const p = produced[0];
+					const goal = f.goal(p);
+					open.delete(g);
+					if (goal && goal.type !== th.text) {
+						const id = box('g');
+						const f1 = formulaOfGoal(goal);
+						mr.left.push({
+							id,
+							kind: 'goal',
+							col: th.col,
+							title: [],
+							say: prop(f1),
+							from: th.last
+						});
+						th = { ...th, last: id, text: f1.text };
+					} else if (!goal) gaps.push({ row: r.id, what: `goal ${p} not in the data` });
+					open.set(p, th);
+				} else {
+					open.delete(g);
+					free(th.col);
+					produced.forEach((p, i) => {
+						const goal = f.goal(p);
+						if (!goal) {
+							gaps.push({ row: r.id, what: `goal ${p} not in the data` });
+							return;
+						}
+						const col = i === 0 ? take(th!.col) : take(th!.col);
+						const id = box('g');
+						const f1 = formulaOfGoal(goal);
+						const h = headerOf.get(p);
+						mr.left.push({
+							id,
+							kind: 'goal',
+							col,
+							title: h ? stepSay(h).lead : [],
+							say: prop(f1),
+							from: th!.last
+						});
+						open.set(p, { col, last: id, text: f1.text, claim: th!.claim });
+					});
+				}
+			}
+		} else {
+			// a term proof: no goals; the claim of a block, the expected type after a `fun`
+			const key = termKey(r);
+			let th = open.get(key);
+			if (!th && key !== 'root') {
+				const parent = model.byId.get(key)!;
+				const host = rowOf.get(parent.id) ?? mr;
+				const outer = open.get(termKey(parent));
+				if (parent.label) {
+					const id = box('c');
+					const col = take((outer?.col ?? 0) + 1);
+					host.left.push({
+						id,
+						kind: 'claim',
+						col,
+						title: [],
+						say: prop(parent.label),
+						from: null
+					});
+					th = { col, last: id, text: parent.label.text, claim: parent };
+					open.set(key, th);
+				} else gaps.push({ row: parent.id, what: 'a claim without its statement' });
+			}
+			if (th) {
+				// after a `fun`, what is left is the body's expected type, as Lean recorded it
+				if (r.tag === 'fun' && r.label && r.label.text !== th.text) {
+					const id = box('g');
+					mr.left.push({
+						id,
+						kind: 'goal',
+						col: th.col,
+						title: [],
+						say: prop(r.label),
+						from: th.last
+					});
+					th.last = id;
+					th.text = r.label.text;
+				}
+				if (r.closes && !r.children.length) close(key, th, mr);
+			}
+		}
+
+		// objects the step introduced or defined
+		for (const l of r.lines)
+			if (!l.isProp && !l.inst)
+				mr.known.push({
+					id: box('o'),
+					kind: 'object',
+					name: l.name,
+					say: l.value
+						? [
+								{ t: 'text', s: 'is ' },
+								{ t: 'math', f: { text: l.value } }
+							]
+						: [
+								{ t: 'text', s: ': ' },
+								{ t: 'math', f: l.type }
+							],
+					from: null,
+					proved: null
+				});
+		// a definition the lines do not carry (a `let`, a `set`): the reading's own sentence
+		if (s.kind === 'define' && !mr.known.some((k) => k.kind === 'object'))
+			mr.known.push({
+				id: box('o'),
+				kind: 'object',
+				name: '',
+				say: [...s.lead, ...s.say],
+				from: null,
+				proved: null
+			});
+	});
+
+	// facts: made at a row, or where the claim that proves them closes
+	for (const t of threads.list) {
+		if (t.made === null) continue;
+		const made = model.byId.get(t.made);
+		const closedAt = made && made.children.length ? deferred.get(made.id) : undefined;
+		const host = closedAt
+			? out.find((m) => m.left.some((b) => b.id === closedAt))
+			: rowOf.get(t.made);
+		if (!host) {
+			gaps.push({
+				row: t.made,
+				what: `fact ${t.vars[0].name} made at a row the picture does not have`
+			});
+			continue;
+		}
+		known(t, 0, host, closedAt ?? null);
+	}
+	// order: page order of the rows; successors after their first box
+	for (const t of threads.list)
+		t.vars.forEach((v, i) => {
+			if (i === 0 || !v.from) return;
+			const host = rowOf.get(v.from);
+			if (host) known(t, i, host, null);
+			else
+				gaps.push({
+					row: v.from,
+					what: `fact ${v.name} rewritten at a row the picture does not have`
+				});
+		});
+	// uses: from the variable in force at the row
+	for (const t of threads.list)
+		for (const u of t.uses) {
+			if (!u.named) continue;
+			const host = rowOf.get(u.row);
+			if (!host) continue;
+			let v = 0;
+			t.vars.forEach((vr, i) => {
+				if (vr.from && (threads.index.get(vr.from) ?? Infinity) <= u.at) v = i;
+			});
+			const id = factBox.get(t.vars[v].fvarId);
+			if (id && !host.uses.includes(id)) host.uses.push(id);
+		}
+
+	// within a row, facts in the order the step introduced them
+	for (const m of out) {
+		const order = (m.row?.lines ?? []).map((l) => l.name);
+		const rank = (k: KnownBox) => {
+			const i = order.indexOf(k.name);
+			return k.kind === 'object' ? -1 : i < 0 ? order.length : i;
+		};
+		m.known.sort((a, b) => rank(a) - rank(b));
+	}
+	return { rows: out, cols: Math.max(1, taken.length), gaps };
+}
