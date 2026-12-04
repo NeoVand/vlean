@@ -413,7 +413,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			out.statement = { ...st };
 			if (model?.mode === 'tactic') {
 				const start = boardAtStart(model);
-				out.statement.start = startSay(start);
+				out.statement.start = startSay(start, decl);
 				lastLeft = start.goals[0]?.target.text ?? null;
 			}
 			if (b.bodyUnread) {
@@ -485,7 +485,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				undefined,
 				r
 			);
-			const changed = changedSay(r, s);
+			const changed = changedSay(r, s, decl);
 			// a claim proved by one fact given a proof of a negation: say what is now enough, from Lean's record
 			if (
 				(s.kind === 'claim' || s.kind === 'fact') &&
@@ -513,7 +513,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					const g = boardAfter(model, r).goals;
 					if (g.length === 1) {
 						const t = g[0].target.text;
-						if (!s.saidGoal && t !== lastLeft) changed.push(leftSay(g[0].target));
+						if (!s.saidGoal && t !== lastLeft) changed.push(leftSay(g[0].target, decl));
 						lastLeft = t;
 					}
 				} catch {

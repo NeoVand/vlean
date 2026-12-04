@@ -687,7 +687,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 
 	// the header of a part: `·` or a case of `cases … with`
 	if (r.role === 'header' || r.role === 'side') {
-		const label = r.label ? [math(r.label)] : [];
+		const label = r.label ? goalWords(r.label, ctx.decl) : [];
 		if (r.role === 'side')
 			return {
 				kind: 'part',
@@ -895,7 +895,11 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				return { kind: 'conclusion', lead: [text('Choose')], say, saidGoal: true, saidUsing: true };
 			}
 			if (r.after.length) {
-				say.push(text(' Left to prove: '), ...list(r.after.map((a) => [math(a)])), text('.'));
+				say.push(
+					text(' Left to prove: '),
+					...list(r.after.map((a) => goalWords(a, ctx.decl))),
+					text('.')
+				);
 			}
 			return { kind: 'choose', lead: [text('Choose')], say, saidGoal: true };
 		}
@@ -904,7 +908,11 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			const say: Say = [text(' with '), ...rules, text('.')];
 			if (r.closes) say.push(text(' After this, what was left to prove holds as it stands.'));
 			else if (r.after.length && !r.lines.length)
-				say.push(text(' Left to prove: '), ...list(r.after.map((a) => [math(a)])), text('.'));
+				say.push(
+					text(' Left to prove: '),
+					...list(r.after.map((a) => goalWords(a, ctx.decl))),
+					text('.')
+				);
 			return { kind: 'rewrite', lead: [text('Rewrite')], say, saidGoal: true };
 		}
 		case 'use': {
@@ -1067,7 +1075,7 @@ export function localConclusion(name: string): StepSay {
 }
 
 /** What changed, when the sentence has not said it. */
-export function changedSay(r: Row, s: StepSay): Say[] {
+export function changedSay(r: Row, s: StepSay, decl?: StepContext['decl']): Say[] {
 	const out: Say[] = [];
 	const added = r.lines.filter((l) => l.isProp || l.value === undefined);
 	if (!s.saidAdded && added.length)
@@ -1082,7 +1090,7 @@ export function changedSay(r: Row, s: StepSay): Say[] {
 			end([
 				text(r.after.length > 1 ? 'Left to prove, in parts: ' : 'Left to prove: '),
 				...list(
-					r.after.map((a) => [math(a)]),
+					r.after.map((a) => goalWords(a, decl)),
 					';'
 				)
 			])
@@ -1213,7 +1221,7 @@ export function commandSay(line: string): { key: string; say: Say } | null {
 // ---------------------------------------------------------------- the state
 
 /** "At the start we know a, b and h: a ≤ b. Left to prove: a ≤ b + 1." */
-export function startSay(b: Board): Say[] {
+export function startSay(b: Board, decl?: StepContext['decl']): Say[] {
 	const g = b.goals[0];
 	if (!g) return [];
 	const known: Say[] = [
@@ -1224,13 +1232,13 @@ export function startSay(b: Board): Say[] {
 		known.length
 			? end([text('At the start we know '), ...list(known)])
 			: [text('At the start nothing is given.')],
-		end([text('Left to prove: '), math(g.target)])
+		end([text('Left to prove: '), ...goalWords(g.target, decl)])
 	];
 }
 
 /** "Left to prove: X." after a step that leaves one goal the sentence has not named. */
-export function leftSay(target: Formula): Say {
-	return end([text('Left to prove: '), math(target)]);
+export function leftSay(target: Formula, decl?: StepContext['decl']): Say {
+	return end([text('Left to prove: '), ...goalWords(target, decl)]);
 }
 
 /** One line of what is known: an object with its type, a fact with its statement. */
