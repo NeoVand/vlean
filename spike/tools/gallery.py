@@ -2,12 +2,14 @@
 """Extract the welcome-page gallery: famous proofs from Mathlib, Archive and Counterexamples.
 
 Usage (from spike/, toolchain on PATH):  python3 tools/gallery.py [slug ...]
-Writes out/gallery/<slug>.json (with --tower and --decl) and out/gallery/index.json.
+Writes ../app/static/data/gallery/<slug>.json (with --tower and --decl) and index.json there:
+the app reads the gallery from that folder, so it is kept in one place only.
 A JSON over 5 MB is moved to $VLEAN_SCRATCH (if set) instead and marked in the index.
 """
 import json, os, subprocess, sys, time
 
 M = ".lake/packages/mathlib/"
+OUT = "../app/static/data/gallery"
 # slug, title, file, declarations (empty: the whole file), note
 GALLERY = [
     ("cantor", "Cantor's theorem", "Mathlib/Logic/Function/Basic.lean",
@@ -73,14 +75,14 @@ def summary(d):
 
 
 def main():
-    os.makedirs("out/gallery", exist_ok=True)
-    idx_path = "out/gallery/index.json"
+    os.makedirs(OUT, exist_ok=True)
+    idx_path = f"{OUT}/index.json"
     index = {e["slug"]: e for e in json.load(open(idx_path))} if os.path.exists(idx_path) else {}
     want = sys.argv[1:]
     for slug, title, path, decls, note in GALLERY:
         if want and slug not in want:
             continue
-        out = f"out/gallery/{slug}.json"
+        out = f"{OUT}/{slug}.json"
         cmd = ["lake", "exe", "extract", M + path, out, "--tower"]
         for n in decls:
             cmd += ["--decl", n]
@@ -104,7 +106,7 @@ def main():
             dest = os.environ.get("VLEAN_SCRATCH")
             if dest:
                 os.replace(out, os.path.join(dest, f"{slug}.json"))
-            e["omitted"] = "over 5 MB, not kept in out/gallery"
+            e["omitted"] = "over 5 MB, not kept in the gallery folder"
         index[slug] = e
         order = [g[0] for g in GALLERY]
         json.dump(sorted(index.values(), key=lambda e: order.index(e["slug"])),

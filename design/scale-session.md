@@ -134,7 +134,12 @@ glossary with one line per Lean construct (`intro`, `fun`, `obtain`, `rw`
   claims that nothing uses.
 - Expressions of 400 characters. Candidate: the same subterm gets the same
   mark everywhere, and deep subterms fold.
-- No machine-written proof over 1,000 lines has been measured yet.
-- Extraction took 136 s for the Bertrand file and 411 s for Vitali. Not yet
-  profiled; too slow for paste-and-see on heavy files.
+- A machine-written proof of 2,108 lines is now in `spike/Bench/Large.lean`
+  (574 `have`s, 2,674 steps, a goal with 199 hypotheses). No view has been
+  tried on it yet.
+- Extraction speed. Solved for ordinary files on 2026-12-04: each goal and term
+  is printed once, the Bertrand file takes 13 s (43 s before, run alone; the
+  136 s and 411 s first written here were taken with four extractions running
+  at once). Still slow on the 2,108-line machine-written proof: 440 s and a
+  31.7 MB file.
 - `run_tac` loops produce steps that the extractor shows as one node.
