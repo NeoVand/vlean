@@ -119,6 +119,22 @@ export class Reader {
 	/** Where things stand after the selected row; the start of the proof when nothing is selected. */
 	board = $derived.by(() => boardAfter(this.model, this.selectedRow));
 
+	/** The board's goal tab, for the board it was chosen on (a new board starts at its first goal). */
+	#tab = $state<{ row: string | null; tab: number }>({ row: null, tab: 0 });
+	get goalTab(): number {
+		const row = this.board.row?.id ?? null;
+		const t = this.#tab.row === row ? this.#tab.tab : 0;
+		return t < this.board.goals.length ? t : 0;
+	}
+	set goalTab(tab: number) {
+		this.#tab = { row: this.board.row?.id ?? null, tab };
+	}
+	/** The goal the board and the stage show. */
+	goal = $derived.by(() => this.board.goals[this.goalTab] ?? this.board.goals[0]);
+
+	/** Facts and objects lit from the stage, a count or a fact between objects (fvar ids). */
+	glow = $state<ReadonlySet<string> | null>(null);
+
 	constructor(model: ProofModel) {
 		this.model = model;
 		this.open = new SvelteSet(initialOpen(model));

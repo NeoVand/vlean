@@ -1,25 +1,50 @@
 <!--
 	The stage: a picture of what the proof talks about at the selected step.
 	How many granted facts it drew, tagged and listed (each count a handle that
-	lights those facts on the board), then one line per ordered number type
-	that has something to draw, and the fixed sentence on scale. With nothing
-	to draw the stage is the cast alone (the board below), and the counts say so.
+	lights those facts on the board), whether the claim is drawn, then one line
+	per ordered number type that has something to draw, the sets and maps
+	under them, and the fixed sentence, built from the clauses that are true.
+	With nothing to draw the stage is the cast alone (the board), and the
+	counts say so. In the band over the rows a handle folds it to its counts.
 -->
 <script lang="ts">
 	import { WORDS } from '#lib/derive/index.js';
 	import type { Stage } from '#lib/derive/stage/index.js';
 	import StageLine from './StageLine.svelte';
+	import StageSets from './StageSets.svelte';
+	import { lens } from './lens.svelte.js';
 
 	interface Props {
 		stage: Stage;
 		glow: ReadonlySet<string> | null;
 		onglow: (ids: string[] | null) => void;
+		/** In the band over the rows: it can fold to its counts line. */
+		band?: boolean;
 	}
 
-	let { stage, glow, onglow }: Props = $props();
+	let { stage, glow, onglow, band = false }: Props = $props();
 
 	const kinds = ['drawn', 'tagged', 'listed'] as const;
-	const literal = $derived(stage.axes.some((a) => a.literal));
+	const folded = $derived(band && lens.stageFolded);
+	let setsAsked = $state(false);
+	const pictured = $derived(stage.axes.length > 0 || !!stage.sets);
+	const claimDrawn = $derived(stage.axes.some((a) => a.claim) || !!stage.sets?.claim);
+	/** The fixed sentence: only its true clauses. */
+	const sentence = $derived.by(() => {
+		if (!pictured) return '';
+		const out: string[] = [WORDS.scale.notToScale];
+		if (stage.axes.some((a) => a.signs.some((s) => s.byValue))) out.push(WORDS.scale.byValue);
+		const granted =
+			stage.axes.some((a) => a.marks.some((m) => m.sources.some((s) => !s.claim))) ||
+			!!stage.sets?.shapes.some(
+				(s) =>
+					s.parts.some((p) => p.sources.some((x) => !x.claim)) ||
+					s.dots.some((d) => d.sources.some((x) => !x.claim))
+			);
+		if (granted) out.push(WORDS.scale.granted);
+		if (claimDrawn) out.push(WORDS.scale.claim);
+		return out.join(' ');
+	});
 	/** A count clicked stays lit until clicked again or the step changes. */
 	let held = $derived.by(() => {
 		void stage;
@@ -32,7 +57,28 @@
 
 <section class="stage" aria-label={WORDS.stage}>
 	<h3>
-		{WORDS.stage}
+		{#if band}
+			<button
+				class="fold"
+				aria-expanded={!folded}
+				aria-label={folded ? WORDS.unfoldStage : WORDS.foldStage}
+				title={folded ? WORDS.unfoldStage : WORDS.foldStage}
+				onclick={() => lens.toggle('stageFolded')}
+			>
+				<svg
+					width="10"
+					height="10"
+					viewBox="0 0 10 10"
+					aria-hidden="true"
+					class={[folded && 'shut']}
+				>
+					<path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+				</svg>
+				{WORDS.stage}
+			</button>
+		{:else}
+			{WORDS.stage}
+		{/if}
 		<span class="counts">
 			{#each kinds as k, i (k)}{#if i}<span class="dot">·</span>{/if}<button
 					class={['count', held === k && 'on']}
@@ -50,26 +96,39 @@
 				>
 					{WORDS[k]}
 					<span class="n">{stage.counts[k].length}</span>
-				</button>{/each}
+				</button>{/each}{#if claimDrawn}<span class="dot">·</span><span class="claim-drawn">
+					{WORDS.claimDrawn}
+				</span>{/if}
 		</span>
 	</h3>
-	{#if stage.axes.length}
-		<div class="lines">
-			{#each stage.axes as a (a.type)}
-				<StageLine axis={a} {glow} {onglow} />
-			{/each}
-		</div>
-		<p class="scale">{WORDS.notToScale(literal)}</p>
+	{#if !folded}
+		{#if stage.axes.length}
+			<div class="lines">
+				{#each stage.axes as a (a.type)}
+					<StageLine axis={a} {glow} {onglow} />
+				{/each}
+			</div>
+		{/if}
+		{#if stage.sets && (stage.sets.touched || setsAsked || !stage.axes.length)}
+			<StageSets sets={stage.sets} {glow} {onglow} compact={stage.axes.length > 0} />
+		{/if}
+		{#if stage.sets && !stage.sets.touched && stage.axes.length}
+			<!-- a sets picture the step does not touch waits behind a button, as untouched numbers do -->
+			<button class="more" aria-expanded={setsAsked} onclick={() => (setsAsked = !setsAsked)}>
+				{setsAsked ? WORDS.hideSets : WORDS.showSets(stage.sets.shapes.length)}
+			</button>
+		{/if}
+		{#if sentence}<p class="scale">{sentence}</p>{/if}
+		{#if stage.cycle.size}<p class="scale">{WORDS.noOrderLine}</p>{/if}
 	{/if}
-	{#if stage.cycle.size}<p class="scale">{WORDS.noOrderLine}</p>{/if}
 </section>
 
 <style>
 	.stage {
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
-		padding-bottom: 0.7rem;
+		gap: 0.3rem;
+		padding-bottom: 0.5rem;
 		border-bottom: 1px solid var(--hairline);
 	}
 	h3 {
@@ -120,10 +179,48 @@
 	.count.on {
 		background: var(--gold-bg);
 	}
+	.fold {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		border: 0;
+		background: none;
+		padding: 0.1rem 0.2rem 0.1rem 0;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		color: inherit;
+		cursor: pointer;
+		border-radius: 3px;
+	}
+	.fold:hover {
+		color: var(--ink);
+	}
+	.fold svg {
+		transition: transform 150ms ease;
+	}
+	.fold svg.shut {
+		transform: rotate(-90deg);
+	}
+	.more {
+		align-self: flex-start;
+		border: 0;
+		background: none;
+		padding: 0.1rem 0.2rem;
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--teal);
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+	.claim-drawn {
+		color: var(--gold-ink);
+	}
 	.lines {
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
+		gap: 0.4rem;
 		overflow-x: auto;
 		padding: 0.1rem 0.1rem 0.2rem;
 	}

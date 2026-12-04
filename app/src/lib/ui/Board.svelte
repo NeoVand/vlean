@@ -24,9 +24,11 @@
 
 	interface Props {
 		board: Board;
+		/** Draw the stage at the top of the board (narrow screens; wide ones give it a band over the rows). */
+		withStage?: boolean;
 	}
 
-	let { board }: Props = $props();
+	let { board, withStage = false }: Props = $props();
 
 	const box = getReader();
 	const reader = $derived(box.current);
@@ -35,10 +37,8 @@
 	const CAP = 12;
 	const OPEN_CAP = 4;
 
-	let tab = $derived.by(() => {
-		void board;
-		return 0;
-	});
+	/** The goal tab lives on the reader: the stage's band follows it. */
+	const tab = $derived(reader.goalTab);
 	let all = $derived.by(() => {
 		void board;
 		return false;
@@ -52,9 +52,9 @@
 	const lit = $derived(board.row !== null);
 
 	/** Facts and objects lit from the stage, a count or a fact between objects (fvar ids). */
-	let glow = $state<ReadonlySet<string> | null>(null);
+	const glow = $derived(reader.glow);
 	function onglow(ids: string[] | null) {
-		glow = ids ? new Set(ids) : null;
+		reader.glow = ids ? new Set(ids) : null;
 	}
 	/** Granted by object (the cast) when the data has typed pieces, unless switched to Lean's order. */
 	const typed = $derived(
@@ -63,7 +63,7 @@
 	const byObject = $derived(typed && !lens.inOrder);
 	const cast = $derived(goal && byObject ? castOf(goal) : null);
 	const stage = $derived(
-		goal && lens.stage && typed
+		withStage && goal && lens.stage && typed
 			? (stagesAfter(reader.model, board.row).get(goal.key) ?? null)
 			: null
 	);
@@ -156,7 +156,7 @@
 					role="tab"
 					aria-selected={tab === i}
 					class={['tab', tab === i && 'on']}
-					onclick={() => (tab = i)}
+					onclick={() => (reader.goalTab = i)}
 				>
 					{g.tag ?? `goal ${i + 1}`}
 				</button>

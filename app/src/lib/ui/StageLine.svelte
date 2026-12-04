@@ -1,13 +1,16 @@
 <!--
 	One line of the stage: the numbers of one ordered type, placed only by what
 	is granted. Marks on the main rail in the order the facts give, the sign
-	between neighbours with the fact's name beneath; marks whose order against
-	the main rail is not known on a lower rail, joined by dashed links; spans
-	for interval sets; bands for `c ≤ g t` and `g t ≤ c`; the claim in gold,
-	dashed. Positions are percentages of the line, so that a pushed mark slides.
+	between neighbours with the fact's name beneath; a number of unknown order
+	on a bar below, from the column of its lower bound to that of its upper
+	bound (a missing bound fades out), joined to the axis by short dotted
+	verticals that carry their sign and fact; spans for interval sets; bands
+	for `c ≤ g t` and `g t ≤ c`; the claim in gold, dashed. No slanted lines.
+	Only the numbers the step touches get bars; the rest wait behind a button.
+	Positions are percentages of the line, so that a pushed mark slides.
 -->
 <script lang="ts">
-	import type { Axis, LineMark, LineSign, Source } from '#lib/derive/stage/index.js';
+	import type { Axis, LineBar, LineMark, LineSign, Source } from '#lib/derive/stage/index.js';
 	import { WORDS, type Formula as FormulaT } from '#lib/derive/index.js';
 	import Formula from './Formula.svelte';
 	import { getReader } from './context';
@@ -30,25 +33,36 @@
 	const COL_MAX = 170;
 	/** Labels shown on a mark (an equation can merge many); the rest on pointing. */
 	const LABELS = 2;
-	const SPAN = 20;
-	const BAND = 22;
-	const RAIL = 42;
+	const SPAN = 22;
+	const BAND = 24;
+	const RAIL = 46;
 	/** A label longer than this (code points) is cut in the middle. */
 	const LONG = 16;
 
 	const spans = $derived(axis.spans);
 	const above = $derived(axis.bands.filter((b) => b.above));
 	const below = $derived(axis.bands.filter((b) => !b.above));
-	const maxTags = $derived(Math.min(2, Math.max(0, ...axis.marks.map((m) => m.tags.length))));
+	const maxTags = $derived(
+		Math.min(2, Math.max(0, ...axis.marks.filter((m) => m.rail === 0).map((m) => m.tags.length)))
+	);
+
+	/** The numbers the step did not touch, shown on asking. */
+	let more = $state(false);
+	const hiddenCount = $derived(axis.marks.filter((m) => m.hidden).length);
+	const bars = $derived(axis.bars.filter((b) => more || !b.hidden));
+	/** A bar's row on screen (hidden bars leave no gap). */
+	const row = $derived(new Map(bars.map((b, i) => [b.rail, i + 1])));
+	const visibleMarks = $derived(axis.marks.filter((m) => m.rail === 0 || row.has(m.rail)));
 
 	const top = 4;
 	const spanTop = top;
 	const aboveTop = $derived(spanTop + spans.length * SPAN + (spans.length ? 4 : 0));
 	const axisY = $derived(aboveTop + above.length * BAND + 14);
 	const labelTop = $derived(axisY + 8);
-	const belowTop = $derived(labelTop + 22 + Math.max(15, maxTags * 15) + 4);
+	const belowTop = $derived(labelTop + 24 + Math.max(15, maxTags * 16) + 4);
 	const railTop = $derived(belowTop + below.length * BAND + (below.length ? 6 : 0));
-	const height = $derived(railTop + (axis.rails - 1) * RAIL + 4);
+	// the last bar keeps room for the signs and names under it
+	const height = $derived(railTop + bars.length * RAIL + (bars.length ? 18 : 2));
 
 	const byKey = $derived(new Map(axis.marks.map((m) => [m.key, m])));
 	/** Shown labels: the context variable first, then the shortest. */
@@ -66,12 +80,12 @@
 			const chars = shown.reduce((n, l) => n + Math.min(LONG, cps(l.text).length), 0);
 			// the text, the `=` between labels and the `= …` of hidden ones, the padding
 			const labels =
-				chars * 8.6 + (shown.length - 1) * 16 + (m.labels.length > LABELS ? 22 : 0) + 12;
+				chars * 9.6 + (shown.length - 1) * 17 + (m.labels.length > LABELS ? 22 : 0) + 12;
 			const tags = Math.max(
 				0,
 				...m.tags.slice(0, 2).map((t) => Math.min(LONG, cps(t.text).length))
 			);
-			need = Math.max(need, labels, tags * 7 + 12);
+			need = Math.max(need, labels, tags * 7.6 + 12);
 		}
 		// and room for the sign between two neighbours
 		return Math.round(Math.min(COL_MAX + 60, Math.max(COL_MIN, need + 16)));
@@ -81,7 +95,22 @@
 		const m = key ? byKey.get(key) : undefined;
 		return m ? pct(m.x) : 0;
 	};
-	const railY = (rail: number) => (rail === 0 ? axisY : railTop + (rail - 1) * RAIL + 10);
+	const railY = (rail: number) =>
+		rail === 0 ? axisY : railTop + ((row.get(rail) ?? 1) - 1) * RAIL + 16;
+	/** Below a main-rail mark's labels and tags: where a dotted vertical to a bar starts. */
+	const under = (key: string) => {
+		const m = byKey.get(key);
+		return labelTop + 24 + Math.min(2, m?.tags.length ?? 0) * 16;
+	};
+	/** A bar's ends, in percent: a missing bound fades out past the last mark. */
+	const barEnds = (b: LineBar): [number, number] => {
+		const first = byKey.get(b.marks[0])!;
+		const last = byKey.get(b.marks[b.marks.length - 1])!;
+		return [
+			b.lo ? xOf(b.lo.mark) : Math.max(0, pct(first.x - 0.7)),
+			b.hi ? xOf(b.hi.mark) : Math.min(100, pct(last.x + 0.7))
+		];
+	};
 
 	const cps = (s: string) => Array.from(s);
 	const long = (s: string) => cps(s).length > LONG;
@@ -127,22 +156,6 @@
 		const t = id ? reader.threads.byFVar.get(id) : undefined;
 		if (t) reader.selectFact(t.id);
 	}
-	/** Per lower rail: its marks, and the main-rail marks whose order against them is not known. */
-	const unknownRails = $derived.by(() => {
-		const out: { rail: number; marks: string[]; against: string[] }[] = [];
-		for (const u of axis.unknown) {
-			const m = byKey.get(u.mark);
-			if (!m) continue;
-			let r = out.find((x) => x.rail === m.rail);
-			if (!r) out.push((r = { rail: m.rail, marks: [], against: [] }));
-			r.marks.push(m.labels[0].text);
-			for (const k of u.against) {
-				const t = byKey.get(k)?.labels[0].text;
-				if (t && !r.against.includes(t)) r.against.push(t);
-			}
-		}
-		return out;
-	});
 	const signText = (s: LineSign) => (s.strict ? '<' : '≤');
 	const markSaid = (m: LineMark) =>
 		[m.labels.map((l) => l.text).join(' = '), ...m.sources.map(said), ...m.tags.map(said)].join(
@@ -216,25 +229,19 @@
 		</defs>
 		<!-- the axis -->
 		<line class="axis" x1="0.5%" x2="94%" y1={axisY} y2={axisY} marker-end="url(#{uid}-arrow)" />
-		<!-- lower rails: order not known against the main rail -->
-		{#each Array.from({ length: axis.rails - 1 }, (_, i) => i + 1) as r (r)}
-			{@const on = axis.marks.filter((m) => m.rail === r)}
-			<line
-				class="rail"
-				x1="{Math.max(0, pct(Math.min(...on.map((m) => m.x))) - 4)}%"
-				x2="{Math.min(100, pct(Math.max(...on.map((m) => m.x))) + 4)}%"
-				y1={railY(r)}
-				y2={railY(r)}
-			/>
-		{/each}
-		{#each axis.links as l (`${l.from}\u0001${l.to}`)}
-			<line
-				class={['link', signLit(l) && 'lit']}
-				x1="{xOf(l.from)}%"
-				x2="{xOf(l.to)}%"
-				y1={railY(l.fromRail) + (l.fromRail === 0 ? 4 : -4)}
-				y2={railY(l.toRail) + (l.toRail === 0 ? 4 : -4)}
-			/>
+		<!-- short dotted verticals: a bar's bounds on the main rail -->
+		{#each bars as b (b.rail)}
+			{#each [b.lo, b.hi] as e, i (i)}
+				{#if e}
+					<line
+						class={['drop', e.sign && signLit(e.sign) && 'lit']}
+						x1="{xOf(e.mark)}%"
+						x2="{xOf(e.mark)}%"
+						y1={under(e.mark)}
+						y2={railY(b.rail)}
+					/>
+				{/if}
+			{/each}
 		{/each}
 		{#each spans as s, i (i)}
 			{@const y = spanTop + i * SPAN + 15}
@@ -310,16 +317,37 @@
 		</div>
 	{/each}
 
-	{#each axis.marks as m (m.key)}
+	{#each bars as b (b.rail)}
+		{@const [x1, x2] = barEnds(b)}
+		<span
+			class={['bar', !b.lo && 'fade-lo', !b.hi && 'fade-hi']}
+			style:left="{x1}%"
+			style:width="{x2 - x1}%"
+			style:top="{railY(b.rail)}px"
+			data-bar={b.marks.map((k) => byKey.get(k)?.labels[0].text).join(' ')}
+			aria-hidden="true"
+		></span>
+		{#if b.free}
+			<span class="free-note" style:top="{railY(b.rail) - 19}px">{WORDS.orderAbove}</span>
+		{/if}
+	{/each}
+
+	{#each visibleMarks as m (m.key)}
 		{@const y = railY(m.rail)}
 		<span
-			class={['tick', m.witness && 'witness', markLit(m) && 'lit']}
+			class={['tick', m.witness && 'witness', markLit(m) && 'lit', !m.touched && 'pale']}
 			style:left="{pct(m.x)}%"
 			style:top="{y}px"
 			aria-hidden="true"
 		></span>
 		<span
-			class={['mark', m.witness && 'witness', m.added && 'added', markLit(m) && 'lit']}
+			class={[
+				'mark',
+				m.witness && 'witness',
+				m.added && 'added',
+				markLit(m) && 'lit',
+				!m.touched && !markLit(m) && 'pale'
+			]}
 			style:left="{pct(m.x)}%"
 			style:top="{y + 8}px"
 			role="button"
@@ -348,26 +376,29 @@
 		</span>
 	{/each}
 
-	{#each axis.signs as s (`${s.from}\u0001${s.to}`)}
+	{#each axis.signs.filter((s) => s.rail === 0 || row.has(s.rail)) as s (`${s.from}\u0001${s.to}`)}
 		{@render sign(s, (xOf(s.from) + xOf(s.to)) / 2, railY(s.rail) + 8)}
 	{/each}
-	{#each axis.links as l (`${l.from}\u0001${l.to}`)}
-		<!-- the link's sign sits on the lower rail's row, halfway along -->
-		{@render sign(
-			l,
-			(xOf(l.from) + xOf(l.to)) / 2,
-			railY(Math.max(l.fromRail, l.toRail)) - 6,
-			false
-		)}
+	<!-- a bar's end signs: between the bound's column and the bar's nearest mark, on the bar's row -->
+	{#each bars as b (b.rail)}
+		{#if b.lo?.sign}
+			{@render sign(b.lo.sign, (xOf(b.lo.mark) + xOf(b.marks[0])) / 2, railY(b.rail) + 8, false)}
+		{/if}
+		{#if b.hi?.sign}
+			{@render sign(
+				b.hi.sign,
+				(xOf(b.marks[b.marks.length - 1]) + xOf(b.hi.mark)) / 2,
+				railY(b.rail) + 8,
+				false
+			)}
+		{/if}
 	{/each}
 </div>
-{#each unknownRails as u (u.rail)}
-	<p class="unknown">
-		{u.marks.join(', ')}
-		{WORDS.and}
-		{u.against.join(', ')}: {WORDS.orderNotKnown}
-	</p>
-{/each}
+{#if hiddenCount}
+	<button class="more" aria-expanded={more} onclick={() => (more = !more)}>
+		{more ? WORDS.fewerNumbers : WORDS.moreNumbers(hiddenCount)}
+	</button>
+{/if}
 
 <style>
 	.line {
@@ -389,28 +420,72 @@
 		stroke: var(--ink);
 		stroke-width: 1.2;
 	}
-	.rail {
-		stroke: var(--ink-2);
-		stroke-width: 1;
-		stroke-dasharray: 4 3;
+	.bar {
+		position: absolute;
+		height: 3px;
+		margin-top: -1.5px;
+		border-radius: 2px;
+		background: var(--ink-2);
+		transition:
+			left 200ms ease,
+			width 200ms ease,
+			top 200ms ease;
 	}
-	.link {
-		stroke: var(--ink-2);
-		stroke-width: 1;
-		stroke-dasharray: 4 3;
+	.bar.fade-lo {
+		background: linear-gradient(to right, transparent, var(--ink-2) 45%);
 	}
-	.link.lit {
+	.bar.fade-hi {
+		background: linear-gradient(to right, var(--ink-2) 55%, transparent);
+	}
+	.bar.fade-lo.fade-hi {
+		background: linear-gradient(
+			to right,
+			transparent,
+			var(--ink-2) 30%,
+			var(--ink-2) 70%,
+			transparent
+		);
+	}
+	.free-note {
+		position: absolute;
+		left: 0;
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		font-style: italic;
+		color: var(--ink-3);
+		white-space: nowrap;
+	}
+	.drop.lit {
 		stroke: var(--gold-ink);
 		stroke-width: 1.6;
+	}
+	.pale {
+		opacity: 0.45;
+	}
+	.mark.pale:hover,
+	.mark.pale:focus-visible {
+		opacity: 1;
+	}
+	.more {
+		align-self: flex-start;
+		border: 0;
+		background: none;
+		padding: 0.1rem 0.2rem;
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--teal);
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
+		cursor: pointer;
 	}
 	.span {
 		stroke: var(--ink);
 		stroke-width: 1.2;
 	}
 	.drop {
-		stroke: var(--hairline-strong);
-		stroke-width: 1;
-		stroke-dasharray: 1 3;
+		stroke: var(--ink-3);
+		stroke-width: 1.2;
+		stroke-dasharray: 1.5 3;
 	}
 	.end {
 		fill: var(--ink);
@@ -525,8 +600,8 @@
 		align-items: baseline;
 		gap: 0.25rem;
 		padding: 0 0.3rem;
-		font-size: 1rem;
-		line-height: 1.3rem;
+		font-size: 1.1rem;
+		line-height: 1.4rem;
 		background: var(--surface);
 		border: 1px solid transparent;
 		border-radius: 4px;
@@ -548,8 +623,8 @@
 		white-space: nowrap;
 	}
 	.tag {
-		font-size: 0.78rem;
-		line-height: 0.95rem;
+		font-size: 0.84rem;
+		line-height: 1rem;
 		padding: 0 0.2rem;
 		color: var(--ink-2);
 		background: var(--surface);
@@ -598,11 +673,11 @@
 		animation: appear 200ms ease both;
 	}
 	.op {
-		font-size: 1rem;
-		line-height: 1.3rem;
+		font-size: 1.1rem;
+		line-height: 1.4rem;
 	}
 	.sign .who {
-		font-size: 0.72rem;
+		font-size: 0.78rem;
 		line-height: 0.9rem;
 		font-style: italic;
 		color: var(--ink-2);
@@ -643,14 +718,6 @@
 	}
 	.span-tag.added {
 		box-shadow: 0 0 0 1px var(--gold);
-	}
-	.unknown {
-		margin: 0;
-		font-family: var(--sans);
-		font-size: 0.75rem;
-		line-height: 1.05rem;
-		font-style: italic;
-		color: var(--ink-2);
 	}
 	[role='button']:focus-visible {
 		outline: 2px solid var(--teal);

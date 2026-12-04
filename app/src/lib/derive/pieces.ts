@@ -412,3 +412,70 @@ export function named(
 			: undefined
 	};
 }
+
+/**
+ * Where a typeset formula may break, as nested groups of one-line chunks.
+ * Each chunk after the first of a group starts with its operator. The
+ * outermost connective (`↔ → ∧ ∨`) breaks first, then the outermost relation,
+ * then `+` and `-`, then `·`. A piece with no operator at its top (in
+ * parentheses, a fraction, a root, a big operator) is never broken.
+ */
+export type WrapItem = { k: 'math'; ms: M[] } | { k: 'group'; items: WrapItem[] };
+
+const CONNECTIVES = new Set(['↔', '→', '∧', '∨']);
+const RELATIONS = new Set(['=', '≠', '≤', '<', '≥', '>', '∣', '∈', '∉', '⊆', '⊂', '⊇', '⊃', '≡']);
+const LEVELS: ((m: M) => boolean)[] = [
+	(m) => m.t === 'text' && !m.fence && CONNECTIVES.has(m.text.trim()),
+	(m) => m.t === 'text' && !m.fence && RELATIONS.has(m.text.trim()),
+	(m) => m.t === 'text' && !m.fence && (m.text.trim() === '+' || m.text.trim() === '-'),
+	(m) => m.t === 'op' && m.text === '·'
+];
+
+/** Through the pieces that wrap the whole list without parentheses of their own. */
+function topOf(ms: M[]): M[] {
+	let cur = ms;
+	while (
+		cur.length === 1 &&
+		cur[0].t === 'node' &&
+		!(cur[0].kids[0]?.t === 'text' && cur[0].kids[0].fence)
+	)
+		cur = cur[0].kids;
+	return cur;
+}
+
+function prepend(op: M, item: WrapItem): WrapItem {
+	return item.k === 'math'
+		? { k: 'math', ms: [op, ...item.ms] }
+		: { k: 'group', items: [prepend(op, item.items[0]), ...item.items.slice(1)] };
+}
+
+function planWrap(ms: M[], from: number): { level: number; items: WrapItem[] } {
+	for (let l = from; l < LEVELS.length; l++) {
+		const kids = topOf(ms);
+		const at = kids.flatMap((m, i) => (i > 0 && LEVELS[l](m) ? [i] : []));
+		if (!at.length) continue;
+		const parts = [kids.slice(0, at[0]), ...at.map((a, j) => kids.slice(a, at[j + 1]))];
+		const items: WrapItem[] = [];
+		parts.forEach((p, i) => {
+			if (i === 0) {
+				// a left-nested chain at the same level (`a + b + c`) joins this group; a deeper split nests
+				const sub = planWrap(p, l);
+				if (sub.level === l) items.push(...sub.items);
+				else items.push(sub.items.length === 1 ? sub.items[0] : { k: 'group', items: sub.items });
+				return;
+			}
+			const [op, ...rest] = p;
+			const sub = planWrap(rest, l + 1);
+			const inner: WrapItem =
+				sub.items.length === 1 ? sub.items[0] : { k: 'group', items: sub.items };
+			items.push(prepend(op, inner));
+		});
+		return { level: l, items };
+	}
+	return { level: -1, items: [{ k: 'math', ms }] };
+}
+
+/** The wrap plan of a layout: a single chunk when nothing can break. */
+export function wrapPlan(ms: M[]): WrapItem[] {
+	return planWrap(ms, 0).items;
+}

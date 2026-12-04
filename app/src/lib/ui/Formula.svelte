@@ -49,6 +49,8 @@
 		GLOSSARY,
 		layout,
 		pieceTree,
+		wrapPlan,
+		type WrapItem,
 		type Formula as FormulaT,
 		type PNode,
 		type PText,
@@ -101,6 +103,32 @@
 	}
 	const tree = $derived(terms?.length ? pieceTree(f.text, terms, f.spans) : null);
 	const math = $derived(tree && lens.typeset ? layout(tree) : null);
+	/** Where the typeset formula may break (nothing to break: one chunk). */
+	const wrap = $derived.by(() => {
+		if (!math) return null;
+		const w = wrapPlan(math);
+		return w.length > 1 || w[0].k === 'group' ? w : null;
+	});
+
+	/** A formula wider than its room scrolls; a fade marks the edge where it is cut. */
+	function cutEdges(node: HTMLElement) {
+		const update = () => {
+			const over = node.scrollWidth > node.clientWidth + 1;
+			const left = node.scrollLeft > 1;
+			const right = node.scrollLeft + node.clientWidth < node.scrollWidth - 1;
+			if (!over) delete node.dataset.cut;
+			else node.dataset.cut = left && right ? 'both' : left ? 'left' : 'right';
+		};
+		const ro = new ResizeObserver(update);
+		ro.observe(node);
+		for (const c of node.children) ro.observe(c);
+		node.addEventListener('scroll', update, { passive: true });
+		update();
+		return () => {
+			ro.disconnect();
+			node.removeEventListener('scroll', update);
+		};
+	}
 
 	const parts = $derived(
 		tree ? [] : runs(f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
@@ -252,8 +280,9 @@
 		<span class="lean-text">
 			<code>{@render plainText(p.text)}</code>{#if hyp}<code class="ty">
 					{@render plainText(` : ${hyp.type}`)}
-				</code>{:else if p.term.type}<code class="ty">{@render plainText(` : ${p.term.type}`)}</code
-				>{/if}
+				</code>{:else if p.term.type}<code class="ty">
+					{@render plainText(` : ${p.term.type}`)}
+				</code>{/if}
 		</span>
 		{#if mark}<span class="gloss">{GLOSSARY[mark]}</span>{/if}
 		{#if head && info}
@@ -271,11 +300,18 @@
 	</span>
 {/snippet}
 
+{#snippet chunk(it: WrapItem)}
+	{#if it.k === 'math'}<math><MathNodes ms={it.ms} {on} /></math>{:else}<span class="wrap">
+			{#each it.items as sub, i (i)}{@render chunk(sub)}{/each}
+		</span>{/if}
+{/snippet}
+
 {#if tree}
 	<!-- One tab stop per formula: arrow keys move among its pieces, each a handle. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<span
 		{@attach own}
+		{@attach math ? cutEdges : undefined}
 		class={['formula', 'pieces', math && 'typeset']}
 		role="group"
 		aria-label={math ? f.text : undefined}
@@ -286,7 +322,11 @@
 		onkeydown={key}
 		onblur={() => point(null, null, null)}
 	>
-		{#if math}
+		{#if math && wrap}
+			<span class="wrap" data-lean-root data-lean={f.text}>
+				{#each wrap as it, i (i)}{@render chunk(it)}{/each}
+			</span>
+		{:else if math}
 			<math data-lean-root data-lean={f.text}><MathNodes ms={math} {on} /></math>
 		{:else}
 			{@render kids(tree.kids)}
@@ -382,6 +422,36 @@
 		margin-block: -0.45em;
 		vertical-align: baseline;
 		white-space: normal;
+	}
+	/* A typeset formula breaks at its outermost relation, then `+` `-`, then `·`;
+	   the operator starts each new line, indented one step (a hanging indent). */
+	.wrap {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0;
+		padding-left: 1.3em;
+		min-width: 0;
+		max-width: 100%;
+		box-sizing: border-box;
+	}
+	.wrap > :global(:first-child) {
+		margin-left: -1.3em;
+	}
+	.typeset:global([data-cut='right']) {
+		mask-image: linear-gradient(to right, #000 calc(100% - 2.5em), transparent);
+	}
+	.typeset:global([data-cut='left']) {
+		mask-image: linear-gradient(to left, #000 calc(100% - 2.5em), transparent);
+	}
+	.typeset:global([data-cut='both']) {
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 2.5em,
+			#000 calc(100% - 2.5em),
+			transparent
+		);
 	}
 	.card {
 		position: fixed;
