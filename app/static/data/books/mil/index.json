@@ -1,0 +1,481 @@
+{
+ "book": "Mathematics in Lean",
+ "authors": [
+  "Jeremy Avigad",
+  "Patrick Massot"
+ ],
+ "codeLicense": "Apache-2.0",
+ "textLicense": "CC-BY-4.0",
+ "repository": "https://github.com/leanprover-community/mathematics_in_lean",
+ "commit": "cff01285931648054c4fe6817baed0ccd45c0372",
+ "leanToolchain": "leanprover/lean4:v4.34.0",
+ "extractedWith": "Lean v4.36.0, Mathlib v4.36.0 (vlean spike/)",
+ "entries": [
+  {
+   "slug": "sets-and-functions-schroeder-bernstein",
+   "chapter": "4",
+   "chapterTitle": "Sets and Functions",
+   "section": "4.3",
+   "title": "The Schröder-Bernstein Theorem",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C04_Sets_and_Functions/S03_The_Schroeder_Bernstein_Theorem.lean",
+     "json": "sets-and-functions-schroeder-bernstein.json",
+     "declarations": 7,
+     "examples": 0,
+     "withSorry": 3,
+     "lines": 97,
+     "seqItems": 54,
+     "tacticNodes": 554,
+     "termSteps": 110,
+     "maxHyps": 19,
+     "errors": 0,
+     "seconds": 8.3,
+     "bytes": 724635
+    },
+    "solutions": {
+     "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S03_The_Schroeder_Bernstein_Theorem.lean",
+     "json": "sets-and-functions-schroeder-bernstein.solutions.json",
+     "declarations": 6,
+     "examples": 0,
+     "withSorry": 0,
+     "lines": 88,
+     "seqItems": 59,
+     "tacticNodes": 706,
+     "termSteps": 103,
+     "maxHyps": 19,
+     "errors": 0,
+     "seconds": 8.5,
+     "bytes": 868518
+    }
+   },
+   "exerciseSolutions": {
+    "sb_right_inv": "sb_right_inv",
+    "sb_injective": "sb_injective",
+    "sb_surjective": "sb_surjective"
+   }
+  },
+  {
+   "slug": "logic-sequences-and-convergence",
+   "chapter": "3",
+   "chapterTitle": "Logic",
+   "section": "3.6",
+   "title": "Sequences and Convergence",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C03_Logic/S06_Sequences_and_Convergence.lean",
+     "json": "logic-sequences-and-convergence.json",
+     "declarations": 12,
+     "examples": 3,
+     "withSorry": 5,
+     "lines": 104,
+     "seqItems": 69,
+     "tacticNodes": 523,
+     "termSteps": 134,
+     "maxHyps": 18,
+     "errors": 0,
+     "seconds": 10.2,
+     "bytes": 951776
+    },
+    "solutions": {
+     "file": "MIL/C03_Logic/solutions/Solutions_S06_Sequences_and_Convergence.lean",
+     "json": "logic-sequences-and-convergence.solutions.json",
+     "declarations": 8,
+     "examples": 0,
+     "withSorry": 0,
+     "lines": 132,
+     "seqItems": 95,
+     "tacticNodes": 716,
+     "termSteps": 183,
+     "maxHyps": 19,
+     "errors": 0,
+     "seconds": 11.6,
+     "bytes": 1340484
+    }
+   },
+   "exerciseSolutions": {
+    "C03S06.convergesTo_add": "C03S06.convergesTo_add",
+    "C03S06.convergesTo_mul_const": "C03S06.convergesTo_mul_const",
+    "C03S06.exists_abs_le_of_convergesTo": "C03S06.exists_abs_le_of_convergesTo",
+    "C03S06.aux": "C03S06.aux",
+    "C03S06.convergesTo_unique": "C03S06.convergesTo_unique"
+   }
+  },
+  {
+   "slug": "number-theory-irrational-roots",
+   "chapter": "5",
+   "chapterTitle": "Elementary Number Theory",
+   "section": "5.1",
+   "title": "Irrational Roots",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C05_Elementary_Number_Theory/S01_Irrational_Roots.lean",
+     "json": "number-theory-irrational-roots.json",
+     "declarations": 19,
+     "examples": 15,
+     "withSorry": 4,
+     "lines": 121,
+     "seqItems": 56,
+     "tacticNodes": 627,
+     "termSteps": 75,
+     "maxHyps": 13,
+     "errors": 0,
+     "seconds": 9.1,
+     "bytes": 821144
+    },
+    "solutions": {
+     "file": "MIL/C05_Elementary_Number_Theory/solutions/Solutions_S01_Irrational_Roots.lean",
+     "json": "number-theory-irrational-roots.solutions.json",
+     "declarations": 8,
+     "examples": 4,
+     "withSorry": 0,
+     "lines": 105,
+     "seqItems": 91,
+     "tacticNodes": 990,
+     "termSteps": 112,
+     "maxHyps": 16,
+     "errors": 0,
+     "seconds": 9.3,
+     "bytes": 1223082
+    }
+   },
+   "exerciseSolutions": {
+    "example@53": "example@10",
+    "example@71": "example@35",
+    "example@93": "example@77",
+    "example@105": "example@90"
+   }
+  },
+  {
+   "slug": "basics-using-theorems-and-lemmas",
+   "chapter": "2",
+   "chapterTitle": "Basics",
+   "section": "2.3",
+   "title": "Using Theorems and Lemmas",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C02_Basics/S03_Using_Theorems_and_Lemmas.lean",
+     "json": "basics-using-theorems-and-lemmas.json",
+     "declarations": 19,
+     "examples": 19,
+     "withSorry": 5,
+     "lines": 127,
+     "seqItems": 40,
+     "tacticNodes": 217,
+     "termSteps": 36,
+     "maxHyps": 11,
+     "errors": 0,
+     "seconds": 8.5,
+     "bytes": 493068
+    },
+    "solutions": {
+     "file": "MIL/C02_Basics/solutions/Solutions_S03_Using_Theorems_and_Lemmas.lean",
+     "json": "basics-using-theorems-and-lemmas.solutions.json",
+     "declarations": 9,
+     "examples": 7,
+     "withSorry": 0,
+     "lines": 60,
+     "seqItems": 36,
+     "tacticNodes": 260,
+     "termSteps": 32,
+     "maxHyps": 10,
+     "errors": 0,
+     "seconds": 8.6,
+     "bytes": 440162
+    }
+   },
+   "exerciseSolutions": {
+    "example@47": "example@8",
+    "example@89": "example@13",
+    "example@93": "example@25",
+    "example@102": "example@30",
+    "example@123": "example@52"
+   }
+  },
+  {
+   "slug": "discrete-inductive-types",
+   "chapter": "6",
+   "chapterTitle": "Discrete Mathematics",
+   "section": "6.3",
+   "title": "Inductively Defined Types",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C06_Discrete_Mathematics/S03_Inductive_Structures.lean",
+     "json": "discrete-inductive-types.json",
+     "declarations": 42,
+     "examples": 1,
+     "withSorry": 9,
+     "lines": 161,
+     "seqItems": 43,
+     "tacticNodes": 282,
+     "termSteps": 164,
+     "maxHyps": 9,
+     "errors": 0,
+     "seconds": 9.9,
+     "bytes": 764449
+    },
+    "solutions": {
+     "file": "MIL/C06_Discrete_Mathematics/solutions/Solutions_S03_Inductive_Structures.lean",
+     "json": "discrete-inductive-types.solutions.json",
+     "declarations": 27,
+     "examples": 1,
+     "withSorry": 0,
+     "lines": 132,
+     "seqItems": 57,
+     "tacticNodes": 367,
+     "termSteps": 162,
+     "maxHyps": 6,
+     "errors": 0,
+     "seconds": 10.2,
+     "bytes": 937190
+    }
+   },
+   "exerciseSolutions": {
+    "MyListSpace3.reverse": "MyListSpace3.reverse",
+    "MyListSpace3.reverse_append": "MyListSpace3.reverse_append",
+    "MyListSpace3.reverse_reverse": "MyListSpace3.reverse_reverse",
+    "BinTree.depth_le_size": "BinTree.depth_le_size",
+    "BinTree.flip": "BinTree.flip",
+    "BinTree.size_flip": "BinTree.size_flip",
+    "PropForm.subst_eq_of_not_mem_vars": "PropForm.subst_eq_of_not_mem_vars",
+    "PropForm.subst_eval_eq": "PropForm.subst_eval_eq",
+    "example@105": "example@56"
+   }
+  },
+  {
+   "slug": "logic-implication-and-universal-quantifier",
+   "chapter": "3",
+   "chapterTitle": "Logic",
+   "section": "3.1",
+   "title": "Implication and the Universal Quantifier",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C03_Logic/S01_Implication_and_the_Universal_Quantifier.lean",
+     "json": "logic-implication-and-universal-quantifier.json",
+     "declarations": 31,
+     "examples": 18,
+     "withSorry": 16,
+     "lines": 181,
+     "seqItems": 26,
+     "tacticNodes": 140,
+     "termSteps": 91,
+     "maxHyps": 8,
+     "errors": 0,
+     "seconds": 8.3,
+     "bytes": 426869
+    },
+    "solutions": {
+     "file": "MIL/C03_Logic/solutions/Solutions_S01_Implication_and_the_Universal_Quantifier.lean",
+     "json": "logic-implication-and-universal-quantifier.solutions.json",
+     "declarations": 22,
+     "examples": 15,
+     "withSorry": 0,
+     "lines": 141,
+     "seqItems": 59,
+     "tacticNodes": 244,
+     "termSteps": 98,
+     "maxHyps": 11,
+     "errors": 0,
+     "seconds": 8.4,
+     "bytes": 609974
+    }
+   },
+   "exerciseSolutions": {
+    "C03S01.my_lemma2": "C03S01.my_lemma4",
+    "C03S01.my_lemma4": "C03S01.my_lemma4",
+    "C03S01.Subset.trans": "C03S01.Subset.trans",
+    "example@67": "example@25",
+    "example@70": "example@31",
+    "example@73": "example@37",
+    "example@107": "example@51",
+    "example@110": "example@59",
+    "example@126": "example@74",
+    "example@129": "example@81",
+    "example@132": "example@86",
+    "example@159": "example@115",
+    "example@172": "example@128",
+    "example@178": "example@135"
+   }
+  },
+  {
+   "slug": "sets-and-functions-functions",
+   "chapter": "4",
+   "chapterTitle": "Sets and Functions",
+   "section": "4.2",
+   "title": "Functions",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C04_Sets_and_Functions/S02_Functions.lean",
+     "json": "sets-and-functions-functions.json",
+     "declarations": 36,
+     "examples": 33,
+     "withSorry": 27,
+     "lines": 191,
+     "seqItems": 72,
+     "tacticNodes": 511,
+     "termSteps": 141,
+     "maxHyps": 13,
+     "errors": 0,
+     "seconds": 8.3,
+     "bytes": 727732
+    },
+    "solutions": {
+     "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S02_Functions.lean",
+     "json": "sets-and-functions-functions.solutions.json",
+     "declarations": 31,
+     "examples": 28,
+     "withSorry": 0,
+     "lines": 249,
+     "seqItems": 178,
+     "tacticNodes": 1183,
+     "termSteps": 241,
+     "maxHyps": 24,
+     "errors": 0,
+     "seconds": 9.7,
+     "bytes": 1602811
+    }
+   },
+   "exerciseSolutions": {
+    "Cantor": "Cantor",
+    "example@36": "example@16",
+    "example@39": "example@26",
+    "example@42": "example@31",
+    "example@45": "example@35",
+    "example@48": "example@45",
+    "example@51": "example@49",
+    "example@54": "example@52",
+    "example@57": "example@55",
+    "example@60": "example@61",
+    "example@63": "example@70",
+    "example@66": "example@81",
+    "example@69": "example@84",
+    "example@72": "example@91",
+    "example@75": "example@95",
+    "example@78": "example@99",
+    "example@83": "example@107",
+    "example@86": "example@115",
+    "example@89": "example@121",
+    "example@92": "example@134",
+    "example@95": "example@138",
+    "example@123": "example@148",
+    "example@126": "example@156",
+    "example@129": "example@165",
+    "example@132": "example@177",
+    "example@164": "example@207",
+    "example@167": "example@219"
+   }
+  },
+  {
+   "slug": "number-theory-infinitely-many-primes",
+   "chapter": "5",
+   "chapterTitle": "Elementary Number Theory",
+   "section": "5.3",
+   "title": "Infinitely Many Primes",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C05_Elementary_Number_Theory/S03_Infinitely_Many_Primes.lean",
+     "json": "number-theory-infinitely-many-primes.json",
+     "declarations": 27,
+     "examples": 14,
+     "withSorry": 9,
+     "lines": 227,
+     "seqItems": 187,
+     "tacticNodes": 1412,
+     "termSteps": 259,
+     "maxHyps": 15,
+     "errors": 0,
+     "seconds": 12.3,
+     "bytes": 2038888
+    },
+    "solutions": {
+     "file": "MIL/C05_Elementary_Number_Theory/solutions/Solutions_S03_Infinitely_Many_Primes.lean",
+     "json": "number-theory-infinitely-many-primes.solutions.json",
+     "declarations": 17,
+     "examples": 4,
+     "withSorry": 0,
+     "lines": 234,
+     "seqItems": 218,
+     "tacticNodes": 1728,
+     "termSteps": 304,
+     "maxHyps": 19,
+     "errors": 0,
+     "seconds": 14.6,
+     "bytes": 2516530
+    }
+   },
+   "exerciseSolutions": {
+    "C05S03.primes_infinite": "C05S03.primes_infinite",
+    "Nat.Prime.eq_of_dvd_of_prime": "Nat.Prime.eq_of_dvd_of_prime",
+    "C05S03.mem_of_dvd_prod_primes": "C05S03.mem_of_dvd_prod_primes",
+    "C05S03.primes_infinite'": "C05S03.primes_infinite'",
+    "C05S03.aux": "C05S03.aux",
+    "C05S03.exists_prime_factor_mod_4_eq_3": "C05S03.exists_prime_factor_mod_4_eq_3",
+    "C05S03.primes_mod_4_eq_3_infinite": "C05S03.primes_mod_4_eq_3_infinite",
+    "example@92": "example@60",
+    "example@94": "example@70"
+   }
+  },
+  {
+   "slug": "sets-and-functions-sets",
+   "chapter": "4",
+   "chapterTitle": "Sets and Functions",
+   "section": "4.1",
+   "title": "Sets",
+   "titleSource": "bookHtml",
+   "files": {
+    "text": {
+     "file": "MIL/C04_Sets_and_Functions/S01_Sets.lean",
+     "json": "sets-and-functions-sets.json",
+     "declarations": 42,
+     "examples": 39,
+     "withSorry": 12,
+     "lines": 238,
+     "seqItems": 141,
+     "tacticNodes": 656,
+     "termSteps": 212,
+     "maxHyps": 11,
+     "errors": 0,
+     "seconds": 9.3,
+     "bytes": 1061057
+    },
+    "solutions": {
+     "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S01_Sets.lean",
+     "json": "sets-and-functions-sets.solutions.json",
+     "declarations": 13,
+     "examples": 12,
+     "withSorry": 0,
+     "lines": 150,
+     "seqItems": 153,
+     "tacticNodes": 528,
+     "termSteps": 108,
+     "maxHyps": 11,
+     "errors": 0,
+     "seconds": 8.2,
+     "bytes": 759624
+    }
+   },
+   "exerciseSolutions": {
+    "example@46": "example@10",
+    "example@66": "example@15",
+    "example@85": "example@24",
+    "example@87": "example@28",
+    "example@90": "example@35",
+    "example@93": "example@40",
+    "example@96": "example@56",
+    "example@117": "example@79",
+    "example@153": "example@97",
+    "example@156": "example@103",
+    "example@195": "example@118",
+    "example@216": "example@142"
+   }
+  }
+ ]
+}

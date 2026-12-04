@@ -1,0 +1,25 @@
+Mathematics in Lean
+Jeremy Avigad, Patrick Massot
+Copyright 2020-2025 Jeremy Avigad, Patrick Massot
+
+This folder contains data derived from the Lean source files of "Mathematics in Lean",
+https://github.com/leanprover-community/mathematics_in_lean
+at commit cff01285931648054c4fe6817baed0ccd45c0372 (leanprover/lean4:v4.34.0).
+
+The Lean code of Mathematics in Lean is licensed under the Apache License, Version 2.0.
+A copy of the licence is in the file LICENSE in this folder, copied unchanged from the
+repository above; it is also at http://www.apache.org/licenses/LICENSE-2.0.
+The book's text is licensed separately, under CC BY 4.0; it is not included here.
+
+What is here, and what was changed. Each <slug>.json and <slug>.solutions.json holds the
+complete, unmodified text of one Lean source file of the book (MIL/<chapter>/<section>.lean,
+or its file in MIL/<chapter>/solutions/), in the field "source", together with data that
+vlean computed from it: the goals, hypotheses, steps and terms that Lean reports when it
+elaborates the file. The files were elaborated with Lean v4.36.0 and Mathlib v4.36.0, not
+the versions the book states; no source file was edited. index.json lists the files, with
+section titles taken from the book's HTML pages. The derived data and index.json were made by
+vlean (https://github.com/NeoVand/vlean, spike/tools/gallery.py); they are not part of
+Mathematics in Lean and are not endorsed by its authors.
+
+The copyright line above is the one the book's HTML pages carry ("© Copyright 2020-2025,
+Jeremy Avigad, Patrick Massot"). The repository has no NOTICE file of its own.
