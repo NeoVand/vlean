@@ -99,8 +99,13 @@ test('threads: the thread of hns lights when its row line is hovered', async ({ 
 
 test('find: / then hns then Enter selects line 41', async ({ page }) => {
 	await page.goto(SB);
+	// The proof is read in the browser after the page loads; the keys are listened for only once
+	// it is drawn. Pressing `/` before that was the race: the key went nowhere.
+	await expect(page.locator('[role=treeitem]').first()).toBeVisible();
 	await page.locator('body').click({ position: { x: 5, y: 5 } });
 	await page.keyboard.press('/');
+	const query = page.getByRole('dialog').locator('input');
+	await expect(query).toBeFocused();
 	await page.keyboard.type('hns');
 	await expect(page.getByRole('option').first()).toContainText('FACT');
 	await page.keyboard.press('Enter');

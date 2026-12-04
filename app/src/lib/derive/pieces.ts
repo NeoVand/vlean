@@ -153,6 +153,8 @@ function markOp(t: PText, mark: OpMark): PText[] {
 /** The typeset layout: a tree the renderer turns into MathML. */
 export type M =
 	| { t: 'text'; text: string; mark?: OpMark; tint?: boolean; fence?: boolean }
+	/** Lean's mark on a name the proof cannot use (`✝`, `✝¹`): one small raised mark, not an operator. */
+	| { t: 'inacc'; text: string }
 	/** An operator drawn with another glyph: `*` as `·`. */
 	| { t: 'op'; text: string; lean: string }
 	/** A piece of the formula: a handle, wrapping its layout. */
@@ -202,8 +204,19 @@ function binary(kids: Kid[], op: string): [PNode, PNode] | null {
 	return o.text.trim() === op ? [a, b] : null;
 }
 
-function textM(t: PText): M {
-	return { t: 'text', text: t.text, mark: t.mark, tint: t.tint };
+const INACC = /✝[⁰¹²³⁴⁵⁶⁷⁸⁹]*/gu;
+
+function textM(t: PText): M[] {
+	const out: M[] = [];
+	let last = 0;
+	const plain = (text: string) => out.push({ t: 'text', text, mark: t.mark, tint: t.tint });
+	for (const m of t.text.matchAll(INACC)) {
+		if (m.index > last) plain(t.text.slice(last, m.index));
+		out.push({ t: 'inacc', text: m[0] });
+		last = m.index + m[0].length;
+	}
+	if (last < t.text.length || !out.length) plain(t.text.slice(last));
+	return out;
 }
 
 /**
@@ -212,12 +225,12 @@ function textM(t: PText): M {
  */
 export function layout(root: PRoot): M[] | null {
 	if (root.text.includes('\n') || !root.nodes.length) return null;
-	return root.kids.flatMap((k) => (k.kind === 'text' ? [textM(k)] : lay(k, false)));
+	return root.kids.flatMap((k) => (k.kind === 'text' ? textM(k) : lay(k, false)));
 }
 
 /** Lay out a list of kids as they are. */
 function plain(kids: Kid[]): M[] {
-	return kids.flatMap((k) => (k.kind === 'text' ? [textM(k)] : lay(k, false)));
+	return kids.flatMap((k) => (k.kind === 'text' ? textM(k) : lay(k, false)));
 }
 
 /**
@@ -314,6 +327,7 @@ export function leanOf(ms: M[]): string {
 		.map((m) => {
 			switch (m.t) {
 				case 'text':
+				case 'inacc':
 					return m.text;
 				case 'op':
 					return m.lean;

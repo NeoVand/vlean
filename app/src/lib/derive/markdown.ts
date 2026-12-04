@@ -7,7 +7,13 @@
  */
 
 export type Inline =
-	{ t: 'text'; s: string } | { t: 'code'; s: string } | { t: 'em' | 'strong'; kids: Inline[] };
+	| { t: 'text'; s: string }
+	| { t: 'code'; s: string }
+	| { t: 'em' | 'strong'; kids: Inline[] }
+	/** `[text][key]`: a citation; the text alone is shown, the key kept for its title. */
+	| { t: 'cite'; key: string; kids: Inline[] }
+	/** `[text](url)` with an http or https address. */
+	| { t: 'link'; href: string; kids: Inline[] };
 
 export type Block =
 	| { t: 'h'; level: number; kids: Inline[] }
@@ -114,8 +120,27 @@ export function inline(text: string): Inline[] {
 	const re = /(`+)([\s\S]*?[^`])\1(?!`)/g;
 	let last = 0;
 	for (let m = re.exec(text); m; m = re.exec(text)) {
-		if (m.index > last) out.push(...emphasis(text.slice(last, m.index)));
+		if (m.index > last) out.push(...links(text.slice(last, m.index)));
 		out.push({ t: 'code', s: m[2].replace(/^ (.*) $/s, '$1') });
+		last = m.index + m[0].length;
+	}
+	if (last < text.length) out.push(...links(text.slice(last)));
+	return out;
+}
+
+/**
+ * Reference-style citations and links. A link whose address is not http or
+ * https keeps only its text (the address is never followed or shown as a link).
+ */
+function links(text: string): Inline[] {
+	const out: Inline[] = [];
+	const re = /\[([^[\]]+)\]\[([^[\]]*)\]|\[([^[\]]+)\]\(([^()\s]+)\)/g;
+	let last = 0;
+	for (let m = re.exec(text); m; m = re.exec(text)) {
+		if (m.index > last) out.push(...emphasis(text.slice(last, m.index)));
+		if (m[1] !== undefined) out.push({ t: 'cite', key: m[2] || m[1], kids: emphasis(m[1]) });
+		else if (/^https?:\/\//i.test(m[4])) out.push({ t: 'link', href: m[4], kids: emphasis(m[3]) });
+		else out.push(...emphasis(m[3]));
 		last = m.index + m[0].length;
 	}
 	if (last < text.length) out.push(...emphasis(text.slice(last)));

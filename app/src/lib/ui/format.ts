@@ -80,3 +80,24 @@ export function indentOf(depth: number): string {
 	const deep = Math.max(depth - 6, 0);
 	return `calc(${full} * var(--indent) + ${deep} * var(--indent-deep))`;
 }
+
+/** An inaccessible-name mark as Lean prints it: `✝` and its index in superscript digits. */
+const INACC = /✝[⁰¹²³⁴⁵⁶⁷⁸⁹]*/gu;
+
+/** Split text at inaccessible-name marks (`n✝¹` → `n`, `✝¹`). */
+export function inaccParts(text: string): { s: string; inacc: boolean }[] {
+	const out: { s: string; inacc: boolean }[] = [];
+	let last = 0;
+	for (const m of text.matchAll(INACC)) {
+		if (m.index > last) out.push({ s: text.slice(last, m.index), inacc: false });
+		out.push({ s: m[0], inacc: true });
+		last = m.index + m[0].length;
+	}
+	if (last < text.length) out.push({ s: text.slice(last), inacc: false });
+	return out;
+}
+
+/** How the mark is drawn: a real dagger, then the index. */
+export function inaccShown(mark: string): string {
+	return `†${mark.slice(1)}`;
+}

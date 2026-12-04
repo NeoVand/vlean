@@ -94,7 +94,7 @@ def summary(d):
         "maxHyps": max((len(g["hyps"]) for g in G.values()), default=0),
         "longestGoal": max((len(g["type"]) for g in G.values()), default=0),
         "towers": {x["name"]: {k: {f: x["tower"][k][f] for f in
-                                   ("total", "definitions", "other", "layers", "axioms")}
+                                   ("total", "theorems", "definitions", "other", "layers", "axioms")}
                                for k in ("all", "statement")}
                    for x in decls if "tower" in x},
         "declarations": [x["name"] for x in decls],

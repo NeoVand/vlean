@@ -669,11 +669,56 @@ partial def expandDelayed (e : Expr) : MetaM Expr := do
             return .done (mkAppN r (args.extract n args.size))
     return .continue)
 
+/-! ## Auxiliary constants
+
+The elaborator generates constants of its own: `foo._simp_1` (a `simp` lemma restated as an
+equation of propositions), `foo._proof_1` (an abstracted proof), `foo.match_1` (a compiled
+`match`), `foo.eq_1` (an equation lemma), `_abel_`, `omega_`, `_aux`, … A term that uses
+`simp [bar]` mentions `foo._simp_1`, not `bar`. Wherever constants are collected, such a constant
+is replaced by the non-auxiliary constants its own type and value mention, transitively.
+The test is Lean's own: `(privateToUserName n).isInternalDetail` (a component starting with `_`,
+or one of `eq_N`, `match_N`, `proof_N`, `omega_N`, or numeric). -/
+
+/-- The imports in full (`private` level), when they were loaded: `module` files see only the
+exported view of their imports, where theorems (`_simp_1` among them) have no value. -/
+initialize fullEnvRef : IO.Ref (Option Environment) ← IO.mkRef none
+
+def isAuxConst (n : Name) : Bool := (privateToUserName n).isInternalDetail
+
+initialize auxCache : IO.Ref (Std.HashMap Name (Array Name)) ← IO.mkRef {}
+
+/-- `ns` with every auxiliary constant replaced by what it stands on, sorted, without repeats. -/
+partial def expandAuxIn (env : Environment) (ns : Array Name) : IO (Array Name) := do
+  let full? ← fullEnvRef.get
+  let env := env.setExporting false
+  let rec go (n : Name) (visiting : List Name) : IO (Array Name) := do
+    if !isAuxConst n then return #[n]
+    if let some r := (← auxCache.get)[n]? then return r
+    if visiting.contains n then return #[]
+    let ci? := match env.find? n with
+      | some ci => if ci.value?.isSome || full?.isNone then some ci else (full?.bind (·.find? n)).orElse fun _ => some ci
+      | none => full?.bind (·.find? n)
+    let some ci := ci? | return #[]
+    let deps := ci.type.getUsedConstants ++ ((ci.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[])
+    let mut out : Array Name := #[]
+    for d in deps do
+      for x in ← go d (n :: visiting) do
+        unless out.contains x do out := out.push x
+    auxCache.modify (·.insert n out)
+    return out
+  let mut out : Std.HashSet Name := {}
+  for n in ns do
+    for x in ← go n [] do out := out.insert x
+  return out.toArray.qsort (toString · < toString ·)
+
+def expandAux (ns : Array Name) : MetaM (Array Name) := do
+  expandAuxIn (← getEnv) ns
+
 /-- Head of an application. A variable bound inside the term itself (not in `outer`) is
 `bound`, named by its display name: its internal id is a fresh, meaningless one. -/
 def headOf (outer : LocalContext) (fn : Expr) : MetaM (String × Option String) := do
   match fn with
-  | .const n _ => return ("const", some (toString n))
+  | .const n _ => return if isAuxConst n then ("aux", none) else ("const", some (toString n))
   | .fvar f =>
     if outer.contains f then return ("fvar", some (toString f.name))
     else return ("bound", some (displayName (← f.getUserName)))
@@ -765,7 +810,7 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
   let e := e.consumeMData
   let size ← timed "ana.size" <| exprSize e
   let usedFVars := (collectFVarIds e).map (toString ·.name)
-  let consts := e.getUsedConstants.qsort (toString · < toString ·)
+  let consts ← expandAux e.getUsedConstants
   let fn := e.getAppFn.consumeMData
   let (headKind, head?) ← headOf (← getLCtx) fn
   let lambdaBinders? := if fn.isLambda then
@@ -780,7 +825,7 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
   let derived ← timed "ana.derived" <| collectDerived e
   let text? ← timed "ana.text" <| ppSmall e 300 300
   return ({ goal?, headKind, head?, lambdaBinders?, args, usedFVars, constants := #[]
-            size, text?, derived }, heads, consts)
+            size, text?, derived }, (← expandAux heads.toArray).toList, consts)
 
 /-! ## Copies made by eliminators (`cases`, `induction`, `rcases`, …)
 
@@ -966,7 +1011,6 @@ initialize anatomyCache : IO.Ref (Std.HashMap AnatomyKey (Anatomy × List Name �
 /-- What kind of constant this is, read from the environment: theorem, definition, axiom,
 opaque, quot, inductive, structure, class, constructor, recursor, projection (a structure
 field accessor), instance (a definition registered as an instance). -/
-initialize fullEnvRef : IO.Ref (Option Environment) ← IO.mkRef none
 
 def constKind (env : Environment) (ci : ConstantInfo) : String :=
   let n := ci.name
@@ -1097,6 +1141,7 @@ structure TacticStep where
   isSeqItem : Bool := false
   isContainer : Bool := false
   discarded? : Option Bool := none   -- an attempt Lean backtracked out of (see README)
+  namedConstants : Array String := #[]  -- constants identifiers in the step's own syntax resolve to
   directFVars : Array String := #[]  -- context fvars the step's own term mentions (nested blocks left out)
   namedFVars : Array String := #[]   -- those of `directFVars` whose name the step's own syntax writes
   deriving ToJson, Inhabited
@@ -1115,6 +1160,7 @@ structure TermStep where
   ctx : Array String            -- fvar ids, keys into `hyps`
   ctxOverrides? : Option (Array HypOverride) := none
   anatomy : Nat                 -- index into the `anatomies` table
+  namedConstants : Array String := #[]
   deriving ToJson
 
 /-- Term syntax kinds we report as "term steps". -/
@@ -1155,6 +1201,8 @@ structure St where
   constNames : Array String := #[]
   constIdx : Std.HashMap String Nat := {}
   anatomyKeys : Std.HashMap String Nat := {}
+  named : Std.HashMap Nat (Array String) := {}   -- step id -> constants its own syntax names
+  namedAt : Array (Nat × String) := #[]          -- byte offset of the identifier, constant
 
 abbrev M := StateT St IO
 
@@ -1423,6 +1471,25 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                   rootMCtx := some final, discarded }
       for c in children do walk ci d' c
     | .ofTermInfo te =>
+      -- an identifier the source writes, resolved by the elaborator to a constant (`exact foo`,
+      -- `simp [foo]`, `rw [← foo]`, `h.trans` resolved to `Eq.trans`): what the text names,
+      -- whether or not it survives in the term
+      if te.stx.isIdent && isOriginalStx te.stx && !te.isBinder then
+        if let some n := te.expr.consumeMData.getAppFn.consumeMData.constName? then
+          unless isAuxConst n do
+            let ns := toString n
+            registerConsts ci [n]
+            modify fun s =>
+              let s := match s.constIdx[ns]? with
+                | some _ => s
+                | none => { s with constNames := s.constNames.push ns
+                                   constIdx := s.constIdx.insert ns s.constNames.size }
+              let s := { s with namedAt := s.namedAt.push ((stxRange? fm te.stx).map (·.sb) |>.getD 0, ns) }
+              match d.parent with
+              | some p =>
+                let cur := s.named.getD p #[]
+                if cur.contains ns then s else { s with named := s.named.insert p (cur.push ns) }
+              | none => s
       let k := te.stx.getKind
       let emit := (d.wantTopTerm || structuralTermKinds.contains k) && !te.isBinder
       let r := stxRange? fm te.stx
@@ -1435,7 +1502,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
             let et ← te.expectedType?.mapM ppE
             let e ← instantiateMVars te.expr
             let ty ← try some <$> (ppE (← inferType e)) catch _ => pure none
-            let hd := (e.consumeMData.getAppFn.constName?).map toString
+            let hd := (e.consumeMData.getAppFn.constName?.filter (!isAuxConst ·)).map toString
             let (hs, hc) ← timed "termHyps" <| hypsOf te.lctx san
             -- keep the holes the source wrote (`?_`, `by …` blocks: synthetic-opaque mvars) as
             -- holes, instead of showing what later filled them
@@ -1496,6 +1563,7 @@ structure Decl where
   doc? : Option String := none
   skeleton? : Option Json := none     -- logical skeleton of `type`, see `skeletonOf`
   tower? : Option Json := none        -- `--tower`
+  namedConstants : Array String := #[]   -- constants its text names (statement and body)
   deriving ToJson
 
 /-! ## What a declaration stands on (`--tower`) -/
@@ -1538,15 +1606,26 @@ abbrev TowerM := StateT TowerCache IO
 
 /-- Constants a constant refers to: its type, and its value unless it is a theorem and
 `proofs` is false (the statement-only tower still follows definitions' values). -/
-def towerDeps (env : TowerEnv) (n : Name) (proofs : Bool) : TowerM (Array Name) := do
+partial def towerDeps (env : TowerEnv) (n : Name) (proofs : Bool) (visiting : List Name := []) :
+    TowerM (Array Name) := do
   if let some ds := (← get).deps[(n, proofs)]? then return ds
-  let ds := match env.find? n with
+  let raw : Array Name := match env.find? n with
     | none => #[]
     | some (ci, _) =>
       let v := match ci with
-        | .thmInfo _ => if proofs then ((ci.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[]) else #[]
-        | _ => ((ci.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[])
+        | .thmInfo _ => if proofs then ((ci.value? (allowOpaque := true)).map (Expr.getUsedConstants ·) |>.getD #[]) else #[]
+        | _ => ((ci.value? (allowOpaque := true)).map (Expr.getUsedConstants ·) |>.getD #[])
       ci.type.getUsedConstants ++ v
+  -- an auxiliary constant (`_simp_1`, `_proof_1`, `match_1`, …) is not counted: what it stands
+  -- on is, as if its type and value were inlined
+  let mut seen : Std.HashSet Name := {}
+  let mut ds : Array Name := #[]
+  for x in raw do
+    if isAuxConst x then
+      if x == n || visiting.contains x then continue
+      for y in ← towerDeps env x proofs (n :: visiting) do
+        unless seen.contains y do seen := seen.insert y; ds := ds.push y
+    else unless seen.contains x do seen := seen.insert x; ds := ds.push x
   modify fun c => { c with deps := c.deps.insert (n, proofs) ds }
   return ds
 
@@ -1723,6 +1802,8 @@ def declRange? (env : Environment) (path : System.FilePath) (fm : FileMap) (n : 
 
 def overlaps (a : Range) (b : Range) : Bool := a.sb < b.eb && b.sb < a.eb
 
+def mainModuleName : Name := `VLeanExtractTarget
+
 def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let cfg ← configRef.get
   let input ← IO.FS.readFile path
@@ -1730,7 +1811,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let (header, parserState, messages) ← timed "header" <| Parser.parseHeader inputCtx
   let opts : Options := ({} : Options) |>.set `Elab.async false |>.set `maxHeartbeats (400000 : Nat)
   let (env, messages) ← timed "import" <| processHeader header opts messages inputCtx (trustLevel := 1024)
-    (mainModule := `VLeanExtractTarget)
+    (mainModule := mainModuleName)
   let cmdState := { Command.mkState env messages opts with infoState.enabled := true }
   let s ← timed "elab" <| IO.processCommands inputCtx parserState cmdState
   let finalEnv := s.commandState.env
@@ -1771,6 +1852,8 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     match r.basis, exactPairs[(r.newFVar, r.oldFVar)]? with
     | "sameName", some b => { r with basis := b, heuristic := false }
     | _, _ => r }
+  let tactics := tactics.map fun t => { t with namedConstants := st.named.getD t.id #[] }
+  let terms := st.terms.map fun t => { t with namedConstants := st.named.getD t.id #[] }
   let nOverrides := st.goals.fold (init := 0) (fun n _ g => n + (g.hypOverrides?.map (·.size) |>.getD 0))
     + st.terms.foldl (init := 0) (fun n t => n + (t.ctxOverrides?.map (·.size) |>.getD 0))
   let tenv : TowerEnv := match full? with
@@ -1804,9 +1887,12 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     decls := decls.push {
       name := toString c.name, kind := declKind finalEnv c, range := some r, type := ty
       -- `allowOpaque`: without it `value?` returns none for theorems
-      valueConstants := sortNames ((c.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[])
-      typeConstants := sortNames c.type.getUsedConstants
-      doc? := doc, skeleton? := skel, tower? := tower : Decl }
+      valueConstants := sortNames (← expandAuxIn finalEnv ((c.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[]))
+      typeConstants := sortNames (← expandAuxIn finalEnv c.type.getUsedConstants)
+      doc? := doc, skeleton? := skel, tower? := tower
+      namedConstants := (st.namedAt.filterMap fun (b, n) =>
+          if r.sb ≤ b && b < r.eb && n != toString c.name then some n else none)
+        |>.toList.eraseDups.toArray.qsort (· < ·) : Decl }
   let inSel (p : Position) : Bool :=
     cfg.decls.isEmpty || (let b := (fm.ofPosition p).byteIdx; cmdRanges.any fun r => r.sb ≤ b && b ≤ r.eb)
   let msgs ← (s.commandState.messages.toArray.filter (inSel ·.pos)).mapM fun m => do
@@ -1827,20 +1913,23 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     (if cfg.decls.isEmpty then [] else [("selected", toJson (cfg.decls.map toString))]) ++ [
     ("stats", Json.mkObj [("goals", toJson st.goals.size), ("hyps", toJson st.hyps.size),
        ("goalVariants", toJson st.goalVariants), ("hypOverrides", toJson nOverrides),
-       ("tacticSteps", toJson tactics.size), ("termSteps", toJson st.terms.size),
+       ("tacticSteps", toJson tactics.size), ("termSteps", toJson terms.size),
        ("diffs", toJson st.diffs.size), ("anatomies", toJson st.anatomies.size),
        ("termsMismatched", toJson mismatched)]),
     ("declarations", toJson decls), ("messages", toJson msgs), ("comments", toJson comments),
     ("goals", tableJson st.goals), ("hyps", tableJson st.hyps), ("constants", tableJson st.consts),
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies),
-    ("tacticSteps", toJson tactics), ("termSteps", toJson st.terms)]
+    ("tacticSteps", toJson tactics), ("termSteps", toJson terms)]
     let r := render fields
     IO.FS.writeFile "/dev/null" (toString r.length)
     pure r
   let summary := s!"{decls.size} decls, {tactics.size} tactic steps, {st.terms.size} term steps, {st.goals.size} goals ({st.goalVariants} variants), {st.hyps.size} hyps ({nOverrides} overrides), {st.diffs.size} diffs, {msgs.size} messages, {comments.size} comments"
   let summary := if mismatched > 0 then summary ++ s!", {mismatched} renderings where the tagged printer differs (see termsMismatched)" else summary
   let summary := if msgs.any (·.severity == "error") then "ERRORS; " ++ summary else summary
+  -- this file's private declarations are named `_private.<module>.0.foo` inside Lean; the
+  -- reader knows them as `foo` (no constant of another module can carry this prefix)
+  let json := json.replace s!"_private.{mainModuleName}.0." ""
   return (json, summary)
 
 end VLean

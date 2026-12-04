@@ -60,7 +60,8 @@
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
-	import { breakable, runs } from './format';
+	import { breakable, inaccParts, runs } from './format';
+	import Inacc from './Inacc.svelte';
 	import { lens } from './lens.svelte.js';
 
 	interface Props {
@@ -107,7 +108,7 @@
 
 	/** The piece pointed at or reached by keys, and the mark under the pointer. */
 	let on = $state<number | null>(null);
-	let onMark = $state<OpMark | null>(null);
+	let onMark = $state<OpMark | 'inaccessible' | null>(null);
 	let shown = $state(false);
 	let at = $state<{ x: number; y: number } | null>(null);
 	let root = $state<HTMLElement | null>(null);
@@ -140,7 +141,7 @@
 		at = { x: Math.max(8, Math.min(r.left, window.innerWidth - 360)), y: r.bottom + 6 };
 	}
 
-	function point(index: number | null, el: Element | null, mark: OpMark | null) {
+	function point(index: number | null, el: Element | null, mark: OpMark | 'inaccessible' | null) {
 		if (index === on && mark === onMark) return;
 		on = index;
 		onMark = mark;
@@ -161,7 +162,10 @@
 		const el = t.closest('[data-p]');
 		if (!el || !root.contains(el)) return point(null, null, null);
 		const mk = t.closest('[data-mark]');
-		point(Number(el.getAttribute('data-p')), el, (mk?.getAttribute('data-mark') as OpMark) ?? null);
+		const mark = t.closest('[data-inacc]')
+			? 'inaccessible'
+			: ((mk?.getAttribute('data-mark') as OpMark) ?? null);
+		point(Number(el.getAttribute('data-p')), el, mark);
 	}
 
 	function key(e: KeyboardEvent) {
@@ -208,7 +212,11 @@
 	}
 </script>
 
-{#snippet text(pieces: string[])}{#each pieces as p, i (i)}{#if i}<wbr />{/if}{p}{/each}{/snippet}
+{#snippet text(pieces: string[])}{#each pieces as p, i (i)}{#if i}<wbr
+			/>{/if}{#each inaccParts(p) as q, j (j)}{#if q.inacc}<Inacc
+					mark={q.s}
+					card={!tree}
+				/>{:else}{q.s}{/if}{/each}{/each}{/snippet}
 
 {#snippet kids(
 	list: (PNode | PText)[]
@@ -340,14 +348,26 @@
 		font-size: 1.06em;
 		math-style: normal;
 	}
+	/* An inline flex box takes its baseline from the math's main line even while it scrolls,
+	   so the row's words, the name and the formula share one baseline however tall it is. */
+	/* Scripts shrink one level only: a script inside a script (or a fraction in an exponent)
+	   keeps the first script level's size, so nothing falls far below 10.5 px. */
+	.typeset
+		:global(
+			:is(:is(msup, msub, msubsup, munder, mover) > :not(:first-child), mfrac > *)
+				:is(:is(msup, msub, msubsup, munder, mover) > :not(:first-child), mfrac > *)
+		) {
+		math-depth: 1;
+	}
 	.typeset {
-		display: inline-block;
+		display: inline-flex;
+		align-items: baseline;
 		max-width: 100%;
 		overflow-x: auto;
 		overflow-y: hidden;
 		padding-block: 0.45em;
 		margin-block: -0.45em;
-		vertical-align: middle;
+		vertical-align: baseline;
 		white-space: normal;
 	}
 	.card {

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, type LeanFile, type Term } from './index';
-import { layout, leanOf, pieceTree, type M } from './pieces';
+import { layout, leanOf, named, pieceTree, type M } from './pieces';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 
@@ -110,5 +110,25 @@ describe('typeset layout', () => {
 		expect(all(ms).filter((m) => m.t === 'frac').length).toBe(2);
 		// what is drawn, read left to right: the base keeps its parentheses, radicand and exponent lose theirs
 		expect(leanOf(ms)).toBe('0 ≤ log (18 * (2 * 18) ^ √2 * 18 / 4 ^ 18 / 3)');
+	});
+
+	it('an inaccessible name: the mark is one piece, not an operator', () => {
+		for (const [name, mark] of [
+			['n✝¹', '✝¹'],
+			['this✝', '✝']
+		]) {
+			const f = named(name, { text: 'ℕ', terms: [{ s: 0, e: 1, k: 'const', ref: 'Nat' }] }, 'id');
+			const ms = layout(pieceTree(f.text, f.terms))!;
+			const marks = all(ms).filter((m) => m.t === 'inacc');
+			expect(marks).toEqual([{ t: 'inacc', text: mark }]);
+			const nameNode = all(ms).find((m) => m.t === 'node' && m.p.term.k === 'fvar');
+			expect(nameNode && nameNode.t === 'node' && nameNode.kids.map((k) => k.t)).toEqual([
+				'text',
+				'inacc'
+			]);
+			// nothing of the mark is read as an operator or a number
+			expect(flat(ms)).not.toMatch(/[+✝¹]/);
+			expect(leanOf(ms)).toBe(f.text);
+		}
 	});
 });

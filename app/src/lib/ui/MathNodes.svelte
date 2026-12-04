@@ -9,6 +9,7 @@
 <script lang="ts">
 	import type { M } from '#lib/derive/index.js';
 	import Self from './MathNodes.svelte';
+	import { inaccShown } from './format';
 
 	interface Props {
 		ms: M[];
@@ -53,7 +54,9 @@
 			</mo>{:else if m.tint}<mrow class="tint">{@render text(m.text)}</mrow>{:else}{@render text(
 				m.text,
 				m.fence
-			)}{/if}{:else if m.t === 'op'}<mo data-lean={m.lean}>
+			)}{/if}{:else if m.t === 'inacc'}<msup class="inacc-sup">
+			<mrow></mrow><mtext class="inacc" data-inacc>{inaccShown(m.text)}</mtext>
+		</msup>{:else if m.t === 'op'}<mo data-lean={m.lean}>
 			{m.text}
 		</mo>{:else if m.t === 'node'}<mrow data-p={m.p.index} class={['pc', on === m.p.index && 'on']}>
 			<Self ms={m.kids} {on} />
