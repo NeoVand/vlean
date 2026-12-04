@@ -71,6 +71,76 @@ block that unfolds for `by`). At the foot, the relation the block proves as a
 whole, which is the goal Lean had for the block. It is read from the data,
 not composed by us.
 
+## The same drawing, a third source: a lemma applied to a lemma
+
+Found 2026-12-04 by opening the smallest books on the shelf as a newcomer
+would. They read worst:
+
+- **Gauss's sum** (`Finset.sum_range_id_mul_two`) is a four-line `calc` in
+  term mode: the sum written forwards and backwards. The reader shows two
+  "Rewrite with" rows and no trace of the four expressions. This proof is the
+  acceptance test for `calc`.
+- **Cantor's theorem** (`Function.cantor_surjective`):
+
+  ```
+  fun hf ↦
+    let ⟨a, ha⟩ := hf {a | a ∉ f a}
+    iff_not_self <| .of_eq <| congrArg (a ∈ ·) ha
+  ```
+
+  The reader shows "Suppose hf", then "By iff_not_self Iff.of_eq", then rows
+  for the two small functions inside (`α → Prop`, "Take any a"). The diagonal
+  set is nowhere on the page. Nor is `ha`.
+- **Fermat's little theorem** ends with `rwa [ZMod.card p] at h`, shown as
+  raw text with the "no words yet" mark.
+
+`f <| g <| h x` is a chain with the middle hidden, exactly as `rw [a, b, c]`
+is. Lean knows what each inner term proves. For Cantor:
+
+```
+ha                        f a = {a | a ∉ f a}
+  congrArg (a ∈ ·)        (a ∈ f a) = (a ∈ {a | a ∉ f a})
+  Iff.of_eq               a ∈ f a ↔ a ∈ {a | a ∉ f a}
+                          accepted by Lean as  a ∈ f a ↔ ¬a ∈ f a
+  iff_not_self            False
+```
+
+and for `ne_of_gt <| succ_lt_succ <| factorial_pos _` in Euclid's proof:
+`0 < n !`, then `succ 0 < succ n !`, then `n ! + 1 ≠ 1`. That is the argument
+a person would say aloud, and none of it is in the source.
+
+Rules:
+
+- **Lines** are what each inner term proves, innermost first: the order in
+  which the facts come to exist. The reason between two lines is the lemma
+  applied, with its other arguments as Lean prints them. A hypothesis fed in
+  is a handle on its thread.
+- **Folded** (the default) is the row as now: the lemma chips in a line.
+  A row with more than one nested lemma gets the disclosure.
+- **One inner proof per lemma** is a straight chain. **Several** (a lemma
+  taking two proofs that are themselves built from lemmas): each is its own
+  short chain, indented, above the line that uses them.
+- **"Accepted by Lean as"**: when what a term proves and what was expected of
+  it are printed differently, both are shown with those fixed words between.
+  Nothing is said about why (unfolding a definition, a coercion). In Cantor
+  this line is the proof: being in the diagonal set means not being in `f a`.
+- **A function is a move only when it is a proof.** `fun hf ↦ …` proving
+  `¬Surjective f` is "Suppose". `{a | a ∉ f a}` and `(a ∈ ·)` are functions
+  too, but they are objects inside an expression. They make no rows.
+- **Taking a proof apart in term mode** (`let ⟨a, ha⟩ := e`,
+  `have ⟨a, ha⟩ := e`, `match e with | ⟨a, ha⟩ => …`) is the same move as
+  `obtain` and reads the same: "Obtain a, ha" with their statements, from
+  `e`, with what `e` proves.
+- No marks for what moved or stayed: the lines are different statements, not
+  one expression rewritten. No alignment on a sign.
+- Honest about order: Lean's text has these inline, outermost first. The
+  chain's head says "written inline; read here from the inside out".
+
+Data this needs, none of it in the files yet: what each inner proof term
+proves (at every depth); whether a term step is a proof; the destructuring
+`let` as a step with the term taken apart and what it introduces. The
+application under Cantor's `let` is missing from the data altogether.
+
 ## With the other layers
 
 - **Threads.** A hypothesis used as a rule gets its ring at the chain's row,
@@ -96,3 +166,6 @@ formulas, which is still open.
   listed under the rule, as on any row.
 - The states named above (line 36 and line 38 of the machine-written proof)
   as unit tests.
+- `rwa`: the chain ends on the hypothesis that matches, as a handle ("which
+  is hp"), taken from the term Lean built. Two squares, line 39.
+- `rwa [...] at h`: Fermat's little theorem, line 582.
