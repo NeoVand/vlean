@@ -237,7 +237,8 @@ TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in
                   `h.trans` (resolved to `Eq.trans`), generalized field notation on any term
                   (`pp.not_dvd_one` names `Nat.Prime.not_dvd_one`, `(h x).trans_le` names
                   `LT.lt.trans_le`; the field's own constant, read from the info node of the
-                  field part, not the head of the application), a `with | zero =>` alternative
+                  field part, not the head of the application; a projection by number, `h.2`,
+                  names nothing, though Lean resolves it to `And.right`), a `with | zero =>` alternative
                   (resolved to `Nat.zero`). The rules of `rw`, `simp_rw`, `nth_rewrite`, … are
                   steps of their own and name their own constants. An identifier inside a term
                   step that is not original syntax counts for the nearest enclosing original

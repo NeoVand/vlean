@@ -1602,7 +1602,11 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       -- Generalized field notation names a constant too: `pp.not_dvd_one` (an `identProj` node,
       -- resolved to `Nat.Prime.not_dvd_one`), `.trans_lt` (a `dotIdent` node). Not `.1` or
       -- other projections by number, which name nothing.
-      let namesStx := te.stx.isIdent || te.stx.getKind == `Lean.Parser.Term.identProj ||
+      -- (Lean wraps a numeric field in `identProj` too: `(Nat.dvd_add_iff_right h₁).2` has an
+      -- `identProj` node around `fieldIdx "2"`, resolved to `Iff.mpr`; the text names no
+      -- constant there, so it is left out)
+      let namesStx := te.stx.isIdent ||
+        (te.stx.getKind == `Lean.Parser.Term.identProj && te.stx[0].getKind != fieldIdxKind) ||
         te.stx.getKind == `Lean.Parser.Term.dotIdent
       if namesStx && isOriginalStx te.stx && !te.isBinder then
         if let some n := te.expr.consumeMData.getAppFn.consumeMData.constName? then
