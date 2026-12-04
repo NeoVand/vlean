@@ -604,7 +604,7 @@ structure Anatomy where
   goal? : Option String         -- the goal this term was assigned to (tactic steps)
   headKind : String             -- const / fvar / mvar / lambda / let / proj / lit / sort / forall / other
   head? : Option String         -- constant name, fvar id or mvar id
-  lambdaBinders? : Option (Array String) := none
+  lambdaBinders? : Option (Array Json) := none   -- `{name, type, isProof}` per binder
   args : Array Json
   usedFVars : Array String
   constants : Array Nat         -- indices into the top-level `constantNames` list
@@ -834,6 +834,14 @@ def propRelField (root : LocalContext) (written : Std.HashSet SExpr) (e : Expr)
 def objOpt (fs : List (String × Option Json)) : Json :=
   Json.mkObj (fs.filterMap fun (k, v) => v.map (k, ·))
 
+/-- A binder of a function, as a hypothesis reads: its name, its type (printed in the context
+of the binders before it), and whether it is a proof. -/
+def binderJson (x : Expr) : MetaM Json := do
+  let ty ← instantiateMVars (← inferType x)
+  let ip ← try isProp ty catch _ => pure false
+  return Json.mkObj [("name", toJson (displayName (← x.fvarId!.getUserName))),
+                     ("type", toJson (← ppCached ty)), ("isProof", toJson ip)]
+
 mutual
 /-- Arguments of `fn args`, each classified, small `term`s broken down to `depth`. -/
 partial def argsJson (outer : LocalContext) (fn : Expr) (args : Array Expr) (produced : List MVarId)
@@ -918,11 +926,7 @@ partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId)
       let names ← xs.mapM fun x => return displayName (← x.fvarId!.getUserName)
       -- each binder as a hypothesis reads: its type in the context of the binders before it,
       -- and whether it is a proof (`Suppose hi : x ∈ range n`) or a value (`Take any x`)
-      let binders ← xs.mapM fun x => do
-        let ty ← instantiateMVars (← inferType x)
-        let ip ← try isProp ty catch _ => pure false
-        return Json.mkObj [("name", toJson (displayName (← x.fvarId!.getUserName))),
-                           ("type", toJson (← ppCached ty)), ("isProof", toJson ip)]
+      let binders ← xs.mapM fun x => binderJson x
       let b := body.consumeMData
       let fn := b.getAppFn.consumeMData
       let (hk, h) ← headOf outer fn
@@ -954,11 +958,11 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
   let consts ← expandAux e.getUsedConstants
   let fn := e.getAppFn.consumeMData
   let (headKind, head?) ← headOf (← getLCtx) fn
-  let lambdaBinders? := if fn.isLambda then
-      some ((Id.run do
-        let mut b := fn; let mut ns := #[]
-        while b.isLambda do ns := ns.push (displayName b.bindingName!); b := b.bindingBody!
-        return ns)) else none
+  -- a function applied (`(fun h => …) p`, what `have` and `show` leave): its binders, each as
+  -- a hypothesis reads, as on a lambda argument
+  let lambdaBinders? ← if fn.isLambda then
+      some <$> (try lambdaTelescope fn fun xs _ => xs.mapM binderJson catch _ => pure #[])
+    else pure none
   -- huge automation terms: no argument breakdown
   let outer ← getLCtx
   let prop? ← timed "ana.prop" <| propOf? e
@@ -973,6 +977,369 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
             size, text?, derived, isProof? := prop?.map fun _ => true, prop? := prop?.map (·.1)
             propRel? := rootRel.head?.bind (·.2) },
           (← expandAux heads.toArray).toList, consts)
+
+/-! ## Eliminators applied (`induction`, `cases`, …): the claim with a slot
+
+Read from the proof term: the eliminator application in the step's term, its motive (the goal
+with the targets abstracted) and its minor premises (one per case). The slot's places are the
+positions of the motive's bound variables in its body (`SubExpr.Pos`), mapped to the printed
+spans with that position; never found by searching the text. -/
+
+/-- Positions of each marker fvar in `e`, as `SubExpr.Pos` (the delaborator's). -/
+partial def markerPositions (markers : Array FVarId) (e : Expr) (pos : SubExpr.Pos)
+    (acc : Array (Array SubExpr.Pos)) : Array (Array SubExpr.Pos) :=
+  match e with
+  | .fvar f => match markers.findIdx? (· == f) with
+    | some i => acc.modify i (·.push pos)
+    | none => acc
+  | .app f a => markerPositions markers a pos.pushAppArg (markerPositions markers f pos.pushAppFn acc)
+  | .lam _ t b _ | .forallE _ t b _ =>
+    markerPositions markers b pos.pushBindingBody (markerPositions markers t pos.pushBindingDomain acc)
+  | .letE _ t v b _ =>
+    markerPositions markers b pos.pushLetBody
+      (markerPositions markers v pos.pushLetValue (markerPositions markers t pos.pushLetVarType acc))
+  | .mdata _ b => markerPositions markers b pos acc
+  | .proj _ _ b => markerPositions markers b pos.pushProj acc
+  | _ => acc
+
+/-- `e` with metavariables instantiated and metadata dropped, for comparing shapes. -/
+def cleanE (e : Expr) : MetaM Expr := do
+  Core.transform (← instantiateMVars e) (post := fun x => match x with
+    | .mdata _ b => return .done b
+    | _ => return .continue)
+
+/-- The printed range of each position: the widest span the tagged printer gives it. Positions
+without a printed piece are counted. -/
+def slotRanges (spans : Array Span) (ps : Array (Array SubExpr.Pos)) : Array (Array (Array Nat)) × Nat :=
+  ps.foldl (init := (#[], 0)) fun (out, hidden) qs =>
+    let (rs, h) := qs.foldl (init := ((#[] : Array (Array Nat)), hidden)) fun (rs, h) q =>
+      let tag := q.toString
+      let w := spans.foldl (init := none) fun acc sp =>
+        if sp.tag != tag then acc else match acc with
+          | some (a, b) => some (min a sp.s, max b sp.e)
+          | none => some (sp.s, sp.e)
+      match w with
+      | some (a, b) => if rs.contains #[a, b] then (rs, h) else (rs.push #[a, b], h)
+      | none => (rs, h + 1)
+    (out.push rs, h)
+
+/-- A printed expression: text, positional spans and typed terms, and whether it is a proof. -/
+def printedJson (root : LocalContext) (e : Expr) : MetaM (Json × Array Name) := do
+  let (t, pos, terms, cs) ← termsOf root (← instantiateMVars e)
+  let ip ← try isProof e catch _ => pure false
+  return (Json.mkObj [("text", toJson t), ("spans", toJson pos), ("terms", toJson terms),
+                      ("isProof", toJson ip)], cs)
+
+/-- The eliminator application in a goal's term, following the goal's assignment and the
+delayed assignments (`intro`, `generalize`) above it. Minor premises are left raw (not
+instantiated): their delayed assignments say which hypotheses each case introduced. -/
+partial def findElim (e : Expr) (fuel : Nat) : MetaM (Option (Expr × Array Expr × ElimInfo)) := do
+  if fuel == 0 then return none
+  let e := e.consumeMData.headBeta
+  match e.getAppFn.consumeMData with
+  | .mvar m =>
+    let args := e.getAppArgs
+    if let some d ← getDelayedMVarAssignment? m then
+      if args.size < d.fvars.size then return none
+      let some v ← getExprMVarAssignment? d.mvarIdPending | return none
+      let r := (v.abstract d.fvars).instantiateRev (args.extract 0 d.fvars.size)
+      findElim (mkAppN r (args.extract d.fvars.size args.size)) (fuel - 1)
+    else if let some v ← getExprMVarAssignment? m then findElim (mkAppN v args) (fuel - 1)
+    else return none
+  | .const _ _ =>
+    let fn := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    let info? ← try some <$> getElimExprInfo fn catch _ => pure none
+    if let some info := info? then
+      if !info.targetsPos.isEmpty && info.motivePos < args.size && info.targetsPos.all (· < args.size) then
+        let motive ← instantiateMVars args[info.motivePos]!
+        if motive.consumeMData.isLambda && !motive.hasLooseBVars then
+          return some (fn, args, info)
+    for a in args do
+      if let some r ← findElim a (fuel - 1) then return some r
+    return none
+  | .lam .. => findElim e.bindingBody! (fuel - 1)
+  | .letE _ _ v b _ =>
+    if let some r ← findElim v (fuel - 1) then return some r
+    findElim b (fuel - 1)
+  | _ => return none
+
+/-- A minor premise, raw: its binders (lambdas, across the `intro` layers Lean made) mapped
+through the delayed assignments to the hypotheses they became, and the goal the case is left
+as. `want`: how many binders the eliminator and the re-introduced (generalized) hypotheses
+account for; binders past that are the case's own proof. -/
+partial def peelMinor (minor : Expr) (want : Nat) (after : List MVarId) :
+    MetaM (Array (Option FVarId) × Option MVarId × Option MVarId) := do
+  let mut e := minor
+  let mut phs : Array FVarId := #[]
+  let mut binders : Array (Option FVarId) := #[]
+  let mut goal? : Option MVarId := none
+  for _ in [0:64] do
+    e := e.consumeMData.headBeta
+    if e.isLambda then
+      if binders.size ≥ want then break
+      let ph ← mkFreshFVarId
+      phs := phs.push ph
+      binders := binders.push none
+      e := e.bindingBody!.instantiate1 (.fvar ph)
+      continue
+    match e.getAppFn.consumeMData with
+    | .mvar m =>
+      let args := e.getAppArgs
+      if let some d ← getDelayedMVarAssignment? m then
+        for i in [:min d.fvars.size args.size] do
+          if let .fvar p := args[i]!.consumeMData then
+            if let some j := phs.findIdx? (· == p) then
+              if let .fvar nf := d.fvars[i]! then binders := binders.set! j (some nf)
+        goal? := some d.mvarIdPending
+        if binders.size ≥ want then break
+        match ← getExprMVarAssignment? d.mvarIdPending with
+        | some v => e := mkAppN v (args.extract d.fvars.size args.size)
+        | none => break
+      else
+        goal? := some m
+        if binders.size ≥ want then break
+        match ← getExprMVarAssignment? m with
+        | some v => e := mkAppN v args
+        | none => break
+    | _ => break
+  -- the goal the case is left as: the first of `after` (the step's goals after, and the goals
+  -- its own alternatives start from) that the introduced goal's assignment leads to, past what
+  -- Lean did to it in the step itself (`clear`, `subst` of the equations `cases` adds, …)
+  let mut left? := goal?
+  if let some g := goal? then
+    if let some r ← findLeft g after 128 then left? := some r
+  return (binders, goal?, left?)
+where
+  /-- The first of `after` that `m`'s assignment leads to, through delayed assignments. -/
+  findLeft (m : MVarId) (after : List MVarId) (fuel : Nat) : MetaM (Option MVarId) := do
+    if after.contains m then return some m
+    if fuel == 0 then return none
+    if let some d ← getDelayedMVarAssignment? m then return ← findLeft d.mvarIdPending after (fuel - 1)
+    if let some v ← getExprMVarAssignment? m then
+      for x in (v.collectMVars {}).result do
+        if let some r ← findLeft x after (fuel - 1) then return some r
+    return none
+
+/-- One case, as read from the eliminator inside its telescope, with every telescope variable
+replaced by the actual arguments and the case's own hypotheses. -/
+structure ElimCase where
+  name : String
+  goal? : Option MVarId        -- the goal the case is left as (in the step's goals after, if there)
+  intro? : Option MVarId       -- the goal right after the case's hypotheses were introduced
+  values? : Option (Array Expr)
+  fields : Array FVarId
+  ihs : Array (FVarId × Array FVarId × Array Expr)   -- hypothesis, ∀-prefix vars, at (in them)
+  gens? : Option (Array FVarId)
+
+structure ElimRaw where
+  json : Json
+  elimName : Name
+  caseGoals : Array (Option MVarId)
+  consts : Array Name
+
+/-- The claim with the slot: the motive's body, its target binders replaced by `markers`
+(`none`: the motive has binders past the targets, or is not a lambda). -/
+def motiveBody (motive : Expr) (markers : Array FVarId) (complex : Nat) : Option Expr := Id.run do
+  if complex != 0 then return none
+  let mut body := motive.consumeMData
+  for m in markers do
+    match body with
+    | .lam _ _ b _ => body := b.instantiate1 (.fvar m)
+    | _ => return none
+  return some body
+
+/-- `body` with its first `gs.size` `∀`s instantiated with `gs` (the generalized hypotheses). -/
+def stripGen (body : Expr) (gs : Array Expr) : Option Expr := Id.run do
+  let mut b := body
+  for gv in gs do
+    match b with
+    | .forallE _ _ bb _ => b := bb.instantiate1 gv
+    | _ => return none
+  return some b
+
+/-- Slots of `actual` (printed in `root`) when it is exactly `pat` with the markers replaced by
+`vals`: per marker, the printed ranges of its positions in `pat` under `pfx`, and how many have
+no printed piece. `none` when the shapes differ (Lean cleaned the goal up). -/
+def slotsFor (markers : Array FVarId) (pat : Expr) (pfx : SubExpr.Pos) (vals : Array Expr)
+    (actual : Expr) (root : LocalContext) : MetaM (Option (Json × Nat)) := do
+  if (← cleanE (pat.replaceFVars (markers.map mkFVar) vals)) != (← cleanE actual) then return none
+  let (_, spans, _, _) ← termsOf root (← instantiateMVars actual)
+  let (rs, hidden) := slotRanges spans (markerPositions markers pat pfx (Array.replicate markers.size #[]))
+  return some (toJson rs, hidden)
+
+/-- One case's JSON, printed in the case goal's own context. -/
+def elimCaseJson (cs : ElimCase) (body? : Option Expr) (markers : Array FVarId) (nGen : Nat) :
+    MetaM (Json × Array Name × Bool) := do
+  let base := [("name", toJson cs.name)]
+  let some cg := cs.goal? | return (Json.mkObj base, #[], !cs.ihs.isEmpty)
+  let some cdecl := (← getMCtx).findDecl? cg | return (Json.mkObj base, #[], !cs.ihs.isEmpty)
+  let csan ← sanitized cdecl.lctx
+  -- the values print in the context right after the case's hypotheses were introduced (what
+  -- Lean did to the goal in the step itself, `subst` of an equation, may have replaced them)
+  let idecl := (cs.intro?.bind ((← getMCtx).findDecl? ·)).getD cdecl
+  let isan ← sanitized idecl.lctx
+  let (values?, vconsts) ← withLCtx isan idecl.localInstances do
+    match cs.values? with
+    | some vs =>
+      let mut out := #[]
+      let mut cc := #[]
+      for v in vs do
+        let (j, c) ← printedJson isan v
+        cc := cc ++ c; out := out.push j
+      pure (some out, cc)
+    | none => pure (none, #[])
+  withLCtx csan cdecl.localInstances do
+    let mut consts : Array Name := vconsts
+    let mut hyps := #[]
+    for (hf, zs, atv) in cs.ihs do
+      let some hd := csan.find? hf | continue
+      let T ← instantiateMVars hd.type
+      let b := zs.size
+      let r ← forallBoundedTelescope T (some b) fun zs' core => do
+        if zs'.size != b then return none
+        let at' := atv.map (·.replaceFVars (zs.map mkFVar) zs')
+        let mut atJ := #[]
+        let mut cc := #[]
+        for a in at' do
+          let (j, c) ← printedJson csan a
+          atJ := atJ.push j; cc := cc ++ c
+        let same ← match body? with
+          | some body => pure ((← cleanE (body.replaceFVars (markers.map mkFVar) at')) == (← cleanE core))
+          | none => pure false
+        return some (atJ, cc, same)
+      let some (atJ, cc, same) := r | continue
+      consts := consts ++ cc
+      let (t, spans, _, _) ← termsOf csan T
+      -- the ∀-prefix printed in front of the claim: the eliminator's (`∀ m < n,`) and the
+      -- generalized hypotheses' (`∀ bs,`)
+      let pre := b + nGen
+      let prePos := (List.range pre).foldl (init := SubExpr.Pos.root) fun p _ => p.pushBindingBody
+      let binders : Json := if pre == 0 then Json.null else
+        match ((slotRanges spans #[#[prePos]]).1[0]!)[0]? with
+        | some r => toJson (String.ofList ((t.toList.take r[0]!).reverse.dropWhile Char.isWhitespace).reverse)
+        | none => Json.null
+      let pfx := (List.range b).foldl (init := SubExpr.Pos.root) fun p _ => p.pushBindingBody
+      let slotsJ := match body?, same with
+        | some body, true =>
+          let (rs, hidden) := slotRanges spans (markerPositions markers body pfx (Array.replicate markers.size #[]))
+          [("slots", toJson rs), ("slotsHidden", toJson hidden)]
+        | _, _ => []
+      hyps := hyps.push (Json.mkObj ([("fvar", toJson (toString hf.name)), ("at", toJson atJ),
+        ("binders", binders)] ++ slotsJ))
+    let slotsJ ← match body?, cs.values?, cs.gens? with
+      | some body, some vs, some gs =>
+        match stripGen body (gs.map mkFVar) with
+        | some pat =>
+          match ← slotsFor markers pat .root vs cdecl.type csan with
+          | some (rs, h) => pure [("slots", rs), ("slotsHidden", toJson h)]
+          | none => pure []
+        | none => pure []
+      | _, _, _ => pure []
+    return (Json.mkObj (base ++ (match values? with | some v => [("values", toJson v)] | none => []) ++
+      [("fields", toJson ((cs.fields.filter csan.contains).map (toString ·.name))), ("hypotheses", toJson hyps)] ++
+      (let gone := cs.fields.filter (!csan.contains ·) ++ (cs.ihs.map (·.1)).filter (!csan.contains ·)
+       if gone.isEmpty then [] else [("replacedInStep", toJson gone.size)]) ++ slotsJ),
+      consts, !cs.ihs.isEmpty)
+
+/-- The cases of an eliminator application, read inside the eliminator's telescope. -/
+def elimCases (fn : Expr) (args : Array Expr) (info : ElimInfo) (after : List MVarId) :
+    MetaM (Except String (Array Expr × Array Expr × Array ElimCase × Expr)) := do
+  forallTelescopeReducing (← inferType fn) fun xs _ => do
+    let n := xs.size
+    if args.size < n then return .error "eliminator applied to too few arguments"
+    let mut altPos : Array Nat := #[]
+    for i in [:n] do
+      if i != info.motivePos && !info.targetsPos.contains i then
+        if (← xs[i]!.fvarId!.getDecl).binderInfo.isExplicit then altPos := altPos.push i
+    if altPos.size != info.altsInfo.size then return .error "alternatives do not match the eliminator's"
+    let mut argsI := #[]
+    for i in [:n] do
+      argsI := argsI.push (← if altPos.contains i then pure args[i]! else instantiateMVars args[i]!)
+    let extra ← (args.extract n args.size).mapM instantiateMVars
+    let targets := info.targetsPos.map (argsI[·]!)
+    let motiveX := xs[info.motivePos]!
+    let k := targets.size
+    let mut cases : Array ElimCase := #[]
+    for j in [:altPos.size] do
+      let ai := altPos[j]!
+      let alt := info.altsInfo[j]!
+      let c ← forallBoundedTelescope (← inferType xs[ai]!) (some alt.numFields) fun ys concl => do
+        let mut isIH := #[]
+        for y in ys do
+          isIH := isIH.push (← forallTelescopeReducing (← inferType y) fun _ r => pure (r.getAppFn == motiveX))
+        let want := alt.numFields + extra.size
+        let (binders, intro?, goal?) ← peelMinor args[ai]! want after
+        let fieldF := binders.extract 0 alt.numFields
+        let gensF := binders.extract alt.numFields want
+        let gens? := if gensF.size == extra.size && gensF.all (·.isSome) then some (gensF.filterMap id) else none
+        let mapped := ys.size == alt.numFields && fieldF.size == alt.numFields && fieldF.all (·.isSome)
+        let fvs := fieldF.filterMap id
+        let σ (e : Expr) : Expr :=
+          let e := e.replaceFVars xs argsI
+          if mapped then e.replaceFVars ys (fvs.map mkFVar) else e
+        let values? := if mapped && concl.getAppFn == motiveX && concl.getAppNumArgs ≥ k then
+            some ((concl.getAppArgs.extract 0 k).map σ) else none
+        let mut fields := #[]
+        let mut ihs := #[]
+        for i in [:ys.size] do
+          let some (some f) := fieldF[i]? | continue
+          if isIH[i]! then
+            let r ← forallTelescopeReducing (← inferType ys[i]!) fun zs r =>
+              pure (zs.map (·.fvarId!), (r.getAppArgs.extract 0 k).map σ)
+            ihs := ihs.push (f, r.1, r.2)
+          else fields := fields.push f
+        return ({ name := alt.name.eraseMacroScopes.toString, goal?, intro?, values?, fields, ihs, gens? } : ElimCase)
+      cases := cases.push c
+    return .ok (targets, extra, cases, argsI[info.motivePos]!)
+
+/-- The eliminator object of a step whose main goal before is `g` (see README, `elim`), in
+the step's final metavariable context. `valuesOnly`: `rcases`/`obtain`, kept only when it splits
+a value. -/
+def elimOf (g : MVarId) (after : List MVarId) (usingWritten : Bool) (valuesOnly : Bool) :
+    MetaM (Except String ElimRaw) := do
+  let some gdecl := (← getMCtx).findDecl? g | return .error "goal not declared"
+  let some (fn, args, info) ← findElim (mkMVar g) 64 | return .error "no eliminator in the term"
+  let some c := fn.constName? | return .error "eliminator not a constant"
+  let gsan ← sanitized gdecl.lctx
+  withLCtx gsan gdecl.localInstances do
+    match ← elimCases fn args info after with
+    | .error e => return .error e
+    | .ok (targets, extra, cases, motive) =>
+    if valuesOnly then
+      for t in targets do
+        if ← (try isProof t catch _ => pure false) then return .error "excluded: rcases on a proof"
+      if info.altsInfo.size < 2 then return .error "excluded: rcases taking apart a single-constructor value"
+    for t in targets do
+      if let .fvar f := t.consumeMData then
+        unless gdecl.lctx.contains f do return .error "target is a variable the step itself introduced (cases h : e)"
+    let k := targets.size
+    let markers ← (List.range k).toArray.mapM fun _ => mkFreshFVarId
+    let body? := motiveBody (← instantiateMVars motive) markers info.numComplexMotiveArgs
+    let tj ← targets.mapM fun t => do
+      let ip ← try isProof t catch _ => pure false
+      return Json.mkObj ([("text", toJson (← ppE t)), ("isProof", toJson ip)] ++
+        (match t.consumeMData with | .fvar f => [("fvar", toJson (toString f.name))] | _ => []))
+    let gen := extra.filterMap fun e => match e.consumeMData with
+      | .fvar f => some (toString f.name) | _ => none
+    let before ← match body? with
+      | some body => match stripGen body extra with
+        | some pat => slotsFor markers pat .root targets gdecl.type gsan
+        | none => pure none
+      | none => pure none
+    let mut cj := #[]
+    let mut consts : Array Name := #[c]
+    let mut recursive := false
+    for cs in cases do
+      let (j, cc, r) ← elimCaseJson cs body? markers extra.size
+      cj := cj.push j; consts := consts ++ cc; recursive := recursive || r
+    let j := Json.mkObj ([("using", toJson usingWritten), ("recursive", toJson recursive),
+        ("targets", toJson tj), ("generalizing", toJson gen)] ++
+      (match before with
+        | some (rs, h) => [("slots", rs), ("slotsHidden", toJson h)]
+        | none => []) ++
+      [("cases", toJson cj)])
+    return .ok { json := j, elimName := c, caseGoals := cases.map (·.goal?), consts }
 
 /-! ## Copies made by eliminators (`cases`, `induction`, `rcases`, …)
 
@@ -1294,6 +1661,7 @@ structure TacticStep where
   namedFVars : Array String := #[]   -- those of `directFVars` whose name the step's own syntax writes
   calc? : Option Json := none        -- `calc` (tactic mode): see README
   closedBy? : Option Json := none    -- rewriting tactics: how the goal was closed (see README)
+  elim? : Option Json := none        -- an eliminator applied (`induction`, `cases`, …; see README)
   rule? : Option Json := none        -- a rewrite rule node: { reversed, term }
   occurrences? : Option (Array Nat) := none   -- `nth_rewrite` / `nth_rw`: the occurrence numbers
   location? : Option Json := none    -- a location clause: { hyps, goal, wildcard }
@@ -1518,6 +1886,24 @@ def registerConsts (ci : ContextInfo) (ns : List Name) : M Unit := do
       let info ← timed "constInfo" <| liftM <| ci.runMetaM {} (try some <$> constInfoOf n catch _ => pure none)
       if let some info := info then
         modify fun s => { s with consts := s.consts.insert (toString n) info }
+
+/-- The index of a constant in the top-level `constantNames` list. -/
+def constIndex (n : Name) : M Nat := do
+  let ns := toString n
+  match (← get).constIdx[ns]? with
+  | some i => return i
+  | none =>
+    let i := (← get).constNames.size
+    modify fun s => { s with constNames := s.constNames.push ns, constIdx := s.constIdx.insert ns i }
+    return i
+
+/-- A `using` clause written in an `induction` / `cases` step (not inside its alternatives). -/
+partial def hasUsing (s : Syntax) : Bool :=
+  (s.isAtom && s.getAtomVal == "using") ||
+  (s.getKind != ``Lean.Parser.Tactic.inductionAlts && s.getArgs.any hasUsing)
+
+def elimKinds : List Name := [``Lean.Parser.Tactic.induction, ``Lean.Parser.Tactic.cases,
+  `Mathlib.Tactic.induction', `Mathlib.Tactic.cases', ``Lean.Parser.Tactic.rcases, ``Lean.Parser.Tactic.obtain]
 
 def goalsIn (ci : ContextInfo) (mctx : MetavarContext) (gs : List MVarId) : M (Array String) := do
   let tagged := (← get).tagged
@@ -1845,6 +2231,36 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                 | .fvar f => pure (some (Json.mkObj [("how", toJson "hypothesis"), ("fvar", toJson (toString f.name))]))
                 | _ => pure (some (Json.mkObj [("how", toJson "rfl")]))
         | _, _ => pure none
+      -- an eliminator applied: the claim with a slot, and its cases (see README, `elim`)
+      let elim? : Option Json ← do
+        match ti.goalsBefore.head?, isOriginalStx ti.stx && elimKinds.contains ti.stx.getKind with
+        | some g, true =>
+          let k := ti.stx.getKind
+          let valuesOnly := k == ``Lean.Parser.Tactic.rcases || k == ``Lean.Parser.Tactic.obtain
+          let er ← timed "elim" <| ciA.runMetaM {} (try elimOf g (ti.goalsAfter ++ (descendantGoals children).toList) (hasUsing ti.stx) valuesOnly
+            catch _ => pure (.error "exception while reading the term"))
+          match er with
+          | .error why =>
+            if let some path ← IO.getEnv "VLEAN_ELIM_LOG" then
+              let h ← IO.FS.Handle.mk path .append
+              let txt := String.ofList (((ti.stx.reprint.getD "").toList.take 80).map fun c => if c == '\n' then ' ' else c)
+              h.putStrLn s!"{why}\t{k}\t{(r.map (·.sl)).getD 0}\t{txt}"
+            pure none
+          | .ok raw =>
+            registerConsts ci raw.consts.toList
+            let idx ← constIndex raw.elimName
+            let mut keys := #[]
+            for g? in raw.caseGoals do
+              match g? with
+              | some cg => keys := keys.push ((← goalsIn ci ti.mctxAfter [cg])[0]?)
+              | none => keys := keys.push none
+            let cases := match raw.json.getObjValD "cases" with
+              | .arr cs => cs.mapIdx fun i c => match keys[i]?.join with
+                | some key => c.setObjVal! "goal" (toJson key)
+                | none => c
+              | _ => #[]
+            pure (some ((raw.json.setObjVal! "cases" (Json.arr cases)).setObjVal! "eliminator" (toJson idx)))
+        | _, _ => pure none
       modify fun s => { s with tactics := s.tactics.push {
         id, parentId := d.parent, parentTacticId := d.parentTactic, depth := d.depth
         range := r, original := isOriginalStx ti.stx
@@ -1854,7 +2270,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
         dropped := dropped.toArray.map (toString ·.name)
         produced := produced.toArray.map (toString ·.name)
         anatomy := anatomyIds, replaces := reps, diff?, directFVars, namedFVars, closedBy?
-        rule?, occurrences?, location?
+        rule?, occurrences?, location?, elim?
         discarded? := if discarded then some true else none } }
       -- a `calc` step justified by a `by` block: the block's goal is the step's relation
       if let some rg := r.map fun r => (r.sb, r.eb) then
@@ -2653,6 +3069,31 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       let j := objOpt [("steps", some (calcJson tactics terms steps)),
         ("goal", (tactics.find? (·.id == sid)).bind (·.goalsBefore[0]?) |>.map toJson)]
       tactics := tactics.map fun t => if t.id == sid then { t with calc? := some j } else t
+  -- an eliminator's cases: the alternative's own tactic step (`| succ n ih => …`), the first
+  -- original step below the eliminating one that starts from the case's goal
+  let parentOf : Std.HashMap Nat Nat := tactics.foldl (init := {}) fun m t =>
+    match t.parentTacticId with | some p => m.insert t.id p | none => m
+  let isBelow (x anc : Nat) : Bool := Id.run do
+    let mut y := x
+    for _ in [0:512] do
+      match parentOf[y]? with
+      | some p => if p == anc then return true else y := p
+      | none => return false
+    return false
+  let baseKey (k : String) : String := (k.splitOn "#").head!
+  tactics := tactics.map fun t => match t.elim? with
+    | some ej =>
+      let cases := match ej.getObjValD "cases" with
+        | .arr cs => cs.map fun c => match c.getObjValD "goal" with
+          | .str key =>
+            match tactics.find? (fun x => x.id > t.id && x.original && isBelow x.id t.id &&
+                (x.goalsBefore[0]?.map baseKey) == some (baseKey key)) with
+            | some x => c.setObjVal! "alternative" (toJson x.id)
+            | none => c
+          | _ => c
+        | _ => #[]
+      { t with elim? := some (ej.setObjVal! "cases" (Json.arr cases)) }
+    | none => t
   -- `match` alternatives: the right side as a step, `rhs = {table, id}` as `calc` gives its
   -- justifications (a term step, or the tactic step of a `by` block)
   let rhsOf (id : Nat) (rj : Json) : Option Json := do

@@ -454,6 +454,9 @@ problems += len(sdb)
 lb = nlam = 0
 for a in A:
     for x in nodes(a):
+        # (round 6) one shape for the key: objects, also on a root that is a function applied
+        if "lambdaBinders" in x and not all(isinstance(b, dict) and isinstance(b.get("isProof"), bool)
+                                            for b in x["lambdaBinders"]): lb += 1
         if "lambda" not in x: continue
         nlam += 1
         bs = x.get("lambdaBinders")
@@ -477,6 +480,53 @@ for t in d["termSteps"]:
 nd = sum(1 for t in d["termSteps"] for al in (t.get("destructure") or {}).get("alternatives", []) if "rhsRange" not in al)
 print(f"match alternatives with a right side: {nalt} ({dict(rtab)}), bad: {rb11}; without a right-side range: {nd}")
 problems += rb11
+
+# 17. Round 6: eliminators applied (`elim`). Every slot range is the range of one printed piece
+#     (targetTerms of the goal, typeTerms of the hypothesis); every produced goal is a case's
+#     goal; ids resolve; fields and hypotheses are in the case goal's context.
+def hyp_terms(f, gkey):
+    for o in G[gkey].get("hypOverrides", []) if gkey in G else []:
+        if o["fvarId"] == f and "hyp" in o: return o["hyp"].get("typeTerms") or []
+    return H[f].get("typeTerms") or [] if f in H else []
+def ranges_ok(slots, terms):
+    rs = {(t["s"], t["e"]) for t in terms}
+    return all((r[0], r[1]) in rs for per in slots for r in per)
+eb = []; nel = ncase = nslot = nhid = nwith = 0
+CN = d.get("constantNames", [])
+for s in steps:
+    e = s.get("elim")
+    if not e: continue
+    nel += 1
+    bad = []
+    if not (isinstance(e.get("eliminator"), int) and 0 <= e["eliminator"] < len(CN)): bad.append("eliminator")
+    bad += [f"target {t['fvar']}" for t in e["targets"] if "fvar" in t and t["fvar"] not in H]
+    bad += [f"gen {f}" for f in e["generalizing"] if f not in H]
+    gb = s["goalsBefore"][0] if s["goalsBefore"] else None
+    if "slots" in e:
+        if len(e["slots"]) != len(e["targets"]) or not ranges_ok(e["slots"], G[gb].get("targetTerms") or []): bad.append("slots before")
+    produced = {base(k) for k in s["goalsAfter"]} - {base(k) for k in s["goalsBefore"]}
+    cgs = {base(c["goal"]) for c in e["cases"] if "goal" in c}
+    if not produced <= cgs: bad.append(f"produced goals not cases: {produced - cgs}")
+    for c in e["cases"]:
+        ncase += 1
+        if "goal" not in c: continue
+        if c["goal"] not in G: bad.append(f"case goal {c['goal']}"); continue
+        ctx = set(G[c["goal"]]["hyps"])
+        if "alternative" in c:
+            x = byid.get(c["alternative"])
+            if x is None or not x["goalsBefore"] or base(x["goalsBefore"][0]) != base(c["goal"]): bad.append("alternative")
+        bad += [f"field {f}" for f in c["fields"] if f not in ctx]
+        for h in c["hypotheses"]:
+            if h["fvar"] not in ctx: bad.append(f"ih {h['fvar']}")
+            elif "slots" in h and not ranges_ok(h["slots"], hyp_terms(h["fvar"], c["goal"])): bad.append(f"ih slots {h['fvar']}")
+        if "values" in c and len(c["values"]) != len(e["targets"]): bad.append("values")
+        if "slots" in c:
+            nwith += 1; nslot += sum(len(x) for x in c["slots"]); nhid += c["slotsHidden"]
+            if len(c["slots"]) != len(e["targets"]) or not ranges_ok(c["slots"], G[c["goal"]].get("targetTerms") or []):
+                bad.append(f"case slots {c['name']}")
+    if bad: eb.append((s["id"], bad[:3]))
+print(f"elim: {nel} steps, {ncase} cases ({nwith} with slots: {nslot} ranges, {nhid} hidden); bad: {eb[:4]}")
+problems += len(eb)
 
 # 14. Named cases (the chain view's acceptance tests), checked when the file holds them.
 def anat_props():
@@ -576,6 +626,50 @@ if "MyListSpace3.append_nil" in names:
     tabs = [al.get("rhs", {}).get("table") for al in alts]
     named.append(("MIL append_nil: fun | [] => rfl | a :: as => by …, right sides a term step and a by block",
                   tabs == ["termSteps", "tacticSteps"] and byid[alts[1]["rhs"]["id"]]["kind"] == "Lean.Parser.Term.byTactic"))
+#  Round 6: the eliminator object.
+ELS = [(s, s["elim"]) for s in steps if s.get("elim")]
+def elims_in(decl):
+    x = next((x for x in d["declarations"] if x["name"] == decl), None)
+    if not x: return []
+    return [(s, e) for s, e in ELS if x["range"][2] <= s["range"][2] <= x["range"][5]]
+def vtexts(c): return [v["text"] for v in c.get("values", [])]
+if "Nat.sum_four_squares" in names:
+    es = elims_in("Nat.sum_four_squares")
+    ok = any(CN[e["eliminator"]] == "Nat.recOnMul" and len(e["cases"]) == 4
+             and any(c["name"] == "prime" and any(H[f]["isProp"] for f in c["fields"]) for c in e["cases"])
+             and any(c["name"] == "mul" and len(c["hypotheses"]) == 2 for c in e["cases"]) for _, e in es)
+    named.append(("four squares: induction n using Nat.recOnMul, four cases, prime with a proof field, mul with two hypotheses", ok))
+if elims_in("MyListSpace3.reverse_append"):     # the solutions file (the text leaves it `sorry`)
+    es = elims_in("MyListSpace3.reverse_append")
+    ok = any(vtexts(e["cases"][0]) == ["[]"] and vtexts(e["cases"][1]) == ["a :: as"]
+             and len(e["cases"][1].get("slots", [[]])[0]) == 2
+             and len(e["cases"][1]["hypotheses"]) == 1 and len(e["cases"][1]["hypotheses"][0].get("slots", [[]])[0]) == 2
+             for _, e in es if len(e["cases"]) == 2)
+    named.append(("MIL reverse_append: values [] and a :: as, two slots in the cons goal and two in ih", ok))
+if "induction_sumkexp3eqsumksq" in names:
+    es = elims_in("induction_sumkexp3eqsumksq")
+    named.append(("AIGenerated: values 0 and n + 1", any([vtexts(c) for c in e["cases"]] == [["0"], ["n + 1"]] for _, e in es)))
+SI = [e for _, e in ELS if CN[e["eliminator"]] == "Nat.strong_induction_on"]
+FI = [e for _, e in ELS if CN[e["eliminator"]] == "Finset.induction_on"]
+if "induction' n using Nat.strong_induction_on with n ih" in seltext:
+    named.append(("strong induction: the hypothesis has binders",
+                  any(h.get("binders") for e in SI for c in e["cases"] for h in c["hypotheses"])))
+if "induction' s using Finset.induction_on with a s ans ih" in seltext:
+    named.append(("Finset.induction_on: a condition a ∉ s",
+                  any(H[f]["isProp"] and "∉" in H[f]["type"] for e in FI for c in e["cases"] for f in c["fields"])))
+if "instance : DecidableEq (V n) := by" in seltext:
+    x = next(x for x in d["declarations"] if x["name"].endswith("V.instDecidableEq"))
+    named.append(("sensitivity: DecidableEq (V n) built by induction, not a proof",
+                  x["isProof"] is False and bool(elims_in(x["name"]))))
+CS = [(s, e) for s, e in ELS if s["kind"] == "Lean.Parser.Tactic.cases"]
+CV = [e for _, e in CS if not e["targets"][0]["isProof"]]
+CP = [e for _, e in CS if e["targets"][0]["isProof"]]
+if CV:    # konigsberg `cases v`, MIL `cases m`, `cases A`
+    named.append(("cases on a value: every case has a value that is not a proof",
+                  all(all("values" in c and not c["values"][0]["isProof"] for c in e["cases"]) for e in CV)))
+if CP:    # MIL irrational roots `cases h` with h : a ∨ b
+    named.append(("cases on a proof: its values are proofs",
+                  all(all("values" in c and c["values"][0]["isProof"] for c in e["cases"]) for e in CP)))
 #  Generalized field notation names the constant it resolves to (data gap 1).
 FIELD = {"pp.not_dvd_one": "Nat.Prime.not_dvd_one"}
 allnamed = {n for t in steps + d["termSteps"] for n in t["namedConstants"]}
