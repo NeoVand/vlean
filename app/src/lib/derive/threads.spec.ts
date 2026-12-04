@@ -72,14 +72,14 @@ describe('threads', () => {
 		}
 	);
 
-	const bert = model('Bertrand', 'Bertrand.real_main_inequality');
+	const bert = model('gallery/bertrand', 'Bertrand.real_main_inequality');
 	it.skipIf(!bert)('Bertrand real_main_inequality: 15 facts, all used', () => {
 		const t = threadsOf(bert as ProofModel);
 		expect(t.list.length).toBe(15);
 		expect(t.list.every((x) => x.uses.length > 0)).toBe(true);
 	});
 
-	const vit = model('Vitali', 'Vitali.exists_disjoint_covering_ae');
+	const vit = model('gallery/vitali', 'Vitali.exists_disjoint_covering_ae');
 	it.skipIf(!vit)('Vitali exists_disjoint_covering_ae: 75 facts, 2 unused', () => {
 		const m = vit as ProofModel;
 		const t = threadsOf(m);

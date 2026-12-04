@@ -125,6 +125,19 @@ for g in G.values():
 print(f"typed spans: {ntm}; out of range {tb}, fvar not in context {tref}, constant missing from table {tconst}")
 problems += tb + tref + tconst
 
+# 9b. Every constant named in an anatomy (its used constants, its heads at any depth) or a term
+#     step's head has an entry in the constants table.
+names = set(d["constantNames"])
+def heads_of(a):
+    if a.get("headKind") == "const": yield a["head"]
+    for x in a.get("args", []): yield from heads_of(x)
+    if "body" in a: yield from heads_of(a["body"])
+for a in A: names |= set(heads_of(a))
+names |= {t["headConst"] for t in d["termSteps"] if t.get("headConst")}
+cmiss = sorted(names - set(C))
+print(f"constants named in anatomies, not in the table: {len(cmiss)} {cmiss[:5]}")
+problems += len(cmiss)
+
 # 10. Constants have a kind; comments slice the source with the right delimiters.
 nokind = sum(1 for c in C.values() if not c.get("kind"))
 src = d["source"].encode()
