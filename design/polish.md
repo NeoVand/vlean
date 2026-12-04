@@ -79,7 +79,7 @@ neighbours.
 
 ### Breaking a formula
 
-- Never inside a name: `Finset.range` is one piece.
+- Never inside a name: `Finset.range` is one piece. (Rewritten after round 1; see "How a formula breaks" below.)
 - At the shallowest place first. A statement breaks before its relation
   sign; a side breaks at its outermost `+` or `∧`; what is in parentheses
   moves to the next line whole when it fits there.
@@ -173,3 +173,116 @@ The first measurement also showed things that are design, not finish: the
 find box's size against the lens buttons, how much the board should show
 when little changed, where the stage's caption sits. They go to their own
 notes.
+
+## Round 1, measured and looked at (2026-12-04)
+
+Built and pinned: the scale and radii as tokens, a declared kind on every
+box, capitals centred per face, one left and right edge in the board, joined
+highlights, sub-terms kept whole in plain formulas. The measurement is taken
+in eight faces (two themes, Typeset off and on, 1440 and 390 px). Before the
+round each face had between 1,283 and 2,481 breaches. After it, none. Defects 1 to 20 are closed. Defect 21 is half
+closed.
+
+Then whole pages were read by eye at 1440 and 390 px. A measurement of boxes
+cannot see what is between boxes, and it did not see the first item below.
+
+### Decisions after round 1
+
+- **10 px is the text inset** and is used for nothing else: text starts
+  10 px inside the border of a formula box, and 10 px in from a panel's edge.
+  It joins the scale under that name.
+- **Line heights are whole pixels.**
+- **An icon control** is a control whose content is one picture: a square
+  with the side of its size (24 small, 30 regular) and that size's radius.
+  The close button of a dialog is one.
+- **A fold triangle is a mark, not a box.** Pointing at it changes its
+  colour; it gets no fill. The keyboard ring is the page's ordinary one.
+- **A text button** (the counts on the stage, "as Lean states it") draws no
+  box in any state. Its dotted underline turns solid when pointed at.
+- **The find dialog and a card in the deck are panels.**
+- **On a phone the header uses the small control.** Seven controls must fit
+  in one row. Every control keeps a pressing area of at least 44 px, whatever
+  it looks like; that is checked in the finishing pass.
+- **A box inside a box keeps its distance**: 8 px from its parent's border,
+  and it never crosses or shares a border or a corner. A label for a region
+  is inside the region.
+- **One way to choose one of several** ("Outline / Full", "by object / in
+  order"): joined controls in one outline, the chosen one filled. The same in
+  both places and both themes.
+- **The stage is a panel** and has no rule of its own inside the panel or
+  under it.
+- **Reference pictures** change only on purpose, with the reason in the
+  commit.
+
+### How a formula breaks (replaces the three lines above)
+
+The breaking follows Lean's own term tree, which the data carries as the
+ranges of sub-terms. It is never guessed from the text.
+
+1. A sub-term that fits on a line is not broken. It moves to the next line
+   whole.
+2. So the shallowest break comes first: a statement breaks at its relation
+   before either side breaks inside.
+3. The sign leads the new line: `= …`, `+ …`, `∧ …`, `→ …`. A line never
+   ends with a sign that joins it to the next.
+4. A binder keeps its head: `∑ i ∈ range n,` stays in one piece, and the
+   body may go under it.
+5. A name is one piece. Only a name wider than its whole line may break, and
+   then only after a dot or an underscore.
+6. In a sentence, a connecting word (by, from, using, which proves, such
+   that) is never the last word of a line. It goes with what it introduces.
+7. The same rules with the Typeset lens on.
+
+### Defects found by eye, for round 2
+
+Lean text:
+
+22. The Lean shown under a row: every line after the first starts four tab
+    stops too far right, and a blank line follows the last. At every width.
+    (The page's own source has line breaks inside the printed block.) Older
+    than round 1; nothing tested it.
+23. On a phone a long Lean line is cut by the box's edge. There it should
+    wrap, the continuation indented past the line's own start, without a
+    number.
+
+Formulas and sentences:
+
+24. Breaks inside a sub-term that fits: `(n - / 1 - x)` in a "from" clause,
+    `(∑ k ∈ / Finset.range (n + 1), k) ^ 2` in a case's goal, `b† / ^ 2` in
+    the claim drawn through its shape, `m * / n` on a phone.
+25. Lines end with `=` or `+` in some places and begin with it in others.
+26. "by", "using" and "from" left at the end of a line, with the name they
+    introduce on the next.
+
+Stage:
+
+27. On the set stage the label's box crosses the rounded corner of its
+    region and lies on the dividing line.
+28. A pale rectangle shows behind a caption (`α`): the patch that hides
+    lines under a caption is not the colour of the panel it now sits on.
+29. Three rules within 30 px: one inside the stage panel at its foot, the
+    panel's border, and one under the panel.
+30. A stage with nothing drawn and nothing tagged is still a panel
+    (Four squares: "drawn 0, tagged 0, listed 1"). On a phone, before a step
+    is chosen, it shows "0, 0, 0", folded, and stays stuck to the top.
+31. A map's connector meets its two regions exactly where their dividing
+    lines end, so the two read as one line.
+
+Board:
+
+32. Objects one step added are boxed one by one (`a : ℕ`, `b : ℕ`, `c : ℕ`,
+    `d : ℕ`, wrapping onto two rows), where the step's sentence says
+    `a b c d : ℕ`.
+33. An added object's box hugs its text and its note sits outside; an added
+    fact's box spans the column with the note inside.
+
+Controls:
+
+34. "Outline / Full" is two boxes; "by object / in order" is one joined
+    control with a filled choice.
+35. In the header the gap before the theme control is 10 px; the others are
+    6 within a group and 16 between groups.
+
+Not polish, sent to the round that reads the new data: with the Typeset lens
+on, the claim drawn through its shape, the strip of what is still to show,
+and the sentences of rows stay in the plain form.
