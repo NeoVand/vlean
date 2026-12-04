@@ -129,10 +129,20 @@ What the data says:
 Design:
 
 - **On a theorem's page**, a tower: its own silhouette, with the part needed
-  for the statement drawn inside it in gold (it nests exactly: a thing's layer
-  does not depend on who asks). The axioms are named at the foot. Pointing at
-  a layer gives its counts by area. Words: "to say it: 120 · to prove it:
-  21,414 · on 3 axioms".
+  for the statement drawn inside it in gold. The axioms are named at the foot.
+  Pointing at a layer gives its counts by area. Words: "to say it: 120 · to
+  prove it: 21,414 · on 3 axioms".
+
+  Checked before building, and my first claim was wrong. I wrote that the
+  gold part nests exactly because a thing's layer does not depend on who
+  asks. In the data it does depend: the statement count does not follow
+  proofs, so a theorem met on the way sits lower there than in the full tower
+  (7 of the 15 gallery entries have statement rows that exceed the full
+  tower's row, up to 21 cells in one entry). The picture is still right; the
+  numbers for it were not there. The extractor is to record the statement's
+  things a second time at their layers in the full tower
+  (`tower.statement.inAll`). Then gold is a subset, row by row, by
+  construction. The statement's own layer count is not shown.
 - **On the welcome page**, the skyline under the shelf, in the shelf's order,
   one scale. A book and its tower light together.
 - No list of the 21,414 names. A layer could open into its names later.
