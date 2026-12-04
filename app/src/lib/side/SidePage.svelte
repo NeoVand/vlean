@@ -40,8 +40,9 @@
 	const opened = new SvelteSet<number>();
 
 	onMount(() => {
-		prefs.load();
 		lens.load();
+		prefs.learn = learn;
+		prefs.load();
 	});
 </script>
 
@@ -51,7 +52,7 @@
 	<div class="sheet">
 		{#each items as it, i (i)}
 			{#if 'fold' in it}
-				<section class="pair fold">
+				<section class="pair fold" data-fold={it.kind}>
 					<div class="lean-cell">
 						<button
 							type="button"
@@ -61,64 +62,78 @@
 						>
 							{opened.has(i) ? S.foldClose : S.foldOpen(it.to - it.from + 1)}
 						</button>
-						{#if opened.has(i)}
-							{#each it.blocks as b (b.from)}
-								<LeanCode text={b.text} from={b.from} {painter} {data} />
-							{/each}
-						{/if}
 					</div>
 					<div class="read-cell">
-						<p class="foldsay">{S.foldSay([it.from, it.to], it.names.length)}</p>
-						{#if it.names.length}
-							<p class="foldnames">
+						<p class="foldsay">
+							{it.say}
+							{#if it.names.length && it.kind === 'unread'}
 								{S.foldNames}
-								{#each it.names.slice(0, 12) as n, k (k)}<code>{n}</code>{k <
-									Math.min(12, it.names.length) - 1
+								{#each it.names.slice(0, 3) as n, k (k)}<code>{n}</code>{k <
+									Math.min(3, it.names.length) - 1
 										? ', '
-										: it.names.length > 12
+										: it.names.length > 3
 											? ' '
 											: '.'}{/each}
-								{#if it.names.length > 12}{S.foldMoreNames(it.names.length - 12)}{/if}
-							</p>
-						{/if}
-					</div>
-				</section>
-			{:else if it.block.kind === 'moduleDoc' && prefs.view !== 'lean'}
-				<section class="prose-row" class:authors>
-					{#if authors}
-						<p class="who">
-							<MessageSquareText size={15} strokeWidth={1.75} aria-hidden="true" />
-							{S.authorsIntro}
+								{#if it.names.length > 3}{S.foldMoreNames(it.names.length - 3)}{/if}
+							{/if}
 						</p>
+					</div>
+				</section>
+				{#if opened.has(i)}
+					{#if it.kind === 'header'}
+						{#each it.inner as r (r.block.from)}{@render one(r)}{/each}
+					{:else}
+						<section class="pair">
+							<div class="lean-cell">
+								{#each it.blocks as b (b.from)}
+									<LeanCode text={b.text} from={b.from} {painter} {data} />
+								{/each}
+							</div>
+						</section>
 					{/if}
-					<Prose text={commentWords(it.block.comment?.text ?? it.block.text)} />
-				</section>
+				{/if}
 			{:else}
-				{@const b = it.block}
-				<section
-					class="pair"
-					id={b.kind === 'statement' && b.decl ? `decl-${b.decl}` : undefined}
-					data-kind={b.kind}
-					style:--depth={b.depth}
-				>
-					<div class="lean-cell">
-						<LeanCode
-							text={b.text}
-							from={b.from}
-							{painter}
-							{data}
-							decl={b.decl ? declOf.get(b.decl) : undefined}
-						/>
-					</div>
-					<div class="read-cell">
-						{#if reading}{@render reading(it)}{:else}<Reading r={it} />{/if}
-					</div>
-				</section>
+				{@render one(it)}
 			{/if}
 		{/each}
 	</div>
 	{@render foot?.()}
 </main>
+
+{#snippet one(it: ReadBlock)}
+	{#if it.block.kind === 'moduleDoc' && prefs.view !== 'lean'}
+		<section class="prose-row" class:authors>
+			{#if authors}
+				<p class="who">
+					<MessageSquareText size={14} strokeWidth={1.75} aria-hidden="true" />
+					{S.authorsIntro}
+				</p>
+			{/if}
+			<Prose text={commentWords(it.block.comment?.text ?? it.block.text)} />
+		</section>
+	{:else}
+		{@const b = it.block}
+		<section
+			class="pair"
+			id={b.kind === 'statement' && b.decl ? `decl-${b.decl}` : undefined}
+			data-kind={b.kind}
+			style:--depth={b.depth}
+		>
+			<div class="lean-cell">
+				<LeanCode
+					text={b.text}
+					from={b.from}
+					{painter}
+					{data}
+					decl={b.decl ? declOf.get(b.decl) : undefined}
+				/>
+			</div>
+			<div class="read-cell">
+				{#if reading}{@render reading(it)}{:else}<Reading r={it} docs={!learn} />{/if}
+			</div>
+		</section>
+	{/if}
+{/snippet}
 
 <style>
 	.page {
@@ -141,7 +156,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
 		column-gap: 2rem;
-		padding: 0.55rem 0.5rem;
+		padding: 6px 0.5rem;
 		border-radius: var(--r-small, 4px);
 	}
 	.pair:hover {
@@ -155,7 +170,7 @@
 		min-width: 0;
 	}
 	.pair[data-kind='statement'] {
-		margin-top: 1.2rem;
+		margin-top: 0.6rem;
 	}
 	[data-view='reading'] .pair {
 		grid-template-columns: minmax(0, 1fr);
@@ -188,12 +203,12 @@
 		color: var(--ink-3);
 		margin: 0 0 0.3rem;
 	}
-	.foldsay,
-	.foldnames {
-		margin: 0 0 0.3rem;
+	.foldsay {
+		margin: 0;
 		color: var(--ink-2);
+		font-size: 0.93em;
 	}
-	.foldnames code {
+	.foldsay code {
 		font-family: var(--mono);
 		font-size: 0.88em;
 	}

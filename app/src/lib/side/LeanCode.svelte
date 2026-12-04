@@ -20,6 +20,8 @@
 	let { text, from, painter, data, decl }: Props = $props();
 
 	const lines = $derived(painter.paint(text.replace(/\n$/u, ''), from, decl));
+	/** A line with nothing on it adds no second gap: blocks are spaced by the page. */
+	const blank = (ps: { text: string }[]) => ps.every((p) => !p.text.trim());
 	const open = new SvelteSet<string>();
 	const key = (line: number, full: string) => `${line}:${full}`;
 	function toggle(k: string) {
@@ -37,7 +39,7 @@
 	{#each lines as ps, i (i)}
 		{@const n = from + i}
 		{@const indent = lead(ps)}
-		<div class="line">
+		<div class="line" hidden={blank(ps)}>
 			<span class="no" aria-hidden="true">{n}</span>
 			<span class="text" style:--lead="{indent}ch">
 				{#each indent ? ps.slice(1) : ps as p, k (k)}{#if p.paint === 'library' && p.full}<button
@@ -80,6 +82,9 @@
 		display: grid;
 		grid-template-columns: 3.2ch minmax(0, 1fr);
 		column-gap: 1.2ch;
+	}
+	.line[hidden] {
+		display: none;
 	}
 	.no {
 		color: var(--ink-4);

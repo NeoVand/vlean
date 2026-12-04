@@ -59,9 +59,9 @@
 				{open.has(d) ? S.hideReading : S.showReading}
 			</button>
 		{/if}
-		{#if open.has(d)}<Reading {r} />{/if}
+		{#if open.has(d)}<Reading {r} docs={false} />{/if}
 	{:else}
-		<Reading {r} />
+		<Reading {r} docs={false} />
 	{/if}
 {/snippet}
 

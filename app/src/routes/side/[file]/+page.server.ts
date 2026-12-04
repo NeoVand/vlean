@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describeFile } from '#lib/data/catalog.js';
 import { BENCHMARKS, UNLISTED_BENCHMARKS, BOOKS } from '#lib/data/files.js';
 import type { EntryGenerator, PageServerLoad } from './$types';
@@ -21,7 +21,13 @@ export const entries: EntryGenerator = () => {
 };
 
 export const load: PageServerLoad = async ({ fetch, params }) => {
-	if (params.file.startsWith('learn-')) return { title: null };
+	if (params.file.startsWith('learn-')) {
+		const slug = params.file.slice('learn-'.length);
+		const index = JSON.parse(readFileSync('static/data/learn/index.json', 'utf8')) as {
+			chapters: { slug: string; title: string }[];
+		};
+		return { title: index.chapters.find((c) => c.slug === slug)?.title ?? null };
+	}
 	const info = await describeFile(fetch, params.file);
 	return { title: info.title };
 };

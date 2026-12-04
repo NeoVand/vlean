@@ -1,0 +1,27 @@
+<!-- A line of Markdown-like text of ours (`code` in backticks), as inline text. -->
+<script lang="ts">
+	import { inline, type Inline } from '#lib/derive/markdown.js';
+
+	let { text }: { text: string } = $props();
+	const xs = $derived(inline(text));
+</script>
+
+{#snippet inl(
+	xs: Inline[]
+)}{#each xs as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}<code>
+				{x.s}
+			</code>{:else if x.t === 'em'}<em>
+				{@render inl(x.kids)}
+			</em>{:else if x.t === 'strong'}<strong>{@render inl(x.kids)}</strong>{:else}{@render inl(
+				x.kids
+			)}{/if}{/each}{/snippet}
+
+{@render inl(xs)}
+
+<style>
+	code {
+		font-family: var(--mono);
+		font-size: 0.9em;
+		overflow-wrap: anywhere;
+	}
+</style>
