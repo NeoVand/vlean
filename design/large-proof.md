@@ -51,6 +51,8 @@ The data of a large proof has to arrive in parts.
 
 ## Directions, ours
 
+Mock-up: `brainstorm/round-7/mock-run.png`.
+
 ### A run: many steps of one shape
 
 Two steps side by side are **of one shape** when their Lean is the same
