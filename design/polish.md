@@ -634,9 +634,10 @@ difference is drawn, which round 3 is building.
 90. When a group's note ("other facts") stands on a line of its own above
     a wide first member, that member's bracket runs up beside the note
     (Sensitivity `H_max`, Vitali `hB`), and on the accepted build so does
-    its box (Königsberg `h`). The note names the group. A member's box and
-    bracket span the member's own lines and nothing else. (Round 3's build
-    already has this right for the box.)
+    its box (Königsberg `h`; on round 3's build Sensitivity `H_max` at
+    "Obtain q"). The note names the group. A member's box and bracket span
+    the member's own lines and nothing else; with 91, an outline begins
+    under the note's line.
 91. **What one step adds is drawn as a pile of boxes.** Sensitivity,
     "Obtain y": `y : V m.succ` in a box as wide as the column; under it
     `y_ne : y ≠ 0` in a small box that touches the first; then, after one
