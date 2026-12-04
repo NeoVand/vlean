@@ -288,7 +288,10 @@ constant's name is printed (`instPreorder` or `Real.instPreorder`) depends on th
 whether `Fintype.card α` prints as a file's `‖α‖` on the notation; every print cache key holds
 all four. -/
 def printOptsKey : MetaM String := do
-  return s!"{← getOptions}|{← getCurrNamespace}|{(← getOpenDecls).map toString}|{← notationId}"
+  -- round 10: and the constants declared so far in the file. Whether `DualBases.coeffs` prints
+  -- as `coeffs` depends on which constants exist (a later declaration can make the short name
+  -- ambiguous); the file only adds constants, so their number names the set
+  return s!"{← getOptions}|{← getCurrNamespace}|{(← getOpenDecls).map toString}|{← notationId}|{(← getEnv).constants.map₂.size}"
 
 /-- `env` with the scoped states (notation, scoped instances, attributes, …) of `scope`: the
 environment of a declaration's own scope, with everything declared later in the file. -/
