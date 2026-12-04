@@ -195,10 +195,9 @@ for (const typeset of [true, false]) {
 test('sets: Cantor, before and after the obtain row', async ({ page }) => {
 	await page.goto('/read/cantor/Function.cantor_surjective#L374.65');
 	const band = page.locator('.stage-band');
-	// before: the shape α alone, no arrow for f
-	await expect(band.locator('.sets .foot .type')).toHaveText(['α']);
-	await expect(band.locator('[data-region]')).toHaveCount(0);
-	await expect(band.locator('.sets .dot')).toHaveCount(0);
+	// before: no set picture (a shape with nothing in it is not one)
+	await expect(band.locator('.counts')).toBeVisible();
+	await expect(band.locator('.sets')).toHaveCount(0);
 
 	// after: one region with both names, a hollow, pointing lights ha
 	await page.goto('/read/cantor/Function.cantor_surjective#L375.2');
@@ -217,4 +216,43 @@ test('sets: Cantor, before and after the obtain row', async ({ page }) => {
 	const pic = await band.locator('.sets .picture').boundingBox();
 	expect(dot!.x).toBeGreaterThan(pic!.x);
 	expect(dot!.x + dot!.width).toBeLessThan(pic!.x + pic!.width);
+});
+
+test('sets: Vitali, a point granted in two regions is drawn in both', async ({ page }) => {
+	await page.goto('/read/vitali/Vitali.exists_disjoint_covering_ae#L409');
+	const band = page.locator('.stage-band');
+	const e = band.locator('.sets .dot[data-dot="e"] .disc');
+	const box = async (sel: string) => (await band.locator(sel).first().boundingBox())!;
+	const d = (await e.boundingBox())!;
+	const c = { x: d.x + d.width / 2, y: d.y + d.height / 2 };
+	const within = (b: { x: number; y: number; width: number; height: number }) =>
+		c.x > b.x && c.x < b.x + b.width && c.y > b.y && c.y < b.y + b.height;
+	expect(within(await box('[data-region="B a"]'))).toBe(true);
+	expect(within(await box('[data-region="B b"]'))).toBe(true);
+});
+
+test('sets: nothing sits on a caption (Vitali, line 368)', async ({ page }) => {
+	for (const width of [1440, 390]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/read/vitali/Vitali.exists_disjoint_covering_ae#L368');
+		await page.reload();
+		const sets = page.locator('.stage-band .sets');
+		await expect(page.locator('.stage-band .counts')).toBeVisible();
+		const u = page.getByRole('button', { name: 'Unfold the stage' });
+		if (await u.count()) await u.click();
+		await expect(sets.locator('.dot.hollow')).toHaveCount(1);
+		const overlaps = await sets.evaluate((root) => {
+			const boxes = (sel: string) =>
+				[...root.querySelectorAll(sel)].map((e) => e.getBoundingClientRect());
+			const meet = (a: DOMRect, b: DOMRect) =>
+				a.left < b.right - 0.5 &&
+				b.left < a.right - 0.5 &&
+				a.top < b.bottom - 0.5 &&
+				b.top < a.bottom - 0.5;
+			const words = boxes('.foot > *');
+			const dots = boxes('.dot');
+			return dots.flatMap((d) => words.filter((w) => meet(d, w))).length;
+		});
+		expect(overlaps).toBe(0);
+	}
 });

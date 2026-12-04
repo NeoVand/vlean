@@ -40,7 +40,7 @@
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 	import Stage from '#lib/ui/Stage.svelte';
 	import StillToShow from '#lib/ui/StillToShow.svelte';
-	import { stagesAfter } from '#lib/derive/stage/replay.js';
+	import { stageNeverDraws, stagesAfter } from '#lib/derive/stage/replay.js';
 	import Strip from '#lib/ui/Strip.svelte';
 	import Tower from '#lib/ui/Tower.svelte';
 	import ExerciseNote from '#lib/ui/ExerciseNote.svelte';
@@ -117,6 +117,8 @@
 	 */
 	const bandStage = $derived.by(() => {
 		if (!lens.stage || model.mode === 'none') return null;
+		// a proof whose stage has nothing at any row shows no band
+		if (stageNeverDraws(reader.model)) return null;
 		const g = reader.goal;
 		if (!g) return null;
 		const typed = [...g.objects, ...g.facts, { type: g.target }].some(
