@@ -14,7 +14,9 @@
 	import { WORDS, type Formula as FormulaT } from '#lib/derive/index.js';
 	import Formula from './Formula.svelte';
 	import StageDisc from './StageDisc.svelte';
+	import { tick } from 'svelte';
 	import { getReader } from './context';
+	import { lens } from './lens.svelte.js';
 
 	interface Props {
 		axis: Axis;
@@ -62,15 +64,56 @@
 	const row = $derived(new Map(bars.map((b, i) => [b.rail, i + 1])));
 	const visibleMarks = $derived(axis.marks.filter((m) => m.rail === 0 || row.has(m.rail)));
 
+	/**
+	 * The marks as drawn, measured: a tall label (a typeset sum) makes its row
+	 * taller, a wide one its column wider. Nothing on the line is clipped.
+	 */
+	let drawn = $state.raw<{ h: ReadonlyMap<string, number>; w: number }>({ h: new Map(), w: 0 });
+	const tallest = (rail0: boolean) =>
+		Math.max(
+			0,
+			...visibleMarks.filter((m) => (m.rail === 0) === rail0).map((m) => drawn.h.get(m.key) ?? 0)
+		);
+	function measure(node: HTMLElement) {
+		void axis;
+		void lens.typeset;
+		void opened;
+		void more;
+		let live = true;
+		const run = () => {
+			if (!live) return;
+			// a plain map: built here, then handed over whole
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity
+			const h = new Map<string, number>();
+			let w = 0;
+			for (const el of node.querySelectorAll<HTMLElement>('.mark[data-key]')) {
+				h.set(el.dataset.key!, el.offsetHeight);
+				w = Math.max(w, el.offsetWidth);
+			}
+			const same =
+				w === drawn.w && h.size === drawn.h.size && [...h].every(([k, v]) => drawn.h.get(k) === v);
+			if (!same) drawn = { h, w };
+		};
+		void tick().then(run);
+		void document.fonts?.ready.then(() => tick()).then(run);
+		return () => {
+			live = false;
+		};
+	}
+
 	const top = 4;
 	const spanTop = top;
 	const aboveTop = $derived(spanTop + spans.length * SPAN + (spans.length ? 4 : 0));
 	const axisY = $derived(aboveTop + above.length * BAND + 14);
 	const labelTop = $derived(axisY + 8);
-	const belowTop = $derived(labelTop + 24 + Math.max(15, maxTags * 16) + 4);
+	const belowTop = $derived(
+		labelTop + Math.max(24 + Math.max(15, maxTags * 16), tallest(true) + 6) + 4
+	);
 	const railTop = $derived(belowTop + below.length * BAND + (below.length ? 6 : 0));
+	/** A bar's row: its marks, and the signs and names under them. */
+	const railStep = $derived(Math.max(RAIL, tallest(false) + 30));
 	// the last bar keeps room for the signs and names under it
-	const height = $derived(railTop + bars.length * RAIL + (bars.length ? 18 : 2));
+	const height = $derived(railTop + bars.length * railStep + (bars.length ? 18 : 2));
 
 	const byKey = $derived(new Map(axis.marks.map((m) => [m.key, m])));
 	/** Shown labels: the context variable first, then the shortest. */
@@ -95,6 +138,8 @@
 			);
 			need = Math.max(need, labels, tags * 7.6 + 12);
 		}
+		// as drawn, when it is wider than the estimate
+		need = Math.max(need, drawn.w);
 		// and room for the sign between two neighbours
 		return Math.round(Math.min(COL_MAX + 60, Math.max(COL_MIN, need + 16)));
 	});
@@ -104,11 +149,11 @@
 		return m ? pct(m.x) : 0;
 	};
 	const railY = (rail: number) =>
-		rail === 0 ? axisY : railTop + ((row.get(rail) ?? 1) - 1) * RAIL + 16;
+		rail === 0 ? axisY : railTop + ((row.get(rail) ?? 1) - 1) * railStep + 16;
 	/** Below a main-rail mark's labels and tags: where a dotted vertical to a bar starts. */
 	const under = (key: string) => {
 		const m = byKey.get(key);
-		return labelTop + 24 + Math.min(2, m?.tags.length ?? 0) * 16;
+		return labelTop + Math.max(24 + Math.min(2, m?.tags.length ?? 0) * 16, drawn.h.get(key) ?? 0);
 	};
 	/** A bar's ends, in percent: a missing bound fades out past the last mark. */
 	const barEnds = (b: LineBar): [number, number] => {
@@ -215,6 +260,7 @@
 	style:min-width="{axis.width * col}px"
 	style:height="{height}px"
 	data-axis={axis.type}
+	{@attach measure}
 >
 	<svg class="strokes" aria-hidden="true">
 		<defs>
@@ -357,6 +403,7 @@
 			tabindex="0"
 			aria-label={markSaid(m)}
 			data-mark={m.labels[0].text}
+			data-key={m.key}
 			data-rail={m.rail}
 			onpointerenter={() => enterMark(m)}
 			onpointerleave={leave}
@@ -556,7 +603,7 @@
 		box-shadow: 0 0 0 3px var(--gold-bg);
 	}
 	.dot.added :global(.disc) {
-		outline: 1.5px solid var(--gold);
+		outline: 1.5px solid var(--gold-line);
 		outline-offset: 1.5px;
 	}
 	.tick {
@@ -573,7 +620,7 @@
 		width: 10px;
 		height: 10px;
 		background: var(--surface);
-		border: 1.6px dashed var(--gold);
+		border: 1.6px dashed var(--gold-line);
 		border-radius: 50%;
 	}
 	.tick.lit {
@@ -606,14 +653,14 @@
 		border-radius: 4px;
 	}
 	.mark.added .labels {
-		border-color: var(--gold);
+		border-color: var(--gold-line);
 	}
 	.mark.lit .labels {
 		background: var(--gold-bg);
 	}
 	.mark.witness .labels {
 		color: var(--gold-ink);
-		border: 1.4px dashed var(--gold);
+		border: 1.4px dashed var(--gold-line);
 	}
 	.eq {
 		color: var(--ink-2);
@@ -717,14 +764,14 @@
 	}
 	.sign.claim {
 		color: var(--gold-ink);
-		outline: 1.4px dashed var(--gold);
+		outline: 1.4px dashed var(--gold-line);
 		outline-offset: -1px;
 	}
 	.sign.lit {
 		background: var(--gold-bg);
 	}
 	.sign.added {
-		box-shadow: 0 0 0 1px var(--gold);
+		box-shadow: 0 0 0 1px var(--gold-line);
 	}
 	.span-tag {
 		position: absolute;
@@ -747,7 +794,7 @@
 		color: var(--ink);
 	}
 	.span-tag.added {
-		box-shadow: 0 0 0 1px var(--gold);
+		box-shadow: 0 0 0 1px var(--gold-line);
 	}
 	[role='button']:focus-visible {
 		outline: 2px solid var(--teal);

@@ -437,7 +437,7 @@
 	}
 	/* A use of the file's result opened from the file's page. */
 	.row.uses:not(.selected) {
-		box-shadow: inset 2px 0 0 var(--gold);
+		box-shadow: inset 2px 0 0 var(--gold-line);
 	}
 
 	/* The spine: one hairline per level, through the marks of that level. */
@@ -591,7 +591,7 @@
 	}
 	.chip.name-only.lit {
 		background: none;
-		outline-color: var(--gold);
+		outline-color: var(--gold-line);
 	}
 	.name-only-words {
 		font-size: 0.85rem;

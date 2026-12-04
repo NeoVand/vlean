@@ -392,7 +392,7 @@
 	/* ℕ and ℤ division and subtraction: Lean's operation, not school arithmetic */
 	.mk,
 	.typeset :global(.mk) {
-		text-decoration: underline dotted var(--amber);
+		text-decoration: underline dotted var(--amber-line);
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
 	}
@@ -496,7 +496,7 @@
 		font-size: 0.85rem;
 		color: var(--ink);
 		padding-left: 0.5rem;
-		border-left: 2px dotted var(--amber);
+		border-left: 2px dotted var(--amber-line);
 	}
 	.head {
 		display: flex;

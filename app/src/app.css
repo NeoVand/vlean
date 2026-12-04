@@ -61,13 +61,15 @@
 	--hairline: light-dark(#e6dfd0, #2a3a36);
 	--hairline-strong: light-dark(#d8cfbc, #3a4d47);
 	--ink: light-dark(#14312f, #ede6d6);
-	--ink-2: light-dark(#5e6b68, #bdbaaa);
-	--ink-3: light-dark(#7c8784, #9da397);
+	--ink-2: light-dark(#4f5c59, #bdbaaa);
+	--ink-3: light-dark(#5f6a67, #9da397);
 	/* the palest words: a fact the selected step does not concern */
-	--ink-4: light-dark(#9aa3a0, #868d84);
+	--ink-4: light-dark(#6a7572, #868d84);
 
 	--gold: light-dark(#d99a1e, #dca22c);
 	--gold-ink: light-dark(#8a5f07, #ecbb55);
+	/* the gold drawn as a line, an outline or a small mark: deep enough to stand 3 to 1 on paper */
+	--gold-line: light-dark(#b07b0c, #dca22c);
 	--gold-bg: light-dark(#fbebc4, #3a2d10);
 	--coral: light-dark(#d9634c, #e8806a);
 	--coral-ink: light-dark(#a8402c, #f29a85);
@@ -79,6 +81,7 @@
 	--green-ink: light-dark(#22704b, #74cda1);
 	--green-bg: light-dark(#ddf1e5, #163428);
 	--amber: light-dark(#d9822b, #e9a053);
+	--amber-line: light-dark(#b86a1c, #e9a053);
 	--teal: light-dark(#1f6f6b, #63c0b8);
 	--teal-bg: light-dark(#dceeeb, #163633);
 	--grey: light-dark(#8a8f8c, #959c97);
@@ -86,7 +89,7 @@
 	--case-ink: light-dark(#8a4f12, #f2b97e);
 	--case-bg: light-dark(#fbe9d4, #3c2b18);
 	/* a thread at rest: texture, until it is lit */
-	--thread-rest: light-dark(#8fb3af, #6f9e98);
+	--thread-rest: light-dark(#699490, #6f9e98);
 	/* code in the authors' words */
 	--code-bg: light-dark(#f1eee6, #1f2d2a);
 	/* the file's cast: definitions, structures, instances */
@@ -127,7 +130,7 @@
 	--cloth-slate: light-dark(#4b4f56, #5c616b);
 	--cloth-taupe: light-dark(#6a5c52, #6d5f55);
 	--cloth-indigo: light-dark(#4a4c6a, #5a5d80);
-	--cloth-tan: light-dark(#8a7150, #7a6446);
+	--cloth-tan: light-dark(#7c6545, #7a6446);
 	--cloth-mulberry: light-dark(#5a3f4d, #6e4d5f);
 	--cloth-spare-1: light-dark(#55584a, #65685a);
 	--cloth-spare-2: light-dark(#70584a, #74604f);
@@ -147,7 +150,7 @@
 	--area-set-theory: light-dark(#6a5c52, #988778);
 	--area-measure-theory: light-dark(#5a3f4d, #a87c94);
 	--area-this-file: var(--ink);
-	--area-other: light-dark(#cfc8b6, #8e8877);
+	--area-other: light-dark(#cfc8b6, #626964);
 
 	--serif: 'STIX Two Text', 'vlean STIX Two Math', 'vlean modifier letters', 'vlean dagger', serif;
 	--math: 'STIX Two Text', 'vlean STIX Two Math', 'vlean modifier letters', 'vlean dagger', serif;

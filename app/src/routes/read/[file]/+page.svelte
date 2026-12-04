@@ -569,11 +569,11 @@
 	}
 	.chip:hover,
 	.chip.on {
-		border-color: var(--gold);
+		border-color: var(--gold-line);
 		background: var(--gold-bg);
 	}
 	.chip[aria-pressed='true'] {
-		box-shadow: inset 0 0 0 1px var(--gold);
+		box-shadow: inset 0 0 0 1px var(--gold-line);
 	}
 	.chip-kind {
 		font-family: var(--sans);
@@ -656,11 +656,11 @@
 		background: var(--gold-bg);
 	}
 	.decl.about {
-		box-shadow: inset 3px 0 0 var(--gold);
+		box-shadow: inset 3px 0 0 var(--gold-line);
 		background: color-mix(in srgb, var(--gold-bg) 45%, transparent);
 	}
 	.decl.proof {
-		box-shadow: inset 3px 0 0 var(--gold);
+		box-shadow: inset 3px 0 0 var(--gold-line);
 	}
 	.decl.used,
 	.decl.lit-source {

@@ -83,7 +83,7 @@
 		box-shadow: 0 0 0 2px var(--gold-bg);
 	}
 	.handle.on {
-		text-decoration: underline solid var(--gold);
+		text-decoration: underline solid var(--gold-line);
 		text-decoration-thickness: 2px;
 	}
 	@media (prefers-reduced-motion: reduce) {

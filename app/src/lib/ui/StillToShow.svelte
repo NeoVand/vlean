@@ -147,7 +147,7 @@
 		display: flex;
 		min-width: 0;
 		max-width: 100%;
-		border: 1px dashed var(--gold);
+		border: 1px dashed var(--gold-line);
 		background: var(--surface);
 		border-radius: 5px;
 		padding: 0.1rem 0.55rem;

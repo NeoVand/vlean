@@ -177,7 +177,7 @@
 		transition: opacity 180ms ease;
 	}
 	.strand.lit {
-		color: var(--gold);
+		color: var(--gold-line);
 	}
 	/* at rest the gutter is texture: thin, pale lines; a thread comes forward when lit */
 	.strand.rest {

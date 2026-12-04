@@ -182,7 +182,7 @@
 	}
 	.count:not(:disabled):hover .n,
 	.count.on .n {
-		text-decoration-color: var(--gold);
+		text-decoration-color: var(--gold-line);
 	}
 	.count.on {
 		background: var(--gold-bg);

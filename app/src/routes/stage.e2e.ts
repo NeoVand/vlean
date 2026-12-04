@@ -77,3 +77,117 @@ test('sets and maps: Schröder–Bernstein at hns', async ({ page }) => {
 	await band.locator("[data-region=\"sᶜ = g '' (f '' s)ᶜ\"]").hover();
 	await expect(hns).toHaveClass(/pointed/);
 });
+
+/** Nothing on the stage is clipped, and no two labels overlap: with the Typeset lens on and off. */
+type Box = { x: number; y: number; w: number; h: number };
+/** Top to bottom inside: the line may scroll sideways, never up and down. */
+const within = (a: Box, b: Box) => a.y >= b.y - 0.5 && a.y + a.h <= b.y + b.h + 0.5;
+const apart = (a: Box, b: Box) =>
+	a.x + a.w <= b.x + 0.5 ||
+	b.x + b.w <= a.x + 0.5 ||
+	a.y + a.h <= b.y + 0.5 ||
+	b.y + b.h <= a.y + 0.5;
+
+for (const typeset of [true, false]) {
+	const face = typeset ? 'typeset' : 'plain';
+
+	test(`sets, ${face}: the labels of hns's picture stay in their parts and apart`, async ({
+		page
+	}) => {
+		await page.addInitScript(
+			(t) => localStorage.setItem('vlean.lens', JSON.stringify({ stage: true, typeset: t })),
+			typeset
+		);
+		await page.goto(
+			'/read/schroeder-bernstein/Function.Embedding.schroeder_bernstein_of_rel#L61.2'
+		);
+		const sets = page.locator('.stage-band .sets');
+		await expect(sets.locator('.region').first()).toBeVisible();
+		await page.evaluate(() => document.fonts.ready);
+		await expect
+			.poll(async () =>
+				sets.evaluate((root) => {
+					const band = root.closest('.stage-band')!.getBoundingClientRect();
+					const bandBox = { x: band.x, y: band.y, w: band.width, h: band.height };
+					const names = [...root.querySelectorAll('.region')].flatMap((reg) =>
+						[...reg.querySelectorAll('.name')].map((n) => ({ reg, n }))
+					);
+					const bad: string[] = [];
+					for (const { reg, n } of names) {
+						const r = reg.getBoundingClientRect();
+						const b = n.getBoundingClientRect();
+						const nb = { x: b.x, y: b.y, w: b.width, h: b.height };
+						const pad = parseFloat(getComputedStyle(reg).paddingRight);
+						if (nb.x + nb.w > r.right - pad + 0.5) bad.push(`past its part: ${n.textContent}`);
+						if (
+							nb.y < bandBox.y - 0.5 ||
+							nb.y + nb.h > bandBox.y + bandBox.h + 0.5 ||
+							nb.y + nb.h > r.bottom + 0.5
+						)
+							bad.push(`clipped: ${n.textContent}`);
+					}
+					for (let i = 0; i < names.length; i++)
+						for (let j = i + 1; j < names.length; j++) {
+							if (names[i].reg === names[j].reg) continue;
+							const a = names[i].n.getBoundingClientRect();
+							const c = names[j].n.getBoundingClientRect();
+							const sep =
+								a.right <= c.left + 0.5 ||
+								c.right <= a.left + 0.5 ||
+								a.bottom <= c.top + 0.5 ||
+								c.bottom <= a.top + 0.5;
+							if (!sep) bad.push(`overlap: ${names[i].n.textContent} / ${names[j].n.textContent}`);
+						}
+					return bad.join('; ');
+				})
+			)
+			.toBe('');
+	});
+
+	test(`line, ${face}: a tall claim on the number line is whole inside the band`, async ({
+		page
+	}) => {
+		await page.addInitScript(
+			(t) => localStorage.setItem('vlean.lens', JSON.stringify({ stage: true, typeset: t })),
+			typeset
+		);
+		await page.goto('/read/AIGenerated/induction_sumkexp3eqsumksq#L35.10');
+		await page.locator('[role=treeitem][aria-selected=true] .chain-toggle').click();
+		await page.locator('[data-chain-line="3"]').click();
+		await expect(page.locator('[data-chain-line="3"]')).toHaveAttribute('aria-current', 'step');
+		const band = page.locator('.stage-band');
+		await expect(band.locator('.line .mark').first()).toBeVisible();
+		await page.evaluate(() => document.fonts.ready);
+		await expect
+			.poll(async () => {
+				const marks = await band.locator('.line .mark').evaluateAll((els) =>
+					els.map((e) => {
+						const r = e.getBoundingClientRect();
+						// what may clip it: every box between it and the band that does not let it overflow
+						let top = -Infinity;
+						let bottom = Infinity;
+						for (let a = e.parentElement; a; a = a.parentElement) {
+							const cs = getComputedStyle(a);
+							if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') {
+								const c = a.getBoundingClientRect();
+								top = Math.max(top, c.top);
+								bottom = Math.min(bottom, c.bottom);
+							}
+							if (a.classList.contains('stage-band')) break;
+						}
+						return { x: r.x, y: r.y, w: r.width, h: r.height, clip: { top, bottom } };
+					})
+				);
+				const bad: string[] = [];
+				marks.forEach((m, i) => {
+					const clip = { x: 0, y: m.clip.top, w: 0, h: m.clip.bottom - m.clip.top };
+					if (!within(m, clip)) bad.push(`clipped: mark ${i}`);
+					marks.slice(i + 1).forEach((o, j) => {
+						if (!apart(m, o)) bad.push(`overlap: ${i} / ${i + j + 1}`);
+					});
+				});
+				return bad.join('; ');
+			})
+			.toBe('');
+	});
+}
