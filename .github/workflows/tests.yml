@@ -67,6 +67,9 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npx playwright test --browser=${{ matrix.browser }} --ignore-snapshots --trace off --reporter=github,line
+        env:
+          # also save pictures of the pages in this engine (src/routes/shots.e2e.ts)
+          VLEAN_SHOTS: '1'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
