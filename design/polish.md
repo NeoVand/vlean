@@ -684,3 +684,25 @@ such forms in the file are gone. The rule and the gate's wider look stay.)
     to the second builder, whose first commit (an instance argument that
     is a proposition is drawn as a condition; reviewed and accepted) is
     where the longer list comes from.
+
+## The welcome page, whole (2026-12-04)
+
+On round 3's build in progress, 1440 and 390 px.
+
+95. Six of the fifteen names under the towers are cut with "…" ("The
+    Irrationality of the …", "Schroeder-Bernstein Theor…", "IMO 1988 Q6
+    and constant…"). The name of a famous proof is not cut on the page
+    that presents it. A long name takes two lines at the same slant,
+    broken at a space.
+96. In the list of marks a sign stands above its words whenever the words
+    are longer than the column: the last of the steps ("a choice the goal
+    did not force"), three of the five threads, the first of the stage.
+    Beside them, shorter entries have the sign at the left of the words.
+    One row, two layouts. A sign and its words are one row everywhere: the
+    sign in its own narrow column, the words beside it, a second line of
+    words hung under the first.
+97. "⊢ ⊢ stands before what is left to show": the sign is there twice,
+    once as the entry's sign and once as the first word of its sentence.
+98. On a phone, in "Three more, to compare", the second line of a
+    description starts under the file's name, not under the description's
+    first line (77's rule: what is beside a label hangs under itself).
