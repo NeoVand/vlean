@@ -33,9 +33,11 @@
 	import ProofRow from '#lib/ui/ProofRow.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
+	import Stage from '#lib/ui/Stage.svelte';
 	import StillToShow from '#lib/ui/StillToShow.svelte';
+	import { stagesAfter } from '#lib/derive/stage/replay.js';
 	import Strip from '#lib/ui/Strip.svelte';
-	import { binderText, plural, splitName } from '#lib/ui/format.js';
+	import { binderText, declLabel, plural, splitName } from '#lib/ui/format.js';
 	import { Reader, type Item } from '#lib/ui/reader.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -76,6 +78,25 @@
 	const wide = new MediaQuery('min-width: 1180px');
 	/** Below 900 px the gutter shows only the selected or pinned threads. */
 	const roomy = new MediaQuery('min-width: 900px');
+
+	/**
+	 * The stage's band over the rows (wide screens; narrow ones keep it in the
+	 * board's sheet): the board's selected goal, the statement's picture before
+	 * any row is selected.
+	 */
+	const bandStage = $derived.by(() => {
+		if (!wide.current || !lens.stage || model.mode === 'none') return null;
+		const g = reader.goal;
+		if (!g) return null;
+		const typed = [...g.objects, ...g.facts, { type: g.target }].some(
+			(l) => (l.type.terms?.length ?? 0) > 0
+		);
+		return typed ? (stagesAfter(reader.model, reader.board.row).get(g.key) ?? null) : null;
+	});
+	/** The sticky bar's height: the band sticks right under it. */
+	let barH = $state(0);
+	/** The band's height: rows scrolled to stop below it. */
+	let bandH = $state(0);
 
 	const drawerRange = $derived(reader.selectedRow?.range ?? null);
 	const conclusion = $derived(model.conclusion ?? model.statement);
@@ -148,7 +169,7 @@
 		if (frame) return;
 		frame = requestAnimationFrame(() => {
 			frame = 0;
-			const limit = 64;
+			const limit = Math.max(64, barH + bandH);
 			const rows = document.querySelectorAll<HTMLElement>('[data-row]');
 			let top: string | null = null;
 			let last: string | null = null;
@@ -313,7 +334,7 @@
 <SiteHeader
 	crumbs={[
 		{ label: data.title ?? data.file, href: resolve('/read/[file]', { file: data.file }) },
-		{ label: model.decl.name, mono: true }
+		{ label: declLabel(model.decl.name), mono: declLabel(model.decl.name) === model.decl.name }
 	]}
 >
 	{#snippet actions()}
@@ -393,7 +414,7 @@
 	{/snippet}
 </SiteHeader>
 
-<div class="sticky">
+<div class="sticky" bind:clientHeight={barH}>
 	<div class="layout bar-row">
 		<div class="page-col">
 			<StillToShow statement={conclusion} chain={reader.chain} onJump={jump} />
@@ -489,6 +510,17 @@
 			</p>
 		</header>
 
+		{#if bandStage}
+			<div class="stage-band" style:top="{barH}px" bind:clientHeight={bandH}>
+				<Stage
+					stage={bandStage}
+					glow={reader.glow}
+					onglow={(ids: string[] | null) => (reader.glow = ids ? new Set(ids) : null)}
+					band
+				/>
+			</div>
+		{/if}
+
 		{#if model.mode === 'none'}
 			<pre class="bare">{model.source}</pre>
 		{:else}
@@ -501,7 +533,12 @@
 				<span class="visible">{plural(reader.visible.length, 'row')} shown</span>
 			</div>
 
-			<div class="spine" role="tree" aria-label="Proof">
+			<div
+				class="spine"
+				role="tree"
+				aria-label="Proof"
+				style:--above="{barH + (bandStage ? bandH : 0) + 16}px"
+			>
 				{#if threadsOn && gutter.strands.length}
 					<ThreadGutter strands={gutter.strands} lanes={gutter.lanes} visible={reader.visible} />
 				{/if}
@@ -571,7 +608,7 @@
 		</button>
 		{#if reader.sheet}
 			<div class="sheet-body">
-				<Board board={reader.board} />
+				<Board board={reader.board} withStage />
 			</div>
 		{/if}
 	</section>
@@ -618,6 +655,18 @@
 	}
 	main {
 		padding-bottom: 6rem;
+	}
+	/* The stage's band: as wide as the rows, in the flow under the statement, sticky under the bar. */
+	.stage-band {
+		position: sticky;
+		z-index: 9;
+		max-height: 40vh;
+		overflow: hidden;
+		margin: 0 0 0.6rem;
+		padding: 0.35rem 0 0;
+		background: var(--paper);
+		/* the paper reaches into the margins, so that the rows' marks pass under it */
+		box-shadow: -4rem 0 0 var(--paper);
 	}
 
 	.board-col {
@@ -809,7 +858,7 @@
 		position: relative;
 	}
 	.spine :global([data-row]) {
-		scroll-margin-top: 4rem;
+		scroll-margin-top: var(--above, 4rem);
 		scroll-margin-bottom: 4rem;
 	}
 

@@ -16,19 +16,22 @@ import type { BoardFact, BoardGoal } from '../state';
 import type { Formula } from '../types';
 import { layoutLines, planLines, type Axis, type Memory, type StageFact } from './layout';
 import { lineFact, type LineFact } from './line';
+import { planSets, type SetsPicture } from './sets';
 import { groupOf, mentions, quantified, rootOf, treeOf, type Group, type Local } from './read';
 
 export type {
 	Axis,
 	LineMark,
 	LineSign,
-	LineLink,
+	LineBar,
+	BarEnd,
 	LineSpan,
 	LineBand,
 	Memory,
 	Source
 } from './layout';
 export type { Group } from './read';
+export type { SetsPicture, SetShape, SetRegion, SetDot, SetArrow, SetMap } from './sets';
 
 export type Place = { k: 'drawn' } | { k: 'tagged'; host: string } | { k: 'listed' };
 
@@ -50,6 +53,8 @@ export interface Stage {
 	places: Map<string, Place>;
 	counts: { drawn: string[]; tagged: string[]; listed: string[] };
 	axes: Axis[];
+	/** Part 3: sets and maps (null when nothing of it applies). */
+	sets: SetsPicture | null;
 	/** Facts not drawn because the order facts of their type contain a cycle. */
 	cycle: Set<string>;
 	cast: Cast;
@@ -125,12 +130,25 @@ export function stageOf(goal: BoardGoal, memory?: Memory, start = false): Stage 
 		if (line) candidates.push({ fact: stageFact(f), line });
 	}
 	const plan = planLines(candidates, claim, lt);
+	const sets = planSets({
+		objects: goal.objects.map((o) => ({
+			fvarId: o.fvarId,
+			name: o.name,
+			type: o.type,
+			added: o.added,
+			used: o.used
+		})),
+		facts: goal.facts.filter((f) => !plan.drawn.has(f.fvarId)).map(stageFact),
+		claim,
+		lt,
+		start
+	});
 
 	const places = new Map<string, Place>();
 	const counts: Stage['counts'] = { drawn: [], tagged: [], listed: [] };
 	for (const f of goal.facts) {
 		let p: Place;
-		if (plan.drawn.has(f.fvarId)) p = { k: 'drawn' };
+		if (plan.drawn.has(f.fvarId) || sets.drawn.has(f.fvarId)) p = { k: 'drawn' };
 		else if (plan.cycle.has(f.fvarId) || isQuantified(f.type)) p = { k: 'listed' };
 		else {
 			const ms = mentions(f.type, objects);
@@ -155,7 +173,15 @@ export function stageOf(goal: BoardGoal, memory?: Memory, start = false): Stage 
 		start,
 		memory
 	});
-	return { places, counts, axes, cycle: plan.cycle, cast: castOf(goal), memory: next };
+	return {
+		places,
+		counts,
+		axes,
+		sets: sets.picture,
+		cycle: plan.cycle,
+		cast: castOf(goal),
+		memory: next
+	};
 }
 
 /** Rails seen on a board's goals, merged (the first goal's wins). */

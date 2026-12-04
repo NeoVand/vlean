@@ -142,8 +142,10 @@ test('Typeset: the Bertrand inequality has a fraction and a radical, and copies 
 	await expect(page.locator('[role=treeitem]').first()).toBeVisible();
 	await page.getByRole('button', { name: 'Typeset', exact: true }).click();
 	const board = page.getByRole('complementary', { name: 'Board' });
-	const math = board.locator(`math[data-lean="${lean}"]`);
+	// a wrap of one-line chunks, broken at its relation first (the sign starts the second chunk)
+	const math = board.locator(`[data-lean-root][data-lean="${lean}"]`);
 	await expect(math).toBeVisible();
+	await expect(math.locator(':scope > math').last().locator('mo').first()).toHaveText('≤');
 	await expect(math.locator('mfrac')).toHaveCount(1);
 	await expect(math.locator('msqrt')).toHaveCount(1);
 

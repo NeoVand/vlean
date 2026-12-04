@@ -172,6 +172,20 @@ describe('the line: the main theorem', () => {
 	});
 });
 
+describe('the line: IMO 1988 Q6, after obtain ⟨c_nonneg, c_lt⟩', () => {
+	it('x and y share a bar, in order; its order with the main rail is not known', () => {
+		const m = model('gallery/imo-1988-q6', 'Imo1988Q6.constant_descent_vieta_jumping');
+		const [g] = goalsAt(m, 'obtain ⟨c_nonneg, c_lt⟩');
+		const a = stageOf(g).axes.find((x) => x.type === 'ℕ')!;
+		const xy = bars(a).find((b) => b.marks.includes('x'));
+		expect(xy).toEqual({ marks: ['x', 'y'], lo: null, hi: null, free: true });
+		// the claim's p'.2 < m: a bar that fades to the left and ends at m, with the claim's sign
+		const p2 = a.bars.find((b) => b.marks.some((k) => text(k) === "p'.2"))!;
+		expect(p2.lo).toBeUndefined();
+		expect(p2.hi?.sign?.claim).toBe(true);
+	});
+});
+
 describe('the line: a contradiction among order facts', () => {
 	it('Vitali, R0 = 0 and 0 < R0: no line, the facts listed', () => {
 		const m = model('gallery/vitali', 'Vitali.exists_disjoint_covering_ae');
@@ -180,7 +194,9 @@ describe('the line: a contradiction among order facts', () => {
 		expect(s.axes.filter((a) => a.type === 'ℝ')).toEqual([]);
 		const listed = names(g, s, 'listed');
 		expect(listed).toEqual(expect.arrayContaining(['R0_def', 'R0pos', 'H']));
-		expect(names(g, s, 'drawn')).toEqual([]);
+		// the sets part may draw `h : v = ∅`; nothing of the line is drawn
+		expect(names(g, s, 'drawn')).not.toEqual(expect.arrayContaining(['R0_def']));
+		expect(names(g, s, 'drawn')).not.toEqual(expect.arrayContaining(['R0pos']));
 	});
 
 	it('built by hand: a < b, b < a', () => {
@@ -219,7 +235,7 @@ describe('the cast', () => {
 		expect(cast.between.map((b) => b.fact.name)).toEqual(expect.arrayContaining(['hs', 'hns']));
 	});
 
-	it('an equation-heavy state: drawn 0, everything tagged or listed', () => {
+	it('an equation-heavy state: no line, every fact in one place', () => {
 		const m = model('gallery/schroeder-bernstein', 'Function.Embedding.schroeder_bernstein_of_rel');
 		const [g] = goalsAt(m, 'have hns');
 		const s = stageOf(g);
@@ -288,3 +304,84 @@ function lt(name: string, a: string, an: string, b: string, bn: string): BoardFa
 		added: false
 	};
 }
+
+describe('sets and maps: Schröder–Bernstein', () => {
+	const SB = () => model('TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel');
+	const parts = (s: Stage, shape: string) =>
+		s.sets!.shapes.find((x) => x.key === shape)!.parts.map((p) => p.labels.map((l) => l.text));
+	const arrow = (s: Stage, name: string) =>
+		s.sets!.arrows.filter((a) => a.name === name).map((a) => [a.from, a.to]);
+	const regionText = (s: Stage, shape: string, region?: string) => {
+		const sh = s.sets!.shapes.find((x) => x.key === shape)!;
+		if (!region) return null;
+		return sh.parts[Number(region.slice(4))].labels.map((l) => l.text);
+	};
+
+	it('after set s: α holds s, f and g run between α and β, injective', () => {
+		const [g] = goalsAt(SB(), 'set s');
+		const s = stageOf(g);
+		expect(s.sets!.shapes.map((x) => x.key)).toEqual(['α', 'β']);
+		expect(parts(s, 'α')).toEqual([['s']]);
+		expect(s.sets!.shapes[0].split).toBe(false);
+		expect(arrow(s, 'f')).toEqual([[{ shape: 'α' }, { shape: 'β' }]]);
+		expect(arrow(s, 'g')).toEqual([[{ shape: 'β' }, { shape: 'α' }]]);
+		expect(s.sets!.arrows.find((a) => a.name === 'f')!.injective?.name).toBe('hf');
+		expect(names(g, s, 'drawn')).toEqual(['hf', 'hg']);
+	});
+
+	it('after have hns: the textbook picture', () => {
+		const [g] = goalsAt(SB(), 'have hns');
+		const s = stageOf(g);
+		const [α, β] = s.sets!.shapes;
+		expect(α.split && β.split).toBe(true);
+		expect(parts(s, 'α')).toEqual([
+			['s', "(g '' (f '' s)ᶜ)ᶜ"],
+			['sᶜ', "g '' (f '' s)ᶜ"]
+		]);
+		expect(parts(s, 'β')).toEqual([["f '' s"], ["(f '' s)ᶜ"]]);
+		// hns merges two regions into one, with both labels
+		expect(α.parts[1].sources.map((x) => x.name)).toEqual(['hns']);
+		const [f] = s.sets!.arrows.filter((a) => a.name === 'f');
+		expect(regionText(s, 'α', f.from.region)).toEqual(['s', "(g '' (f '' s)ᶜ)ᶜ"]);
+		expect(regionText(s, 'β', f.to.region)).toEqual(["f '' s"]);
+		const [gg] = s.sets!.arrows.filter((a) => a.name === 'g');
+		expect(regionText(s, 'β', gg.from.region)).toEqual(["(f '' s)ᶜ"]);
+		expect(regionText(s, 'α', gg.to.region)).toEqual(['sᶜ', "g '' (f '' s)ᶜ"]);
+		expect(names(g, s, 'drawn')).toEqual(expect.arrayContaining(['hs', 'hns']));
+		// the claim `∃ h, Bijective h ∧ …` is listed, not drawn
+		expect(s.sets!.claim).toBe(false);
+	});
+
+	it("after set h: g' runs from sᶜ to its image, h from α to β", () => {
+		const [g] = goalsAt(SB(), 'set h');
+		const s = stageOf(g);
+		expect(parts(s, 'β')).toEqual([["f '' s"], ["g' '' sᶜ", "(f '' s)ᶜ"]]);
+		const [gp] = s.sets!.arrows.filter((a) => a.name === "g'");
+		expect(regionText(s, 'α', gp.from.region)).toEqual(['sᶜ', "g '' (f '' s)ᶜ"]);
+		expect(regionText(s, 'β', gp.to.region)).toEqual(["g' '' sᶜ", "(f '' s)ᶜ"]);
+		expect(arrow(s, 'h')).toEqual([[{ shape: 'α' }, { shape: 'β' }]]);
+		expect(s.sets!.arrows.find((a) => a.name === 'h')!.touched).toBe(true);
+	});
+
+	it('at intro x hx y hy hxy: two dots x, y in sᶜ', () => {
+		const [g] = goalsAt(SB(), 'intro x hx y hy hxy');
+		const s = stageOf(g);
+		const α = s.sets!.shapes[0];
+		const dots = α.dots.map((d) => [d.labels.map((l) => l.text).join(), d.where, d.hollow]);
+		expect(dots).toEqual([
+			['x', { k: 'half', half: 1 }, false],
+			['y', { k: 'half', half: 1 }, false]
+		]);
+		// g' x = g' y: one dot of β with both labels, joined to x and y by g'
+		const β = s.sets!.shapes[1];
+		expect(β.dots.map((d) => d.labels.map((l) => l.text))).toEqual([["g' x", "g' y"]]);
+		expect(s.sets!.maps.map((m) => [m.fn, text(m.from), text(m.to)])).toEqual([
+			["g'", 'x', "g' x"],
+			["g'", 'y', "g' x"]
+		]);
+		// the claim x = y joins the two dots in dashed gold
+		expect(s.sets!.claimJoins.map((j) => j.text)).toEqual(['x = y']);
+		expect(s.sets!.arrows.find((a) => a.name === 'h')!.surjective?.name).toBe('this');
+		expect(names(g, s, 'drawn')).toEqual(expect.arrayContaining(['hx', 'hy', 'hxy']));
+	});
+});

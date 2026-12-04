@@ -38,8 +38,15 @@ export function plural(n: number, one: string, many = one + 's'): string {
 	return `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 }
 
+/** An `example` has no name: the extractor calls it `example@LINE`; shown as "example, line LINE". */
+export function declLabel(name: string): string {
+	const m = /^example@(\d+)$/.exec(name);
+	return m ? `example, line ${m[1]}` : name;
+}
+
 /** The last segment of a dotted Lean name, and the namespace before it. */
 export function splitName(name: string): { ns: string; last: string } {
+	if (declLabel(name) !== name) return { ns: '', last: declLabel(name) };
 	const i = name.lastIndexOf('.');
 	return i < 0 ? { ns: '', last: name } : { ns: name.slice(0, i + 1), last: name.slice(i + 1) };
 }

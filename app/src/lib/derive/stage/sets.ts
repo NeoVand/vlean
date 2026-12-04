@@ -11,7 +11,7 @@
 import type { PNode } from '../pieces';
 import type { Formula } from '../types';
 import type { Source, StageFact } from './layout';
-import { formulaOf, nodeKids, quantified, rootOf, treeOf } from './read';
+import { formulaOf, nodeKids, ORDERED, quantified, rootOf, treeOf } from './read';
 
 type LocalType = (fvarId: string) => Formula | undefined;
 
@@ -99,6 +99,8 @@ export interface SetsPicture {
 	claimJoins: { a: string; b: string; text: string }[];
 	/** Something in the picture comes from the claim. */
 	claim: boolean;
+	/** The step touches the picture: a fact it draws was used or added, or an object in it was added (always at the start). */
+	touched: boolean;
 }
 
 /** What a rule of this part makes of one proposition. */
@@ -130,6 +132,22 @@ function bare(text: string): string {
 		}
 		t = cps.slice(1, -1).join('').trim();
 	}
+}
+
+/** A formula without the parentheses that only group it (its pieces shifted to match). */
+function bareFormula(f: Formula): Formula {
+	const b = bare(f.text);
+	if (b === f.text) return f;
+	const cs = Array.from(f.text);
+	const n = Array.from(b).length;
+	let o = 0;
+	while (o < cs.length && cs.slice(o, o + n).join('') !== b) o++;
+	return {
+		text: b,
+		terms: (f.terms ?? [])
+			.map((t) => ({ ...t, s: t.s - o, e: t.e - o }))
+			.filter((t) => t.s >= 0 && t.e <= n)
+	};
 }
 
 /** The type of a node: its own, or a context variable's, as Lean prints it. */
@@ -192,6 +210,36 @@ export interface SetsInput {
 	claim: Formula | null;
 	lt: LocalType;
 	start: boolean;
+}
+
+function uniq(sources: Source[]): Source[] {
+	return sources.filter(
+		(s, i) =>
+			sources.findIndex(
+				(x) => x.fvarId === s.fvarId && x.claim === s.claim && x.text === s.text
+			) === i
+	);
+}
+
+/**
+ * A set the picture can draw as a region: a named set, a complement, an
+ * image, the empty set or the whole type. A union, an intersection or a
+ * difference would need regions of a size the facts do not give.
+ */
+function drawable(n: PNode): boolean {
+	const kids = nodeKids(n);
+	if (n.term.k === 'fvar' || n.term.k === 'const') return true;
+	switch (n.term.head) {
+		case 'Compl.compl':
+			return kids.length === 1 && drawable(kids[0]);
+		case 'Set.image':
+			return kids.length === 2 && kids[0].term.k === 'fvar' && drawable(kids[1]);
+		case 'EmptyCollection.emptyCollection':
+		case 'Set.univ':
+			return true;
+		default:
+			return false;
+	}
 }
 
 /** Union-find with parity: a set and its complement are one class, opposite sides. */
@@ -284,22 +332,25 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	const setLabel = new Map<string, SetLabel>();
 	const setSources = new Map<string, Source[]>();
 	const setFvar = new Map<string, string>();
-	const images: { fn: string; fnFvar?: string; of: string; is: string; source: Source | null }[] = [];
+	const images: { fn: string; fnFvar?: string; of: string; is: string; source: Source | null }[] =
+		[];
 	const order: string[] = [];
+	const complements = new Set<string>();
 	let contradiction = false;
 	const addSource = (map: Map<string, Source[]>, key: string, s: Source | null) => {
 		if (!s) return;
 		const l = map.get(key) ?? [];
-		if (!l.some((x) => x.fvarId === s.fvarId && x.claim === s.claim && x.text === s.text)) l.push(s);
+		if (!l.some((x) => x.fvarId === s.fvarId && x.claim === s.claim && x.text === s.text))
+			l.push(s);
 		map.set(key, l);
 	};
 	const registerSet = (f: Formula, n: PNode, source: Source | null): string | null => {
 		const shape = setOf(n, lt);
-		if (!shape) return null;
+		if (!shape || !drawable(n)) return null;
 		const key = bare(n.text);
 		if (!setShape.has(key)) {
 			setShape.set(key, shape);
-			setLabel.set(key, { text: key, formula: { ...formulaOf(f, n), text: n.text } });
+			setLabel.set(key, { text: key, formula: bareFormula(formulaOf(f, n)) });
 			order.push(key);
 			classes.find(key);
 		}
@@ -307,11 +358,12 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 		addSource(setSources, key, source);
 		const kids = nodeKids(n);
 		if (n.term.head === 'Compl.compl' && kids.length === 1) {
+			complements.add(key);
 			const c = registerSet(f, kids[0], null);
 			if (c && !classes.join(key, c, 1)) contradiction = true;
 		} else if (n.term.head === 'Set.image' && kids.length === 2 && kids[0].term.k === 'fvar') {
 			const of = registerSet(f, kids[1], null);
-			if (of)
+			if (of && !images.some((i) => i.fnFvar === kids[0].term.ref && i.of === of && i.is === key))
 				images.push({
 					fn: kids[0].text,
 					fnFvar: kids[0].term.ref,
@@ -323,15 +375,20 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 		return key;
 	};
 
-	// context sets are regions always
+	// context sets the step touches are regions; the others only through the facts
 	for (const o of input.objects) {
 		const tree = treeOf(o.type);
 		const root = tree ? rootOf(tree) : null;
 		if (root?.term.head !== 'Set') continue;
+		// a named set no drawn fact mentions is drawn while the step touches it
+		if (!(o.added || o.used || input.start)) continue;
 		const elem = bare(root.text.slice(4));
 		const key = o.name;
 		setShape.set(key, elem);
-		setLabel.set(key, { text: key, formula: { text: key, terms: [{ s: 0, e: Array.from(key).length, k: 'fvar', ref: o.fvarId }] } });
+		setLabel.set(key, {
+			text: key,
+			formula: { text: key, terms: [{ s: 0, e: Array.from(key).length, k: 'fvar', ref: o.fvarId }] }
+		});
 		setFvar.set(key, o.fvarId);
 		order.push(key);
 		classes.find(key);
@@ -342,7 +399,8 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	const elemEqs: { a: PNode; b: PNode; f: Formula; source: Source }[] = [];
 	const subsets: { a: string; b: string; source: Source }[] = [];
 	const disjoints: { a: string; b: string; source: Source }[] = [];
-	const props: { fn: string; prop: 'injective' | 'surjective' | 'bijective'; source: Source }[] = [];
+	const props: { fn: string; prop: 'injective' | 'surjective' | 'bijective'; source: Source }[] =
+		[];
 	const claimRegions: string[] = [];
 
 	for (const r of read) {
@@ -362,10 +420,9 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 				break;
 			}
 			case 'mem': {
-				const set = registerSet(r.f, r.set.set, isClaim ? null : s);
+				const set = registerSet(r.f, r.set.set, null);
 				if (!set) break;
 				memberships.push({ elem: r.set.elem, f: r.f, set, not: r.set.not, source: s });
-				if (id) drawn.add(id);
 				break;
 			}
 			case 'subset':
@@ -379,7 +436,6 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 			}
 			case 'elemeq':
 				elemEqs.push({ a: r.set.a, b: r.set.b, f: r.f, source: s });
-				if (id) drawn.add(id);
 				break;
 			case 'fun':
 				if (!isClaim) props.push({ fn: r.set.fn.term.ref!, prop: r.set.prop, source: s });
@@ -406,11 +462,15 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 			const [r, p] = classes.find(k);
 			return r === root && p === side;
 		});
-		const sources = keys.flatMap((k) => setSources.get(k) ?? []);
+		const sources = uniq(keys.flatMap((k) => setSources.get(k) ?? []));
 		const fvar = keys.map((k) => setFvar.get(k)).find((x) => x);
+		// the shortest name first (a context set's own name, then the shorter expression)
+		const labels = keys
+			.map((k) => setLabel.get(k)!)
+			.sort((a, b) => Array.from(a.text).length - Array.from(b.text).length);
 		return {
 			key: `${root}\u0000${side}`,
-			labels: keys.map((k) => setLabel.get(k)!),
+			labels,
 			sources,
 			fvar,
 			claim: keys.some((k) => claimRegions.includes(k)),
@@ -422,7 +482,10 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	};
 
 	// where each set key is drawn: shape, part (half), or second region, or a chip
-	const placeOf = new Map<string, { shape: string; where: 'part' | 'second' | 'chip'; part: number }>();
+	const placeOf = new Map<
+		string,
+		{ shape: string; where: 'part' | 'second' | 'chip'; part: number }
+	>();
 	const shapes: SetShape[] = [];
 	for (const sk of shapeOrder) {
 		const roots: string[] = [];
@@ -437,8 +500,9 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 		const split = !!primary && sides(primary).size === 2;
 		const parts: SetRegion[] = [];
 		if (primary) {
-			// the side holding the earliest-mentioned set goes first
-			const firstKey = order.find((k) => classes.find(k)[0] === primary)!;
+			// the side holding the earliest-mentioned set that is not a complement goes first
+			const inClass = order.filter((k) => classes.find(k)[0] === primary);
+			const firstKey = inClass.find((k) => !complements.has(k)) ?? inClass[0];
 			const firstSide = classes.find(firstKey)[1];
 			parts.push(regionOf(primary, firstSide));
 			if (split) parts.push(regionOf(primary, 1 - firstSide));
@@ -522,7 +586,7 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 		const key = `${shape}\u0000${bare(n.text)}`;
 		if (!dotShape.has(key)) {
 			dotShape.set(key, shape);
-			dotLabels.set(key, [{ text: bare(n.text), formula: formulaOf(f, n) }]);
+			dotLabels.set(key, [{ text: bare(n.text), formula: bareFormula(formulaOf(f, n)) }]);
 			dotOrder.push(key);
 		}
 		if (n.term.k === 'fvar' && n.term.ref) dotFvar.set(key, n.term.ref);
@@ -547,6 +611,7 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	for (const m of memberships) {
 		const k = registerDot(m.f, m.elem, m.source);
 		if (!k) continue;
+		if (m.source.fvarId) drawn.add(m.source.fvarId);
 		const at = placeOf.get(m.set);
 		const [root, side] = classes.find(m.set);
 		void root;
@@ -560,13 +625,31 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 				: { k: 'half', half: part };
 		} else if (at?.where === 'second') where = m.not ? { k: 'outside' } : { k: 'second' };
 		void side;
-		if (!m.source.claim) dotWhere.set(k, where);
-		else if (!dotWhere.has(k)) dotWhere.set(k, where);
+		// the first place a granted membership gives wins; a chip's membership places nothing
+		const had = dotWhere.get(k);
+		if (!had || had.k === 'margin') dotWhere.set(k, where);
 	}
+	// an equation between elements is drawn when it is about the picture: a side is a map's
+	// value `f x`, or both sides are elements a membership places
+	const placed = new Set(memberships.map((m) => bare(m.elem.text)));
+	const mapped = (n: PNode) => {
+		const kids = nodeKids(n);
+		return (
+			n.term.k === 'sub' &&
+			!n.term.head &&
+			kids.length === 2 &&
+			kids[0].term.k === 'fvar' &&
+			!!kids[0].term.ref &&
+			!!arrowType(lt(kids[0].term.ref) ?? { text: '' })
+		);
+	};
 	for (const e of elemEqs) {
+		if (!mapped(e.a) && !mapped(e.b) && !(placed.has(bare(e.a.text)) && placed.has(bare(e.b.text))))
+			continue;
 		const a = registerDot(e.f, e.a, e.source);
 		const b = registerDot(e.f, e.b, e.source);
 		if (!a || !b) continue;
+		if (e.source.fvarId) drawn.add(e.source.fvarId);
 		if (e.source.claim) claimJoins.push({ a, b, text: e.source.text });
 		else {
 			const ra = dotFind(a);
@@ -579,11 +662,21 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 		const tree = treeOf(o.type);
 		const root = tree ? rootOf(tree) : null;
 		if (!root || !shapeOrder.includes(bare(o.type.text)) || root.term.k === 'sort') continue;
+		// numbers the line draws are not repeated as loose dots
+		if (Object.values(ORDERED).includes(bare(o.type.text))) continue;
 		if ([...dotFvar.values()].includes(o.fvarId)) continue;
 		const key = `${bare(o.type.text)}\u0000${o.name}`;
 		if (dotShape.has(key)) continue;
 		dotShape.set(key, bare(o.type.text));
-		dotLabels.set(key, [{ text: o.name, formula: { text: o.name, terms: [{ s: 0, e: Array.from(o.name).length, k: 'fvar', ref: o.fvarId }] } }]);
+		dotLabels.set(key, [
+			{
+				text: o.name,
+				formula: {
+					text: o.name,
+					terms: [{ s: 0, e: Array.from(o.name).length, k: 'fvar', ref: o.fvarId }]
+				}
+			}
+		]);
 		dotFvar.set(key, o.fvarId);
 		dotOrder.push(key);
 	}
@@ -591,8 +684,10 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	const roots = [...new Set(dotOrder.map(dotFind))];
 	for (const r of roots) {
 		const members = dotOrder.filter((k) => dotFind(k) === r);
-		const where = members.map((k) => dotWhere.get(k)).find((w) => w && w.k !== 'margin') ?? { k: 'margin' as const };
-		const sources = members.flatMap((k) => dotSources.get(k) ?? []);
+		const where = members.map((k) => dotWhere.get(k)).find((w) => w && w.k !== 'margin') ?? {
+			k: 'margin' as const
+		};
+		const sources = uniq(members.flatMap((k) => dotSources.get(k) ?? []));
 		const fvar = members.map((k) => dotFvar.get(k)).find((x) => x);
 		const granted = sources.filter((s) => !s.claim);
 		const dot: SetDot = {
@@ -669,10 +764,27 @@ export function planSets(input: SetsInput): { drawn: Set<string>; picture: SetsP
 	const kept = shapes.filter(
 		(s) => s.parts.length || s.dots.length || s.second || s.chips.length || used.has(s.key)
 	);
-	if (!kept.some((s) => s.parts.length || s.dots.length)) return { drawn: new Set(), picture: null };
+	// nothing but hollow dots says nothing about sets
+	if (!kept.some((s) => s.parts.length || s.second || s.dots.some((d) => !d.hollow)))
+		return { drawn: new Set(), picture: null };
+	const inPicture = new Set<string>(
+		[
+			...kept.flatMap((s) => [
+				...s.parts.map((p) => p.fvar),
+				...s.dots.map((d) => d.fvar),
+				s.second?.region.fvar
+			]),
+			...arrows.map((a) => a.fvar)
+		].filter((x): x is string => !!x)
+	);
+	const touched =
+		input.start ||
+		input.facts.some((f) => drawn.has(f.fvarId) && (f.added || f.used)) ||
+		input.objects.some((o) => o.added && inPicture.has(o.fvarId));
 	return {
 		drawn,
 		picture: {
+			touched,
 			shapes: kept,
 			arrows,
 			maps,

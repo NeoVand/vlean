@@ -239,6 +239,9 @@ export interface LeanFile {
 
 export const SUPPORTED_SCHEMAS = ['vlean-spike/2', 'vlean-spike/3'];
 
+/** The types Lean gives the declarations a `notation` command makes. */
+const NOTATION_TYPES = new Set(['Lean.ParserDescr', 'Lean.TrailingParserDescr']);
+
 /** Checks the few things the reader cannot do without; anything else is optional. */
 export function asLeanFile(raw: unknown): LeanFile {
 	const d = raw as Partial<LeanFile> | null;
@@ -257,6 +260,8 @@ export function asLeanFile(raw: unknown): LeanFile {
 		termSteps: [],
 		stats: {},
 		...d,
+		// a `notation` is elaborated into a parser declaration: faithful, but not something to read
+		declarations: (d.declarations ?? []).filter((x) => !NOTATION_TYPES.has(x.type)),
 		// steps of an abandoned attempt are not rows (for now; how to show them is open)
 		tacticSteps: (d.tacticSteps ?? []).filter((s) => !s.discarded)
 	} as LeanFile;

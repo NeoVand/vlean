@@ -105,11 +105,22 @@ export const WORDS = {
 	drawn: 'drawn',
 	tagged: 'tagged',
 	listed: 'listed',
-	notToScale: (literal: boolean) =>
-		literal
-			? 'Not to scale. Plain numbers are placed by their value, everything else by a granted fact.'
-			: 'Not to scale. Everything is placed by a granted fact.',
-	orderNotKnown: 'order not known',
+	/** The fixed sentence under the stage, built from the clauses that are true of the picture. */
+	scale: {
+		notToScale: 'Not to scale.',
+		byValue: 'Plain numbers are placed by their value.',
+		granted: 'Solid marks come from granted facts.',
+		claim: 'Dashed gold is still to show.'
+	},
+	claimDrawn: 'claim drawn',
+	moreNumbers: (n: number) => (n === 1 ? '1 more number' : `${n} more numbers`),
+	fewerNumbers: 'fewer numbers',
+	orderAbove: 'order with the line above not known',
+	relationNotKnown: 'relation not known',
+	showSets: (n: number) => (n === 1 ? 'sets and maps: 1 type' : `sets and maps: ${n} types`),
+	hideSets: 'hide sets and maps',
+	foldStage: 'Fold the stage',
+	unfoldStage: 'Unfold the stage',
 	byValue: 'by value',
 	byObject: 'by object',
 	inOrder: 'in order',

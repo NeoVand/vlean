@@ -13,11 +13,21 @@ interface Saved {
 	asLean: boolean;
 	/** The stage: a picture of what the proof talks about, at the top of the board. */
 	stage: boolean;
+	/** The stage's band folded to its counts line. */
+	stageFolded: boolean;
 	/** The board's granted side in Lean's order rather than by object (a switch on the board). */
 	inOrder: boolean;
 }
 
-const NAMES: (keyof Saved)[] = ['threads', 'lean', 'typeset', 'asLean', 'stage', 'inOrder'];
+const NAMES: (keyof Saved)[] = [
+	'threads',
+	'lean',
+	'typeset',
+	'asLean',
+	'stage',
+	'stageFolded',
+	'inOrder'
+];
 
 class Lens {
 	threads = $state(false);
@@ -25,6 +35,7 @@ class Lens {
 	typeset = $state(false);
 	asLean = $state(false);
 	stage = $state(false);
+	stageFolded = $state(false);
 	inOrder = $state(false);
 	/** Whether the saved state has been read (after the first render, so hydration matches). */
 	loaded = false;
