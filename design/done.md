@@ -163,8 +163,18 @@ the page. *The README is written (it was two lines), with both steps tried
 on a fresh file. Both shelves ship their licence and a notice of their
 authors beside the data. Open: a Mathlib file's page does not yet say on
 the page whose it is (file, authors, licence, as its header states them);
-the book's shelf does. And the licence of the machine-written proofs'
-source is to be confirmed before anything is hosted.*
+the book's shelf does.*
+
+*A question for the user, before anything is hosted: the two
+machine-written proofs (`spike/Bench/AIGenerated.lean`, on the shelf, and
+`spike/Bench/Large.lean`) are DeepSeek-Prover-V2's published solutions.
+Looked up on 2026-12-04: their repository has no licence file for its
+contents. Its only licence file is for the model; the "MIT" badge on its
+front page links to a file in another repository; the front page says
+nothing about reuse of the published proofs. They are credited in their
+headers and in the README. Whether to keep them, ask their publisher, or
+replace them with machine-written proofs under a clear licence is the
+user's call.*
 
 ## Not in stage 1
 
