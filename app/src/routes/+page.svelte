@@ -80,7 +80,7 @@
 			{#each data.proofs as p (p.slug)}
 				<li>
 					<div class="row-text">
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() and the main theorem's anchor -->
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolve() and the main theorem's anchor -->
 						<a
 							class="title"
 							href={p.main
@@ -89,6 +89,7 @@
 						>
 							{p.title}
 						</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						{#if p.says}<p class="says">{p.says}</p>{/if}
 					</div>
 					<span class="size">{S.homeLines(p.lines)}</span>
