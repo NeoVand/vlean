@@ -8,16 +8,22 @@
 	import { fly, fade } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Board, BoardFact, BoardGoal } from '#lib/derive/index.js';
-	import { WORDS } from '#lib/derive/index.js';
+	import { WORDS, addressOf, sourceText } from '#lib/derive/index.js';
+	import FactHandle from './FactHandle.svelte';
 	import Formula from './Formula.svelte';
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
+	import NameCard from './NameCard.svelte';
+	import { getReader } from './context';
 
 	interface Props {
 		board: Board;
 	}
 
 	let { board }: Props = $props();
+
+	const box = getReader();
+	const reader = $derived(box.current);
 
 	/** Up to this many granted lines are shown whole; past it, the used and added ones and the latest. */
 	const CAP = 12;
@@ -51,9 +57,34 @@
 		const shown = list.filter((l) => keep.has(l.fvarId));
 		return { shown, hidden: list.length - shown.length };
 	});
-	const usedCount = $derived(
-		goal ? [...goal.objects, ...goal.facts].filter((l) => l.used).length : 0
-	);
+	const factsUsed = $derived(goal ? goal.facts.filter((l) => l.used).length : 0);
+	const objectsUsed = $derived(goal ? goal.objects.filter((l) => l.used).length : 0);
+
+	/** "Copied" shows for a moment after a copy button worked. */
+	let copied = $state<'link' | 'lean' | null>(null);
+	let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+	async function copy(which: 'link' | 'lean') {
+		const row = board.row;
+		if (!row) return;
+		const text =
+			which === 'link'
+				? `${location.origin}${location.pathname}#${addressOf(row) ?? ''}`
+				: sourceText(reader.model, row);
+		try {
+			await navigator.clipboard.writeText(text);
+		} catch {
+			const area = document.createElement('textarea');
+			area.value = text;
+			document.body.append(area);
+			area.select();
+			document.execCommand('copy');
+			area.remove();
+		}
+		copied = which;
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => (copied = null), 1600);
+	}
 	const total = $derived(goal ? goal.objects.length + goal.facts.length : 0);
 
 	function arrive(node: Element, added: boolean) {
@@ -79,7 +110,11 @@
 				{#each board.row.phrase as seg, i (i)}
 					{#if seg.k === 'word'}<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
 					{:else if seg.k === 'expr'}<Formula f={seg.f} />
-					{:else if seg.k === 'name'}<code class="lead"><Name name={seg.s} /></code>
+					{:else if seg.k === 'name'}<code class="lead">
+							{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>{:else}<Name
+									name={seg.s}
+								/>{/if}
+						</code>
 					{:else}<code class="code">{seg.s}</code>{/if}
 				{/each}
 			</span>
@@ -108,7 +143,11 @@
 			<h3>
 				{WORDS.granted}
 				<span class="n">
-					{total}{#if lit && usedCount}<span class="dot">·</span>{usedCount} used{/if}
+					{total}{#if lit && factsUsed}<span class="dot">·</span>{WORDS.factsUsed(
+							factsUsed
+						)}{/if}{#if lit && objectsUsed}<span class="dot">·</span>{WORDS.objectsMentioned(
+							objectsUsed
+						)}{/if}
 				</span>
 			</h3>
 			{#if granted.shown.length}
@@ -123,7 +162,9 @@
 							]}
 							in:arrive={l.added}
 						>
-							<Formula f={{ text: `${l.name} : ${l.type.text}` }} />
+							<FactHandle thread={reader.threads.byFVar.get(l.fvarId) ?? null}>
+								<Formula f={{ text: `${l.name} : ${l.type.text}` }} />
+							</FactHandle>
 						</li>
 					{/each}
 				</ul>
@@ -178,6 +219,17 @@
 			{/if}
 		</section>
 	{/if}
+
+	{#if board.row}
+		<div class="tools">
+			<button onclick={() => copy('link')} aria-live="polite">
+				{copied === 'link' ? WORDS.copied : WORDS.copyLink}
+			</button>
+			<button onclick={() => copy('lean')} aria-live="polite">
+				{copied === 'lean' ? WORDS.copied : WORDS.copyLean}
+			</button>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -203,6 +255,7 @@
 	.n {
 		font-weight: 400;
 		letter-spacing: 0;
+		text-transform: none;
 		font-variant-numeric: tabular-nums;
 	}
 	.dot {
@@ -362,6 +415,28 @@
 		to {
 			stroke-dashoffset: 0;
 		}
+	}
+	.tools {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		padding-top: 0.7rem;
+		border-top: 1px solid var(--hairline);
+	}
+	.tools button {
+		min-width: 9.5rem;
+		padding: 0.3rem 0.7rem;
+		border: 1px solid var(--hairline-strong);
+		border-radius: 5px;
+		background: var(--surface);
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.tools button:hover {
+		border-color: var(--ink-3);
+		color: var(--ink);
 	}
 	.open li {
 		font-size: 0.95rem;

@@ -1,0 +1,164 @@
+<!--
+	What is this name: a library name the step used, with a card on hover or
+	keyboard focus. The card shows the name and its statement exactly as Lean
+	prints it (`constants[name].type`); with the richer data, also its kind,
+	docstring and module. No other words.
+-->
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import Formula from './Formula.svelte';
+	import Name from './Name.svelte';
+	import { getReader } from './context';
+
+	interface Props {
+		/** The constant's full name. */
+		full: string;
+		children: Snippet;
+	}
+
+	let { full, children }: Props = $props();
+
+	const box = getReader();
+	const reader = $derived(box.current);
+	const info = $derived(reader.model.data.constants[full]);
+	let shown = $state(false);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function show() {
+		clearTimeout(timer);
+		timer = setTimeout(() => (shown = true), 120);
+	}
+	function hide() {
+		clearTimeout(timer);
+		timer = setTimeout(() => (shown = false), 150);
+	}
+	/** Keep the card on screen: shift it left when it would run past the right edge. */
+	function fit(node: HTMLElement) {
+		const b = node.getBoundingClientRect();
+		const over = b.right - (window.innerWidth - 8);
+		if (over > 0) node.style.translate = `${-Math.min(over, b.left - 8)}px 0`;
+	}
+	const cardId = $derived(`card-${full.replace(/[^\w]/g, '_')}`);
+</script>
+
+{#if info}
+	<!-- Hover on the wrapper is a pointer convenience; the anchor inside takes keyboard focus. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<span class="name-card" onmouseenter={show} onmouseleave={hide}>
+		<span
+			class="anchor"
+			tabindex="0"
+			role="button"
+			aria-expanded={shown}
+			aria-describedby={shown ? cardId : undefined}
+			onfocus={() => {
+				clearTimeout(timer);
+				shown = true;
+			}}
+			onblur={hide}
+			onclick={() => (shown = !shown)}
+			onkeydown={(e) => {
+				if (e.key === 'Escape' && shown) {
+					e.stopPropagation();
+					shown = false;
+				} else if (e.key === 'Enter' || e.key === ' ') {
+					e.preventDefault();
+					shown = !shown;
+				}
+			}}
+		>
+			{@render children()}
+		</span>
+		{#if shown}
+			<span class="card" id={cardId} role="tooltip" {@attach fit}>
+				<span class="head">
+					{#if info.kind}<span class="kind">{info.kind}</span>{/if}<code class="full">
+						<Name name={full} />
+					</code>
+				</span>
+				<span class="type"><Formula f={{ text: info.type }} /></span>
+				{#if info.doc}<span class="doc">{info.doc}</span>{/if}
+				{#if info.module}<span class="module"><Name name={info.module} /></span>{/if}
+			</span>
+		{/if}
+	</span>
+{:else}
+	{@render children()}
+{/if}
+
+<style>
+	.name-card {
+		position: relative;
+		display: inline-block;
+		max-width: 100%;
+	}
+	.anchor {
+		display: inline-block;
+		max-width: 100%;
+		border-radius: 4px;
+		cursor: help;
+	}
+	.anchor:focus-visible {
+		outline: 2px solid var(--violet, #6b5bd2);
+		outline-offset: 1px;
+	}
+	.card {
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 0;
+		z-index: 30;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		width: max-content;
+		max-width: min(28rem, 80vw);
+		padding: 0.55rem 0.75rem 0.65rem;
+		background: var(--surface);
+		border: 1px solid var(--hairline-strong);
+		border-radius: 8px;
+		box-shadow: 0 8px 24px rgb(20 49 47 / 0.12);
+		font-style: normal;
+		text-align: left;
+		white-space: normal;
+		cursor: auto;
+	}
+	.head {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	.kind {
+		font-family: var(--mono);
+		font-size: 0.75rem;
+		color: var(--ink-2);
+	}
+	.full {
+		font-family: var(--mono);
+		font-size: 0.8rem;
+		color: var(--ink);
+		padding: 0.05rem 0.35rem;
+		border-radius: 4px;
+		background: repeating-linear-gradient(-45deg, var(--paper) 0 4px, #f1efe9 4px 8px);
+	}
+	.type {
+		font-family: var(--serif);
+		font-size: 1rem;
+		line-height: 1.45rem;
+		color: var(--ink);
+	}
+	.doc {
+		font-family: var(--serif);
+		font-size: 0.95rem;
+		line-height: 1.4rem;
+		color: var(--ink-2);
+		white-space: pre-line;
+	}
+	.module {
+		padding-top: 0.35rem;
+		border-top: 1px solid var(--hairline);
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-3);
+	}
+</style>

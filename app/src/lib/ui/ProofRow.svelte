@@ -10,9 +10,12 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { Choice, FactLine, Row } from '#lib/derive/index.js';
 	import { WORDS } from '#lib/derive/index.js';
+	import FactHandle from './FactHandle.svelte';
 	import Formula from './Formula.svelte';
 	import Mark from './Mark.svelte';
 	import Name from './Name.svelte';
+	import NameCard from './NameCard.svelte';
+	import { getReader } from './context';
 	import { indentOf } from './format';
 
 	interface Props {
@@ -49,7 +52,19 @@
 		side
 	}: Props = $props();
 
+	const box = getReader();
+	const reader = $derived(box.current);
 	const depth = $derived(row.depth - base);
+
+	/** The fact a name on this row refers to. */
+	const factOf = (name: string) => reader.factAt(row, name);
+	/** A `name : type` expression in the phrase that states a fact this row makes. */
+	function madeHere(text: string) {
+		const m = /^(\S+) : /u.exec(text);
+		if (!m) return null;
+		const t = reader.factAt(row, m[1]);
+		return t && (t.made === row.id || t.vars.some((v) => v.from === row.id)) ? t : null;
+	}
 	const isBlock = $derived(row.children.length > 0);
 	const choice = $derived(row.flags.find((f) => f !== 'claim'));
 	const leanStart = $derived(row.range?.[0] ?? 1);
@@ -92,7 +107,8 @@
 		if (sel && !sel.isCollapsed) return;
 		const t = e.target as HTMLElement;
 		// Rows of side proofs sit inside this row; they select themselves.
-		if (t.closest('button') || t.closest('[data-row]') !== e.currentTarget) return;
+		if (t.closest('button, [data-fact], .name-card') || t.closest('[data-row]') !== e.currentTarget)
+			return;
 		onSelect(row.id);
 	}
 
@@ -111,15 +127,19 @@
 
 {#snippet factLine(l: FactLine)}
 	<div class="fact">
-		{#if l.replaces}<span
-				class="replaced"
-				title={l.heuristic
-					? `replaces ${l.replaces} (matched by name, as Lean's own goal view does)`
-					: `replaces ${l.replaces}`}
-			>
-				↻
-			</span>{/if}<Formula f={{ text: `${l.name} : `, spans: [] }} /><Formula f={l.type} />
+		<FactHandle thread={factOf(l.name)}>{@render factText(l)}</FactHandle>
 	</div>
+{/snippet}
+
+{#snippet factText(l: FactLine)}
+	{#if l.replaces}<span
+			class="replaced"
+			title={l.heuristic
+				? `replaces ${l.replaces} (matched by name, as Lean's own goal view does)`
+				: `replaces ${l.replaces}`}
+		>
+			↻
+		</span>{/if}<Formula f={{ text: `${l.name} : `, spans: [] }} /><Formula f={l.type} />
 {/snippet}
 
 {#snippet check()}
@@ -187,10 +207,15 @@
 					<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
 				{:else if seg.k === 'expr'}
 					<span class={['expr', row.restates && 'restated']}>
-						<Formula f={seg.f} clip={row.restates} />
+						<FactHandle thread={madeHere(seg.f.text)}>
+							<Formula f={seg.f} clip={row.restates} />
+						</FactHandle>
 					</span>
 				{:else if seg.k === 'name'}
-					<span class="lead"><Name name={seg.s} /></span>
+					<span class="lead">
+						{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>
+						{:else}<Name name={seg.s} />{/if}
+					</span>
 				{:else}
 					<code class="code">{seg.s}</code>
 				{/if}
@@ -212,16 +237,16 @@
 						>
 							{WORDS.by}
 						</span>{/if}
-					{#each row.facts as fact (fact.full)}<code class="chip" title={fact.full}>
-							<Name name={fact.name} />
-						</code>{/each}
+					{#each row.facts as fact (fact.full)}<NameCard full={fact.full}>
+							<code class="chip"><Name name={fact.name} /></code>
+						</NameCard>{/each}
 				</span>
 			{/if}
 			{#if row.using.length}
 				<span class="using">
 					<span class="word">{WORDS.using}</span>
 					{#each row.using as u, i (i)}<span class="uname">
-							{u}
+							<FactHandle thread={factOf(u)}>{u}</FactHandle>
 						</span>{#if i < row.using.length - 1}<span class="sep">,</span>{/if}{/each}
 				</span>
 			{/if}
@@ -275,7 +300,9 @@
 						{#if c.tag}<span class="case">{c.tag}</span>{/if}
 						{#if c.added.length}
 							{#each c.added as l, j (j)}<span class="case-fact">
-									<Formula f={{ text: `${l.name} : ${l.type.text}` }} />
+									<FactHandle thread={factOf(l.name)}>
+										<Formula f={{ text: `${l.name} : ${l.type.text}` }} />
+									</FactHandle>
 								</span>{/each}
 						{:else}
 							<span class="turnstile">⊢</span><Formula f={c.target} />

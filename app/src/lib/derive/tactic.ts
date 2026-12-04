@@ -563,6 +563,7 @@ function classify(
 		if (TERM_GIVING.has(key) || WITNESS_TACTICS.has(key)) {
 			const facts = chips();
 			let lead: string | null = facts[0]?.name ?? null;
+			const leadFull = facts[0]?.full;
 			if (lead) facts.shift();
 			else if (eff.headKind === 'fvar' && eff.head) {
 				lead = eff.beforeLocals.find((l) => l.fvarId === eff.head)?.name ?? null;
@@ -576,6 +577,7 @@ function classify(
 				move('use', phrase.byPremises(lead, term));
 				row.after = eff.produced.map((p) => p.target);
 			}
+			if (leadFull) for (const sg of row.phrase) if (sg.k === 'name') sg.full = leadFull;
 			return;
 		}
 	}

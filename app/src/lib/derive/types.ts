@@ -64,7 +64,11 @@ export interface CaseLine {
 export type Seg =
 	| { k: 'word'; s: string }
 	| { k: 'expr'; f: Formula }
-	| { k: 'name'; s: string }
+	| {
+			k: 'name';
+			s: string;
+			/** The constant it resolves to, when it is a library fact. */ full?: string;
+	  }
 	| { k: 'code'; s: string };
 
 /** A library fact a step used: the name the author wrote resolved to Lean's constant. */

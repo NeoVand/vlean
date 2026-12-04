@@ -17,8 +17,10 @@
 		[['←'], 'fold, or go to the block around'],
 		[['Enter'], 'fold or unfold the selected block'],
 		[['l'], 'show or hide the Lean source'],
+		[['t'], 'show or hide the threads'],
+		[['/', 'Ctrl K'], 'find a fact, a step, a name'],
 		[['?'], 'show or hide these keys'],
-		[['Esc'], 'close, or clear the selection']
+		[['Esc'], 'close, let go of the fact, or clear the selection']
 	];
 
 	function focusFirst(node: HTMLElement) {

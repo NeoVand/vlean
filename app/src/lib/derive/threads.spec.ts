@@ -1,0 +1,168 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { asLeanFile, buildFile, type ProofModel } from './index';
+import { lineOf, namesIdent, threadsOf, type Thread } from './threads';
+
+const DATA = resolve(import.meta.dirname, '../../../static/data');
+
+function model(file: string, name: string): ProofModel | null {
+	const path = resolve(DATA, `${file}.json`);
+	if (!existsSync(path)) return null;
+	const data = asLeanFile(JSON.parse(readFileSync(path, 'utf8')));
+	return buildFile(data).find((m) => m.decl.name === name) ?? null;
+}
+
+function lines(m: ProofModel, t: Thread) {
+	return {
+		made: t.made ? lineOf(m.byId.get(t.made)) : 'statement',
+		used: t.uses.map((u) => lineOf(m.byId.get(u.row)))
+	};
+}
+
+function named(m: ProofModel, name: string, made: number): Thread {
+	const th = threadsOf(m).list.find(
+		(t) => t.vars[0].name === name && t.made && lineOf(m.byId.get(t.made)) === made
+	);
+	if (!th) throw new Error(`no thread ${name} made at ${made}`);
+	return th;
+}
+
+describe('threads', () => {
+	it('tells a name from part of a longer one', () => {
+		expect(namesIdent('rwa [hns]', 'hns')).toBe(true);
+		expect(namesIdent("rw [← hns, g'g.image_image]", "g'g")).toBe(true);
+		expect(namesIdent('rw [hns₁]', 'hns')).toBe(false);
+		expect(namesIdent('exact foo.hns', 'hns')).toBe(false);
+		expect(namesIdent("exact hns'", 'hns')).toBe(false);
+	});
+
+	const sb = model('TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel');
+	it.skipIf(!sb)('Schröder–Bernstein: 28 facts, 4 not in the proof term, hns the pivot', () => {
+		const m = sb as ProofModel;
+		const t = threadsOf(m);
+		expect(t.list.length).toBe(28);
+		expect(t.list.filter((x) => !x.uses.length).length).toBe(4);
+		const hns = named(m, 'hns', 41);
+		expect(lines(m, hns)).toEqual({ made: 41, used: [44, 50, 51, 55, 63] });
+		// written by name four times; `grind` at line 63 takes it from the context
+		expect(hns.uses.map((u) => u.named)).toEqual([true, true, true, true, false]);
+		// hβ : Nonempty β is never written: every use is silent
+		const hb = t.list.filter((x) => x.vars[0].name === 'hβ');
+		expect(hb.flatMap((x) => x.uses).every((u) => !u.named)).toBe(true);
+		expect(Math.max(...hb.map((x) => x.uses.length))).toBe(7);
+	});
+
+	const ai = model('AIGenerated', 'induction_sumkexp3eqsumksq');
+	it.skipIf(!ai)(
+		'the machine-written proof: 23 facts, 6 unused, four of them at lines 49 to 53',
+		() => {
+			const m = ai as ProofModel;
+			const t = threadsOf(m);
+			expect(t.list.length).toBe(23);
+			const unused = t.list.filter((x) => !x.uses.length).map((x) => lines(m, x).made);
+			expect(unused.length).toBe(6);
+			for (const [n, l] of [
+				['h₆', 49],
+				['h₇', 50],
+				['h₈', 51],
+				['h₁₀', 53]
+			] as const)
+				expect(named(m, n, l).uses).toEqual([]);
+		}
+	);
+
+	const bert = model('Bertrand', 'Bertrand.real_main_inequality');
+	it.skipIf(!bert)('Bertrand real_main_inequality: 15 facts, all used', () => {
+		const t = threadsOf(bert as ProofModel);
+		expect(t.list.length).toBe(15);
+		expect(t.list.every((x) => x.uses.length > 0)).toBe(true);
+	});
+
+	const vit = model('Vitali', 'Vitali.exists_disjoint_covering_ae');
+	it.skipIf(!vit)('Vitali exists_disjoint_covering_ae: 75 facts, 2 unused', () => {
+		const m = vit as ProofModel;
+		const t = threadsOf(m);
+		expect(t.list.length).toBe(75);
+		expect(t.list.filter((x) => !x.uses.length).length).toBe(2);
+		// a fact rewritten in place keeps one thread, with each variable where it took over
+		const multi = t.list.filter((x) => x.vars.length > 1);
+		for (const x of multi) {
+			expect(x.vars[0].from).toBeNull();
+			for (const v of x.vars.slice(1)) expect(v.from).not.toBeNull();
+			for (const v of x.vars) expect(t.byFVar.get(v.fvarId)).toBe(x);
+		}
+	});
+
+	it.skipIf(!sb)('a use comes after the fact is made, and once per row', () => {
+		for (const m of [sb, ai, bert, vit]) {
+			if (!m) continue;
+			for (const x of threadsOf(m).list) {
+				const at = x.uses.map((u) => u.at);
+				expect(at.every((a) => a > x.madeAt)).toBe(true);
+				expect(new Set(at).size).toBe(at.length);
+			}
+		}
+	});
+});
+
+describe('find', async () => {
+	const { findIndex, search } = await import('./find');
+	const sb = model('TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel');
+	it.skipIf(!sb)(
+		'finds hns as a fact made at line 41, used 5 times, before steps that mention it',
+		() => {
+			const m = sb as ProofModel;
+			const idx = findIndex(m, threadsOf(m));
+			const got = search(idx, 'HNS');
+			expect(got[0]).toMatchObject({ kind: 'fact', key: 'hns', line: 41, count: 5 });
+			expect(got.some((e) => e.kind === 'step' && e.text === 'rwa [hns]')).toBe(true);
+			expect(search(idx, '   ')).toEqual([]);
+		}
+	);
+
+	it('stays fast at 5,000 rows', () => {
+		const idx = Array.from({ length: 15000 }, (_, i) => {
+			const text = `h${i} : x${i} ≤ y${i} + ${i}`;
+			return {
+				kind: 'step' as const,
+				text,
+				key: `h${i}`,
+				line: i,
+				row: null,
+				count: 0,
+				lower: text.toLowerCase(),
+				lowerKey: `h${i}`
+			};
+		});
+		const t0 = performance.now();
+		for (const q of ['h', 'h1', 'y99', '≤', 'zz']) search(idx, q);
+		expect((performance.now() - t0) / 5).toBeLessThan(20);
+	});
+});
+
+describe('weave', async () => {
+	const { weave, initialOpen, visibleRows, allRows } = await import('./index');
+	const sb = model('TacticHeavy', 'Function.Embedding.vlean_schroeder_bernstein_of_rel');
+	it.skipIf(!sb)('folds uses into the block row and keeps lanes apart', () => {
+		const m = sb as ProofModel;
+		const th = threadsOf(m);
+		const all = allRows(m);
+		const full = weave(m, th, all);
+		expect(full.strands.length).toBe(28);
+		const hns = full.strands.find((s) => s.thread.vars[0].name === 'hns');
+		expect(hns?.rings.length).toBe(5);
+		// lanes never overlap
+		for (const a of full.strands)
+			for (const b of full.strands)
+				if (a !== b && a.lane === b.lane) expect(a.to < b.from || b.to < a.from).toBe(true);
+		// folded: fewer or equal rings, counts kept
+		const vis = visibleRows(m, initialOpen(m));
+		const folded = weave(m, th, vis);
+		const h2 = folded.strands.find((s) => s.thread.id === hns?.thread.id);
+		expect(h2?.rings.reduce((n, g) => n + g.count, 0)).toBe(5);
+		expect(folded.lanes).toBeLessThanOrEqual(full.lanes);
+		// nothing drawn that is made and finished inside one folded block
+		for (const s of folded.strands) expect(s.from <= s.to).toBe(true);
+	});
+});

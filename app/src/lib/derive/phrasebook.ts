@@ -51,7 +51,30 @@ export const WORDS = {
 	with: 'with',
 	instances: (n: number) => (n === 1 ? '1 instance' : `${n} instances`),
 	steps: (n: number) => (n === 1 ? '1 step' : `${n} steps`),
-	more: (n: number) => `show ${n} more`
+	more: (n: number) => `show ${n} more`,
+	// threads
+	threads: 'Threads',
+	lean: 'Lean',
+	madeAtLine: 'made at line',
+	inStatement: 'in the statement',
+	usedAt: 'used at',
+	silentAt: (n: number) => (n === 1 ? 'silent use at' : 'silent uses at'),
+	notInProof: 'not in the proof Lean built',
+	pin: 'Pin',
+	unpin: 'Unpin',
+	letGo: 'Let go',
+	factsUsed: (n: number) => (n === 1 ? '1 fact used' : `${n} facts used`),
+	objectsMentioned: (n: number) => (n === 1 ? '1 object mentioned' : `${n} objects mentioned`),
+	// tools
+	copyLink: 'Copy link to step',
+	copyLean: 'Copy Lean',
+	copied: 'Copied',
+	find: 'Find a name, a fact, a step',
+	findKinds: { fact: 'FACT', step: 'STEP', name: 'NAME' },
+	line: 'line',
+	usedTimes: (n: number) => (n === 0 ? 'not used' : n === 1 ? 'used once' : `used ${n} times`),
+	stepsUsing: (n: number) => (n === 1 ? 'in 1 step' : `in ${n} steps`),
+	noMatch: 'Nothing matches.'
 } as const;
 
 /** Human names of the moves, for legends and counts. */

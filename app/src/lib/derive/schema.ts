@@ -153,6 +153,11 @@ export interface Message {
 export interface ConstantInfo {
 	type: string;
 	binders: [string, [string, string]][];
+	/** Richer data (schema 3): theorem, definition, structure, … */
+	kind?: string;
+	doc?: string;
+	/** Absent when declared in the same file. */
+	module?: string;
 }
 
 export interface LeanFile {

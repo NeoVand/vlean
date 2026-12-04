@@ -227,3 +227,8 @@ function carryGoals(list: Row[]) {
 export function buildFile(data: LeanFile): ProofModel[] {
 	return data.declarations.map((d) => buildProof(data, d));
 }
+
+/** The exact source text of a row, as written in the file. */
+export function sourceText(model: ProofModel, row: Row): string {
+	return indexOf(model.data).text(row.range);
+}

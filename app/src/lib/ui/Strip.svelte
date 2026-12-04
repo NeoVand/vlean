@@ -5,7 +5,7 @@
 	tall whatever the proof's length: rows shrink, then merge.
 -->
 <script lang="ts">
-	import { allRows, ancestors, type ProofModel, type Row } from '#lib/derive/index.js';
+	import { allRows, ancestors, type ProofModel, type Row, type Strand } from '#lib/derive/index.js';
 
 	interface Props {
 		model: ProofModel;
@@ -13,13 +13,30 @@
 		window: [string, string] | null;
 		selected: string | null;
 		onJump: (id: string) => void;
+		/** With the threads lens on: the threads over every row, drawn in a column of their own. */
+		weave?: { strands: Strand[]; lanes: number } | null;
+		/** Threads lit (hovered, selected, pinned). */
+		lit?: ReadonlySet<string>;
+		onFact?: (id: string | null, hover: boolean) => void;
 	}
 
-	let { model, window: onScreen, selected, onJump }: Props = $props();
+	let {
+		model,
+		window: onScreen,
+		selected,
+		onJump,
+		weave = null,
+		lit = new Set<string>(),
+		onFact
+	}: Props = $props();
+
+	/** Threads at 2 px a lane. */
+	const LANE = 2;
+	const cols = $derived(weave && weave.lanes ? weave.lanes * LANE + 4 : 0);
 
 	let height = $state(0);
 	let width = $state(0);
-	let hover = $state<{ y: number; row: Row } | null>(null);
+	let hover = $state<{ y: number; label: string } | null>(null);
 
 	const rows = $derived(allRows(model));
 	const index = $derived(new Map(rows.map((r, i) => [r.id, i])));
@@ -54,7 +71,7 @@
 		const out: { y: number; h: number; x: number; fill: string; header: boolean }[] = [];
 		const gap = rowH >= 3 ? 1 : 0;
 		rows.forEach((r, i) => {
-			const x = Math.min(r.depth * STEP, Math.max(0, width - 8));
+			const x = cols + Math.min(r.depth * STEP, Math.max(0, width - cols - 8));
 			const fill = tint(r);
 			const y = i * rowH;
 			const last = out[out.length - 1];
@@ -71,7 +88,10 @@
 		rows
 			.map((r, i) => ({ r, i }))
 			.filter(({ r }) => r.flags.some((f) => f !== 'claim'))
-			.map(({ r, i }) => ({ y: i * rowH + rowH / 2, x: Math.min(r.depth * STEP, width - 8) }))
+			.map(({ r, i }) => ({
+				y: i * rowH + rowH / 2,
+				x: cols + Math.min(r.depth * STEP, Math.max(0, width - cols - 8))
+			}))
 	);
 
 	const frame = $derived.by(() => {
@@ -92,6 +112,29 @@
 	}
 
 	const sel = $derived(selected !== null ? index.get(selected) : undefined);
+
+	const ty = (i: number) => (i < 0 ? 1 : i * rowH + rowH / 2);
+	const tx = (lane: number) => cols - 3 - lane * LANE;
+
+	/** The thread under the pointer, in the threads column. */
+	function strandAt(e: PointerEvent): Strand | null {
+		if (!weave || !cols) return null;
+		const box = (e.currentTarget as SVGElement).getBoundingClientRect();
+		const x = e.clientX - box.left;
+		const y = e.clientY - box.top;
+		if (x > cols) return null;
+		let best: Strand | null = null;
+		let d = Infinity;
+		for (const s of weave.strands) {
+			if (y < ty(s.from) - 3 || y > ty(s.to) + 3) continue;
+			const dx = Math.abs(tx(s.lane) - x);
+			if (dx < d) {
+				d = dx;
+				best = s;
+			}
+		}
+		return d <= 3 ? best : null;
+	}
 
 	function at(e: PointerEvent): Row | null {
 		const box = (e.currentTarget as SVGElement).getBoundingClientRect();
@@ -144,12 +187,27 @@
 				if (r) onJump(r.id);
 			}}
 			onpointermove={(e) => {
-				const r = at(e);
 				const box = (e.currentTarget as SVGElement).getBoundingClientRect();
-				hover = r ? { y: e.clientY - box.top, row: r } : null;
+				const s = strandAt(e);
+				if (s) {
+					hover = { y: e.clientY - box.top, label: s.thread.vars[0].name };
+					onFact?.(s.thread.id, true);
+					return;
+				}
+				onFact?.(null, true);
+				const r = at(e);
+				hover = r ? { y: e.clientY - box.top, label: nameOf(r) } : null;
 			}}
-			onpointerleave={() => (hover = null)}
+			onpointerleave={() => {
+				hover = null;
+				onFact?.(null, true);
+			}}
 			onclick={(e) => {
+				const s = strandAt(e as unknown as PointerEvent);
+				if (s) {
+					onFact?.(s.thread.id, false);
+					return;
+				}
 				const r = at(e as unknown as PointerEvent);
 				if (r) onJump(r.id);
 			}}
@@ -166,6 +224,32 @@
 					<line x1="0" y1="0" x2="0" y2="4" stroke="#b9bdba" stroke-width="1.2" />
 				</pattern>
 			</defs>
+			{#if weave && cols}
+				{#each weave.strands as s (s.thread.id)}
+					{@const x = tx(s.lane)}
+					{@const on = lit.has(s.thread.id)}
+					{#if s.unused}
+						<circle
+							cx={x}
+							cy={ty(s.from)}
+							r="1.1"
+							fill="none"
+							stroke="var(--ink-2)"
+							stroke-width="0.7"
+						/>
+					{:else}
+						<line
+							x1={x}
+							y1={ty(s.from)}
+							x2={x}
+							y2={ty(s.to)}
+							stroke={on ? 'var(--gold)' : 'var(--teal)'}
+							stroke-width={on ? 1.6 : 1}
+							opacity={lit.size && !on ? 0.3 : 0.85}
+						/>
+					{/if}
+				{/each}
+			{/if}
 			{#each blocks as b, i (i)}
 				<rect
 					x={b.x}
@@ -189,14 +273,14 @@
 				/>
 			{/each}
 			{#if sel !== undefined}
-				<rect x="0" y={sel * rowH} width="2" height={Math.max(rowH, 2)} fill="var(--ink)" />
+				<rect x={cols} y={sel * rowH} width="2" height={Math.max(rowH, 2)} fill="var(--ink)" />
 			{/if}
 			{#if frame}
 				<rect
 					class="frame"
-					x="0.5"
+					x={cols + 0.5}
 					y={frame.y + 0.5}
-					width={width - 1}
+					width={Math.max(width - cols - 1, 0)}
 					height={Math.max(frame.h - 1, 2)}
 					rx="2"
 				/>
@@ -204,7 +288,7 @@
 		</svg>
 	{/if}
 	{#if hover}
-		<div class="tip" style:top={`${hover.y}px`}>{nameOf(hover.row)}</div>
+		<div class="tip" style:top={`${hover.y}px`}>{hover.label}</div>
 	{/if}
 </div>
 
