@@ -49,9 +49,10 @@ Three ways to run them, in rising worth:
    fewer. *Not yet counted.*
 2. A stand-in we can run today: a reader that has never seen the proof (a
    fresh model, given only pictures of the page, no Lean) answers the
-   newcomer's three questions; a second one gets only the Lean text. The two
-   sets of answers are compared with the proof. It is a stand-in and is
-   reported as one. *Not yet run.*
+   newcomer's three questions and says, for each answer, whether the page
+   told it. It is a stand-in and is reported as one. *Run once, on two
+   pages: `reading-test-results.md`. Thirteen findings. To be run again
+   after each round on the same pages.*
 3. People. A written protocol of one page that the user or anyone can run
    with a friend in ten minutes: `reading-test.md`. *Written; not yet run.*
 
@@ -64,8 +65,10 @@ when a round by eye at both widths, both themes and both lenses finds
 nothing, twice running.
 
 Pictures still to build, already designed: the induction picture
-(`induction.md`), and what the newer data allows (typeset chain lines, cards
-on term rows, the Typeset lens reaching every formula).
+(`induction.md`); what the newer data allows (typeset chain lines, cards on
+term rows, the Typeset lens reaching every formula); Lean that is not a
+proof (`not-a-proof.md`), which is one declaration in five on the shelf and
+is drawn as a proof today.
 
 ### 4. Large things fit and make sense
 
@@ -148,6 +151,7 @@ work, anything with AI. The user chooses the route first (`platform-options.md`)
 
 1. Polish round 2 (running).
 2. The newer data in the app, and the induction picture.
-3. Runs, the function's known points, rows near the eye.
-4. The finishing pass: sections 5 to 9, then the reading tests of section 2.
-5. A last round by eye.
+3. Lean that is not a proof.
+4. Runs, the function's known points, rows near the eye.
+5. The finishing pass: sections 5 to 9, then the reading tests of section 2.
+6. A last round by eye.
