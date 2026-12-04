@@ -91,7 +91,11 @@ Measured today, compressed for transfer:
 
 - The faces are the heaviest thing on every page: the whole mathematical
   face (403 KB) and two faces carried for a handful of signs (143 KB each).
-  Cut each to the signs Lean and Mathlib use. *Open.*
+  Measured: the whole shelf and the app use 246 distinct characters; cut to
+  those, the three files are 33, 19 and 25 KB. The plan is two files per
+  face: the common signs, always fetched, and the rest of the face, which
+  the browser fetches only when a page shows a sign from it. Nothing can
+  then go missing when someone brings Lean we have not seen. *Open.*
 - The page is usable within a second on a laptop and three seconds on a
   slowed phone. *Not yet measured on the slowed phone.*
 - No file above 25 MB, so that any static host takes it. *Holds for the
