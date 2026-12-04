@@ -77,6 +77,8 @@ export type Seg =
 export interface FactChip {
 	name: string;
 	full: string;
+	/** Named by the step, not in the proof term it built (Lean's record). */
+	notInTerm?: boolean;
 }
 
 /** A step the author wrote; the header of a branch block; the header of a side proof. */

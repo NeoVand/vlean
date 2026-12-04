@@ -282,6 +282,7 @@ function obj(id: string, name: string): BoardFact {
 		name,
 		type: { text: 'ℕ', terms: [{ s: 0, e: 1, k: 'const', ref: 'Nat' }] },
 		used: false,
+		named: false,
 		added: false
 	};
 }
@@ -301,6 +302,7 @@ function lt(name: string, a: string, an: string, b: string, bn: string): BoardFa
 			]
 		},
 		used: false,
+		named: false,
 		added: false
 	};
 }

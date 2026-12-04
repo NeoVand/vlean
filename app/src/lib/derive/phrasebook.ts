@@ -60,6 +60,13 @@ export const WORDS = {
 	usedAt: 'used at',
 	silentAt: (n: number) => (n === 1 ? 'silent use at' : 'silent uses at'),
 	notInProof: 'not in the proof Lean built',
+	/** A use named by a row's text that left no trace in the term that row built. */
+	namedHere: 'named here, not in the proof Lean built',
+	/** A fact or lemma named somewhere and in no step's term. */
+	namedNever: 'named, never in the proof Lean built',
+	namedNotInTermAt: 'named, not in the proof Lean built, at',
+	/** Beside a row's chips when only some are dotted. */
+	dottedMeans: 'dotted: named here, not in the proof Lean built',
 	pin: 'Pin',
 	unpin: 'Unpin',
 	letGo: 'Let go',
@@ -162,7 +169,7 @@ export const MOVE_NAMES: Record<Move, string> = {
 	machine: 'automation',
 	restate: 'restate',
 	contradiction: 'contradiction',
-	unknown: 'not yet in the phrasebook'
+	unknown: 'no words for this step yet'
 };
 
 const w = (s: string): Seg => ({ k: 'word', s });

@@ -1,13 +1,15 @@
 <!--
 	One granted line on the board: `name : type`, a handle on its thread. What
-	the step used is at full contrast, what it added is outlined, the rest is
-	pale; a line is lit while something that names it is pointed at.
+	the step used is at full contrast with a bar at its edge (solid when the
+	step's text names it, paler when the use is silent); what the step names
+	without it being in the proof Lean built has a dotted bar and says so; what
+	it added is outlined, the rest is pale; a line is lit while something that names it is pointed at.
 -->
 <script lang="ts">
 	import { fly } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import type { BoardFact } from '#lib/derive/index.js';
-	import { named } from '#lib/derive/index.js';
+	import { WORDS, named } from '#lib/derive/index.js';
 	import FactHandle from './FactHandle.svelte';
 	import Formula from './Formula.svelte';
 	import { getPieces, getReader } from './context';
@@ -48,9 +50,11 @@
 	class={[
 		'fact',
 		tag && 'tag',
-		lit && !l.used && !l.added && 'pale',
+		lit && !l.used && !l.named && !l.added && 'pale',
 		l.added && 'added',
 		l.used && 'used',
+		l.used && !l.named && 'silent',
+		lit && !l.used && l.named && 'name-only',
 		(pointed || glow) && 'pointed'
 	]}
 	data-fvar={l.fvarId}
@@ -65,6 +69,7 @@
 			f={named(l.name, { ...l.type, terms: l.type.terms ?? pieces?.terms(l.type.text) }, l.fvarId)}
 		/>
 	</FactHandle>
+	{#if lit && !l.used && l.named}<span class="name-only-words">{WORDS.namedHere}</span>{/if}
 </li>
 
 <style>
@@ -89,6 +94,22 @@
 	.fact.used {
 		color: var(--ink);
 		box-shadow: inset 2px 0 0 var(--teal);
+	}
+	.fact.used.silent {
+		box-shadow: inset 2px 0 0 color-mix(in srgb, var(--teal) 45%, transparent);
+	}
+	.fact.name-only {
+		color: var(--ink-2);
+		border-left: 2px dotted var(--teal);
+		border-radius: 0 4px 4px 0;
+	}
+	.name-only-words {
+		display: block;
+		font-family: var(--serif);
+		font-style: italic;
+		font-size: 0.8rem;
+		line-height: 1.1rem;
+		color: var(--ink-3);
 	}
 	.fact.pointed {
 		color: var(--ink);

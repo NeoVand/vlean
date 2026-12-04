@@ -130,7 +130,25 @@ own tactic code (`Lean.Parser.Tactic._aux_Init_Tactics___macroRules_…`,
   diffs:        [ Diff ]
   fvarAliases:  [ { id, baseId, userName } ]   -- Lean's FVarAliasInfo nodes, as recorded
   tacticSteps:  [ TacticStep ]
-  termSteps:    [ TermStep ] }
+  termSteps:    [ TermStep ]
+  tactics:      { kind: TacticDoc } }   -- one entry per distinct tacticSteps[].kind, keyed as
+                                        -- written there; also the `altOf` target of each
+
+TacticDoc -- what Lean itself records about a tactic syntax kind (Lean.Parser.Tactic.Doc,
+          -- Lean.Elab.Tactic.Doc in the pinned toolchain); nothing composed by us
+  tactic      false for kinds outside the `tactic` category (the structural nodes of a tactic
+              block: null, «;», tacticSeq1Indented, byTactic, calcSteps, …); such an entry has
+              no other field
+  name?       the name the user types, as Lean's tactic documentation shows it
+              (allTacticDocs): a custom name registered for the kind (nameSource "custom"),
+              else the first token of its syntax as `firstTacticTokens` reads it from the
+              parser tables (nameSource "firstToken")
+  altOf?      the kind is declared (`tactic_alt`) an alternative form of this tactic
+  doc?        `findDocString?`, as the editor's hover shows it: the canonical tactic's
+              docstring, verbatim markdown, followed by its `tactic_extension` texts and
+              recommended spellings, manual links resolved; read from the full import for a
+              `module` file. docOf = the kind whose docstring it is (the kind, or altOf)
+  tags?       tactic tags of the canonical kind (`register_tactic_tag`)
 
 Range = [startLine, startCol, startByte, stopLine, stopCol, stopByte]
         lines 1-based; columns 0-based in Unicode codepoints; bytes 0-based UTF-8 offsets
@@ -191,6 +209,14 @@ Tower (`--tower`) = { all: T, statement: T }   -- statement: theorems' proofs no
         profile.areas[j] (areas in the order of `areas`). There are `layers` rows, they sum
         to `total`, the declaration alone fills the last row, and column j sums to the count
         of area j (tools/check_links.py checks all four)
+  statement.inAll = { rows: [[count]] }   -- the statement placed in the full tower
+        The statement's own profile keys depth without proofs, so a theorem met on the way
+        sits lower there than in the full tower, and that profile does not nest inside
+        all.profile. inAll counts the same constants (the statement closure, proofs not
+        followed) at their layer in the full tower (depth computed with proofs), in the
+        columns of all.profile.areas: as many rows as all.profile.rows, the cells sum to
+        statement.total, the declaration alone fills the last row, and every cell is at most
+        the matching cell of all.profile.rows (tools/check_links.py checks all four)
 
 TacticStep  -- one per TacticInfo node of the InfoTree, nested ones included, in pre-order
   id, parentId, parentTacticId, depth, range, original, kind, elaborator
@@ -306,6 +332,12 @@ declaration's docstring, the text between its first pair of `**` (titleSource "d
 the main declaration is the first `--decl`, or the one named in `MAIN` for whole-file
 entries); else the first `#` heading of the file's module doc (titleSource "moduleDoc"); else
 the first declaration's name (titleSource "name").
+`main` is the declaration the title names, `mainSource` how it was chosen: "100" (Mathlib's
+`docs/100.yaml` lists it; when it lists several of the entry's declarations, the first it
+lists), "100-alias" (the page lists an `alias`; main is the declaration it aliases), "first"
+(the first of the entry's `--decl` names), "chosen" (a whole-file entry, chosen by hand in
+`MAIN`). `tools/check_links.py index.json` checks that main is one of `names` and its source
+one of these.
 
 Second shelf, Mathematics in Lean (`python3 tools/gallery.py --mil`, into
 `app/static/data/books/mil/`). The book's code is Apache 2.0, see `NOTICE` there. To

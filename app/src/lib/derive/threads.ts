@@ -1,8 +1,8 @@
 /**
  * Threads: each fact of a proof as a line from the row that makes it to the
  * last row that uses it. Read from the extractor's goals, `replaces` links
- * and anatomies; nothing here is guessed from the text except whether a use
- * is written by name.
+ * and anatomies, and whether a row names a fact from `namedFVars`; nothing
+ * here is guessed from the text.
  *
  * - A fact is a hypothesis that is a proposition, not an instance, not an
  *   implementation detail and not an auxiliary declaration. Objects are not
@@ -18,11 +18,13 @@
  *   innermost row only: each row loses whatever its inner rows use.
  *   Known limit: a fact used both by a block directly and inside it is
  *   counted inside only. The extractor would have to record direct uses.
- * - A use is named when the name current at that row occurs as an identifier
- *   in the row's own Lean text (outside its inner rows); otherwise silent: an
- *   instance argument, or automation taking it from the context.
+ * - A use is named when Lean's record says the row's own text names it
+ *   (`namedFVars` of the steps the row owns, not of its inner rows); otherwise
+ *   silent: an instance argument, or automation taking it from the context.
+ * - A row whose text names a fact that is not in the proof term Lean built
+ *   (`simp [h]` where `h` was not needed) is a use of a third kind: named,
+ *   not in the term. Nothing here reads the text.
  */
-import { ownText } from './effect';
 import type { FileIndex } from './file';
 import { allRows } from './folding';
 import { indexOf } from './model';
@@ -44,8 +46,10 @@ export interface ThreadUse {
 	row: string;
 	/** Index of the row in page order (everything unfolded). */
 	at: number;
-	/** Written by name in the row's own Lean text. */
+	/** Named by the row's own text, per Lean's record (`namedFVars`). */
 	named: boolean;
+	/** In the proof term the row built; false: named here, not in the proof Lean built. */
+	inTerm: boolean;
 }
 
 export interface Thread {
@@ -66,30 +70,14 @@ export interface Threads {
 	/** Rows in page order, everything unfolded. */
 	rows: Row[];
 	index: Map<string, number>;
+	/** Per row, the hypotheses its own text names (innermost), per Lean's record. */
+	namedAt: Map<string, Set<string>>;
 }
 
 const cache = new WeakMap<ProofModel, Threads>();
 
 export function isFact(h: Hyp | undefined): boolean {
 	return !!h && h.isProp && !h.isInstImplicit && !h.isImplementationDetail && !h.isAuxDecl;
-}
-
-/** Lean identifier characters, for telling a name from part of a longer one. */
-const ID_CHAR = /[\p{L}\p{N}_'!?]/u;
-
-/** Whether `name` occurs in `text` as a whole identifier (field access after it is allowed). */
-export function namesIdent(text: string, name: string): boolean {
-	if (!name) return false;
-	let i = text.indexOf(name);
-	while (i >= 0) {
-		const before = i > 0 ? text[i - 1] : '';
-		const after = text.slice(i + name.length, i + name.length + 2);
-		const okBefore = !before || (!ID_CHAR.test(before) && before !== '.');
-		const okAfter = !after || !ID_CHAR.test([...after][0] ?? '');
-		if (okBefore && okAfter) return true;
-		i = text.indexOf(name, i + 1);
-	}
-	return false;
 }
 
 function goalHyps(f: FileIndex, keys: string[] | undefined): string[] {
@@ -158,10 +146,32 @@ function buildThreads(model: ProofModel): Threads {
 	}
 	for (const r of rows) if (r.origin === 'term' && r.usedFVars) add(r, r.usedFVars);
 
+	// What each row's own text names, per Lean's record. A step belongs to the
+	// nearest row above it of any kind; what a bullet or a side-proof header
+	// names is its inner rows' (they record it themselves), so it is dropped.
+	const rawNamed = new Map<string, Set<string>>();
+	const namerOf = (id: number): Row | null => {
+		let p: number | null = id;
+		while (p !== null) {
+			const r = rowOfStep.get(p);
+			if (r) return r.role === 'step' ? r : null;
+			p = parentOf(p);
+		}
+		return null;
+	};
+	for (const s of data.tacticSteps) {
+		const ids = s.namedFVars as string[] | undefined;
+		if (!ids?.length || !inDecl(s)) continue;
+		const o = namerOf(s.id);
+		if (!o || o.origin !== 'tactic') continue;
+		const set = rawNamed.get(o.id) ?? new Set<string>();
+		for (const id of ids) set.add(id);
+		rawNamed.set(o.id, set);
+	}
+
 	// Innermost only: take away from each row what its inner rows use. A
 	// wrapper (`classical`) is drawn flat, its block's rows following it as
 	// siblings; those count as inside it, as its range says.
-	const uses = new Map<string, Set<string>>();
 	const inside = (a: Row, b: Row) =>
 		!a.children.length &&
 		!!a.range &&
@@ -170,24 +180,30 @@ function buildThreads(model: ProofModel): Threads {
 		b.range[5] <= a.range[5] &&
 		!(b.range[2] === a.range[2] && b.range[5] === a.range[5]);
 	/** Process a list of siblings; returns everything each row and its inner rows use. */
-	const level = (list: Row[]): Set<string>[] => {
-		const subtree = Array.from({ length: list.length }, () => new Set<string>());
-		for (let i = list.length - 1; i >= 0; i--) {
-			const r = list[i];
-			const all = new Set<string>();
-			for (const sub of level([...(r.side ?? []), ...r.children]))
-				for (const id of sub) all.add(id);
-			for (let j = i + 1; j < list.length && inside(r, list[j]); j++)
-				for (const id of subtree[j]) all.add(id);
-			const own = new Set(raw.get(r.id) ?? []);
-			for (const id of all) own.delete(id);
-			uses.set(r.id, own);
-			for (const id of raw.get(r.id) ?? []) all.add(id);
-			subtree[i] = all;
-		}
-		return subtree;
+	const innermost = (raw: Map<string, Set<string>>, uses: Map<string, Set<string>>) => {
+		const level = (list: Row[]): Set<string>[] => {
+			const subtree = Array.from({ length: list.length }, () => new Set<string>());
+			for (let i = list.length - 1; i >= 0; i--) {
+				const r = list[i];
+				const all = new Set<string>();
+				for (const sub of level([...(r.side ?? []), ...r.children]))
+					for (const id of sub) all.add(id);
+				for (let j = i + 1; j < list.length && inside(r, list[j]); j++)
+					for (const id of subtree[j]) all.add(id);
+				const own = new Set(raw.get(r.id) ?? []);
+				for (const id of all) own.delete(id);
+				uses.set(r.id, own);
+				for (const id of raw.get(r.id) ?? []) all.add(id);
+				subtree[i] = all;
+			}
+			return subtree;
+		};
+		level(model.rows);
 	};
-	level(model.rows);
+	const uses = new Map<string, Set<string>>();
+	innermost(raw, uses);
+	const namedBy = new Map<string, Set<string>>();
+	innermost(rawNamed, namedBy);
 
 	// Variables that replace earlier ones (new → old), first link wins.
 	const alias = new Map<string, { old: string; heuristic: boolean }>();
@@ -260,36 +276,29 @@ function buildThreads(model: ProofModel): Threads {
 		for (const h of after) if (!was.has(h)) meet(h, r, i);
 	});
 
-	// Uses, after the fact is made.
-	const textOf = new Map<string, string>();
-	const own = (r: Row): string => {
-		let t = textOf.get(r.id);
-		if (t === undefined) {
-			t = ownText(
-				f,
-				r.range,
-				[...r.children, ...(r.side ?? [])].map((c) => c.range)
-			);
-			textOf.set(r.id, t);
-		}
-		return t;
-	};
+	// Uses, after the fact is made: in the term, named, or both.
 	rows.forEach((r, i) => {
-		const ids = uses.get(r.id);
-		if (!ids?.size) return;
-		const got = new Map<Thread, boolean>();
-		for (const h of ids) {
+		const inTerm = uses.get(r.id) ?? new Set<string>();
+		const names = namedBy.get(r.id) ?? new Set<string>();
+		if (!inTerm.size && !names.size) return;
+		const got = new Map<Thread, { named: boolean; inTerm: boolean }>();
+		const note = (h: string, how: 'term' | 'name') => {
 			const th = threads.get(root(h));
-			if (!th || th.madeAt >= i) continue;
-			const hy = data.hyps[h];
-			const named = !!hy && !hy.inaccessible && namesIdent(own(r), hy.userName);
-			got.set(th, (got.get(th) ?? false) || named);
-		}
-		for (const [th, named] of got) th.uses.push({ row: r.id, at: i, named });
+			if (!th || th.madeAt >= i) return;
+			const g = got.get(th) ?? { named: false, inTerm: false };
+			if (how === 'term') g.inTerm = true;
+			else g.named = true;
+			got.set(th, g);
+		};
+		for (const h of inTerm) note(h, 'term');
+		for (const h of names) note(h, 'name');
+		// term rows: the record has no names for term steps; a use in the term counts as named
+		if (r.origin === 'term') for (const g of got.values()) g.named ||= g.inTerm;
+		for (const [th, g] of got) th.uses.push({ row: r.id, at: i, ...g });
 	});
 
 	const list = [...threads.values()].sort((a, b) => a.madeAt - b.madeAt || lastAt(b) - lastAt(a));
-	return { list, byFVar, rows, index };
+	return { list, byFVar, rows, index, namedAt: namedBy };
 }
 
 /** Index of the thread's last use, or of where it is made when it has none. */
@@ -372,8 +381,25 @@ export interface Strand {
 	/** Where the dot goes; -1 for a fact made in the statement. */
 	made: number;
 	/** One ring per visible row that stands for uses. */
-	rings: { at: number; count: number; named: boolean; folded: boolean }[];
+	rings: Ring[];
+	/** In no step's term (it may still be named somewhere: see `namedOnly`). */
 	unused: boolean;
+	/** Named somewhere, but in no step's term: "named, never in the proof Lean built". */
+	namedOnly: boolean;
+}
+
+/**
+ * One ring: the uses that land on one visible row. `named`: some use is named
+ * by the row's text; `inTerm`: some use is in the term the row built. A ring
+ * with `named` and not `inTerm` is the dotted one: named here, not in the
+ * proof Lean built.
+ */
+export interface Ring {
+	at: number;
+	count: number;
+	named: boolean;
+	inTerm: boolean;
+	folded: boolean;
 }
 
 /**
@@ -407,12 +433,13 @@ export function weave(
 		if (only && !only.has(t.id)) continue;
 		const made = t.made ? rep(t.made) : -1;
 		const hiddenBirth = t.made !== null && !vis.has(t.made);
-		const rings = new Map<number, { at: number; count: number; named: boolean; folded: boolean }>();
+		const rings = new Map<number, Ring>();
 		for (const u of t.uses) {
 			const at = rep(u.row);
-			const g = rings.get(at) ?? { at, count: 0, named: false, folded: false };
+			const g = rings.get(at) ?? { at, count: 0, named: false, inTerm: false, folded: false };
 			g.count++;
 			g.named ||= u.named;
+			g.inTerm ||= u.inTerm;
 			g.folded ||= at !== vis.get(u.row);
 			rings.set(at, g);
 		}
@@ -425,7 +452,8 @@ export function weave(
 			to: list.length ? list[list.length - 1].at : made,
 			made,
 			rings: list,
-			unused: t.uses.length === 0
+			unused: !t.uses.some((u) => u.inTerm),
+			namedOnly: t.uses.length > 0 && !t.uses.some((u) => u.inTerm)
 		});
 	}
 	strands.sort((a, b) => a.from - b.from || b.to - a.to);

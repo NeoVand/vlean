@@ -14,8 +14,10 @@ export interface BoardFact {
 	name: string;
 	type: Formula;
 	value?: string;
-	/** The selected step read it. */
+	/** The selected step's term holds it. */
 	used: boolean;
+	/** The selected step's own text names it, per Lean's record (`namedFVars`). */
+	named: boolean;
 	/** The selected step added it. */
 	added: boolean;
 }
@@ -45,7 +47,8 @@ function goalOf(
 	target: Formula,
 	locals: Local[],
 	used: Set<string>,
-	added: (l: Local) => boolean
+	added: (l: Local) => boolean,
+	names: ReadonlySet<string> = new Set()
 ): BoardGoal {
 	const fact = (l: Local): BoardFact => ({
 		fvarId: l.fvarId,
@@ -53,6 +56,7 @@ function goalOf(
 		type: { text: l.type, terms: l.terms },
 		value: l.value,
 		used: used.has(l.fvarId),
+		named: names.has(l.fvarId),
 		added: added(l)
 	});
 	return {
@@ -119,7 +123,9 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 				{ text: t.expectedType ?? t.type },
 				f.termLocals(t),
 				used,
-				(l) => !before.has(l.fvarId)
+				(l) => !before.has(l.fvarId),
+				// the record has no names for term steps: what the term holds counts as named
+				used
 			)
 		);
 		board.closed = row.role === 'step' && row.closes && row.children.length === 0;
@@ -137,6 +143,10 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 	if (!s) return board;
 	const eff = tacticEffect(f, s);
 	const used = new Set(eff.used.map((l) => l.fvarId));
+	// What the step's text names, inner blocks included, as `used` includes them.
+	const names = new Set<string>();
+	for (const id of [row.stepId, ...(row.merged ?? [])])
+		for (const h of (f.tactics.get(id)?.namedFVars as string[] | undefined) ?? []) names.add(h);
 	const beforeIds = new Set(eff.before?.hyps ?? []);
 	const producedKeys = new Set(s.produced);
 	if (eff.produced.length) {
@@ -148,7 +158,8 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 					p.target.text === p.goal.type ? { ...p.target, terms: goalTerms(p.goal) } : p.target,
 					f.goalLocals(p.goal),
 					used,
-					(l) => !beforeIds.has(l.fvarId)
+					(l) => !beforeIds.has(l.fvarId),
+					names
 				)
 			);
 		}
@@ -160,7 +171,8 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 				{ text: eff.before.type, terms: goalTerms(eff.before) },
 				eff.beforeLocals,
 				used,
-				() => false
+				() => false,
+				names
 			)
 		);
 		board.closed = eff.closes;

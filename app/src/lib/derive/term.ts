@@ -4,7 +4,7 @@
  * the head. A `by` inside a term continues with tactic rows.
  */
 import { ownText } from './effect';
-import { namedFacts, statesType } from './facts';
+import { recordedFacts, statesType, stepNames } from './facts';
 import type { FileIndex, Local } from './file';
 import { isSort, start } from './file';
 import { TERM_STRUCTURAL, kindKey } from './kinds';
@@ -237,16 +237,20 @@ function factsOf(cx: TermContext, t: TermStep, roots: Set<number>) {
 	const { f } = cx;
 	const a = f.anatomy(t.anatomy);
 	if (!a) return [];
-	const structural = termKids(f, t).filter((c) => hasStructure(f, c, roots));
-	const text = ownText(
-		f,
-		t.range,
-		structural.map((s) => s.range)
-	);
-	return namedFacts(
-		text,
-		a.constants.map((c) => f.constantName(c)),
+	// What the term's own syntax names, per Lean's record: not what its
+	// structural parts (rows of their own) or its `by` blocks name.
+	const stop = new Set(termKids(f, t).filter((c) => hasStructure(f, c, roots)).map((c) => c.id));
+	const named: string[] = [];
+	const walk = (st: TacticStep | TermStep) => {
+		for (const n of stepNames(st)) if (!named.includes(n)) named.push(n);
+		for (const c of f.childrenOf.get(st.id) ?? []) if (isTerm(c) && !stop.has(c.id)) walk(c);
+	};
+	walk(t);
+	return recordedFacts(
+		named,
+		new Set(a.constants.map((c) => f.constantName(c))),
 		t.headConst ?? undefined,
+		f.data.constants,
 		cx.namespaces
 	);
 }
