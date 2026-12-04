@@ -36,3 +36,12 @@ echoing the style description. It is not part of the design.
   row sentences in `03-workbench` are hand-written; the address in `04-tools`
   is a placeholder, we do not own that domain; the two sentences under the
   title of `02-stage-numbers` are the image model echoing the prompt.
+
+- `round-5/`: the file from far away. Read with `../file-scale.md`. All four
+  are plotted from the gallery data with `../tools/file_weave_svg.py`; none
+  is from the image model. `data-file-threads-bertrand`, `-konigsberg`,
+  `-sensitivity`: each result of a file as a line to the later declarations
+  that use it. `-sensitivity-with-definitions`: the same with definitions
+  drawn as lines too, kept because it shows why they should not be. The
+  dotted rings are guessed from the source text and labelled so; the data
+  does not record them yet.

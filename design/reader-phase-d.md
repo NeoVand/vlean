@@ -154,3 +154,21 @@ Bertrand's postulate as shape; `real_main_inequality` with Typeset on at the
 row that chooses 18 and 512; the machine-written proof with Typeset on
 showing the ℕ marks and a mark's card; a variable handle lit in
 Schröder–Bernstein.
+
+## After review (2026-12-04)
+
+Built and committed. Seen on the screens and sent back for the next round:
+
+- An inaccessible name (`n✝¹`) is drawn by the math font as "n + ¹" and reads
+  as arithmetic. It becomes a small raised mark with a glossary card.
+- Row words sit about 6 px below the main line of a tall formula.
+- Citations in module documentation (`[text][key]`) print raw.
+- Scripts two levels deep are near 8 px.
+- Long spine titles are cut.
+
+Left as they are, on purpose: the "still to show" bar keeps Lean's one-line
+text under the Typeset lens; a sum's range beneath the sign makes a gap before
+the summand when the range is long (`k ∈ Finset.range (n + 1)`).
+
+Still open: typeset formulas do not wrap, and formulas Lean prints over
+several lines are not typeset.
