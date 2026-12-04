@@ -180,8 +180,11 @@ function allTinted(ms: M[]): boolean {
 					any = true;
 					return !!m.tint;
 				case 'inacc':
-				case 'op':
 					return true;
+				// the sign of a product drawn as `·`: changed with what it joins (defect 67)
+				case 'op':
+					any ||= !!m.tint;
+					return !!m.tint;
 				case 'node':
 					return walk(m.kids);
 				case 'sup':
@@ -287,11 +290,13 @@ export function mathHtml(ms: M[], tinted = false): string {
 				return textHtml(m.text, m.fence);
 			case 'inacc':
 				return `<msup class="inacc-sup"><mrow></mrow><mtext class="inacc" data-inacc>${esc(inaccShown(m.text))}</mtext></msup>`;
-			case 'op':
-				return op(
+			case 'op': {
+				const sign = op(
 					{ k: 'mo', s: m.text, lspace: MEDIUM, rspace: MEDIUM },
 					` data-lean="${esc(m.lean)}"`
 				);
+				return m.tint && !t ? `<mrow class="tint">${sign}</mrow>` : sign;
+			}
 			case 'node': {
 				const whole = !t && allTinted(m.kids);
 				const inner = mathHtml(m.kids, t || whole);

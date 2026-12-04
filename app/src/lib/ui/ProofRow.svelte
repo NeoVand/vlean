@@ -111,6 +111,8 @@
 	const isBlock = $derived(row.children.length > 0);
 	const choice = $derived(row.flags.find((f) => f !== 'claim'));
 	const leanStart = $derived(row.range?.[0] ?? 1);
+	/** What a step changed is marked on the chosen step only (what-a-step-does.md). */
+	const mine = $derived<'rewrite' | 'none'>(selected ? 'rewrite' : 'none');
 	/**
 	 * The row's sentence in runs: one of our words with the thing it introduces
 	 * is one run that never breaks between them (polish.md, how a formula breaks, 6).
@@ -314,7 +316,7 @@
 	{:else if seg.k === 'expr'}
 		<span class={['expr', row.restates && 'restated']}>
 			<FactHandle thread={madeHere(seg.f.text)}>
-				<Formula f={seg.f} clip={row.restates} />
+				<Formula f={seg.f} clip={row.restates} tint={mine} />
 			</FactHandle>
 		</span>
 	{:else if seg.k === 'name'}
@@ -358,7 +360,7 @@
 	<span class="stated"
 		>{#if l.replaces}<span class="replaced" title={`replaces ${l.replaces}`}> ↻ </span>{/if}<Formula
 			f={{ text: `${l.name} : `, spans: [] }}
-		/><Formula f={l.type} /></span
+		/><Formula f={l.type} tint={mine} /></span
 	>
 {/snippet}
 
@@ -514,7 +516,7 @@
 			{#if row.using.length}
 				<span class="using">
 					{#each row.using as u, i (i)}{#if i === 0}<span class="glue" data-connect>
-								<span class="word">{WORDS.using}</span>
+								<span class="word">{row.opens ? WORDS.from : WORDS.using}</span>
 								<span class="uname">
 									<FactHandle thread={factOf(u)}>
 										<Name name={u} />
@@ -583,7 +585,7 @@
 							>{#if c.tag}<span class="case" data-box="chip">{c.tag}</span>{/if}{#if c.added.length}{@render caseFact(
 									c.added[0]
 								)}{:else}<span class="labelled"
-									><span class="turnstile">⊢</span><Formula f={c.target} /></span
+									><span class="turnstile">⊢</span><Formula f={c.target} tint={mine} /></span
 								>{/if}</span
 						>{#each c.added.slice(1) as l, j (j)}{@render caseFact(l)}{/each}
 					</div>
@@ -610,7 +612,7 @@
 			<div class="after">
 				{#each row.after as a, i (i)}
 					<div class="goal">
-						<span class="stated"><span class="turnstile">⊢</span><Formula f={a} /></span>
+						<span class="stated"><span class="turnstile">⊢</span><Formula f={a} tint={mine} /></span>
 					</div>
 				{/each}
 			</div>

@@ -10,6 +10,7 @@
  * layout itself shows.
  */
 import type { Span, Term } from './schema';
+import type { Was } from './types';
 
 /** Division and subtraction that are not the school operations. */
 export type OpMark = 'natDiv' | 'natSub' | 'intDiv' | 'intMod';
@@ -168,7 +169,7 @@ export type M =
 	/** Lean's mark on a name the proof cannot use (`✝`, `✝¹`): one small raised mark, not an operator. */
 	| { t: 'inacc'; text: string }
 	/** An operator drawn with another glyph: `*` as `·`. */
-	| { t: 'op'; text: string; lean: string }
+	| { t: 'op'; text: string; lean: string; tint?: boolean }
 	/** A piece of the formula: a handle, wrapping its layout. */
 	| { t: 'node'; p: PNode; kids: M[] }
 	| { t: 'sup'; base: M[]; exp: M[] }
@@ -252,7 +253,7 @@ export function layPiece(n: PNode): M[] {
 	return lay(n, false);
 }
 export function layText(t: PText, product = false): M[] {
-	if (product && t.text.trim() === '*') return [{ t: 'op', text: '·', lean: t.text }];
+	if (product && t.text.trim() === '*') return [{ t: 'op', text: '·', lean: t.text, tint: t.tint }];
 	return textM(t);
 }
 export function isShape(n: PNode): boolean {
@@ -263,7 +264,9 @@ export function isShape(n: PNode): boolean {
 	);
 }
 export function isProduct(n: PNode): boolean {
-	return n.term.k === 'sub' && n.term.head === 'HMul.hMul' && !!binary(n.kids, '*');
+	if (n.term.k !== 'sub' || n.term.head !== 'HMul.hMul') return false;
+	// `(a * b)`: the brackets Lean printed around it are the piece's own
+	return !!binary(wrapped(n) ? unwrap(n) : n.kids, '*');
 }
 
 /** Lay out a list of kids as they are. */
@@ -301,7 +304,7 @@ function layCore(n: PNode, kids: Kid[]): M[] {
 			const op = kids.find((k): k is PText => k.kind === 'text' && k.text.trim() === '*');
 			return [
 				...lay(ab[0], false),
-				{ t: 'op', text: '·', lean: op?.text ?? ' * ' },
+				{ t: 'op', text: '·', lean: op?.text ?? ' * ', tint: op?.tint },
 				...lay(ab[1], false)
 			];
 		}
@@ -435,12 +438,13 @@ export function termIndex(data: {
  */
 export function named(
 	name: string,
-	f: { text: string; spans?: Span[]; terms?: Term[] },
+	f: { text: string; spans?: Span[]; terms?: Term[]; was?: Was },
 	fvarId?: string
-): { text: string; spans?: Span[]; terms?: Term[] } {
+): { text: string; spans?: Span[]; terms?: Term[]; was?: Was } {
 	const k = Array.from(name).length + 3;
 	return {
 		text: `${name} : ${f.text}`,
+		was: f.was,
 		spans: f.spans?.map((sp) => ({ ...sp, s: sp.s + k, e: sp.e + k })),
 		terms: f.terms
 			? [
@@ -457,8 +461,8 @@ export function named(
  */
 export function namedMany(
 	names: { name: string; fvarId?: string }[],
-	f: { text: string; spans?: Span[]; terms?: Term[] }
-): { text: string; spans?: Span[]; terms?: Term[] } {
+	f: { text: string; spans?: Span[]; terms?: Term[]; was?: Was }
+): { text: string; spans?: Span[]; terms?: Term[]; was?: Was } {
 	const head = names.map((n) => n.name).join(' ');
 	const k = Array.from(head).length + 3;
 	let at = 0;
@@ -469,6 +473,7 @@ export function namedMany(
 	});
 	return {
 		text: `${head} : ${f.text}`,
+		was: f.was,
 		spans: f.spans?.map((sp) => ({ ...sp, s: sp.s + k, e: sp.e + k })),
 		terms: f.terms ? [...own, ...f.terms.map((t) => ({ ...t, s: t.s + k, e: t.e + k }))] : undefined
 	};

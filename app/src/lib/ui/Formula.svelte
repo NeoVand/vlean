@@ -89,6 +89,7 @@
 		layText,
 		isShape,
 		isProduct,
+		partAt,
 		type Formula as FormulaT,
 		type PNode,
 		type PText,
@@ -270,7 +271,12 @@
 	/** A piece of text: Lean's operation mark, a tint, or plain. */
 	function ptextHtml(k: PText): string {
 		if (k.mark) return `<span class="mk" data-mark="${k.mark}">${esc(k.text)}</span>`;
-		if (k.tint && tint !== 'none') return `<mark>${wordsHtml(k.text)}</mark>`;
+		if (k.tint && tint !== 'none') {
+			// with no pieces to point at, what it was before rides on the mark itself
+			const was = tree ? null : wasFor(k.s);
+			const title = was === null ? '' : ` title="${esc(`${WORDS.wasBefore}: ${was}`)}"`;
+			return `<mark data-s="${k.s}"${title}>${wordsHtml(k.text)}</mark>`;
+		}
 		return wordsHtml(k.text);
 	}
 	/**
@@ -296,7 +302,7 @@
 		return `<span class="${cls}" style="${style}">`;
 	}
 	/** Highlighted texts side by side (a sign and the space after it, cut apart for breaking) are one highlight. */
-	const oneMark = (html: string) => html.replaceAll('</mark><mark>', '');
+	const oneMark = (html: string) => html.replace(/<\/mark><mark data-s="\d+">/gu, '');
 	function bhtml(list: BItem[], live: boolean, at: Hang, start: boolean): string {
 		let out = '';
 		list.forEach((it, i) => {
@@ -402,12 +408,24 @@
 						walk(inner, h.at, true, product);
 					}
 					flush();
-					out += '</span><wbr>';
+					// a break after it, unless what follows closes it (rule 10; decided below)
+					out += '</span>\u0001';
 				}
 			});
 		walk(list, at, start, false);
 		flush();
 		const texts = runs.map((ms) => msText(ms));
+		// a break after a unit, unless the run right after it starts with closing text
+		let k = 0;
+		out = out.replace(/\u0001|\u0000/gu, (c, at: number) => {
+			if (c === '\u0000') {
+				k++;
+				return c;
+			}
+			const rest = out.slice(at + 1);
+			const closes = /^(?:<\/span>|\u0001)*\u0000/u.test(rest) && /^\s*[)\]}⟩,;]/u.test(texts[k] ?? '');
+			return closes ? '' : '<wbr>';
+		});
 		let i = 0;
 		return out.replace(/\u0000/gu, () => {
 			const ms = runs[i];
@@ -440,14 +458,31 @@
 	}
 	/**
 	 * A piece laid out whole, with the texts the break structure moved into it
-	 * from before it (a sign held to the first word it leads, breaks.ts): in a
-	 * product, its `*` drawn as `·`.
+	 * from before it (a sign held to the first word it leads) and after it
+	 * (closing text, breaks.ts): in a product, its `*` drawn as `·`.
 	 */
 	function whole(it: BItem, product = false): M[] {
 		if (it.k === 'text') return layText(it.t, product);
 		if (it.k === 'node' && it.n.term.k !== 'bracket')
-			return [...leadsOf(it.kids, it.n.s).flatMap((t) => layText(t, product)), ...layPiece(it.n)];
+			return [
+				...leadsOf(it.kids, it.n.s).flatMap((t) => layText(t, product)),
+				...layPiece(it.n),
+				...trailsOf(it.kids, it.n.e).flatMap((t) => layText(t, product))
+			];
 		return (it.k === 'node' ? it.kids : it.items).flatMap((k) => whole(k, product));
+	}
+	/** Texts at the end of a piece's break items that stand after the piece (closing text moved inside, breaks.ts). */
+	function trailsOf(items: BItem[], e: number): PText[] {
+		const out: PText[] = [];
+		for (let i = items.length - 1; i >= 0; i--) {
+			const it = items[i];
+			if (it.k === 'text' && it.t.s >= e) out.unshift(it.t);
+			else if (it.k === 'node' || it.k === 'unit' || it.k === 'glue') {
+				out.unshift(...trailsOf(it.k === 'node' ? it.kids : it.items, e));
+				break;
+			} else break;
+		}
+		return out;
 	}
 	/** Texts at the start of a piece's break items that stand before the piece itself. */
 	function leadsOf(items: BItem[], s: number): PText[] {
@@ -564,12 +599,32 @@
 		if (!root) return;
 		const t = e.target as Element;
 		const el = t.closest('[data-p]');
+		wasHere = wasAt(t);
 		if (!el || !root.contains(el)) return point(null, null, null);
 		const mk = t.closest('[data-mark]');
 		const mark = t.closest('[data-inacc]')
 			? 'inaccessible'
 			: ((mk?.getAttribute('data-mark') as OpMark) ?? null);
 		point(Number(el.getAttribute('data-p')), el, mark);
+	}
+
+	/**
+	 * Pointing at a changed part shows what it was before the step (what-a-step-does.md):
+	 * the part it replaced, when Lean's diff pairs them one to one, else the whole statement.
+	 */
+	let wasHere = $state<string | null>(null);
+	function wasAt(t: Element): string | null {
+		const m = t.closest('mark, .tint');
+		if (!m || !root?.contains(m)) return null;
+		const s = m.getAttribute('data-s');
+		return wasFor(s === null ? null : Number(s));
+	}
+	/** What the changed part at text position `s` was (null: a typeset tint, which keeps no position). */
+	function wasFor(s: number | null): string | null {
+		const was = f.was;
+		if (!was) return null;
+		const k = s !== null ? partAt(drawn.f.spans, s) : was.parts?.length === 1 ? 0 : -1;
+		return (k >= 0 ? was.parts?.[k] : undefined) ?? was.text;
 	}
 
 	function key(e: KeyboardEvent) {
@@ -624,7 +679,7 @@
 
 	/** A card only when it says more than the piece's own text. */
 	function hasCard(p: PNode): boolean {
-		if (onMark || ownMark || p.term.type || headOf(p)) return true;
+		if (wasHere || onMark || ownMark || p.term.type || headOf(p)) return true;
 		return p.term.k === 'fvar' && !!p.term.ref && !!host?.hyp(p.term.ref);
 	}
 
@@ -661,6 +716,14 @@
 		style:left="{at?.x ?? 0}px"
 		style:top="{at?.y ?? 0}px"
 	>
+		{#if wasHere !== null}
+			<span class="was">
+				<span class="was-head">{WORDS.wasBefore}</span><span class="was-text"
+					><Self f={{ text: wasHere }} tint="none" /></span
+				>
+				{#if f.was?.how === 'sameName'}<span class="how">{WORDS.pairedByName}</span>{/if}
+			</span>
+		{/if}
 		<span class="lean-text">
 			<code>{@render plainText(p.text)}</code>{#if hyp}<code class="ty">
 					{@render plainText(` : ${hyp.type}`)}
@@ -845,6 +908,12 @@
 		column-gap: 0.25em;
 		max-width: 100%;
 	}
+	/* typeset, the lines break only where the break structure says (a <wbr>): each run is
+	   one MathML formula, an atomic box an engine would otherwise break beside */
+	.formula.typeset,
+	.formula.typeset :global(:is(.u, .gl, .pc, .gl > .pc)) {
+		white-space: nowrap;
+	}
 	/* typeset, the colon's own medium space is the gap */
 	.headed.typeset {
 		column-gap: 0;
@@ -976,6 +1045,30 @@
 	}
 	.ty {
 		color: var(--ink-2);
+	}
+	/* what a changed part was before the step, above the part as it is now */
+	.was {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.5rem;
+		padding-bottom: 0.3rem;
+		margin-bottom: 0.3rem;
+		border-bottom: 1px solid var(--hairline);
+	}
+	.was-head {
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-3);
+	}
+	.was-text {
+		color: var(--ink-2);
+	}
+	.how {
+		flex-basis: 100%;
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-3);
 	}
 	.gloss {
 		font-family: var(--sans);

@@ -769,6 +769,13 @@ function classify(
 		row.facts = chips();
 		setUsing();
 		row.using = row.using.filter((u) => !added.some((a) => a.name === u));
+		// the fact opened (gone after the step, its parts granted) is named first, after "from"
+		const opened = new Set(eff.produced.flatMap((p) => p.removed.map((l) => l.name)));
+		const k = row.using.findIndex((u) => opened.has(u));
+		if (k >= 0) {
+			row.using = [row.using[k], ...row.using.filter((_, i) => i !== k)];
+			row.opens = true;
+		}
 		return;
 	}
 

@@ -10,6 +10,7 @@
 		addressOf,
 		allRows,
 		commentsOf,
+		planOf,
 		namespacesOf,
 		termIndex,
 		rowAtAddress,
@@ -101,6 +102,8 @@
 	});
 	const name = $derived(splitName(model.decl.name));
 	const comments = $derived(commentsOf(model));
+	/** The author's comment before the first step: the plan, at the head of the rows. */
+	const plan = $derived(planOf(model));
 	const given = $derived(model.given);
 	const GIVEN_CAP = 6;
 	let givenAll = $state(false);
@@ -695,6 +698,11 @@
 				<span class="visible">{plural(reader.visible.length, 'row')} shown</span>
 			</div>
 
+			{#if plan}
+				<div class="plan">
+					<AuthorWords text={plan} label={WORDS.authorsPlan} comment />
+				</div>
+			{/if}
 			<div
 				class="spine"
 				role="tree"
@@ -951,6 +959,11 @@
 	}
 	.doc {
 		margin: 0.6rem 0 1.1rem;
+		max-width: 40rem;
+	}
+	/* the author's plan, above the rows it speaks of, as wide as the docstring */
+	.plan {
+		margin: 0 0 0.9rem;
 		max-width: 40rem;
 	}
 	.shape-statement {

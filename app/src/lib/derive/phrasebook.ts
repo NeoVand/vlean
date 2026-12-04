@@ -29,6 +29,14 @@ export const WORDS = {
 	showAll: (n: number) => `show all ${n}`,
 	moreArgs: (n: number) => `+${n} more`,
 	granted: 'Granted',
+	/** At the foot of what is granted: what the chosen step took away (what-a-step-does.md). */
+	goneWithStep: 'Gone with this step',
+	/** Pointing at a part the step changed: what it was before. */
+	wasBefore: 'before this step',
+	/** A fact paired with the one it replaced by its name only, not by Lean's diff. */
+	pairedByName: 'paired with the fact before by its name only',
+	/** Beside a goal drawn as a shape when the step changed it. */
+	changedNote: 'changed',
 	closedGoal: 'Closed',
 	stillOpen: (n: number) => (n === 1 ? 'Still open' : `Still open, ${n} goals`),
 	startOfProof: 'At the start of the proof',
@@ -267,6 +275,8 @@ export const WORDS = {
 	inThisProof: 'in this proof',
 	// the author's words
 	fromSource: 'from the source',
+	/** Over the author's comment before a proof's first step, shown at the head of its rows. */
+	authorsPlan: "the author's plan, from the source",
 	/** A long comment, folded after four lines. */
 	wholeComment: 'show all of it',
 	shortComment: 'fold it',

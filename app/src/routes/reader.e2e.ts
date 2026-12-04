@@ -194,3 +194,19 @@ test("pointing at '' in Schröder–Bernstein opens the Set.image card", async (
 	await expect(card).toContainText('Set.image');
 	await expect(card).toContainText('definition');
 });
+
+test("the author's plan heads the rows, as written, its names as chips (polish.md, part 2)", async ({
+	page
+}) => {
+	await page.goto('/read/four-squares/Nat.sum_four_squares');
+	const plan = page.locator('.plan');
+	await expect(plan).toContainText("the author's plan");
+	await expect(plan).toContainText('The proof is by induction on prime factorization.');
+	await expect(plan.locator('code.name')).toHaveText('Nat.euler_four_squares');
+	// above the first row
+	const first = page.locator('[role=treeitem]').first();
+	expect((await plan.boundingBox())!.y).toBeLessThan((await first.boundingBox())!.y);
+	// a long plan folds after four lines
+	await page.goto('/read/vitali/Vitali.exists_disjoint_covering_ae');
+	await expect(page.locator('.plan .whole')).toBeVisible();
+});

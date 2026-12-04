@@ -62,7 +62,7 @@ export {
 	type CastMention
 } from './fileweave';
 export { findIndex, search, type FindEntry, type FindKind } from './find';
-export { commentsOf, type RowWords } from './comments';
+export { commentsOf, planOf, type RowWords } from './comments';
 export {
 	stopsOf,
 	stateOf,
@@ -71,3 +71,4 @@ export {
 	type LineRef,
 	type Stop
 } from './selection';
+export { wasOf, partAt } from './was';

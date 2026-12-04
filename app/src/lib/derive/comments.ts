@@ -7,8 +7,9 @@
  *   run's heading.
  * - A comment after code on the same line is attached to the row that line
  *   belongs to (the last row starting before it).
- * Comments outside the proof's rows (before the first step, after the last)
- * are left where the Lean drawer shows them.
+ * - Comments on lines of their own before the first step are the author's
+ *   plan for the proof (`planOf`), shown at the head of the rows.
+ * Comments after the last step are left where the Lean drawer shows them.
  */
 import type { Comment } from './schema';
 import type { ProofModel, Row } from './types';
@@ -97,4 +98,38 @@ export function commentsOf(model: ProofModel): Map<string, RowWords[]> {
 		list.push(w);
 		out.set(row.id, list);
 	}
+}
+
+/**
+ * The author's plan: comments on lines of their own between the statement and
+ * the proof's first step, as written (`--` lines on adjacent lines are one
+ * paragraph). Nothing is rewritten.
+ */
+export function planOf(model: ProofModel): string | null {
+	const data = model.data;
+	const [, , declStart, , , declEnd] = model.decl.range;
+	const all: { row: Row; level: Row[] }[] = [];
+	walk(model.rows, all);
+	const first = all
+		.map((x) => x.row.range)
+		.filter((r): r is NonNullable<typeof r> => !!r)
+		.sort((a, b) => a[2] - b[2])[0];
+	if (!first) return null;
+	const lines = data.source.split('\n');
+	const before = (data.comments ?? []).filter(
+		(c) =>
+			(c.kind === 'line' || c.kind === 'block') &&
+			c.range[2] >= declStart &&
+			c.range[5] <= Math.min(declEnd, first[2]) &&
+			[...(lines[c.range[0] - 1] ?? '')].slice(0, c.range[1]).join('').trim() === ''
+	);
+	let text = '';
+	let last: Comment | null = null;
+	for (const c of before) {
+		const joined = last?.kind === 'line' && c.kind === 'line' && c.range[0] === last.range[3] + 1;
+		text = text ? `${text}${joined ? '\n' : '\n\n'}${c.text.trim()}` : c.text.trim();
+		last = c;
+	}
+	// a plan is said in words: a lone commented-out tactic (`-- apply?`) is not one
+	return text.split(/\s+/u).length >= 3 ? text : null;
 }

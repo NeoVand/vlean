@@ -88,3 +88,28 @@ test('in an open chain, a reason selects the state after its rule; the space bet
 		'2'
 	);
 });
+
+test('a step is a difference: what it took away, and what a changed part was (what-a-step-does.md)', async ({
+	page
+}) => {
+	// four squares, `rcases hm with ⟨a, b, c, d, rfl⟩`: m and hm are gone; the row opens hm
+	await page.goto('/read/four-squares/Nat.sum_four_squares#L210.4');
+	const gone = page.locator('.board .gone');
+	await expect(gone).toContainText('Gone with this step');
+	await expect(gone.locator('.gone-chip')).toHaveText(['m', 'hm']);
+	await expect(page.locator('[role=treeitem][aria-selected=true] .using .word')).toHaveText('from');
+	// the goal is drawn as a shape: a note says it changed
+	await expect(page.locator('.board .show .changed')).toBeVisible();
+	// the next step: hm₀ … changed, `2 * m` where `m` was; pointing at it says so
+	await page.goto('/read/four-squares/Nat.Prime.sum_four_squares#L139');
+	await expect(page.locator('.board .fact.changed')).toHaveCount(6);
+	await expect(page.locator('.board .gone .gone-chip')).toHaveText(['hm']);
+	await page.locator('.board .fact.changed mark').first().hover();
+	const card = page.locator('[role=tooltip]:visible');
+	await expect(card.locator('.was')).toContainText('before this step');
+	await expect(card.locator('.was-text')).toHaveText('m');
+	// the marks belong to the chosen step: no other row carries them
+	await expect(
+		page.locator('[role=treeitem]:not([aria-selected=true]) .formula mark')
+	).toHaveCount(0);
+});

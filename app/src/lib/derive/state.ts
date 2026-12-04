@@ -3,7 +3,8 @@
  * displays it in that goal) and To show (the target), read from the goal
  * records the extractor saved, never reconstructed.
  */
-import { tacticEffect } from './effect';
+import { tacticEffect, visibleSpan } from './effect';
+import { wasOf } from './was';
 import { goalTerms, type FileIndex, type Local } from './file';
 import { indexOf } from './model';
 import type { Chain, StepState } from './chain';
@@ -21,6 +22,8 @@ export interface BoardFact {
 	named: boolean;
 	/** The selected step added it. */
 	added: boolean;
+	/** The selected step changed it (its type has the changed parts marked, and what it was). */
+	changed?: boolean;
 }
 
 /**
@@ -51,6 +54,8 @@ export interface BoardGoal {
 	objects: BoardFact[];
 	facts: BoardFact[];
 	instances: number;
+	/** What the step took away from the context (not what it changed): design/what-a-step-does.md. */
+	gone?: BoardFact[];
 }
 
 export interface Board {
@@ -208,18 +213,56 @@ export function boardAfter(model: ProofModel, row: Row | null): Board {
 	const beforeIds = new Set(eff.before?.hyps ?? []);
 	const producedKeys = new Set(s.produced);
 	if (eff.produced.length) {
+		const diff = f.diff(s.diff);
+		const beforeGoal = diff?.before.find((d) => d.mvarId === eff.before?.mvarId);
 		for (const p of eff.produced) {
-			board.goals.push(
-				goalOf(
-					p.key,
-					p.goal.caseTag,
-					p.target.text === p.goal.type ? { ...p.target, terms: goalTerms(p.goal) } : p.target,
-					f.goalLocals(p.goal),
-					used,
-					(l) => !beforeIds.has(l.fvarId),
-					names
-				)
+			const afterGoal = diff?.after.find((d) => d.mvarId === p.goal.mvarId);
+			const target: Formula =
+				p.target.text === p.goal.type ? { ...p.target, terms: goalTerms(p.goal) } : p.target;
+			if (beforeGoal && afterGoal && p.targetChanged)
+				target.was = wasOf(beforeGoal, afterGoal);
+			const g = goalOf(
+				p.key,
+				p.goal.caseTag,
+				target,
+				f.goalLocals(p.goal),
+				used,
+				(l) => !beforeIds.has(l.fvarId),
+				names
 			);
+			// what changed: a fact Lean's diff marks, paired with what it was by its own record
+			// (the same hypothesis, or `replaces`); one matched by name only says so
+			const replaced = new Set<string>();
+			for (const fact of [...g.objects, ...g.facts]) {
+				const now = afterGoal?.hyps.find((h) => h.fvarIds.includes(fact.fvarId));
+				const rep = s.replaces.find((r) => r.newFVar === fact.fvarId);
+				const old = rep
+					? beforeGoal?.hyps.find((h) => h.fvarIds.includes(rep.oldFVar))
+					: beforeGoal?.hyps.find((h) => h.fvarIds.includes(fact.fvarId));
+				if (rep) replaced.add(rep.oldFVar);
+				if (!now || !old) continue;
+				const was = wasOf(
+					old,
+					now,
+					!rep ? 'diff' : rep.heuristic || rep.basis === 'sameName' ? 'sameName' : 'term'
+				);
+				if (!was) continue;
+				fact.type = { ...fact.type, spans: now.spans.filter(visibleSpan), was };
+				// a fact the step changed is not a new one
+				fact.added = false;
+				fact.changed = true;
+			}
+			g.gone = p.removed
+				.filter((l) => !l.isInst && !replaced.has(l.fvarId))
+				.map((l) => ({
+					fvarId: l.fvarId,
+					name: l.name,
+					type: { text: l.type, terms: l.terms },
+					used: used.has(l.fvarId),
+					named: names.has(l.fvarId),
+					added: false
+				}));
+			board.goals.push(g);
 		}
 	} else if (eff.before && eff.beforeKey) {
 		board.goals.push(

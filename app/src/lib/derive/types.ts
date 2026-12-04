@@ -46,6 +46,21 @@ export interface Formula {
 	spans?: Span[];
 	/** The tagged pieces of the text (schema 3), when the extractor gave them for exactly this text. */
 	terms?: Term[];
+	/** What it was before the step drawn (was.ts): shown on pointing at a changed part. */
+	was?: Was;
+}
+
+/** A statement before the step that changed it (was.ts). */
+export interface Was {
+	/** The whole statement before. */
+	text: string;
+	/** The changed parts before, paired one to one with the marked parts after; none when they cannot be. */
+	parts?: string[];
+	/**
+	 * How the two are known to be one: Lean's diff of the same hypothesis or goal, the
+	 * proof term's record (`replaces`), or only that they have the same name.
+	 */
+	how: 'diff' | 'term' | 'sameName';
 }
 
 /** A compact `name : type` line for a local the step added. */
@@ -125,6 +140,8 @@ export interface Row {
 	facts: FactChip[];
 	/** Hypotheses (propositions) the step read. */
 	using: string[];
+	/** The step opens its first `using` fact into parts (`obtain … := h`): the row says "from", not "using". */
+	opens?: boolean;
 	/** Hint terms given to automation, or rewrite rules, as written. */
 	hints: string[];
 	/** A rewrite opened into a derivation: one chain per thing it changed (`design/chain.md`). */

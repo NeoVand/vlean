@@ -3,7 +3,8 @@
 	the step used is at full contrast with a bar at its edge (solid when the
 	step's text names it, paler when the use is silent); what the step names
 	without it being in the proof Lean built has a dotted bar and says so; what
-	it added is outlined, the rest is pale; a line is lit while something that names it is pointed at.
+	it added is outlined, what it changed keeps its contrast (the changed
+	parts tinted, what they were on pointing), the rest is pale; a line is lit while something that names it is pointed at.
 -->
 <script lang="ts">
 	import { fly } from 'svelte/transition';
@@ -55,7 +56,8 @@
 	class={[
 		'fact',
 		tag && 'tag',
-		lit && !l.used && !l.named && !l.added && 'pale',
+		lit && !l.used && !l.named && !l.added && !l.changed && 'pale',
+		l.changed && 'changed',
 		l.added && 'added',
 		l.used && 'used',
 		l.used && !l.named && 'silent',

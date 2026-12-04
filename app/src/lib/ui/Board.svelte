@@ -47,6 +47,12 @@
 		void board;
 		return false;
 	});
+	/** What the chosen step took away: this many names, then a count that opens the rest. */
+	const GONE_CAP = 8;
+	let goneAll = $derived.by(() => {
+		void board;
+		return false;
+	});
 
 	const goal = $derived<BoardGoal | undefined>(board.goals[tab] ?? board.goals[0]);
 	const lit = $derived(board.row !== null);
@@ -235,6 +241,20 @@
 				</button>
 			{/if}
 			{#if goal.instances}<p class="inst">{WORDS.instances(goal.instances)}</p>{/if}
+			{#if lit && goal.gone?.length}
+				<!-- what the step took away: no longer granted after it (what-a-step-does.md) -->
+				<p class="gone">
+					<span class="gone-head">{WORDS.goneWithStep}</span>
+					{#each goneAll ? goal.gone : goal.gone.slice(0, GONE_CAP) as g (g.fvarId)}
+						<s class="gone-chip" data-box="chip" title="{g.name} : {g.type.text}">{g.name}</s>
+					{/each}
+					{#if goal.gone.length > GONE_CAP}
+						<button class="more" onclick={() => (goneAll = !goneAll)}>
+							{goneAll ? 'show fewer' : WORDS.moreArgs(goal.gone.length - GONE_CAP)}
+						</button>
+					{/if}
+				</p>
+			{/if}
 		</section>
 
 		<section class={['show', board.closed && 'done']} aria-label={WORDS.toShow}>
@@ -260,6 +280,11 @@
 							formula={goal.target}
 							small
 						/>
+						{#if lit && goal.target.was}
+							<span class="changed" title="{WORDS.wasBefore}: {goal.target.was.text}">
+								{WORDS.changedNote}
+							</span>
+						{/if}
 					{:else}
 						<Formula f={goal.target} />
 					{/if}
@@ -448,6 +473,43 @@
 		text-decoration-color: var(--hairline-strong);
 		text-underline-offset: 3px;
 		cursor: pointer;
+	}
+	/* what the step took away: pale names, struck through, after what is granted */
+	.gone {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.25rem;
+		margin: 0.45rem 0 0;
+		/* its words start where the facts' do, inside their boxes */
+		padding-left: calc(var(--inset) + var(--line));
+	}
+	.gone-head {
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-3);
+		margin-right: 0.25rem;
+	}
+	.gone-chip {
+		color: var(--ink-3);
+		border-color: var(--hairline-strong);
+		border-style: dashed;
+		text-decoration: line-through;
+		text-decoration-color: color-mix(in srgb, var(--ink-3) 70%, transparent);
+	}
+	.gone .more {
+		margin-top: 0;
+	}
+	/* beside a goal drawn as a shape: the step changed it (its text, on pointing, says how) */
+	.changed {
+		flex: none;
+		align-self: flex-start;
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		color: var(--ink-2);
+		padding: 0 0.35rem;
+		border-radius: 4px;
+		background: var(--violet-bg);
 	}
 	.show {
 		padding-top: var(--s-12);

@@ -365,6 +365,23 @@ def isLitExpr (e : Expr) : Bool :=
   | e => (e.isAppOfArity ``OfNat.ofNat 3 && e.appFn!.appArg!.consumeMData.isRawNatLit) ||
          (e.isAppOfArity ``OfScientific.ofScientific 5 && e.appFn!.appFn!.appArg!.consumeMData.isRawNatLit)
 
+/-- The subterm of `e` at `p`, as the delaborator numbers positions (application: 0 function,
+1 argument; binders: 0 domain, 1 body; `let`: 0 type, 1 value, 2 body; projection: 0;
+metadata is passed through without a step). `none` when `p` is not a position in `e`. -/
+def subAt? (e : Expr) (p : SubExpr.Pos) : Option Expr :=
+  p.toArray.foldlM (init := e) fun e i => match e.consumeMData, i with
+    | .app f _, 0 => some f
+    | .app _ a, 1 => some a
+    | .forallE _ t _ _, 0 => some t
+    | .forallE _ _ b _, 1 => some b
+    | .lam _ t _ _, 0 => some t
+    | .lam _ _ b _, 1 => some b
+    | .letE _ t _ _ _, 0 => some t
+    | .letE _ _ v _ _, 1 => some v
+    | .letE _ _ _ b _, 2 => some b
+    | .proj _ _ x, 0 => some x
+    | _, _ => none
+
 /-- Typed spans of a printed expression. `root`: the local context the expression lives in
 (fvars of it are hypotheses; others were bound inside the formula by the printer). Returns the
 printed text, the `SubExpr.Pos` spans (as `targetSpans`), the typed spans and the constants
@@ -413,16 +430,29 @@ def termsOfFull (root : LocalContext) (e : Expr) :
   -- outer spans first
   let sorted := out.qsort fun a b => a.s < b.s || (a.s == b.s && a.e > b.e)
   -- per position: the widest printed range, and the printer's context there
+  -- the printer annotates a binder's name with a position that is not the binder's subterm
+  -- (`∀ {n m : ℕ} {s : …}`: `s` at `/0`, which is `n`'s type); such an annotation — a variable
+  -- at a position where the term has no variable, or at no position of the term — is not a
+  -- print of that position and is left out of `byTag`
+  let rootE := e
   let byTag := infos.foldl (init := ({} : Std.HashMap String (Nat × Nat × LocalContext)))
-    fun m (s, e, _, i) =>
+    fun m (s, e, _, i) => Id.run do
+      let x? := match i.info.val.info with
+        | .ofTermInfo ti => some ti.expr.consumeMData
+        | .ofDelabTermInfo ti => some ti.toTermInfo.expr.consumeMData
+        | _ => none
+      match subAt? rootE i.subexprPos with
+      | none => return m
+      | some y =>
+        if x?.any (·.isFVar) && !(y.consumeMData.isBVar || y.consumeMData.isFVar) then return m
       let tag := i.subexprPos.toString
       let lctx := match i.info.val.info with
         | .ofTermInfo ti => ti.lctx
         | .ofDelabTermInfo ti => ti.toTermInfo.lctx
         | _ => {}
       match m[tag]? with
-      | some (a, b, l) => if s ≤ a && b ≤ e && (s < a || b < e) then m.insert tag (s, e, lctx) else m.insert tag (a, b, l)
-      | none => m.insert tag (s, e, lctx)
+      | some (a, b, l) => if s ≤ a && b ≤ e && (s < a || b < e) then return m.insert tag (s, e, lctx) else return m.insert tag (a, b, l)
+      | none => return m.insert tag (s, e, lctx)
   return (txt, pos, sorted, consts, byTag)
 
 def termsOf (root : LocalContext) (e : Expr) : MetaM (String × Array Span × Array TermSpan × Array Name) := do
@@ -699,6 +729,34 @@ hides the binder), or whose position has no printed piece, keeps the reading of 
 (printed on its own) and says so: `printed: false`. -/
 
 initialize skelStats : IO.Ref (Nat × Nat) ← IO.mkRef (0, 0)   -- nodes, nodes not printed
+/-- Binder types (and bounds) whose text at the range found differs from the type printed on
+its own: the on-its-own print is used instead. -/
+initialize skelTypeMiss : IO.Ref Nat ← IO.mkRef 0
+
+/-- A printed type's text as compared with the same type printed on its own: whitespace and
+what a printer's renaming changes (`x✝`, `x✝¹` against `x`, `a_1` against `a`) left out. -/
+def renameFree (t : String) : String := Id.run do
+  let cs := t.toList.toArray
+  let isId (c : Char) := c.isAlphanum || c == '\'' || c == '_'
+  let sup := "⁰¹²³⁴⁵⁶⁷⁸⁹".toList
+  let mut out : Array Char := #[]
+  let mut i := 0
+  while i < cs.size do
+    let c := cs[i]!
+    if c.isWhitespace then i := i + 1; continue
+    if c == '✝' then
+      i := i + 1
+      while i < cs.size && sup.contains cs[i]! do i := i + 1
+      continue
+    -- `_N` at the end of an identifier
+    if c == '_' && i > 0 && isId cs[i-1]! && i + 1 < cs.size && cs[i+1]!.isDigit then
+      let mut j := i + 1
+      while j < cs.size && cs[j]!.isDigit do j := j + 1
+      if j == cs.size || !isId cs[j]! then i := j; continue
+    out := out.push c
+    i := i + 1
+  return String.ofList out.toList
+
 
 structure SkelCx where
   chars : Array Char
@@ -778,6 +836,30 @@ def skelFallback (cx : SkelCx) (e : Expr) (p : SubExpr.Pos) (cur : LocalContext)
     | some (a, b), true => j.setObjVal! "range" (toJson #[a, b])
     | _, _ => j
 
+/-- Binders printed as one group (`{n m : ℕ}`, `(a b c : ℤ)`) share one printed type, which
+the printer annotates as the last one's: the binders before it in the group (same binder kind,
+same type text, no bound, type not found at a range of its own) get that range. -/
+def shareGroupTypes (bs : Array Json) : Array Json := Id.run do
+  let mut bs := bs
+  let str (b : Json) (k : String) : Option String := (b.getObjValAs? String k).toOption
+  let mut i := bs.size
+  while i > 1 do
+    i := i - 1
+    let last := bs[i]!
+    let some r := (last.getObjVal? "typeRange").toOption | continue
+    if (last.getObjVal? "bound").isOk then continue
+    let mut j := i
+    while j > 0 do
+      let b := bs[j-1]!
+      if (b.getObjVal? "typeRange").isOk || (b.getObjVal? "bound").isOk then break
+      if str b "type" != str last "type" || str b "binder" != str last "binder" then break
+      let b := match b with
+        | .obj kvs => Json.obj ((kvs.erase "typeTerms").insert "typeRange" r)
+        | b => b
+      bs := bs.set! (j-1) b
+      j := j - 1
+  return bs
+
 /-- Binders whose name the node's print does not show (`[Fact p]`, `∃ (_ : a ∈ s)`): marked
 `nameShown: false` (the name is the printer's, kept for reference). -/
 def markHiddenNames (t : String) (bs : Array Json) : Array Json :=
@@ -841,12 +923,20 @@ where
       (bound? : Option (Expr × SubExpr.Pos)) : MetaM Json := do
     -- `type` / `bound` stay the text (as before round 8); where it sits goes beside them, flat:
     -- `typeRange` in the statement's print, or `typeTerms` when printed on its own
+    -- the text at a range is checked against the type printed on its own (the round 7
+    -- reading): where they differ beyond a printer's renaming, the range is not taken
     let piece (key : String) (x : Expr) (q : SubExpr.Pos) : MetaM (List (String × Json)) := do
+      let j ← cx.aside l x
+      let own := (j.getObjValAs? String "text").toOption.getD ""
       match cx.range? q with
-      | some (a, b) => pure [(key, toJson (cx.text a b)), (key ++ "Range", toJson #[a, b])]
-      | none =>
-        let j ← cx.aside l x
-        pure [(key, j.getObjValD "text"), (key ++ "Terms", j.getObjValD "terms")]
+      | some (a, b) =>
+        if renameFree (cx.text a b) == renameFree own then
+          return [(key, toJson (cx.text a b)), (key ++ "Range", toJson #[a, b])]
+        skelTypeMiss.modify (· + 1)
+        if (← IO.getEnv "VLEAN_SKEL_DEBUG").isSome then
+          IO.eprintln s!"skeleton: {key} of {d.userName} at {a}-{b} is {repr (cx.text a b)}, on its own {repr own}"
+      | none => pure ()
+      return [(key, j.getObjValD "text"), (key ++ "Terms", j.getObjValD "terms")]
     let base := [("name", toJson (displayName d.userName))] ++ (← piece "type" t tp) ++
                  [("binder", toJson (binderStr bi)), ("prop", toJson isP)]
     match bound? with
@@ -874,7 +964,7 @@ where
         unless t.startsWith "∀" do
           skelStats.modify fun (x, y) => (x, y + 1)
           return Json.mkObj [("k", "forall"), ("binders", toJson binders), ("body", body), ("printed", toJson false)]
-        return Json.mkObj [("k", "forall"), ("range", toJson #[a, b]), ("binders", toJson (markHiddenNames t binders)), ("body", body)]
+        return Json.mkObj [("k", "forall"), ("range", toJson #[a, b]), ("binders", toJson (shareGroupTypes (markHiddenNames t binders))), ("body", body)]
       return body
     match e with
     | .forallE _ t b bi =>
@@ -912,7 +1002,7 @@ where
       | some (a, b) =>
         if (cx.text a b).startsWith "∃" then
           return Json.mkObj [("k", "exists"), ("range", toJson #[a, b]),
-            ("binders", toJson (markHiddenNames (cx.text a b) binders)), ("body", body)]
+            ("binders", toJson (shareGroupTypes (markHiddenNames (cx.text a b) binders))), ("body", body)]
       | none => pure ()
       skelStats.modify fun (x, y) => (x, y + 1)
       return Json.mkObj [("k", "exists"), ("binders", toJson binders), ("body", body), ("printed", toJson false)]
@@ -4457,6 +4547,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     let (json, summary) ← VLean.timed "total" <| VLean.run inp cfg.tagged
     let (sn, snp) ← VLean.skelStats.get
     IO.eprintln s!"skeleton: {sn} nodes, {snp} not printed as such (printed: false)"
+    IO.eprintln s!"skeleton: {← VLean.skelTypeMiss.get} binder types not found at their range"
     if (← IO.getEnv "VLEAN_INFOVIEW_CHECK").isSome then
       let (n, a, b, c, o) ← VLean.infoviewStats.get
       IO.eprintln s!"infoview check: {n} goals, {a} strings equal, {b} different, {o} let values the infoview hides (⋯); local instances not recovered from the context: {c} goals"
