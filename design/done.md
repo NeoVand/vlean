@@ -243,14 +243,18 @@ checkout; their work is merged after review.
 
 1. Polish round 3 (running, first builder).
 2. Lean that is not a proof (running, second builder), on the newer data
-   (the extractor's round 8, reviewed and accepted).
-3. The newer data swapped in under the polished app, with the hidden
-   condition shown.
-4. The newer data read instead of worked out, and the induction picture.
-5. Operating the page: by pointer, finger, keys and voice
+   (the extractor's round 8, reviewed and accepted). Its first commit, the
+   hidden condition shown, is reviewed and accepted.
+3. The newer data swapped in under the polished app, with that commit.
+4. First builder: the small defects round 3 left (`polish.md`, 80 to 98),
+   then the newer data read instead of worked out, and the induction
+   picture.
+5. Second builder: runs and the function's known points
+   (`large-proof.md`; its test file is written).
+6. Operating the page: by pointer, finger, keys and voice
    (`every-hand-and-eye.md`, and what counting actions found).
-6. Runs, the function's known points, rows near the eye.
-7. The data in parts, and the statement painted before the data.
+7. Rows built only near the eye; the data in parts, and the statement
+   painted before the data.
 8. When something goes wrong; depth; the remaining items of sections 8
    and 9; then the reading tests of section 2 again.
 9. A last round by eye.
