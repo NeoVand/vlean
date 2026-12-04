@@ -733,3 +733,67 @@ the statement, the rows, the sheet at the foot. The header does not.
     form is taken. The test that walks the width from 320 to 1440 px
     (`every-hand-and-eye.md`, 7) also fails when two things in the header
     overlap or one is cut by the edge.
+
+## A file's page, whole (2026-12-04)
+
+Looked at on the second builder's pages in progress (the test file with
+one of each kind, and a section of the book), at 1440 and 390 px, in the
+outline and the full view. The rows of a file have had less of the eye than
+the rows of a proof, and it shows.
+
+100. **An example is named three times.** "⊢ EXAMPLE  example, line 22
+     ∀ …  line 22". An example has no name. The name's place in a row
+     holds a name the author gave; in an example's row the statement
+     stands there, the label says what it is, and the line stands once.
+     Where an example must be called something (the links to the previous
+     and the next, the header of its own page) it is "Example, line 22".
+101. **An exercise's chip pushes the name out of its column.** Rows with
+     the chip start their name 68 px to the right of the others. In a
+     book's file the label itself says it: "EXERCISE" in the exercise's
+     colour where the others say "EXAMPLE". No chip; one left edge for
+     every row.
+102. **"a solution from the book" hangs at the page's left edge**, under
+     the sign, on a line of its own. It belongs to the row: it stands at
+     the row's right, where a definition's row says how it is used.
+103. **The cast is said twice.** The chips under the title ("Defined
+     here", with a number each) were designed when a file's page listed
+     only results. Now every definition is a row with its sign, and the
+     same fifteen things stand twice, with two different numbers ("Size 2"
+     above, "used in no proof" below: one counts later declarations, the
+     other proofs). On a phone the chips are a third of the first screen.
+     The rows are the cast: the chips go. What the chips did moves to the
+     rows: pointing at a definition's row lights the later rows that
+     mention it, told apart as before (the statement mentions it, or only
+     the proof does).
+104. **Three forms of one sentence** at a row's right: "used in 2 proofs",
+     "used in no proof", "Not used in this file". One family, for every
+     kind of row: "used by 2 below", "used by 1 below", "not used in this
+     file", counting every later declaration of the file that mentions it,
+     whatever its kind. Pointing at it says how the number splits.
+105. **The namespace stands on every row** at 1440 px ("Kinds.sumTo",
+     fifteen times) and on none at 390 px. When every declaration of a
+     file shares a prefix it is said once, under the title, and rows show
+     the short name at every width. A declaration outside it shows its
+     whole name.
+106. **The map beside a short file is a frame around nothing.** A section
+     of the book with nineteen examples: one grey block, and the outline of
+     the screen over most of it. A map is drawn when the page is more than
+     two screens tall; shorter than that it has nothing to say that the
+     page does not.
+107. **The full view is larger than the Lean it shows.** Each of nineteen
+     examples takes 250 px, its statement 130 px wide in a column of 800,
+     and under each a switch "shape / as Lean states it". The switch is
+     one, for the page, beside "Outline / Full". A statement of three
+     conditions or fewer that fits on one line is one line ("for every
+     x y z : ℝ, if x ≤ y and y ≤ z then x ≤ z"); it takes the tall form
+     only when it does not fit. A row without a "proof, N steps" link
+     (line 31: the proof is one expression) says so: "proof, one
+     expression".
+108. **A file's path breaks inside ".lean"** on a phone. A path breaks
+     after a slash, and inside a name only as 92 decides.
+109. **A book's `#check`, `#eval` and `#print` lines are not on the page
+     at all.** Fifty-six of them in the eleven sections on the shelf;
+     twenty-eight in the section looked at, which opens with the lemmas it
+     is about to use. Not polish: a kind of Lean the reader does not draw
+     yet. Designed in `not-a-proof.md` ("Questions to Lean"); it needs one
+     thing from the data first.

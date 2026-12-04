@@ -278,6 +278,51 @@ this order. A list with nothing in it is not drawn.
 Not here yet: trying the definition on values. That belongs with running
 Lean for the reader.
 
+## Questions to Lean (`#check`, `#eval`, `#print`)
+
+A line that begins with `#` is the author asking Lean something and Lean
+answering. It proves nothing and defines nothing, and in a book it is half
+the teaching: a section opens with `#check le_trans` so that the reader has
+seen the lemma before the first example uses it. Counted on the shelf:
+fifty-six such lines in the eleven sections of the book, none in the
+fifteen famous proofs. Until now the reader left them out.
+
+**A question is a row of the file's page**, in its place in the source:
+
+```
+?  QUESTION   le_trans                 a ≤ b → b ≤ c → a ≤ c        #check   line 12
+?  QUESTION   sumTo 4                  10                           #eval    line 30
+```
+
+- Left, what was asked, in Lean's text with its names as names (each has
+  its card). Right of it, Lean's answer, exactly the message Lean gave,
+  drawn as a formula when it is one. The Lean word (`#check`, `#eval`)
+  stands where every row's Lean word stands.
+- For `#check name` the answer repeats the name ("le_trans : …"); the row
+  shows the name once and the statement after it.
+- **Several in a row are one group**, folded in the outline: "7 questions:
+  `le_refl`, `le_trans`, `lt_of_le_of_lt`, …", opened by a press. The book
+  asks in batches, and seven rows that each say one lemma would bury the
+  examples they prepare.
+- A question about a name is where that name is introduced to this file's
+  reader. The threads may start there: a later proof that uses `le_trans`
+  can point back to the row that showed it. To try once the rows exist; it
+  is not promised.
+- The sign answers for itself where it stands: "`#check` asks Lean what
+  kind of thing this is. `#eval` asks for its value. `#print` asks how it
+  was defined."
+
+**On a definition's page**, the questions of the file that try it are a
+sixth list of "In this file", before "Facts about it": "Tried: `sumTo 4`
+gives `10`". It is the nearest thing to running the function that a
+read-only page has, and it is the author's own example.
+
+**A question has no page of its own.** Its row is all of it.
+
+What it needs from Lean: which message answers which command, and the
+names in the command as names. Asked of the extractor (round 9b). Nothing
+is built before that data is in.
+
 ## Not in this
 
 - Running a function on values ("try it": `reverse [1, 2, 3]` step by
