@@ -2786,7 +2786,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           let mut par? : Option Nat := gbs.findIdx? (· == g')
           if par?.isNone then
             for i in [:gbs.size] do
-              if (← instantiateMVars (mkMVar gbs[i]!)).collectMVars {} |>.result.contains g' then
+              if (← getMVars (mkMVar gbs[i]!)).contains g' then
                 par? := some i; break
           let some i := par? | continue
           if gbs[i]! == g' then continue
@@ -2797,7 +2797,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
           let (some ka, some kb) := (ga[j]?, gb[i]?) | continue
           rem := rem.push (Json.mkObj [("goal", toJson ka), ("from", toJson kb),
                                        ("fvars", toJson (gone.map (toString ·.name)))])
-          let v ← instantiateMVars (mkMVar gbs[i]!)
+          let v ← expandDelayed (mkMVar gbs[i]!)
           for (x, t) in eqRecSubsts v gone do
             let t ← instantiateMVars t
             if (collectFVarIds t).all dA.lctx.contains then
