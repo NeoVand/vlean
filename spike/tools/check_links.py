@@ -696,6 +696,19 @@ if CV:    # konigsberg `cases v`, MIL `cases m`, `cases A`
 if CP:    # MIL irrational roots `cases h` with h : a ∨ b
     named.append(("cases on a proof: its values are proofs",
                   all(all("values" in c and c["values"][0]["isProof"] for c in e["cases"]) for e in CP)))
+#  Round 7: `cases x` on a variable, slots from the target.
+def tslots(c):
+    g = G[c["goal"]]; t = g.get("targetTermsText") or g["type"]
+    return [t[a:b] for per in c.get("slots", []) for a, b in per]
+TG = [(s, e) for s, e in CS if e.get("slotsFrom") == "target"]
+if "degree_eq_degree (v : Verts) : graph.degree v = degree v" in seltext:   # Konigsberg
+    ok = any(len(e["cases"]) >= 7 and all(c.get("slots") and set(tslots(c)) == {c["values"][0]["text"]}
+             for c in e["cases"]) and len(e.get("slots", [[]])[0]) == 2 for _, e in TG)
+    named.append(("Konigsberg cases v: slots from the target, the vertex in every case", ok))
+if "cases m; contradiction" in seltext:          # MIL infinitely many primes, `cases m` on ℕ
+    ok = any([vtexts(c) for c in e["cases"]] == [["0"], ["n✝ + 1"]]
+             and [tslots(c) for c in e["cases"]] == [["0"], ["n✝ + 1"]] for _, e in TG)
+    named.append(("MIL cases m on ℕ: slots from the target, 0 and n✝ + 1 in the cases", ok))
 #  Generalized field notation names the constant it resolves to (data gap 1).
 FIELD = {"pp.not_dvd_one": "Nat.Prime.not_dvd_one"}
 allnamed = {n for t in steps + d["termSteps"] for n in t["namedConstants"]}

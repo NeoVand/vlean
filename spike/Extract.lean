@@ -495,23 +495,23 @@ def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp) × Array Nam
   for d? in san.decls do
     let some d := d? | continue
     let some o := orig.find? d.fvarId | continue
-    let ty ← timed "hyp.inst" <| instantiateMVars d.type
+    let ty ← instantiateMVars d.type
     let v ← d.value?.mapM instantiateMVars
     let es := match v with | some v => #[ty, v] | none => #[ty]
-    let refs ← timed "hyp.refs" <| (es.foldl (init := ({} : CollectFVars.State)) fun st e => collectFVars st e).fvarIds.mapM
+    let refs ← (es.foldl (init := ({} : CollectFVars.State)) fun st e => collectFVars st e).fvarIds.mapM
       fun f => do return (f.name, SExpr.mk (← match san.find? f with
         | some fd => instantiateMVars fd.type | none => pure (mkConst .anonymous)))
-    let mvars ← timed "hyp.mvars" <| mvarNamesIn es
+    let mvars ← mvarNamesIn es
     let key : HypKey := { fvar := d.fvarId.name, name := d.userName, type := ⟨ty⟩, value := v.map (⟨·⟩)
                           flags := (o.userName.hasMacroScopes, d.binderInfo.isInstImplicit,
                                     d.isImplementationDetail, d.isAuxDecl)
                           ctxNames := names, refs, mvars, opts, tagged, insts := 0 }
-    let (h, cs) ← match (← timed "hyp.lookup" <| lookup hypCache key) with
+    let (h, cs) ← match (← lookup hypCache key) with
       | some h => pure h
       | none => do
         let h ← if !exact then hypOf d o san else do
           let rk ← timed "hypRenderKey" <| hypRenderKey d o ty v es san names nameSet opts tagged insts mvars
-          match (← timed "hyp.rlookup" <| lookup hypRenderCache rk) with
+          match (← lookup hypRenderCache rk) with
           | some (h, cs, mm) =>
             -- what printing it again would have counted
             mismatchRef.modify (· + mm)
@@ -520,9 +520,9 @@ def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp) × Array Nam
             let m0 ← mismatchRef.get
             let h ← timed "hypOf" <| hypOf d o san
             let mm := (← mismatchRef.get) - m0
-            timed "hyp.rinsert" <| hypRenderCache.modify (·.insert rk (h.1, h.2, mm))
+            hypRenderCache.modify (·.insert rk (h.1, h.2, mm))
             pure h
-        timed "hyp.insert" <| hypCache.modify (·.insert key h)
+        hypCache.modify (·.insert key h)
         pure h
     out := out.push (toString d.fvarId.name, h)
     consts := consts ++ cs

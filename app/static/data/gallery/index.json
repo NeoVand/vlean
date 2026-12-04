@@ -40,7 +40,7 @@
    }
   },
   "errors": 0,
-  "seconds": 7.5,
+  "seconds": 7.8,
   "bytes": 98386,
   "note": ""
  },
@@ -89,7 +89,7 @@
    }
   },
   "errors": 0,
-  "seconds": 6.4,
+  "seconds": 6.5,
   "bytes": 68032,
   "note": ""
  },
@@ -215,7 +215,7 @@
    }
   },
   "errors": 0,
-  "seconds": 12.2,
+  "seconds": 10.5,
   "bytes": 262911,
   "note": "irrational_sqrt_two is one line (simpa using Nat.prime_two.irrational_sqrt), which is one line (irrational_sqrt_natCast_iff.mpr ...), which rewrites to irrational_sqrt_ratCast_iff_of_nonneg: the chain down to the first real proof is included"
  },
@@ -287,7 +287,7 @@
    }
   },
   "errors": 0,
-  "seconds": 8.3,
+  "seconds": 8.8,
   "bytes": 279480,
   "note": "Finset.sum_range_id (the 100-theorems entry) is one line from sum_range_id_mul_two, included"
  },
@@ -359,7 +359,7 @@
    }
   },
   "errors": 0,
-  "seconds": 7.9,
+  "seconds": 9.5,
   "bytes": 829642,
   "note": "schroeder_bernstein is a two-line appeal to schroeder_bernstein_of_rel, included"
  },
@@ -430,7 +430,7 @@
    }
   },
   "errors": 0,
-  "seconds": 14.9,
+  "seconds": 16.1,
   "bytes": 246062,
   "note": "the ZMod version is a two-line appeal to FiniteField.pow_card_sub_one_eq_one, included"
  },
@@ -479,7 +479,7 @@
    }
   },
   "errors": 0,
-  "seconds": 9.9,
+  "seconds": 11.4,
   "bytes": 510616,
   "note": ""
  },
@@ -528,7 +528,7 @@
    }
   },
   "errors": 0,
-  "seconds": 10.1,
+  "seconds": 12.2,
   "bytes": 97627,
   "note": "a two-line appeal to GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible, which is in another file (Mathlib/NumberTheory/Zsqrtd/GaussianInt.lean)"
  },
@@ -600,8 +600,8 @@
    }
   },
   "errors": 0,
-  "seconds": 19.2,
-  "bytes": 1721182,
+  "seconds": 21.9,
+  "bytes": 1721203,
   "note": "the prime case Nat.Prime.sum_four_squares carries the work, included"
  },
  {
@@ -814,7 +814,7 @@
    }
   },
   "errors": 0,
-  "seconds": 21.6,
+  "seconds": 23.6,
   "bytes": 3019133,
   "note": "whole file: Nat.exists_prime_lt_and_le_two_mul and the other results of the file"
  },
@@ -1380,8 +1380,8 @@
    }
   },
   "errors": 0,
-  "seconds": 8.1,
-  "bytes": 702883,
+  "seconds": 11.1,
+  "bytes": 704211,
   "note": "whole file"
  },
  {
@@ -1546,7 +1546,7 @@
    }
   },
   "errors": 0,
-  "seconds": 10.2,
+  "seconds": 13.5,
   "bytes": 665563,
   "note": "whole file"
  },
@@ -1618,7 +1618,7 @@
    }
   },
   "errors": 0,
-  "seconds": 19.3,
+  "seconds": 20.0,
   "bytes": 3283673,
   "note": "whole file"
  },
@@ -2642,8 +2642,8 @@
    }
   },
   "errors": 0,
-  "seconds": 34.9,
-  "bytes": 4906099,
+  "seconds": 33.5,
+  "bytes": 4906455,
   "note": "whole file"
  },
  {
@@ -2692,7 +2692,7 @@
    }
   },
   "errors": 0,
-  "seconds": 41.3,
+  "seconds": 34.7,
   "bytes": 3072156,
   "note": ""
  }

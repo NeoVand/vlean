@@ -45,8 +45,10 @@ python3 tools/check_links.py out/TacticHeavy.json           # do the ids link up
 | `--tower` | per declaration, what it stands on (`tower`, see below); loads the imports a second time |
 | `--decl NAME` | repeatable; elaborate the whole file, but write steps, goals, hypotheses, anatomies, declarations and messages only for the commands defining these declarations (comments: those inside them, plus every module doc) |
 
-Environment: `VLEAN_PROFILE=1` prints where the time went; `VLEAN_NOCACHE=1` turns off the
-print caches (same output, slower; used to check that caching changes nothing).
+Environment: `VLEAN_PROFILE=1` prints where the time went (and the peak of our own memory);
+`VLEAN_NOCACHE=1` turns off the print caches (slower; used to check what caching changes);
+`VLEAN_ELIM_LOG=<file>` appends why a step has no `elim`, and per `slotsFrom: target` case
+whether its goal matched.
 
 ## Files
 
@@ -610,7 +612,8 @@ distinct key: the instantiated expressions with binder names compared exactly, t
 names in the context, the types of the locals mentioned, the open metavariables with their
 names and whether those names are still theirs, and the options. Bertrand now spends 5.8 s
 in the walk. `VLEAN_NOCACHE=1` turns the caches off; the output is byte-identical with and
-without them on Euclid, TacticHeavy, AIGenerated, Bertrand and Sensitivity.
+without them on Euclid, TacticHeavy, AIGenerated, Bertrand and Sensitivity. Not on Vitali
+(found in round 7): see the local instances below.
 
 One meaning change came with the caches: anatomy `size` used to count heap objects
 (`numObjs`), which depends on how a term happens to be shared in memory, so a cached term
@@ -621,10 +624,38 @@ texts and breakdowns. Also, the head of a broken-down `fun` body that is a varia
 the term itself is now `headKind: bound` with its name, instead of a fresh internal fvar id
 that meant nothing and changed with caching.
 
-On the 2,108-line machine proof the walk takes 360 s: 34k tactic nodes whose goals carry up
-to 199 hypotheses. Goal keys alone cost 19 s; rendering 2,862 distinct goals, Lean's diff of
-4,017 goal-list changes (72 s, every hypothesis of every goal rendered interactively) and
-anatomy (34 s) make up most of the rest. Not yet optimised.
+On the 2,108-line machine proof the walk took 360 to 476 s: 34k tactic nodes whose goals
+carry up to 199 hypotheses. Round 7 (output byte-identical on every corpus) brought the file
+from 578 s to 233 s:
+
+- The caches live in `initialize` refs. The runtime marks what such a ref holds as shared
+  between threads, and a shared object is never updated in place, so every insert into a
+  `Std.HashMap` cache copied the whole map: 124 s of 153 s in hypothesis rendering went to
+  copying the 79k-entry hypothesis cache. The caches are now `PersistentHashMap`s (an insert
+  copies one path).
+- The hypothesis cache key holds the whole context's names, so a goal with one new local
+  missed for every hypothesis. A second cache now sits behind it, keyed by exactly what
+  printing one hypothesis can read (`hypRenderCache`): its type and value; the displayed
+  names, types and values of the locals the printer can reach from them (transitively, since
+  the tagged printer prints inferred types); the types of their open metavariables; the
+  local instances in scope; and the context's other names only when a binder could clash
+  with one (`binderClash`: the printer renames a binder only then). The first cache still
+  decides which rendering a hypothesis gets, so the output is what it was (`termsMismatched`
+  counts a reused rendering as the printing it replaces).
+- Lean's diff rendered every hypothesis of every goal interactively. `goalToInteractiveCached`
+  is `Widget.goalToInteractive` line for line, with each hypothesis bundle printed once per
+  exact key (96 s to 10 s).
+
+`VLEAN_KEY=old` turns the second cache and the bundle cache off (to compare). What remains on
+the machine proof: Lean's elaboration (90 s), goal keys (24 s), anatomy (33 s), printing
+(33 s). Peak memory of our own (anonymous pages, `VLEAN_PROFILE`) went from 2.3 GB to 1.5 GB.
+
+The first cache is not exact: it leaves out the local instances, and a term step's context
+has none (`TermInfo` keeps only the `LocalContext`; Lean's own term goal view prints without
+them), while a goal's has its own. A hypothesis printed first in a term step and then shown in
+a goal keeps the term step's rendering, and the other way round. Only the tagged printer reads
+local instances (the plain `ppExpr` never does), so this shows only in `typeTerms` and in
+`termsMismatched`: Mathlib's `IsClosed[t]` annotations on Vitali. Kept as it was in round 7.
 
 ## What the InfoTree looks like (short version)
 
