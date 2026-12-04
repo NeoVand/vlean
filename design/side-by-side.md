@@ -1,0 +1,253 @@
+# The reader, begun again: Lean and its reading side by side
+
+Design note, 2026-12-04, late. The owner opened the running site for the
+first time today and found that it fails the promise. Their words are in
+`CLAUDE.md` ("The owner's first look at the running site"). This note is
+the answer. It replaces the layout of the file's page and the proof's page,
+the header's switches, the strip, the board as a panel, and the row marks.
+What is kept is underneath: Lean's data, the model of steps and states,
+the name cards' content, the typeset formulas.
+
+## What went wrong, seen on Euclid's theorem
+
+The Lean is ten lines. Our page showed nine rows like
+
+    f1 : n ! + 1 ≠ 1  by  ne_of_gt  from 1 < n ! + 1  ▸ 3 lemmas      have
+
+with a diamond, a dot or an asterisk before each, no code in sight, and
+around them a strip ("STILL TO SHOW"), a panel ("GRANTED 1 · by object /
+in order"), a small picture with "to say it: 112 · to prove it: 2,439 · on
+3 axioms", and four switches in the header. Every piece was true and none
+of it explained anything. A row was the Lean line set in another typeface.
+What the lemma says, the one thing the code leaves out, was behind a hover.
+The proof itself was behind a link reading "proof, 9 steps".
+
+The page asked the reader to learn our notation before they could read
+Lean's. That is the failure. The rules below come from it.
+
+## Five rules
+
+1. **Lean and its reading are seen together**, line beside line. The
+   reader never chooses between them and never loses their place.
+2. **Everything needed to follow the proof is on the page**, open, in
+   reading order. A press or a hover may add; it never reveals something
+   the argument needs.
+3. **The page speaks in sentences** a person would say to another person.
+4. **Nothing is drawn that does not say what it is.** A mark has a word
+   beside it. A picture has a caption that says what it shows.
+5. **The page teaches.** Where the reader meets a Lean word for the first
+   time, the page says what it does.
+
+## The page
+
+One page per file. The whole file is on it and scrolls as one piece. A
+declaration's own address (`/read/<file>/<decl>`) is that page scrolled to
+the declaration.
+
+Two columns, aligned block by block:
+
+- **Left: the Lean**, as the author wrote it, in a code face, with line
+  numbers and syntax colours.
+- **Right: the reading** of the block beside it.
+
+A **block** is a piece of the source that means one thing: a comment, a
+declaration's statement, one step of a proof, a closing line. Each block is
+one row of a two-column grid, so the two columns stay level by layout and
+not by script. A step inside a step (the steps that prove a claim) is
+indented in both columns by the same amount. Indentation is how nesting is
+shown; there is no rule, bar or bracket down the side of anything.
+
+Pointing at a block tints the same block in both columns. That is the only
+thing pointing does on this page.
+
+Lines of the file that are not a declaration (imports, `open`, `namespace`,
+`section`, `end`) are shown as code. Their reading is one short sentence
+the first time each kind appears ("`open Nat`: from here on, names that
+begin with `Nat.` can be written without it") and nothing after that.
+
+### The reading of a statement
+
+The statement in words and symbols a mathematician would write, then
+nothing else:
+
+> **Theorem.** For every natural number n there is a number p with n ≤ p
+> and p prime.
+
+The author's docstring is shown above it as the author's words. The
+conditions of a theorem are listed when there are more than fits a
+sentence, as the present "shape" does, without its switch: the Lean
+statement is already beside it.
+
+### The reading of a step
+
+In this order, all of it visible:
+
+1. **An icon and one word for the kind of step**: Define, Fact, Claim,
+   Suppose, Take, Rewrite, Cases, Induction, Calculation, Contradiction,
+   Conclusion, and "Lean checks" for a step that closes a goal by
+   computation (`norm_num`, `simp`, `decide`, `omega`…). About a dozen
+   kinds, each with one icon, the same everywhere.
+2. **One sentence** saying what the step does, with the mathematics
+   typeset.
+3. **Why it holds**: each library fact the step uses, by name, *with its
+   statement written out*. This is the thing the code does not show and
+   the reason the reading column exists. With more than three, the first
+   three and "and 4 more", which opens in place.
+4. **What changed**, only when the sentence has not already said it: "Now
+   we also know …" for what the step added, "Left to prove: …" when the
+   goal is different after the step. Never the whole list of what is
+   known; that is one press away, in place, under the step ("Everything
+   known at this point").
+5. **A note on the Lean word**, the first time the word appears on the
+   page (see "Teaching").
+
+A comment the author wrote inside a proof is the author explaining the
+proof. It is shown in the reading column, as the author's words, at its
+place.
+
+### Euclid's theorem, as the page should read
+
+Illustration of the voice and the amount. The statements of the lemmas
+come from the data, never from us; the sentences come from the kind of
+step.
+
+| Lean | Reading |
+|---|---|
+| `theorem exists_infinite_primes (n : ℕ) :`<br>`    ∃ p, n ≤ p ∧ Prime p :=` | **Theorem.** For every natural number n there is a number p with n ≤ p and p prime. |
+| `let p := minFac (n ! + 1)` | **Define** p to be minFac (n! + 1).<br>*minFac n is the smallest prime factor of n.* (Mathlib's description of `Nat.minFac`.) |
+| `have f1 : n ! + 1 ≠ 1 :=`<br>`  ne_of_gt <\| succ_lt_succ <\| factorial_pos _` | **Fact f1.** n! + 1 ≠ 1.<br>Why: `factorial_pos`: 0 < n!. `succ_lt_succ`: if a < b then a + 1 < b + 1. `ne_of_gt`: if a > b then a ≠ b.<br>*`have` states a fact, proves it at once, and gives it a name to use later.* |
+| `have pp : Prime p := minFac_prime f1` | **Fact pp.** p is prime.<br>Why: `minFac_prime`: if n ≠ 1 then minFac n is prime. It is given f1. |
+| `have np : n ≤ p :=`<br>`  le_of_not_ge fun h =>` | **Claim np.** n ≤ p.<br>Why: `le_of_not_ge`: if a ≥ b is false then a ≤ b. So it is enough to show that p ≤ n is impossible: |
+| `    have h₁ : p ∣ n ! :=`<br>`      dvd_factorial (minFac_pos _) h` | **Suppose** h: p ≤ n.<br>**Fact h₁.** p divides n!.<br>Why: `dvd_factorial`: if 0 < m and m ≤ n then m divides n!. `minFac_pos`: 0 < minFac n. |
+| `    have h₂ : p ∣ 1 :=`<br>`      (Nat.dvd_add_iff_right h₁).2 (minFac_dvd _)` | **Fact h₂.** p divides 1.<br>Why: `minFac_dvd`: minFac n divides n, so p divides n! + 1. `Nat.dvd_add_iff_right`: if k divides m, then k divides n exactly when k divides m + n. With h₁. |
+| `    pp.not_dvd_one h₂` | **Contradiction.** `Prime.not_dvd_one`: a prime does not divide 1. But h₂ says p divides 1. So the claim np holds. |
+| `⟨p, np, pp⟩` | **Conclusion.** p is the number asked for: n ≤ p by np, and p is prime by pp. |
+
+Ten lines of Lean, and beside them what a reader needed and did not have:
+what each name of the library says.
+
+### Above the two columns
+
+One bar, belonging to the page, with words on every control:
+
+- **View**: Side by side · Reading only · Lean only. (On a narrow screen
+  the page is one column: each block's Lean, then its reading under it.)
+- **Explain Lean words**: on or off. On for a first visit.
+- **Symbols**: typeset or as typed.
+- Find, and the theme.
+
+Nothing else. No Threads, no Stage, no "?" that opens a list of marks. A
+page that needs a legend has too many marks.
+
+Beside the columns on a wide screen, the file's contents: its
+declarations by name, each with its kind's icon, the one in view marked.
+It is a list of words that scrolls the page. It replaces the map.
+
+### What leaves the page, and where it goes
+
+| Was | Now |
+|---|---|
+| Strip "STILL TO SHOW" under the header | Gone. "Left to prove" is said at the step that changes it. |
+| Board panel (granted, by object / in order) | Gone as a panel. "Everything known at this point" opens under a step. |
+| Row marks (diamond, dot, square, asterisk), the Lean word at the row's right | An icon with its word; the Lean itself is in the left column. |
+| "▸ 3 lemmas", chips with cards on hover | The lemmas and their statements, written out. |
+| Tower and "to say it: 112 · to prove it: 2,439" | Off the proof's page. At a theorem's end, one sentence: "This proof uses 9 facts from the library", and their names. The picture returns only with a caption a newcomer understands. |
+| Stage switch in the header | A picture, where there is one, stands at the step it shows, with its caption. No switch. |
+| Threads | Gone from the default page. To be reconsidered as "where is this fact used", next to the fact. |
+| Brackets and side bars on boxes | Gone. A box is a plain rectangle with even padding, or there is no box. |
+| "proof, 9 steps" link on the file's page | Gone. The proof is on the page. |
+
+## The words
+
+- Whole sentences: a capital, a full stop.
+- The mathematics first, the Lean word second.
+- Ordinary words: "we know", "left to prove", "because", "so", "suppose".
+  One word for one thing, everywhere.
+- A label is something a person would say aloud: "What we know", "Left to
+  prove", "Why".
+- No private vocabulary and no telegrams: not "granted", "still to show",
+  "9 rows shown", "by object", "to say it: 112".
+- A number never stands without its noun and its meaning.
+- Lean's own text (a name, a line of code) is in the code face and is
+  never bent into a sentence's grammar.
+- What we wrote and what Lean or the author wrote are told apart: the
+  author's words are marked as the author's, a library description as the
+  library's, a note of ours is plain.
+
+Every string of the page is read aloud once before it ships. One that
+sounds like a label printer is rewritten.
+
+## Icons
+
+One family of line icons, one weight, used in three places only: the kind
+of a step or a declaration (always with its word), a control (always with
+its word, except close and theme), and the three kinds of note (author,
+library, Lean word). An icon never stands alone as the only way to know
+something.
+
+## Syntax colours
+
+The colours follow what a thing *is*, which the data knows: Lean's
+keywords, tactic names, names from the library (each can be pressed to see
+its statement in place), names local to the proof, numbers and strings,
+comments. Light and dark. The code face keeps Lean's symbols aligned.
+
+## Teaching
+
+Three layers, from nearest to the reader outward.
+
+**A note on a Lean word, where it is first met.** One sentence of ours in
+plain words ("`intro h` takes the "if" part of what is left to prove and
+calls it h"), and under a press, Lean's own description from its
+documentation, which the data carries. Ours is written once per word, for
+the fifty or so words that make up nearly all proofs, and reviewed like
+every other string.
+
+**Learn to read Lean**, a tutorial of its own, linked first on the welcome
+page. Short chapters, each a page of prose with real Lean beside its
+reading, made with the same two columns from Lean files we write and Lean
+checks:
+
+1. Why Lean: what it means for a computer to check a proof, and why
+   mathematicians and AI researchers care.
+2. A first theorem: a statement, its name, its proof.
+3. What is known and what is left to prove: how a proof moves (`intro`,
+   `exact`, `apply`).
+4. Rewriting and calculating (`rw`, `simp`, `calc`, `norm_num`, `ring`).
+5. And, or, there exists, for all (`constructor`, `obtain`, `use`,
+   `cases`).
+6. Facts along the way and proof by contradiction (`have`, `suffices`,
+   `by_contra`).
+7. Induction.
+8. Proofs written as expressions (`fun`, `⟨ , ⟩`, `<|`).
+9. The library: how to read a name like `Nat.dvd_add_iff_right`.
+10. Reading a real proof: Euclid's theorem, line by line.
+
+Each chapter ends with two or three proofs to read alone, with questions
+and their answers.
+
+**A guide's notes on the famous proofs.** For the proofs on the shelf, a
+few sentences of ours at the turns of the argument ("the idea: if p were
+at most n it would divide both n! and n! + 1"). Marked as ours, never
+mixed with what Lean says, and absent from files nobody has written notes
+for. To be shown to the owner on one proof before any more are written.
+
+## The welcome page
+
+It must do three things before the first scroll: say what this is in one
+sentence, show it (a small real proof, Lean beside its reading, on the
+page itself), and offer the two ways in: "Learn to read Lean" and "Read a
+famous proof". The shelf follows as a plain list with what each theorem
+says. A picture that needs explaining is explained there or is not there.
+
+## Order
+
+1. **A first version of the page on three proofs** (Euclid, Cantor, the
+   irrationality of √2), on the site at its own address, rough. The owner
+   looks. Nothing else is polished before that.
+2. With the owner's reaction: the page for every file, replacing the
+   present pages; the welcome page.
+3. The tutorial's first three chapters, then the rest.
+4. Everything that was queued before (runs, the induction picture,
+   questions to Lean, the file's page of definitions) is re-read against
+   the five rules before any of it is built.

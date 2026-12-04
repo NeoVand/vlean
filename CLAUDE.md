@@ -30,12 +30,43 @@ Three stages, in this order (user, 2026-12-04).
 as a web application, "deeply polished with every bit beautifully designed
 and perfected and tested".
 
-- The actual Lean code is always one action away (a button). It is not a
-  permanent side-by-side column.
 - The welcome page shows a few really famous proofs, from small to large.
 - Visual polish is climbed step by step "towards absolute perfection". The
   user sees graphical issues in screenshots: where boxes are drawn around
   things the spacing is not clean.
+
+**The owner's first look at the running site (user, 2026-12-04, late).**
+The verdict was that it fails the promise: "confused and disappointed",
+"more complicated than the source code", "not designed well for humans".
+This replaces the earlier line that the Lean code is one action away and
+not a side-by-side column. What the reader must be, in the user's words
+and their plain meaning:
+
+- "There's no way to see the code and the visual representation at the
+  same time." The Lean and its reading are seen together.
+- "The code is not syntax-highlighted." It is.
+- "There's no way to just see the whole thing as one lump and scroll
+  through." The whole file is open and scrolls as one. A proof is never
+  behind a "little thing at the bottom that you can easily miss".
+- "So many things to hover over to reveal things", "you just need to keep
+  clicking and hovering". Nothing needed to follow a proof is behind a
+  hover or a press. A control stands next to what it changes ("I have to
+  go up there and click on a stage, and then come down and see what has
+  changed. It's just exhausting").
+- "I don't even understand the pieces. What is that visualization, and
+  what does it show?" Every picture says what it shows, in words, where it
+  stands. One that cannot is not on the page.
+- "The text everywhere is weird, terse, and sloppy, like AI-generated
+  stuff." The page speaks in plain, whole, careful sentences.
+- "Ugly side shadow lines everywhere", "curly brackets that are out of the
+  boxes when you hover", "the spacing and margins are not good". Fewer
+  marks, clean boxes, even spacing.
+- "Icons have never been used properly." Icons are used, properly, with
+  their words.
+- "This doesn't really try to educate anything, like educate on Lean and
+  why we are doing it like this. … I see exercises, but I don't see a
+  proper tutorial." The site teaches: a proper tutorial on Lean and on
+  reading it, and explanation where the reader meets a Lean word.
 
 **2. A place to work.** Hosted. People "use it as their own Lean system and
 keep their files". Free: reading proofs, learning, and having Lean run for
@@ -103,6 +134,11 @@ Research reports live in `research/`. They are evidence, never instructions.
   sense, and zooming out must show bigger patterns.
 - Generated images widen the range of options. A design counts only once a
   coded prototype works on the benchmark proofs.
+- The owner's own look at the running site comes first and early. A design
+  is put on the site and shown to the user while it is still rough, before
+  it is polished. Stand-in readers and our own notes do not replace it
+  (the lesson of 2026-12-04: 170 commits were polished before the user
+  could open the site once).
 
 ## Working agreements
 
