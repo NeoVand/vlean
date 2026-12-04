@@ -5,7 +5,11 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { WORDS } from '#lib/derive/index.js';
+
+	/** On a phone the header's controls are small (the same width as the reader's header). */
+	const phone = new MediaQuery('max-width: 600px');
 
 	type Theme = 'system' | 'light' | 'dark';
 	const KEY = 'vlean.theme';
@@ -36,6 +40,8 @@
 
 <button
 	class="theme"
+	data-box="control"
+	data-size={phone.current ? 'small' : undefined}
 	onclick={cycle}
 	title={`${WORDS.theme.label}: ${WORDS.theme[theme]} (${WORDS.theme.next(WORDS.theme[NEXT[theme]])})`}
 	aria-label={`${WORDS.theme.label}: ${WORDS.theme[theme]}`}
@@ -60,17 +66,11 @@
 </button>
 
 <style>
+	/* a regular control (app.css, data-box), small on a phone */
 	.theme {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		height: 1.9rem;
-		padding: 0 0.55rem;
-		border: 1px solid var(--hairline);
-		border-radius: 5px;
+		border: var(--line) solid var(--hairline);
 		background: none;
 		color: var(--ink-2);
-		font-family: var(--sans);
 		font-size: 0.8rem;
 		cursor: pointer;
 	}

@@ -73,9 +73,12 @@
 			{@render children()}
 		</span>
 		{#if shown}
-			<span class="card" id={cardId} role="tooltip" {@attach fit}>
+			<span class="card" data-box="panel" id={cardId} role="tooltip" {@attach fit}>
 				<span class="head">
-					{#if info.kind}<span class="kind">{info.kind}</span>{/if}<code class="full">
+					{#if info.kind}<span class="kind">{info.kind}</span>{/if}<code
+						class="full"
+						data-box="chip"
+					>
 						<Name name={full} />
 					</code>
 				</span>
@@ -122,10 +125,8 @@
 		gap: 0.35rem;
 		width: max-content;
 		max-width: min(28rem, 80vw);
-		padding: 0.55rem 0.75rem 0.65rem;
 		background: var(--surface);
-		border: 1px solid var(--hairline-strong);
-		border-radius: 8px;
+		border: var(--line) solid var(--hairline-strong);
 		box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 12%, transparent);
 		font-style: normal;
 		text-align: left;
@@ -150,11 +151,7 @@
 		color: var(--ink-2);
 	}
 	.full {
-		font-family: var(--mono);
-		font-size: 0.8rem;
 		color: var(--ink);
-		padding: 0.05rem 0.35rem;
-		border-radius: 4px;
 		background: repeating-linear-gradient(-45deg, var(--paper) 0 4px, var(--hatch-bg) 4px 8px);
 	}
 	.type {

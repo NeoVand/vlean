@@ -165,6 +165,9 @@ export const WORDS = {
 				: kind,
 	factsUsed: (n: number) => (n === 1 ? '1 fact used' : `${n} facts used`),
 	objectsMentioned: (n: number) => (n === 1 ? '1 object mentioned' : `${n} objects mentioned`),
+	/** The same counts where the board's heading line is short: the switch keeps its place on it. */
+	factsUsedShort: (n: number) => `${n} used`,
+	objectsMentionedShort: (n: number) => (n === 1 ? '1 object' : `${n} objects`),
 	// tools
 	copyLink: 'Copy link to step',
 	copyLean: 'Copy Lean',

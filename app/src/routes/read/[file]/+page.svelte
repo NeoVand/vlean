@@ -286,6 +286,7 @@
 					{#each w.cast as c (c.name)}
 						<li>
 							<button
+								data-box="chip"
 								class={['chip', view.cast === c.name && 'on']}
 								aria-pressed={view.castSel === c.name}
 								title={c.name}
@@ -313,6 +314,8 @@
 			{#each ['outline', 'full'] as const as d (d)}
 				<button
 					role="radio"
+					data-box="control"
+					data-size="small"
 					aria-checked={view.density === d}
 					class={[view.density === d && 'on']}
 					onclick={() => (view.density = d)}
@@ -361,6 +364,7 @@
 							r && view.lit.has(r.name) && 'lit-source'
 						]}
 						data-row="d{i}"
+						data-texture
 					>
 						<span class="node" aria-hidden="true"></span>
 						<span class="head">
@@ -374,6 +378,8 @@
 							{/if}
 							{#if r}
 								<button
+									data-box="control"
+									data-size="small"
 									class={['uses', !r.uses.length && 'none', view.fact === r.name && 'on']}
 									aria-pressed={view.fact === r.name}
 									onclick={() => view.selectFact(r.name)}
@@ -564,18 +570,15 @@
 		flex-wrap: wrap;
 		gap: 0.35rem;
 	}
+	/* a chip (app.css, data-box): the name, its kind before it and its count after */
 	.chip {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 0.35rem;
-		padding: 0.15rem 0.5rem;
-		border: 1px solid var(--hairline);
-		border-radius: 4px;
+		border-color: var(--hairline);
 		background: var(--cast-bg);
 		color: var(--ink);
-		font-family: var(--mono);
-		font-size: 0.8rem;
 		cursor: pointer;
+	}
+	.chip > * + * {
+		margin-left: var(--s-6);
 	}
 	.chip:hover,
 	.chip.on {
@@ -605,13 +608,11 @@
 		gap: 0.25rem;
 		margin: 0 0 0.5rem;
 	}
+	/* small controls (app.css, data-box) */
 	.density button {
-		padding: 0.15rem 0.6rem;
-		border: 1px solid var(--hairline);
-		border-radius: 4px;
+		border: var(--line) solid var(--hairline);
 		background: none;
 		color: var(--ink-2);
-		font-family: var(--sans);
 		font-size: 0.8rem;
 		cursor: pointer;
 	}
@@ -735,11 +736,8 @@
 	.uses {
 		margin-left: auto;
 		flex: none;
-		padding: 0 0.3rem;
-		border: 1px solid transparent;
-		border-radius: 3px;
+		border: var(--line) solid transparent;
 		background: none;
-		font-family: var(--sans);
 		font-size: 0.78rem;
 		color: var(--teal);
 		cursor: pointer;

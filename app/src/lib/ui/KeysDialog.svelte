@@ -36,6 +36,7 @@
 
 <div
 	class="keys"
+	data-box="panel"
 	role="dialog"
 	aria-modal="false"
 	aria-labelledby="keys-title"
@@ -53,7 +54,9 @@
 	<dl>
 		{#each KEYS as [keys, what] (what)}
 			<dt>
-				{#each keys as k, i (k)}{#if i}<span class="or">or</span>{/if}<kbd>{k}</kbd>{/each}
+				{#each keys as k, i (k)}{#if i}<span class="or">or</span>{/if}<kbd data-box="chip">
+						{k}
+					</kbd>{/each}
 			</dt>
 			<dd>{what}</dd>
 		{/each}
@@ -73,10 +76,8 @@
 		max-height: calc(100vh - 4.5rem);
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: 0.9rem 1.1rem 1rem;
 		background: var(--surface);
-		border: 1px solid var(--hairline-strong);
-		border-radius: 8px;
+		border: var(--line) solid var(--hairline-strong);
 		box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 12%, transparent);
 		font-family: var(--sans);
 		font-size: 0.9rem;
@@ -130,13 +131,9 @@
 		margin: 0;
 		color: var(--ink-2);
 	}
+	/* a chip (app.css, data-box) */
 	kbd {
-		font-family: var(--mono);
-		font-size: 0.75rem;
-		padding: 0 0.35rem;
-		border: 1px solid var(--hairline-strong);
-		border-bottom-width: 2px;
-		border-radius: 4px;
+		border-color: var(--hairline-strong);
 		background: var(--paper);
 	}
 	.or {

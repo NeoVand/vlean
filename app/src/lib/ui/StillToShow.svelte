@@ -31,7 +31,7 @@
 	<span class="label">Still to show</span>
 	<ol>
 		<li class={{ last: chain.length === 0 && !now }}>
-			<button onclick={() => onJump(null)} title={statement}>
+			<button data-box="formula" onclick={() => onJump(null)} title={statement}>
 				<Formula f={{ text: statement }} clip />
 			</button>
 		</li>
@@ -54,7 +54,7 @@
 		{#each shown as r, i (r.id)}
 			<li class={{ last: i === shown.length - 1 && !now }}>
 				<span class="sep" aria-hidden="true">›</span>
-				<button onclick={() => onJump(r.id)} title={r.label?.text}>
+				<button data-box="formula" onclick={() => onJump(r.id)} title={r.label?.text}>
 					{#if r.caseTag && r.role === 'header'}<span class="case">{r.caseTag}</span>{/if}
 					<Formula f={{ text: r.label?.text ?? r.tag }} clip />
 				</button>
@@ -63,7 +63,7 @@
 		{#if now}
 			<li class="last now">
 				<span class="sep" aria-hidden="true">›</span>
-				<span class="here" title={now}><Formula f={{ text: now }} clip /></span>
+				<span class="here" data-box="formula" title={now}><Formula f={{ text: now }} clip /></span>
 			</li>
 		{/if}
 	</ol>
@@ -73,9 +73,9 @@
 	.bar {
 		display: flex;
 		align-items: center;
-		gap: 0.9rem;
+		gap: var(--s-12);
 		min-height: 2.5rem;
-		padding: 0.35rem 0;
+		padding: var(--s-6) 0;
 	}
 	.label {
 		flex: none;
@@ -133,10 +133,8 @@
 		gap: 0.35rem;
 		min-width: 0;
 		max-width: 100%;
-		border: 1px solid var(--hairline);
+		border: var(--line) solid var(--hairline);
 		background: var(--surface);
-		border-radius: 5px;
-		padding: 0.1rem 0.55rem;
 		font-family: var(--serif);
 		font-size: 0.95rem;
 		line-height: 1.5rem;
@@ -152,10 +150,8 @@
 		display: flex;
 		min-width: 0;
 		max-width: 100%;
-		border: 1px dashed var(--gold-line);
+		border: var(--line) dashed var(--gold-line);
 		background: var(--surface);
-		border-radius: 5px;
-		padding: 0.1rem 0.55rem;
 		font-family: var(--serif);
 		font-size: 0.95rem;
 		line-height: 1.5rem;

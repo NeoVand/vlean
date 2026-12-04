@@ -50,7 +50,7 @@
 		<ul class="members">
 			{#each members as m (m.id)}
 				<li>
-					{#if m.caseTag}<span class="case">{m.caseTag}</span>{/if}
+					{#if m.caseTag}<span class="case" data-box="chip">{m.caseTag}</span>{/if}
 					<Formula f={m.label ?? { text: m.tag }} />
 				</li>
 			{/each}
@@ -120,12 +120,8 @@
 		align-items: baseline;
 	}
 	.case {
-		font-family: var(--mono);
-		font-size: 0.72rem;
 		color: var(--case-ink);
 		background: var(--case-bg);
-		border-radius: 4px;
-		padding: 0 0.35rem;
 	}
 	.shared {
 		display: flex;

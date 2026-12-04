@@ -38,7 +38,11 @@ export type Kind = keyof typeof KINDS;
 /** The space scale: no other distance is written anywhere. */
 export const SPACE = [2, 4, 6, 8, 12, 16, 24, 32, 48];
 
-/** A highlight inside a formula is not a box: no padding, radius 2, 1 px past the glyphs. */
+/**
+ * A highlight inside a formula is not a box: radius 2, 1 px past the glyphs on
+ * every side (padding the margin takes back, so the glyphs do not move); adjacent
+ * ones are joined into one shape (`data-join`).
+ */
 export const HIGHLIGHT = { radius: 2, reach: 1 };
 
 /** Inside a panel: text inside anything with a mark or a border starts this far in; notes end this far before the right edge. */

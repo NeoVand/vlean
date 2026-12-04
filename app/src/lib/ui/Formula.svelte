@@ -63,7 +63,7 @@
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
-	import { breakable, inaccParts, runs } from './format';
+	import { inaccParts, runs } from './format';
 	import { unroot } from './rootname';
 	import Inacc from './Inacc.svelte';
 	import { lens } from './lens.svelte.js';
@@ -139,9 +139,41 @@
 		};
 	}
 
-	const parts = $derived(
-		tree ? [] : runs(drawn.f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
-	);
+	/**
+	 * Adjacent highlights are one shape: a highlight with nothing between it and the
+	 * next is joined to it (`data-join`), and the joined sides lose their reach and
+	 * their rounding (polish.md, highlights). The pieces stay apart in the tree, so
+	 * that each keeps its handle.
+	 */
+	function joinMarks(node: HTMLElement) {
+		void f;
+		void tint;
+		void math;
+		let live = true;
+		queueMicrotask(() => {
+			if (!live) return;
+			const marks = [...node.querySelectorAll('mark, .tint')].filter(
+				(m) => !m.parentElement?.closest('mark, .tint')
+			);
+			for (const m of marks) m.removeAttribute('data-join');
+			for (let i = 0; i + 1 < marks.length; i++) {
+				const between = document.createRange();
+				between.setStartAfter(marks[i]);
+				between.setEndBefore(marks[i + 1]);
+				if (between.collapsed || between.toString().trim() !== '') continue;
+				if (between.cloneContents().querySelector('mi, mo, mn, mtext')) continue;
+				const add = (m: Element, side: string) =>
+					m.setAttribute('data-join', `${m.getAttribute('data-join') ?? ''} ${side}`.trim());
+				add(marks[i], 'next');
+				add(marks[i + 1], 'prev');
+			}
+		});
+		return () => {
+			live = false;
+		};
+	}
+
+	const parts = $derived(tree ? [] : runs(drawn.f).map((r) => ({ ...r, pieces: [r.text] })));
 
 	/** The piece pointed at or reached by keys, and the mark under the pointer. */
 	let on = $state<number | null>(null);
@@ -260,8 +292,8 @@
 )}{#each list as k, i (i)}{#if k.kind === 'text'}{#if k.mark}<span class="mk" data-mark={k.mark}>
 					{k.text}
 				</span>{:else if k.tint && tint !== 'none'}<mark>
-					{@render text(breakable(k.text))}
-				</mark>{:else}{@render text(breakable(k.text))}{/if}{:else}<span
+					{@render text([k.text])}
+				</mark>{:else}{@render text([k.text])}{/if}{:else}<span
 				class={['pc', on === k.index && 'on', lit.has(k.index) && 'same']}
 				data-p={k.index}
 			>
@@ -343,6 +375,7 @@
 	<span
 		{@attach own}
 		{@attach math ? cutEdges : undefined}
+		{@attach joinMarks}
 		class={['formula', 'pieces', math && 'typeset']}
 		role="group"
 		aria-label={math ? f.text : undefined}
@@ -361,11 +394,10 @@
 			<math data-lean-root data-lean={f.text}><MathNodes ms={math} {on} /></math>
 		{:else}
 			{@render kids(tree.kids)}
-		{/if}
-		{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
+		{/if}{#if shown && piece && hasCard(piece)}{@render card(piece)}{/if}
 	</span>
 {:else}
-	<span class={['formula', clip && 'clip']} title={clip ? f.text : undefined}>
+	<span class={['formula', clip && 'clip']} title={clip ? f.text : undefined} {@attach joinMarks}>
 		{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
 					{@render text(part.pieces)}
 				</mark>{:else}{@render text(part.pieces)}{/if}{/each}
@@ -388,11 +420,32 @@
 		max-width: 100%;
 		vertical-align: bottom;
 	}
-	mark {
+	/*
+	 * A highlight reaches 1 px past the glyphs and moves nothing: 1 px of padding,
+	 * taken back by the margin at the sides (polish.md, highlights). Joined sides
+	 * (`joinMarks`) meet edge to edge, square.
+	 */
+	mark,
+	.typeset :global(.tint) {
 		background: var(--violet-bg);
 		color: inherit;
-		border-radius: 2px;
-		box-shadow: 0 0 0 1.5px var(--violet-bg);
+		border-radius: var(--r-mark);
+		padding: 1px;
+		margin: 0 -1px;
+	}
+	.formula :global(mark[data-join~='next']),
+	.typeset :global(.tint[data-join~='next']) {
+		padding-right: 0;
+		margin-right: 0;
+		border-top-right-radius: 0;
+		border-bottom-right-radius: 0;
+	}
+	.formula :global(mark[data-join~='prev']),
+	.typeset :global(.tint[data-join~='prev']) {
+		padding-left: 0;
+		margin-left: 0;
+		border-top-left-radius: 0;
+		border-bottom-left-radius: 0;
 	}
 	.pieces {
 		border-radius: 3px;
@@ -438,9 +491,6 @@
 		font-family: 'STIX Two Text', var(--serif);
 		font-style: normal;
 		color: var(--ink-2);
-	}
-	.typeset :global(.tint) {
-		background: var(--violet-bg);
 	}
 	math {
 		font-family: 'vlean STIX Two Math', var(--math);
