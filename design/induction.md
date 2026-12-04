@@ -2,6 +2,7 @@
 
 Design note, 2026-12-04. Written before any build. Read `CLAUDE.md`,
 `design/stage.md` (the line) and `design/chain.md` first.
+Mock-up: `design/brainstorm/round-6/mock-induction.png`.
 
 ## What the page does today
 
