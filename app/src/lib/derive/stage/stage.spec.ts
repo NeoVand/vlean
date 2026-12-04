@@ -401,12 +401,8 @@ describe('sets and maps: Cantor', () => {
 			dots: x.dots.map((d) => [d.labels.map((l) => l.text).join(), d.where, d.hollow])
 		}));
 
-	it('before the obtain row: the shape α alone, f drawing no arrow', () => {
-		for (const lean of [null, 'fun']) {
-			const { s } = at(lean);
-			expect(shape(s)).toEqual([{ key: 'α', parts: [], dots: [] }]);
-			expect(s.sets!.arrows).toEqual([]);
-		}
+	it('before the obtain row: no set picture (a shape with nothing in it is not one)', () => {
+		for (const lean of [null, 'fun']) expect(at(lean).s.sets ?? null).toBeNull();
 	});
 
 	it('after the obtain row: one region named f a and {a | ¬a ∈ f a}, from ha; a hollow', () => {
