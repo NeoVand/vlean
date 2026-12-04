@@ -231,7 +231,7 @@
 
 {#snippet text(f: FormulaT)}
 	{#if long(f.text)}<span class="cut" data-lean-root data-lean={f.text}>
-			<Formula f={{ text: middleCut(f.text, LONG) }} clip />
+			<Formula f={{ text: middleCut(f.text, LONG - 2) }} clip />
 		</span><span class="whole" role="tooltip">
 			<Formula f={label(f)} />
 		</span>{:else}<Formula f={label(f)} />{/if}
