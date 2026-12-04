@@ -63,7 +63,9 @@ Three ways to run them, in rising worth:
    newcomer's three questions and says, for each answer, whether the page
    told it. It is a stand-in and is reported as one. *Run once, on two
    pages: `reading-test-results.md`. Thirteen findings. To be run again
-   after each round on the same pages.*
+   after each round on the same pages. Run a second time on the new page
+   of a definition: it worked out `reverse [1, 2, 3]` from the table
+   alone, and guessed at four things, each now decided.*
 3. People. A written protocol of one page that the user or anyone can run
    with a friend in ten minutes: `reading-test.md`. *Written; not yet run.*
 
@@ -77,6 +79,10 @@ it finds fifteen things, and the eye found seven more (62 to 68). Round 3
 running.* It is finished when the measurement's list of known findings is
 empty and a round by eye at both widths, both themes and both lenses finds
 nothing, twice running.
+
+A file's page has had less of the eye than a proof's: ten things found on
+it in one look (`polish.md`, 100 to 109), among them that a book's
+`#check` and `#eval` lines are not on the page at all.
 
 Pictures still to build, already designed: the induction picture
 (`induction.md`); what the newer data allows (typeset chain lines, cards on
@@ -241,15 +247,19 @@ work, anything with AI. The user chooses the route first (`platform-options.md`)
 As of 2026-12-04, evening. Two builders work side by side, each in its own
 checkout; their work is merged after review.
 
-1. Polish round 3 (running, first builder).
-2. Lean that is not a proof (running, second builder), on the newer data
-   (the extractor's round 8, reviewed and accepted). Its first commit, the
-   hidden condition shown, is reviewed and accepted.
+1. Polish round 3 (running, first builder; its last measurements).
+2. Lean that is not a proof (running, second builder), on the newer data.
+   Its first commit, the hidden condition shown, is accepted. Its pages
+   were looked at early and passed the reading test; eight fixes and the
+   column "In this file" are with the builder.
 3. The newer data swapped in under the polished app, with that commit.
-4. First builder: the small defects round 3 left (`polish.md`, 80 to 98),
-   then the newer data read instead of worked out, and the induction
-   picture.
-5. Second builder: runs and the function's known points
+   The extractor's next round (what the new pages could not read, and the
+   answers to `#check` and `#eval`) is running.
+4. First builder: the small defects round 3 left (`polish.md`, 80 to 99
+   and 110), then the newer data read instead of worked out, and the
+   induction picture.
+5. Second builder: the file's page (`polish.md`, 100 to 108), questions to
+   Lean as rows, then runs and the function's known points
    (`large-proof.md`; its test file is written).
 6. Operating the page: by pointer, finger, keys and voice
    (`every-hand-and-eye.md`, and what counting actions found).
