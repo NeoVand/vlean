@@ -525,3 +525,13 @@ drawing is 720 px wide and Firefox does not clip it to its strip.
 74. A statement's shape counts an instance argument that is a proposition
     among "instances", which hides a condition of the theorem
     (`reading-test-results.md`, finding 24). In hand.
+75. A statement's shape: no space before "with". Bertrand's postulate
+    reads "for every n : ℕwith n ≠ 0", the sensitivity theorem
+    "q : Q m.succwith q ∈ H". Seen on the accepted round 2 build by looking
+    at the statements of the shelf's fifteen main theorems side by side.
+76. The author's words show a backslash the author did not write. Vitali's
+    docstring reads "\(think of the situation … family of balls\)" and
+    "\(possibly non-measurable\)". Mathlib's source has plain brackets;
+    Lean hands the docstring back with its brackets escaped as Markdown
+    allows. A backslash before a punctuation mark is an escape and is not
+    drawn, outside code and mathematics.
