@@ -31,8 +31,8 @@
      "termSteps": 106,
      "maxHyps": 19,
      "errors": 0,
-     "seconds": 10.3,
-     "bytes": 796196
+     "seconds": 11.3,
+     "bytes": 827593
     },
     "solutions": {
      "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S03_The_Schroeder_Bernstein_Theorem.lean",
@@ -46,8 +46,8 @@
      "termSteps": 99,
      "maxHyps": 19,
      "errors": 0,
-     "seconds": 10.4,
-     "bytes": 947021
+     "seconds": 12.0,
+     "bytes": 978013
     }
    },
    "exerciseSolutions": {
@@ -76,8 +76,8 @@
      "termSteps": 134,
      "maxHyps": 18,
      "errors": 0,
-     "seconds": 13.2,
-     "bytes": 1067574
+     "seconds": 14.2,
+     "bytes": 1093142
     },
     "solutions": {
      "file": "MIL/C03_Logic/solutions/Solutions_S06_Sequences_and_Convergence.lean",
@@ -91,8 +91,8 @@
      "termSteps": 183,
      "maxHyps": 19,
      "errors": 0,
-     "seconds": 14.3,
-     "bytes": 1506286
+     "seconds": 15.4,
+     "bytes": 1547060
     }
    },
    "exerciseSolutions": {
@@ -123,8 +123,8 @@
      "termSteps": 75,
      "maxHyps": 13,
      "errors": 0,
-     "seconds": 9.7,
-     "bytes": 895749
+     "seconds": 11.7,
+     "bytes": 911099
     },
     "solutions": {
      "file": "MIL/C05_Elementary_Number_Theory/solutions/Solutions_S01_Irrational_Roots.lean",
@@ -138,8 +138,8 @@
      "termSteps": 112,
      "maxHyps": 16,
      "errors": 0,
-     "seconds": 10.8,
-     "bytes": 1324884
+     "seconds": 12.3,
+     "bytes": 1348792
     }
    },
    "exerciseSolutions": {
@@ -169,8 +169,8 @@
      "termSteps": 36,
      "maxHyps": 11,
      "errors": 0,
-     "seconds": 10.0,
-     "bytes": 542937
+     "seconds": 10.4,
+     "bytes": 557802
     },
     "solutions": {
      "file": "MIL/C02_Basics/solutions/Solutions_S03_Using_Theorems_and_Lemmas.lean",
@@ -184,8 +184,8 @@
      "termSteps": 32,
      "maxHyps": 10,
      "errors": 0,
-     "seconds": 9.4,
-     "bytes": 488047
+     "seconds": 10.8,
+     "bytes": 501575
     }
    },
    "exerciseSolutions": {
@@ -216,8 +216,8 @@
      "termSteps": 85,
      "maxHyps": 9,
      "errors": 0,
-     "seconds": 11.3,
-     "bytes": 817029
+     "seconds": 11.7,
+     "bytes": 841244
     },
     "solutions": {
      "file": "MIL/C06_Discrete_Mathematics/solutions/Solutions_S03_Inductive_Structures.lean",
@@ -231,8 +231,8 @@
      "termSteps": 80,
      "maxHyps": 6,
      "errors": 0,
-     "seconds": 12.2,
-     "bytes": 1022310
+     "seconds": 11.6,
+     "bytes": 1046732
     }
    },
    "exerciseSolutions": {
@@ -267,8 +267,8 @@
      "termSteps": 91,
      "maxHyps": 8,
      "errors": 0,
-     "seconds": 9.6,
-     "bytes": 481859
+     "seconds": 10.6,
+     "bytes": 498173
     },
     "solutions": {
      "file": "MIL/C03_Logic/solutions/Solutions_S01_Implication_and_the_Universal_Quantifier.lean",
@@ -282,8 +282,8 @@
      "termSteps": 98,
      "maxHyps": 11,
      "errors": 0,
-     "seconds": 9.1,
-     "bytes": 673801
+     "seconds": 10.3,
+     "bytes": 694241
     }
    },
    "exerciseSolutions": {
@@ -323,8 +323,8 @@
      "termSteps": 141,
      "maxHyps": 13,
      "errors": 0,
-     "seconds": 9.9,
-     "bytes": 794990
+     "seconds": 9.5,
+     "bytes": 810703
     },
     "solutions": {
      "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S02_Functions.lean",
@@ -338,8 +338,8 @@
      "termSteps": 241,
      "maxHyps": 24,
      "errors": 0,
-     "seconds": 12.1,
-     "bytes": 1729245
+     "seconds": 13.6,
+     "bytes": 1808581
     }
    },
    "exerciseSolutions": {
@@ -392,8 +392,8 @@
      "termSteps": 259,
      "maxHyps": 15,
      "errors": 0,
-     "seconds": 15.3,
-     "bytes": 2226621
+     "seconds": 17.4,
+     "bytes": 2253788
     },
     "solutions": {
      "file": "MIL/C05_Elementary_Number_Theory/solutions/Solutions_S03_Infinitely_Many_Primes.lean",
@@ -407,8 +407,8 @@
      "termSteps": 304,
      "maxHyps": 19,
      "errors": 0,
-     "seconds": 17.6,
-     "bytes": 2740403
+     "seconds": 20.0,
+     "bytes": 2788525
     }
    },
    "exerciseSolutions": {
@@ -443,8 +443,8 @@
      "termSteps": 206,
      "maxHyps": 11,
      "errors": 0,
-     "seconds": 10.1,
-     "bytes": 1158409
+     "seconds": 13.6,
+     "bytes": 1205152
     },
     "solutions": {
      "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S01_Sets.lean",
@@ -458,8 +458,8 @@
      "termSteps": 104,
      "maxHyps": 11,
      "errors": 0,
-     "seconds": 9.6,
-     "bytes": 826532
+     "seconds": 13.3,
+     "bytes": 845145
     }
    },
    "exerciseSolutions": {
