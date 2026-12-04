@@ -1,7 +1,8 @@
 /-
 Visual Lean extraction spike.
 
-Usage (from `spike/`):  lake exe extract <file.lean> [out.json] [--no-tagged]
+Usage (from `spike/`):  lake exe extract <file.lean> [out.json] [--no-tagged] [--type-depth N]
+                          [--no-goal-skeleton] [--tower] [--decl NAME]...
 
 Elaborates <file.lean> with Lean's own frontend in the project's environment
 (LEAN_PATH as set by `lake exe`), then walks the resulting InfoTrees and writes
@@ -14,7 +15,8 @@ that node. The only heuristic output is marked `heuristic: true`.
 
 By default every goal target also gets the subexpression spans of `ppExprTagged` (the
 infoview's interactive rendering): `[start, end)` codepoint offsets plus the `SubExpr.Pos`
-of the subterm. `--no-tagged` turns this off.
+of the subterm, and typed spans saying what each printed piece is (also for hypotheses).
+`--no-tagged` turns both off. Schema `vlean-spike/3`; see the README for every field.
 -/
 import Lean
 
@@ -329,12 +331,21 @@ structure HypKey where
   type : SExpr
   value : Option SExpr
   flags : Bool × Bool × Bool × Bool
-  ctxNames : Array Name
+  ctxNames : Nat                -- the context's displayed names, interned (see `internNames`)
   refs : Array (Name × SExpr)
   mvars : Array (Name × Name)
   opts : String
   tagged : Bool
   deriving BEq, Hashable
+
+initialize namesIntern : IO.Ref (Std.HashMap (Array Name) Nat) ← IO.mkRef {}
+
+/-- A small id for a list of names: hashed once per context, not once per hypothesis. -/
+def internNames (ns : Array Name) : BaseIO Nat := do
+  let m ← namesIntern.get
+  if let some i := m[ns]? then return i
+  namesIntern.set (m.insert ns m.size)
+  return m.size
 
 initialize hypCache : IO.Ref (Std.HashMap HypKey (Hyp × Array Name)) ← IO.mkRef {}
 
@@ -343,7 +354,7 @@ inside `withLCtx` of the sanitized context. -/
 def hypsOf (orig san : LocalContext) : MetaM (Array (String × Hyp) × Array Name) := do
   let mut out := #[]
   let mut consts := #[]
-  let names := san.foldl (init := #[]) fun acc d => acc.push d.userName
+  let names ← internNames (san.foldl (init := #[]) fun acc d => acc.push d.userName)
   let opts := toString (← getOptions)
   let tagged := (← configRef.get).tagged
   for d? in san.decls do

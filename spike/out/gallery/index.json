@@ -36,7 +36,7 @@
    }
   },
   "errors": 0,
-  "seconds": 4.9,
+  "seconds": 5.1,
   "bytes": 73323,
   "note": ""
  },
@@ -81,7 +81,7 @@
    }
   },
   "errors": 0,
-  "seconds": 3.7,
+  "seconds": 4.2,
   "bytes": 38224,
   "note": ""
  },
@@ -203,7 +203,7 @@
    }
   },
   "errors": 0,
-  "seconds": 7.1,
+  "seconds": 7.9,
   "bytes": 158300,
   "note": "irrational_sqrt_two is one line (simpa using Nat.prime_two.irrational_sqrt), which is one line (irrational_sqrt_natCast_iff.mpr ...), which rewrites to irrational_sqrt_ratCast_iff_of_nonneg: the chain down to the first real proof is included"
  },
@@ -248,7 +248,7 @@
    }
   },
   "errors": 0,
-  "seconds": 5.9,
+  "seconds": 6.3,
   "bytes": 149894,
   "note": ""
  },
@@ -316,7 +316,7 @@
    }
   },
   "errors": 0,
-  "seconds": 6.0,
+  "seconds": 6.4,
   "bytes": 636227,
   "note": "schroeder_bernstein is a two-line appeal to schroeder_bernstein_of_rel, included"
  },
@@ -384,7 +384,7 @@
    }
   },
   "errors": 0,
-  "seconds": 10.9,
+  "seconds": 11.5,
   "bytes": 175974,
   "note": "the ZMod version is a two-line appeal to FiniteField.pow_card_sub_one_eq_one, included"
  },
@@ -429,7 +429,7 @@
    }
   },
   "errors": 0,
-  "seconds": 6.8,
+  "seconds": 6.9,
   "bytes": 369257,
   "note": ""
  },
@@ -519,7 +519,7 @@
    }
   },
   "errors": 0,
-  "seconds": 6.9,
+  "seconds": 7.0,
   "bytes": 184101,
   "note": "the lemma behind two-squares"
  },
@@ -587,7 +587,7 @@
    }
   },
   "errors": 0,
-  "seconds": 15.0,
+  "seconds": 14.4,
   "bytes": 1268998,
   "note": "the prime case Nat.Prime.sum_four_squares carries the work, included"
  },
@@ -797,7 +797,7 @@
    }
   },
   "errors": 0,
-  "seconds": 14.6,
+  "seconds": 14.3,
   "bytes": 2263507,
   "note": "whole file: Nat.exists_prime_lt_and_le_two_mul and the other results of the file"
  },
@@ -1359,7 +1359,7 @@
    }
   },
   "errors": 0,
-  "seconds": 6.6,
+  "seconds": 6.9,
   "bytes": 520214,
   "note": "whole file"
  },
@@ -1483,7 +1483,7 @@
    }
   },
   "errors": 0,
-  "seconds": 9.0,
+  "seconds": 8.5,
   "bytes": 439707,
   "note": "whole file"
  },
@@ -1551,7 +1551,7 @@
    }
   },
   "errors": 0,
-  "seconds": 13.9,
+  "seconds": 12.4,
   "bytes": 2699196,
   "note": "whole file"
  },
@@ -2477,7 +2477,7 @@
    }
   },
   "errors": 0,
-  "seconds": 22.8,
+  "seconds": 22.5,
   "bytes": 3766674,
   "note": "whole file"
  },
@@ -2524,7 +2524,7 @@
    }
   },
   "errors": 0,
-  "seconds": 32.2,
+  "seconds": 30.3,
   "bytes": 2367245,
   "note": ""
  }
