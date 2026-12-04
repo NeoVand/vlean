@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { MOVES, MOVE_NAMES, WORDS } from '#lib/derive/index.js';
-	import Formula from '#lib/ui/Formula.svelte';
 	import Mark from '#lib/ui/Mark.svelte';
+	import Name from '#lib/ui/Name.svelte';
+	import StatementSummary from '#lib/ui/StatementSummary.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 	import { plural, splitName } from '#lib/ui/format.js';
 	import type { PageProps } from './$types';
@@ -41,15 +42,16 @@
 					<a class="card" href={resolve('/read/[file]', { file: f.file })}>
 						<span class="file">{f.file}</span>
 						<span class="counts">
-							{WORDS.steps(f.steps)}<span class="dot">·</span>{plural(
-								f.decls.length,
-								'declaration'
-							)}
+							<span title={WORDS.stepDef}>{WORDS.steps(f.steps)}</span><span class="dot">
+								·
+							</span>{plural(f.decls.length, 'declaration')}
 						</span>
 						<span class="decl">
-							<span class="ns">{splitName(top.name).ns}</span>{splitName(top.name).last}
+							<span class="ns"><Name name={splitName(top.name).ns} /></span><Name
+								name={splitName(top.name).last}
+							/>
 						</span>
-						<span class="stmt"><Formula f={{ text: top.statement }} /></span>
+						<span class="stmt"><StatementSummary decl={top} /></span>
 					</a>
 				</li>
 			{/each}
@@ -86,7 +88,6 @@ lake exe extract Path/To/File.lean out/File.json</code
 				<li><Mark move={m} /><span>{MOVE_NAMES[m]}</span></li>
 			{/each}
 			<li><span class="diamond">◆</span><span>a choice the goal did not force</span></li>
-			<li><span class="diamond">◇</span><span>a claim stated by the author</span></li>
 		</ul>
 	</section>
 </main>
@@ -177,7 +178,6 @@ lake exe extract Path/To/File.lean out/File.json</code
 		font-family: var(--mono);
 		font-size: 0.78rem;
 		color: var(--ink-2);
-		overflow-wrap: anywhere;
 	}
 	.ns {
 		color: var(--ink-3);

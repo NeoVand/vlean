@@ -6,12 +6,18 @@
 	import Formula from './Formula.svelte';
 
 	interface Props {
+		/** What the proof is to show: the conclusion of the initial goal. */
 		statement: string;
 		chain: Row[];
 		onJump: (id: string | null) => void;
 	}
 
 	let { statement, chain, onJump }: Props = $props();
+
+	/** Past two enclosing claims, the middle ones fold into an ellipsis (named on hover). */
+	const KEEP = 2;
+	const hidden = $derived(chain.length > KEEP ? chain.slice(0, chain.length - KEEP) : []);
+	const shown = $derived(chain.length > KEEP ? chain.slice(-KEEP) : chain);
 </script>
 
 <nav class="bar" aria-label="Still to show">
@@ -22,8 +28,20 @@
 				<Formula f={{ text: statement }} clip />
 			</button>
 		</li>
-		{#each chain as r, i (r.id)}
-			<li class={{ last: i === chain.length - 1 }}>
+		{#if hidden.length}
+			<li class="gap">
+				<span class="sep" aria-hidden="true">›</span>
+				<span
+					class="hidden"
+					title={hidden.map((r) => r.label?.text ?? r.tag).join('\n› ')}
+					aria-label={`${hidden.length} more enclosing claims`}
+				>
+					…
+				</span>
+			</li>
+		{/if}
+		{#each shown as r, i (r.id)}
+			<li class={{ last: i === shown.length - 1 }}>
 				<span class="sep" aria-hidden="true">›</span>
 				<button onclick={() => onJump(r.id)} title={r.label?.text}>
 					{#if r.caseTag && r.role === 'header'}<span class="case">{r.caseTag}</span>{/if}
@@ -78,6 +96,17 @@
 	.sep {
 		color: var(--ink-3);
 		padding: 0 0.3rem;
+	}
+	.gap {
+		flex: none;
+	}
+	.hidden {
+		color: var(--ink-3);
+		padding: 0 0.2rem;
+		cursor: default;
+	}
+	li:not(.last):not(.gap) {
+		min-width: 4.5rem;
 	}
 	button {
 		display: flex;

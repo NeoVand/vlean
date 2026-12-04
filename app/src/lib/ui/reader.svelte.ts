@@ -1,11 +1,14 @@
 /**
  * The reader's shared state: what is folded, which row is selected, which
- * rows show their Lean text, and whether the Lean drawer is open.
+ * rows show their Lean text, and which panels are open. The page, the "Still
+ * to show" bar, the board and the strip all follow the one selection.
  */
 import { SvelteSet } from 'svelte/reactivity';
 import {
 	allBlocks,
+	allDecks,
 	ancestors,
+	boardAfter,
 	initialOpen,
 	nextLevel,
 	visibleRows,
@@ -13,16 +16,65 @@ import {
 	type Row
 } from '#lib/derive/index.js';
 
+/** A visible row with the rows of its open side proofs, which are drawn inside it. */
+export interface Item {
+	row: Row;
+	side: Item[];
+}
+
+/** Group the rows of open side proofs under the row they belong to (they follow it in page order). */
+export function nest(model: ProofModel, rows: Row[]): Item[] {
+	const out: Item[] = [];
+	let i = 0;
+	const under = (r: Row, ids: Set<string>) => {
+		let p: Row | undefined = r;
+		while (p) {
+			if (ids.has(p.id)) return true;
+			p = p.parentId ? model.byId.get(p.parentId) : undefined;
+		}
+		return false;
+	};
+	while (i < rows.length) {
+		const row = rows[i++];
+		const item: Item = { row, side: [] };
+		if (row.side?.length) {
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, never reactive
+			const ids = new Set(row.side.map((s) => s.id));
+			const inner: Row[] = [];
+			while (i < rows.length && under(rows[i], ids)) inner.push(rows[i++]);
+			item.side = nest(model, inner);
+		}
+		out.push(item);
+	}
+	return out;
+}
+
 export class Reader {
 	readonly model: ProofModel;
 	open: SvelteSet<string>;
+	/** Decks (sibling blocks with identical bodies) shown as separate blocks. */
+	decks = new SvelteSet<string>();
 	leanShown = new SvelteSet<string>();
 	selected = $state<string | null>(null);
 	/** The row nearest the top of the viewport, tracked while scrolling. */
 	topmost = $state<string | null>(null);
+	/** Rows on screen, first and last, for the strip's window. */
+	window = $state<[string, string] | null>(null);
 	drawer = $state(false);
+	keys = $state(false);
+	/** The board's sheet on narrow screens. */
+	sheet = $state(false);
 
-	visible = $derived.by(() => visibleRows(this.model, this.open));
+	visible = $derived.by(() => visibleRows(this.model, this.open, this.decks));
+
+	items = $derived.by(() => nest(this.model, this.visible));
+
+	/** Whether the page has finished its first render: rows animate only after that. */
+	ready = $state(false);
+
+	selectedRow = $derived.by(() =>
+		this.selected ? (this.model.byId.get(this.selected) ?? null) : null
+	);
 
 	/** The row whose enclosing claims the sticky bar shows. */
 	current = $derived.by(() => {
@@ -37,6 +89,9 @@ export class Reader {
 		return r.children.length && this.open.has(r.id) ? [...up, r] : up;
 	});
 
+	/** Where things stand after the selected row; the start of the proof when nothing is selected. */
+	board = $derived.by(() => boardAfter(this.model, this.selectedRow));
+
 	constructor(model: ProofModel) {
 		this.model = model;
 		this.open = new SvelteSet(initialOpen(model));
@@ -47,31 +102,117 @@ export class Reader {
 		else this.open.add(id);
 	}
 
+	/** Open or close all side proofs of a row together. */
+	toggleSide(row: Row) {
+		const ids = (row.side ?? []).map((s) => s.id);
+		const shown = ids.some((id) => this.open.has(id));
+		for (const id of ids) {
+			if (shown) this.open.delete(id);
+			else this.open.add(id);
+		}
+	}
+
+	toggleDeck(lead: string) {
+		if (this.decks.has(lead)) this.decks.delete(lead);
+		else this.decks.add(lead);
+	}
+
 	foldAll() {
 		this.open.clear();
+		this.decks.clear();
 	}
 
 	unfoldLevel() {
-		for (const id of nextLevel(this.model, this.open)) this.open.add(id);
+		for (const id of nextLevel(this.model, this.open, this.decks)) this.open.add(id);
 	}
 
 	unfoldAll() {
 		for (const id of allBlocks(this.model)) this.open.add(id);
+		for (const id of allDecks(this.model)) this.decks.add(id);
 	}
 
 	get canUnfold() {
-		return nextLevel(this.model, this.open).length > 0;
+		return nextLevel(this.model, this.open, this.decks).length > 0;
 	}
 
-	/** Open every block on the way to a row, so that it is visible. */
+	get allOpen() {
+		return (
+			allBlocks(this.model).every((id) => this.open.has(id)) &&
+			allDecks(this.model).every((id) => this.decks.has(id))
+		);
+	}
+
+	/** Open every block, side proof and deck on the way to a row, so that it is visible. */
 	reveal(id: string) {
 		const r = this.model.byId.get(id);
 		if (!r) return;
-		for (const a of ancestors(this.model, r)) this.open.add(a.id);
+		for (const a of [...ancestors(this.model, r), r]) {
+			if (a !== r) this.open.add(a.id);
+			if (a.same && a.same.index !== 0) this.decks.add(a.same.lead);
+		}
 	}
 
 	select(id: string | null) {
 		this.selected = id;
+	}
+
+	/** Move the selection among visible rows. */
+	step(delta: number): string | null {
+		const list = this.visible;
+		if (!list.length) return null;
+		const at = this.selected ? list.findIndex((r) => r.id === this.selected) : -1;
+		let i: number;
+		if (at < 0) {
+			const top = this.topmost ? list.findIndex((r) => r.id === this.topmost) : -1;
+			i = delta > 0 ? Math.max(top, 0) : Math.max(top, 0);
+		} else i = Math.min(list.length - 1, Math.max(0, at + delta));
+		this.selected = list[i].id;
+		return this.selected;
+	}
+
+	/** Right: unfold the selected block, or go to its first row if it is open. */
+	right(): string | null {
+		const r = this.selectedRow;
+		if (!r) return this.step(1);
+		const opens = r.children.length > 0;
+		if (opens && !this.open.has(r.id)) {
+			this.open.add(r.id);
+			return r.id;
+		}
+		if (r.side?.length && !r.side.some((s) => this.open.has(s.id))) {
+			this.toggleSide(r);
+			return r.id;
+		}
+		if (r.same && !this.decks.has(r.same.lead)) {
+			this.decks.add(r.same.lead);
+			return r.id;
+		}
+		return this.step(1);
+	}
+
+	/** Left: fold the selected block, or go to the block around it. */
+	left(): string | null {
+		const r = this.selectedRow;
+		if (!r) return null;
+		if (r.children.length && this.open.has(r.id)) {
+			this.open.delete(r.id);
+			return r.id;
+		}
+		if (r.side?.some((s) => this.open.has(s.id))) {
+			this.toggleSide(r);
+			return r.id;
+		}
+		if (r.parentId) {
+			const p = this.model.byId.get(r.parentId);
+			if (p?.role === 'side') {
+				this.open.delete(p.id);
+				this.selected = p.parentId;
+				return this.selected;
+			}
+			this.selected = r.parentId;
+			return r.parentId;
+		}
+		return r.id;
 	}
 
 	toggleLean(id: string) {

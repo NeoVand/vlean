@@ -7,3 +7,7 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# Installer-provided agent skills and docs: not ours to format
+/.claude/
+/AGENTS.md

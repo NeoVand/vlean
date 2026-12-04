@@ -15,8 +15,29 @@ export const WORDS = {
 	claim: 'Claim',
 	enough: 'Enough to show',
 	let: 'Let',
-	by: 'By',
+	/** Opening a row. */
+	By: 'By',
+	/** In the middle of a row. */
+	by: 'by',
 	enoughAfter: 'enough to show',
+	enoughBelow: (n: number) =>
+		n === 1 ? 'enough to show the goal below' : `enough to show the ${n} goals below`,
+	sameWay: (n: number) => `${n} closed the same way`,
+	restates: 'restates the claim',
+	sideProofs: (n: number) => (n === 1 ? '1 side proof' : `${n} side proofs`),
+	sideProof: 'side proof',
+	showAll: (n: number) => `show all ${n}`,
+	moreArgs: (n: number) => `+${n} more`,
+	granted: 'Granted',
+	closedGoal: 'Closed',
+	stillOpen: (n: number) => (n === 1 ? 'Still open' : `Still open, ${n} goals`),
+	startOfProof: 'At the start of the proof',
+	after: 'After',
+	asLeanStates: 'as Lean states it',
+	stepDef:
+		'A step is one tactic or term the author wrote, drawn as one row. Case headers are not steps.',
+	given: 'given',
+	toShow: 'to show',
 	rewriteWith: 'Rewrite with',
 	rewrite: 'Rewrite',
 	contrapose: 'Contrapose',
@@ -96,7 +117,7 @@ export const phrase = {
 			: [w(WORDS.let), e(`${name} : ${type}`)],
 	/** "By {fact}"; when no library fact or hypothesis heads the term, the term as written. */
 	byClosing: (fact: string | null, term: string | null = null): Seg[] =>
-		fact ? [w(WORDS.by), n(fact)] : term ? [w(WORDS.by), c(term)] : [w(WORDS.by)],
+		fact ? [w(WORDS.By), n(fact)] : term ? [w(WORDS.By), c(term)] : [w(WORDS.By)],
 	byPremises: (fact: string | null, term: string | null = null): Seg[] => [
 		...phrase.byClosing(fact, term),
 		w(','),

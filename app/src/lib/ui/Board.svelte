@@ -1,0 +1,372 @@
+<!--
+	The board: where things stand after the selected row. Granted (the context
+	as Lean displays it in that goal), the move in the same words as its row,
+	and To show (the target). What the step used is at full contrast, what it
+	added is outlined, the rest is pale. Read from the goals the extractor saved.
+-->
+<script lang="ts">
+	import { fly, fade } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import type { Board, BoardFact, BoardGoal } from '#lib/derive/index.js';
+	import { WORDS } from '#lib/derive/index.js';
+	import Formula from './Formula.svelte';
+	import Mark from './Mark.svelte';
+	import Name from './Name.svelte';
+
+	interface Props {
+		board: Board;
+	}
+
+	let { board }: Props = $props();
+
+	/** Up to this many granted lines are shown whole; past it, the used and added ones and the latest. */
+	const CAP = 12;
+	const OPEN_CAP = 4;
+
+	let tab = $derived.by(() => {
+		void board;
+		return 0;
+	});
+	let all = $derived.by(() => {
+		void board;
+		return false;
+	});
+	let openAll = $derived.by(() => {
+		void board;
+		return false;
+	});
+
+	const goal = $derived<BoardGoal | undefined>(board.goals[tab] ?? board.goals[0]);
+	const lit = $derived(board.row !== null);
+	const key = $derived(board.row?.id ?? 'start');
+
+	const granted = $derived.by(() => {
+		if (!goal) return { shown: [] as BoardFact[], hidden: 0 };
+		const list = [...goal.objects, ...goal.facts];
+		if (all || list.length <= CAP) return { shown: list, hidden: 0 };
+		// a plain Set: built and read inside this derivation only
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const keep = new Set(list.filter((l) => l.used || l.added).map((l) => l.fvarId));
+		for (let i = list.length - 1; i >= 0 && keep.size < CAP; i--) keep.add(list[i].fvarId);
+		const shown = list.filter((l) => keep.has(l.fvarId));
+		return { shown, hidden: list.length - shown.length };
+	});
+	const usedCount = $derived(
+		goal ? [...goal.objects, ...goal.facts].filter((l) => l.used).length : 0
+	);
+	const total = $derived(goal ? goal.objects.length + goal.facts.length : 0);
+
+	function arrive(node: Element, added: boolean) {
+		return fly(node, {
+			x: 12,
+			duration: added && !prefersReducedMotion.current ? 220 : 0
+		});
+	}
+	function change(node: Element) {
+		return fade(node, { duration: prefersReducedMotion.current ? 0 : 180 });
+	}
+</script>
+
+<div class="board" aria-live="polite">
+	<div class="move">
+		{#if board.row}
+			<span class="label">{WORDS.after}</span>
+			<span class="phrase">
+				{#if board.row.role === 'step'}<Mark move={board.row.move} />{/if}
+				{#if board.row.role === 'header' && board.row.caseTag}<span class="case">
+						{board.row.caseTag}
+					</span>{/if}
+				{#each board.row.phrase as seg, i (i)}
+					{#if seg.k === 'word'}<span class={['word', seg.s === ',' && 'comma']}>{seg.s}</span>
+					{:else if seg.k === 'expr'}<Formula f={seg.f} />
+					{:else if seg.k === 'name'}<code class="lead"><Name name={seg.s} /></code>
+					{:else}<code class="code">{seg.s}</code>{/if}
+				{/each}
+			</span>
+		{:else}
+			<span class="label">{WORDS.startOfProof}</span>
+		{/if}
+	</div>
+
+	{#if board.goals.length > 1}
+		<div class="tabs" role="tablist" aria-label="Goals">
+			{#each board.goals as g, i (g.key)}
+				<button
+					role="tab"
+					aria-selected={tab === i}
+					class={['tab', tab === i && 'on']}
+					onclick={() => (tab = i)}
+				>
+					{g.tag ?? `goal ${i + 1}`}
+				</button>
+			{/each}
+		</div>
+	{/if}
+
+	{#if goal}
+		<section class="granted" aria-label={WORDS.granted}>
+			<h3>
+				{WORDS.granted}
+				<span class="n">
+					{total}{#if lit && usedCount}<span class="dot">·</span>{usedCount} used{/if}
+				</span>
+			</h3>
+			{#if granted.shown.length}
+				<ul>
+					{#each granted.shown as l (`${key}:${l.fvarId}`)}
+						<li
+							class={[
+								'fact',
+								lit && !l.used && !l.added && 'pale',
+								l.added && 'added',
+								l.used && 'used'
+							]}
+							in:arrive={l.added}
+						>
+							<Formula f={{ text: `${l.name} : ${l.type.text}` }} />
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="none">nothing yet</p>
+			{/if}
+			{#if granted.hidden || all}
+				<button class="more" onclick={() => (all = !all)}>
+					{all ? 'show fewer' : WORDS.more(granted.hidden)}
+				</button>
+			{/if}
+			{#if goal.instances}<p class="inst">{WORDS.instances(goal.instances)}</p>{/if}
+		</section>
+
+		<section class={['show', board.closed && 'done']} aria-label={WORDS.toShow}>
+			<h3>{board.closed ? WORDS.closedGoal : 'To show'}</h3>
+			{#key `${key}:${goal.key}`}
+				<div class="target" in:change>
+					{#if board.closed}
+						<svg class="tick" width="16" height="16" viewBox="0 0 13 13" aria-hidden="true">
+							<path
+								d="M2.5 7 5.3 9.6 10.6 3.6"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.8"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					{/if}
+					<Formula f={goal.target} />
+				</div>
+			{/key}
+		</section>
+	{/if}
+
+	{#if board.open.length}
+		<section class="open" aria-label="Still open">
+			<h3>{WORDS.stillOpen(board.open.length)}</h3>
+			<ul>
+				{#each openAll ? board.open : board.open.slice(0, OPEN_CAP) as g, i (i)}
+					<li>
+						{#if g.tag}<span class="case">{g.tag}</span>{/if}
+						<Formula f={{ text: g.target }} />
+					</li>
+				{/each}
+			</ul>
+			{#if board.open.length > OPEN_CAP}
+				<button class="more" onclick={() => (openAll = !openAll)}>
+					{openAll ? 'show fewer' : WORDS.more(board.open.length - OPEN_CAP)}
+				</button>
+			{/if}
+		</section>
+	{/if}
+</div>
+
+<style>
+	.board {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		font-family: var(--serif);
+		color: var(--ink);
+	}
+	h3 {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		margin: 0 0 0.4rem;
+		font-family: var(--sans);
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+	.n {
+		font-weight: 400;
+		letter-spacing: 0;
+		font-variant-numeric: tabular-nums;
+	}
+	.dot {
+		margin: 0 0.3rem;
+		color: var(--hairline-strong);
+	}
+	.move {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		padding-bottom: 0.7rem;
+		border-bottom: 1px solid var(--hairline);
+	}
+	.label {
+		font-family: var(--sans);
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-3);
+	}
+	.phrase {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.15rem 0.4rem;
+		font-size: 1rem;
+		line-height: 1.45rem;
+	}
+	.phrase :global(.mark) {
+		align-self: center;
+	}
+	.word {
+		font-style: italic;
+		color: var(--ink-2);
+	}
+	.word.comma {
+		margin-left: -0.4rem;
+	}
+	.lead,
+	.code {
+		font-family: var(--mono);
+		font-size: 0.78rem;
+	}
+	.lead {
+		color: var(--teal);
+	}
+	.case {
+		font-family: var(--mono);
+		font-size: 0.7rem;
+		color: #8a4f12;
+		background: #fbe9d4;
+		border-radius: 4px;
+		padding: 0 0.35rem;
+		margin-right: 0.35rem;
+	}
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	.tab {
+		font-family: var(--mono);
+		font-size: 0.75rem;
+		padding: 0.1rem 0.5rem;
+		border: 1px solid var(--hairline-strong);
+		border-radius: 4px;
+		background: var(--surface);
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.tab.on {
+		background: var(--ink);
+		border-color: var(--ink);
+		color: var(--surface);
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.fact {
+		font-size: 0.95rem;
+		line-height: 1.35rem;
+		padding: 0.1rem 0.4rem;
+		margin: 0 -0.4rem 0.1rem;
+		border-radius: 4px;
+		border: 1px solid transparent;
+		transition: color 180ms ease;
+	}
+	.fact.pale {
+		color: #9aa3a0;
+	}
+	.fact.used {
+		color: var(--ink);
+		box-shadow: inset 2px 0 0 var(--teal);
+	}
+	.fact.added {
+		border-color: var(--ink-2);
+		background: var(--surface);
+	}
+	.none,
+	.inst {
+		margin: 0.2rem 0 0;
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		color: var(--ink-3);
+	}
+	.more {
+		margin-top: 0.25rem;
+		border: 0;
+		background: none;
+		padding: 0;
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		color: var(--ink-2);
+		text-decoration: underline;
+		text-decoration-color: var(--hairline-strong);
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+	.show {
+		padding-top: 0.7rem;
+		border-top: 1px solid var(--hairline);
+	}
+	.target {
+		display: flex;
+		align-items: baseline;
+		gap: 0.45rem;
+		font-size: 1.1rem;
+		line-height: 1.55rem;
+		padding: 0.35rem 0.55rem;
+		background: var(--surface);
+		border: 1px solid var(--hairline);
+		border-radius: 6px;
+	}
+	.done .target {
+		background: var(--green-bg);
+		border-color: transparent;
+		color: var(--green-ink);
+	}
+	.tick {
+		flex: none;
+		align-self: center;
+		color: var(--green);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.tick path {
+			stroke-dasharray: 12;
+			animation: draw 240ms ease-out both;
+		}
+	}
+	@keyframes draw {
+		from {
+			stroke-dashoffset: 12;
+		}
+		to {
+			stroke-dashoffset: 0;
+		}
+	}
+	.open li {
+		font-size: 0.95rem;
+		line-height: 1.35rem;
+		margin-bottom: 0.25rem;
+		color: var(--ink-2);
+	}
+</style>

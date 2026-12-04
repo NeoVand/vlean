@@ -1,10 +1,11 @@
 <!--
 	Lean's printed text, never converted to another notation. Lean's own line
-	breaks are kept; the parts Lean's diff marked as changed are tinted.
+	breaks are kept on wide screens; below 600 px long expressions reflow. Names
+	break only after `.` and `_`. The parts Lean's diff marked as changed are tinted.
 -->
 <script lang="ts">
 	import type { Formula } from '#lib/derive/index.js';
-	import { runs } from './format';
+	import { breakable, runs } from './format';
 
 	interface Props {
 		f: Formula;
@@ -16,21 +17,26 @@
 
 	let { f, tint = 'rewrite', clip = false }: Props = $props();
 
-	const parts = $derived(runs(f));
+	const parts = $derived(
+		runs(f).map((r) => ({ ...r, pieces: clip ? [r.text] : breakable(r.text) }))
+	);
 </script>
+
+{#snippet text(pieces: string[])}{#each pieces as p, i (i)}{#if i}<wbr />{/if}{p}{/each}{/snippet}
 
 <span class={['formula', clip && 'clip']} title={clip ? f.text : undefined}>
 	{#each parts as part, i (i)}{#if part.tint && tint !== 'none'}<mark>
-				{part.text}
-			</mark>{:else}{part.text}{/if}{/each}
+				{@render text(part.pieces)}
+			</mark>{:else}{@render text(part.pieces)}{/if}{/each}
 </span>
 
 <style>
 	.formula {
 		font-family: var(--math);
+		font-style: normal;
 		font-variant-numeric: lining-nums;
 		white-space: pre-wrap;
-		overflow-wrap: anywhere;
+		overflow-wrap: normal;
 	}
 	.clip {
 		white-space: nowrap;
@@ -45,5 +51,10 @@
 		color: inherit;
 		border-radius: 2px;
 		box-shadow: 0 0 0 1.5px var(--violet-bg);
+	}
+	@media (max-width: 600px) {
+		.formula:not(.clip) {
+			white-space: normal;
+		}
 	}
 </style>

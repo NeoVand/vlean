@@ -1,15 +1,21 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { WORDS, type FactLine } from '#lib/derive/index.js';
+	import { WORDS, type FactLine, type Row } from '#lib/derive/index.js';
+	import Board from '#lib/ui/Board.svelte';
+	import DeckCard from '#lib/ui/DeckCard.svelte';
 	import Formula from '#lib/ui/Formula.svelte';
+	import KeysDialog from '#lib/ui/KeysDialog.svelte';
 	import LeanDrawer from '#lib/ui/LeanDrawer.svelte';
 	import Mark from '#lib/ui/Mark.svelte';
+	import Name from '#lib/ui/Name.svelte';
 	import ProofRow from '#lib/ui/ProofRow.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 	import StillToShow from '#lib/ui/StillToShow.svelte';
+	import Strip from '#lib/ui/Strip.svelte';
 	import { binderText, plural, splitName } from '#lib/ui/format.js';
-	import { Reader } from '#lib/ui/reader.svelte.js';
+	import { Reader, type Item } from '#lib/ui/reader.svelte.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -20,34 +26,45 @@
 	const given = $derived(model.given);
 	const GIVEN_CAP = 6;
 	let givenAll = $state(false);
-	let givenLean = $state(false);
+	let asLean = $state(false);
 
-	const selectedRow = $derived(reader.selected ? model.byId.get(reader.selected) : undefined);
-	const drawerRange = $derived(selectedRow?.range ?? null);
+	/** Wide screens put the board beside the page; narrower ones give it a sheet. */
+	const wide = new MediaQuery('min-width: 1180px');
+
+	const drawerRange = $derived(reader.selectedRow?.range ?? null);
+	const conclusion = $derived(model.conclusion ?? model.statement);
+
+	$effect(() => {
+		const r = reader;
+		requestAnimationFrame(() => {
+			r.ready = true;
+			track();
+		});
+	});
 
 	let frame = 0;
-	function trackTop() {
+	function track() {
 		if (frame) return;
 		frame = requestAnimationFrame(() => {
 			frame = 0;
 			const limit = 64;
 			const rows = document.querySelectorAll<HTMLElement>('[data-row]');
 			let top: string | null = null;
+			let last: string | null = null;
 			for (const el of rows) {
-				if (el.getBoundingClientRect().bottom > limit) {
-					top = el.dataset.row ?? null;
-					break;
+				const b = el.getBoundingClientRect();
+				if (b.bottom > limit && b.top < window.innerHeight) {
+					top ??= el.dataset.row ?? null;
+					last = el.dataset.row ?? null;
 				}
 			}
-			const sel = reader.selected
-				? document.querySelector(`[data-row="${CSS.escape(reader.selected)}"]`)
-				: null;
-			if (sel) {
-				const r = sel.getBoundingClientRect();
-				if (r.bottom < limit || r.top > window.innerHeight) reader.select(null);
-			}
 			reader.topmost = top;
+			reader.window = top && last ? [top, last] : null;
 		});
+	}
+
+	function rowEl(id: string) {
+		return document.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
 	}
 
 	async function jump(id: string | null) {
@@ -59,28 +76,115 @@
 		reader.reveal(id);
 		reader.select(id);
 		await tick();
-		document
-			.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
-			?.scrollIntoView({ block: 'start' });
-		document
-			.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`)
-			?.focus({ preventScroll: true });
+		const el = rowEl(id);
+		el?.scrollIntoView({ block: 'center' });
+		el?.focus({ preventScroll: true });
+		track();
+	}
+
+	async function follow(id: string | null) {
+		if (!id) return;
+		await tick();
+		const el = rowEl(id);
+		el?.focus({ preventScroll: true });
+		el?.scrollIntoView({ block: 'nearest' });
+		track();
 	}
 
 	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Escape' && reader.drawer) reader.drawer = false;
+		if (e.metaKey || e.ctrlKey || e.altKey) return;
+		const t = e.target as HTMLElement;
+		if (t.closest('input, textarea, select, [contenteditable], [role="slider"]')) return;
+		const onButton = !!t.closest('button');
+		switch (e.key) {
+			case 'ArrowDown':
+			case 'j':
+				e.preventDefault();
+				void follow(reader.step(1));
+				break;
+			case 'ArrowUp':
+			case 'k':
+				e.preventDefault();
+				void follow(reader.step(-1));
+				break;
+			case 'ArrowRight':
+				e.preventDefault();
+				void follow(reader.right());
+				break;
+			case 'ArrowLeft':
+				e.preventDefault();
+				void follow(reader.left());
+				break;
+			case 'Enter':
+				if (onButton || !reader.selectedRow || t.closest('[data-row]')) return;
+				e.preventDefault();
+				if (reader.selectedRow.children.length) reader.toggle(reader.selectedRow.id);
+				break;
+			case 'l':
+				reader.drawer = !reader.drawer;
+				break;
+			case '?':
+				reader.keys = !reader.keys;
+				break;
+			case 'Escape':
+				if (reader.keys) reader.keys = false;
+				else if (reader.drawer) reader.drawer = false;
+				else if (reader.sheet) reader.sheet = false;
+				else reader.select(null);
+				break;
+		}
 	}
 
 	const factsShown = $derived(
 		given ? (givenAll ? given.facts : given.facts.slice(0, GIVEN_CAP)) : ([] as FactLine[])
 	);
+
+	function sideOpen(row: Row) {
+		return (row.side ?? []).some((s) => reader.open.has(s.id));
+	}
+	function members(row: Row): Row[] {
+		return (row.same?.members ?? []).flatMap((id) => model.byId.get(id) ?? []);
+	}
 </script>
 
 <svelte:head>
 	<title>{name.last} · vlean</title>
 </svelte:head>
 
-<svelte:window onscroll={trackTop} onkeydown={onKey} />
+<svelte:window onscroll={track} onresize={track} onkeydown={onKey} />
+
+{#snippet rowView(item: Item, base: number)}
+	{@const row = item.row}
+	{#if row.same && !reader.decks.has(row.same.lead)}
+		<DeckCard
+			lead={row}
+			members={members(row)}
+			selected={reader.selected === row.id}
+			onSelect={(id: string) => reader.select(reader.selected === id ? null : id)}
+			onExpand={(lead: string) => reader.toggleDeck(lead)}
+		/>
+	{:else}
+		<ProofRow
+			{row}
+			{base}
+			animate={reader.ready}
+			open={reader.open.has(row.id)}
+			selected={reader.selected === row.id}
+			leanShown={reader.leanShown.has(row.id)}
+			sideOpen={sideOpen(row)}
+			onToggle={(id: string) => reader.toggle(id)}
+			onSelect={(id: string) => reader.select(reader.selected === id ? null : id)}
+			onLean={(id: string) => reader.toggleLean(id)}
+			onSide={(r: Row) => reader.toggleSide(r)}
+		>
+			{#snippet side()}
+				{#each item.side as inner (inner.row.id)}
+					{@render rowView(inner, row.depth + 1)}
+				{/each}
+			{/snippet}
+		</ProofRow>
+	{/if}
+{/snippet}
 
 <SiteHeader
 	crumbs={[
@@ -90,8 +194,17 @@
 >
 	{#snippet actions()}
 		<button
-			class={['lean-button', reader.drawer && 'on']}
+			class={['head-button', reader.keys && 'on']}
+			aria-pressed={reader.keys}
+			title="Keys (?)"
+			onclick={() => (reader.keys = !reader.keys)}
+		>
+			?
+		</button>
+		<button
+			class={['head-button', 'lean-button', reader.drawer && 'on']}
 			aria-pressed={reader.drawer}
+			title="Lean source (l)"
 			onclick={() => (reader.drawer = !reader.drawer)}
 		>
 			Lean
@@ -100,44 +213,23 @@
 </SiteHeader>
 
 <div class="sticky">
-	<div class="column">
-		<StillToShow statement={model.statement} chain={reader.chain} onJump={jump} />
+	<div class="layout bar-row">
+		<div class="page-col">
+			<StillToShow statement={conclusion} chain={reader.chain} onJump={jump} />
+		</div>
 	</div>
 </div>
 
-<main class="column">
-	<header class="statement">
-		<p class="kind">{model.decl.kind}</p>
-		<h1 class="decl-name">
-			{#if name.ns}<span class="ns">{name.ns}</span>{/if}<span class="last">{name.last}</span>
-		</h1>
-		<p class="claim"><Formula f={{ text: model.statement }} /></p>
-		<p class="meta">
-			{#if model.mode === 'none'}
-				no proof steps recorded
-			{:else}
-				<span class="count">{WORDS.steps(model.steps)}</span>
-				<span class="dot">·</span>
-				{plural(model.sourceLines, 'line')} of Lean, {model.firstLine}–{model.decl.range[3]}
-				<span class="dot">·</span>
-				{model.mode === 'term' ? 'term-mode proof' : 'tactic proof'}
-			{/if}
-		</p>
-	</header>
+<div class="layout">
+	<main class="page-col">
+		<header class="statement">
+			<p class="kind">{model.decl.kind}</p>
+			<h1 class="decl-name">
+				{#if name.ns}<span class="ns"><Name name={name.ns} /></span>{/if}<span class="last">
+					<Name name={name.last} />
+				</span>
+			</h1>
 
-	{#if model.mode === 'none'}
-		<pre class="bare">{model.source}</pre>
-	{:else}
-		<div class="controls" role="toolbar" aria-label="Folding">
-			<button onclick={() => reader.foldAll()} disabled={reader.open.size === 0}>Fold all</button>
-			<button onclick={() => reader.unfoldLevel()} disabled={!reader.canUnfold}>
-				Unfold one more level
-			</button>
-			<button onclick={() => reader.unfoldAll()} disabled={!reader.canUnfold}>Unfold all</button>
-			<span class="visible">{plural(reader.visible.length, 'row')} shown</span>
-		</div>
-
-		<div class="spine" role="tree" aria-label="Proof">
 			{#if given}
 				<div class="given">
 					{#if given.objects.length}
@@ -173,46 +265,104 @@
 					{#if given.instances}
 						<div class="given-inst">{WORDS.instances(given.instances)}</div>
 					{/if}
-					<button
-						class={['tag', givenLean && 'on']}
-						aria-expanded={givenLean}
-						onclick={() => (givenLean = !givenLean)}
-					>
-						{model.decl.kind}
-					</button>
 				</div>
-				{#if givenLean}
-					<pre class="given-lean">{given.lean}</pre>
+				<p class="to-show">{WORDS.toShow}</p>
+			{/if}
+			<p class="claim"><Formula f={{ text: conclusion }} /></p>
+			{#if model.conclusion !== null}
+				<button class="as-lean" aria-expanded={asLean} onclick={() => (asLean = !asLean)}>
+					{WORDS.asLeanStates}
+				</button>
+				{#if asLean}
+					<p class="lean-statement"><Formula f={{ text: model.statement }} /></p>
 				{/if}
 			{/if}
+			<p class="meta">
+				{#if model.mode === 'none'}
+					no proof steps recorded
+				{:else}
+					<span class="count" title={WORDS.stepDef}>{WORDS.steps(model.steps)}</span>
+					<span class="dot">·</span>
+					{plural(model.sourceLines, 'line')} of Lean, {model.firstLine}–{model.decl.range[3]}
+					<span class="dot">·</span>
+					{model.mode === 'term' ? 'term-mode proof' : 'tactic proof'}
+				{/if}
+			</p>
+		</header>
 
-			{#each reader.visible as row (row.id)}
-				<ProofRow
-					{row}
-					open={reader.open.has(row.id)}
-					selected={reader.selected === row.id}
-					leanShown={reader.leanShown.has(row.id)}
-					onToggle={(id: string) => reader.toggle(id)}
-					onSelect={(id: string) => reader.select(reader.selected === id ? null : id)}
-					onLean={(id: string) => reader.toggleLean(id)}
-				/>
-			{/each}
+		{#if model.mode === 'none'}
+			<pre class="bare">{model.source}</pre>
+		{:else}
+			<div class="controls" role="toolbar" aria-label="Folding">
+				<button onclick={() => reader.foldAll()} disabled={reader.open.size === 0}>Fold all</button>
+				<button onclick={() => reader.unfoldLevel()} disabled={!reader.canUnfold}>
+					Unfold one more level
+				</button>
+				<button onclick={() => reader.unfoldAll()} disabled={reader.allOpen}>Unfold all</button>
+				<span class="visible">{plural(reader.visible.length, 'row')} shown</span>
+			</div>
+
+			<div class="spine" role="tree" aria-label="Proof">
+				{#each reader.items as item (item.row.id)}
+					{@render rowView(item, 0)}
+				{/each}
+			</div>
+		{/if}
+
+		<nav class="neighbours" aria-label="Other declarations in this file">
+			{#if data.prev}
+				<a href={resolve('/read/[file]/[decl]', { file: data.file, decl: data.prev })}>
+					<span class="dir">previous</span><span class="nm">
+						<Name name={splitName(data.prev).last} />
+					</span>
+				</a>
+			{:else}<span></span>{/if}
+			{#if data.next}
+				<a class="next" href={resolve('/read/[file]/[decl]', { file: data.file, decl: data.next })}>
+					<span class="dir">next</span><span class="nm">
+						<Name name={splitName(data.next).last} />
+					</span>
+				</a>
+			{/if}
+		</nav>
+	</main>
+
+	{#if model.mode !== 'none'}
+		{#if wide.current}
+			<aside class="board-col" aria-label="Board">
+				<div class="board-box">
+					<Board board={reader.board} />
+				</div>
+			</aside>
+		{/if}
+		<div class="strip-col">
+			<div class="strip-box">
+				<Strip {model} window={reader.window} selected={reader.selected} onJump={jump} />
+			</div>
 		</div>
 	{/if}
+</div>
 
-	<nav class="neighbours" aria-label="Other declarations in this file">
-		{#if data.prev}
-			<a href={resolve('/read/[file]/[decl]', { file: data.file, decl: data.prev })}>
-				<span class="dir">previous</span><span class="nm">{splitName(data.prev).last}</span>
-			</a>
-		{:else}<span></span>{/if}
-		{#if data.next}
-			<a class="next" href={resolve('/read/[file]/[decl]', { file: data.file, decl: data.next })}>
-				<span class="dir">next</span><span class="nm">{splitName(data.next).last}</span>
-			</a>
+{#if model.mode !== 'none' && !wide.current}
+	<section class={['sheet', reader.sheet && 'up']} aria-label="Board">
+		<button
+			class="handle"
+			aria-expanded={reader.sheet}
+			onclick={() => (reader.sheet = !reader.sheet)}
+		>
+			<span class="grip" aria-hidden="true"></span>
+			<span class="peek">
+				<span class="peek-label">{reader.board.closed ? WORDS.closedGoal : WORDS.toShow}</span>
+				<Formula f={reader.board.goals[0]?.target ?? { text: '' }} clip />
+			</span>
+		</button>
+		{#if reader.sheet}
+			<div class="sheet-body">
+				<Board board={reader.board} />
+			</div>
 		{/if}
-	</nav>
-</main>
+	</section>
+{/if}
 
 {#if reader.drawer}
 	<LeanDrawer
@@ -224,11 +374,21 @@
 	/>
 {/if}
 
+{#if reader.keys}
+	<KeysDialog onClose={() => (reader.keys = false)} />
+{/if}
+
 <style>
-	.column {
-		max-width: var(--column);
-		margin: 0 auto;
+	.layout {
+		display: grid;
+		grid-template-columns: minmax(0, 44rem) 22rem 2.75rem;
+		column-gap: 2.5rem;
+		justify-content: center;
 		padding: 0 1.5rem 0 3rem;
+	}
+	.page-col {
+		grid-column: 1;
+		min-width: 0;
 	}
 	.sticky {
 		position: sticky;
@@ -240,6 +400,31 @@
 	}
 	main {
 		padding-bottom: 6rem;
+	}
+
+	.board-col {
+		grid-column: 2;
+	}
+	.board-box {
+		position: sticky;
+		top: 4.25rem;
+		max-height: calc(100vh - 5.25rem);
+		overflow-y: auto;
+		margin-top: 2.5rem;
+		padding: 1rem 1.1rem 1.1rem;
+		background: var(--surface);
+		border: 1px solid var(--hairline);
+		border-radius: 8px;
+		overscroll-behavior: contain;
+	}
+	.strip-col {
+		grid-column: 3;
+	}
+	.strip-box {
+		position: sticky;
+		top: 4.25rem;
+		height: calc(100vh - 5.25rem);
+		margin-top: 2.5rem;
 	}
 
 	.statement {
@@ -255,25 +440,56 @@
 		color: var(--ink-3);
 	}
 	.decl-name {
-		margin: 0 0 1rem;
+		margin: 0 0 1.1rem;
 		font-family: var(--serif);
-		font-style: italic;
 		font-weight: 400;
-		font-size: 1.55rem;
+		font-size: 1.5rem;
 		line-height: 1.25;
-		overflow-wrap: anywhere;
 	}
 	.ns {
 		color: var(--ink-3);
 	}
+	.to-show {
+		margin: 0.9rem 0 0.15rem;
+		font-family: var(--serif);
+		font-style: italic;
+		font-size: 1.0625rem;
+		color: var(--ink-2);
+	}
 	.claim {
-		margin: 0 0 0.9rem;
+		margin: 0 0 0.35rem;
 		font-size: 1.6rem;
 		line-height: 1.4;
 		color: var(--ink);
 	}
+	.as-lean,
+	.more {
+		border: 0;
+		background: none;
+		padding: 0;
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		color: var(--ink-3);
+		text-decoration: underline;
+		text-decoration-color: var(--hairline-strong);
+		text-underline-offset: 3px;
+		cursor: pointer;
+	}
+	.as-lean:hover,
+	.more:hover {
+		color: var(--ink);
+	}
+	.lean-statement {
+		margin: 0.4rem 0 0;
+		padding: 0.5rem 0.75rem;
+		background: var(--surface);
+		border: 1px solid var(--hairline);
+		border-radius: var(--radius);
+		font-size: 1.05rem;
+		line-height: 1.5;
+	}
 	.meta {
-		margin: 0;
+		margin: 0.9rem 0 0;
 		font-family: var(--sans);
 		font-size: 0.9rem;
 		color: var(--ink-2);
@@ -286,6 +502,45 @@
 	.dot {
 		color: var(--hairline-strong);
 		margin: 0 0.35rem;
+	}
+
+	.given {
+		font-family: var(--serif);
+		font-size: 1.0625rem;
+		line-height: 1.6rem;
+	}
+	.given-line {
+		display: flex;
+		align-items: baseline;
+		gap: 0.4rem;
+	}
+	.gmark {
+		width: 1.1rem;
+		height: 1.6rem;
+		flex: none;
+		display: flex;
+		align-items: center;
+		align-self: flex-start;
+	}
+	.gword {
+		font-style: italic;
+		color: var(--ink-2);
+		flex: none;
+	}
+	.gexpr {
+		min-width: 0;
+	}
+	.given-facts,
+	.given-inst {
+		padding-left: 1.5rem;
+		font-size: 1rem;
+		line-height: 1.45rem;
+	}
+	.given-inst {
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		color: var(--ink-3);
+		padding-top: 0.15rem;
 	}
 
 	.controls {
@@ -329,97 +584,11 @@
 	}
 	.spine :global([data-row]) {
 		scroll-margin-top: 4rem;
+		scroll-margin-bottom: 4rem;
 	}
 
-	.given {
-		position: relative;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		padding: 0.3rem 0.5rem 0.6rem 0;
-		margin-bottom: 0.3rem;
-		border-bottom: 1px dashed var(--hairline);
-		font-family: var(--serif);
-		font-size: 1.0625rem;
-		line-height: 1.6rem;
-	}
-	.given > :not(.tag) {
-		grid-column: 1;
-	}
-	.given .tag {
-		grid-column: 2;
-		grid-row: 1;
-		align-self: start;
-		margin-top: 0.2rem;
-	}
-	.given-line {
-		display: flex;
-		align-items: baseline;
-		gap: 0.4rem;
-	}
-	/* Mark and word line up with the rows' node column and body below. */
-	.gmark {
-		width: calc(2.25rem - 0.4rem);
-		height: 1.6rem;
-		flex: none;
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		padding-right: 0.1rem;
-		align-self: flex-start;
-	}
-	.gword {
-		font-style: italic;
-		color: var(--ink-2);
-		flex: none;
-	}
-	.gexpr {
-		min-width: 0;
-	}
-	.given-facts,
-	.given-inst {
-		padding-left: 2.25rem;
-		font-size: 1rem;
-		line-height: 1.45rem;
-	}
-	.given-inst {
-		font-family: var(--sans);
-		font-size: 0.85rem;
-		color: var(--ink-3);
-		padding-top: 0.15rem;
-	}
-	.more {
-		border: 0;
-		background: none;
-		padding: 0;
-		font-family: var(--sans);
-		font-size: 0.85rem;
-		color: var(--ink-2);
-		text-decoration: underline;
-		text-underline-offset: 3px;
-		cursor: pointer;
-	}
-	.tag {
-		font-family: var(--mono);
-		font-size: 0.72rem;
-		line-height: 1.2rem;
-		color: var(--ink-3);
-		background: transparent;
-		border: 0;
-		border-radius: 4px;
-		padding: 0 0.35rem;
-		cursor: pointer;
-	}
-	.tag:hover {
-		color: var(--ink);
-		background: rgb(20 49 47 / 0.06);
-	}
-	.tag.on {
-		color: var(--surface);
-		background: var(--ink);
-	}
-	.given-lean,
 	.bare {
-		margin: 0.15rem 0.5rem 0.75rem 2.25rem;
+		margin: 0.15rem 0 0.75rem;
 		padding: 0.6rem 0.75rem;
 		background: var(--surface);
 		border: 1px solid var(--hairline);
@@ -429,24 +598,26 @@
 		line-height: 1.25rem;
 		overflow-x: auto;
 	}
-	.bare {
-		margin-left: 0;
-	}
 
-	.lean-button {
+	.head-button {
 		font-family: var(--mono);
 		font-size: 0.8rem;
-		padding: 0.25rem 0.75rem;
+		min-width: 2rem;
+		padding: 0.25rem 0.6rem;
 		border: 1px solid var(--hairline-strong);
 		border-radius: 5px;
 		background: var(--surface);
 		color: var(--ink);
 		cursor: pointer;
 	}
-	.lean-button:hover {
+	.lean-button {
+		margin-left: 0.4rem;
+		padding: 0.25rem 0.75rem;
+	}
+	.head-button:hover {
 		border-color: var(--ink-3);
 	}
-	.lean-button.on {
+	.head-button.on {
 		background: var(--ink);
 		color: var(--surface);
 		border-color: var(--ink);
@@ -478,38 +649,98 @@
 	}
 	.nm {
 		font-family: var(--serif);
-		font-style: italic;
 		font-size: 1.05rem;
 		color: var(--ink);
-		overflow-wrap: anywhere;
 	}
 	.neighbours a:hover .nm {
 		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
 
-	@media (max-width: 40rem) {
-		.column {
-			padding: 0 0.75rem 0 1.6rem;
+	/* The board's sheet, on screens without room beside the page. */
+	.sheet {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 20;
+		background: var(--surface);
+		border-top: 1px solid var(--hairline-strong);
+		box-shadow: 0 -8px 24px rgb(20 49 47 / 0.08);
+		border-radius: 12px 12px 0 0;
+	}
+	.handle {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.2rem;
+		width: 100%;
+		padding: 0.35rem 1rem 0.6rem;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		text-align: left;
+	}
+	.grip {
+		align-self: center;
+		width: 2.5rem;
+		height: 4px;
+		border-radius: 2px;
+		background: var(--hairline-strong);
+		margin-bottom: 0.2rem;
+	}
+	.peek {
+		display: flex;
+		align-items: baseline;
+		gap: 0.6rem;
+		min-width: 0;
+		font-size: 1rem;
+	}
+	.peek-label {
+		flex: none;
+		font-family: var(--serif);
+		font-style: italic;
+		color: var(--ink-2);
+	}
+	.sheet-body {
+		max-height: 62vh;
+		overflow-y: auto;
+		padding: 0.25rem 1rem 1.25rem;
+		overscroll-behavior: contain;
+	}
+
+	@media (max-width: 1179px) {
+		.layout {
+			grid-template-columns: minmax(0, 46rem) 2.25rem;
+			column-gap: 1.75rem;
+		}
+		.strip-col {
+			grid-column: 2;
+		}
+		main {
+			padding-bottom: 8rem;
+		}
+	}
+	@media (max-width: 600px) {
+		.layout {
+			grid-template-columns: minmax(0, 1fr) 1rem;
+			column-gap: 0.6rem;
+			padding: 0 0.5rem 0 1.6rem;
+		}
+		.strip-box {
+			margin-top: 1rem;
 		}
 		.statement {
 			padding-top: 1.5rem;
 		}
 		.decl-name {
-			font-size: 1.25rem;
+			font-size: 1.2rem;
 		}
 		.claim {
 			font-size: 1.3rem;
 		}
 		.visible {
 			display: none;
-		}
-		.gmark {
-			width: calc(2rem - 0.4rem);
-		}
-		.given-facts,
-		.given-inst {
-			padding-left: 2rem;
 		}
 	}
 </style>

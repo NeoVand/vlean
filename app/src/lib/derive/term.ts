@@ -10,7 +10,7 @@ import { isSort, start } from './file';
 import { TERM_STRUCTURAL, kindKey } from './kinds';
 import { phrase } from './phrasebook';
 import type { Range, TacticStep, TermStep } from './schema';
-import { seqTree, tacticRows, witnessTexts, type BuildContext } from './tactic';
+import { inlineProof, seqTree, tacticRows, witnessTexts, type BuildContext } from './tactic';
 import type { FactLine, Row } from './types';
 
 function isTerm(s: TacticStep | TermStep): s is TermStep {
@@ -114,6 +114,11 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 		}
 		row.closes = false;
 		row.lines = fresh.length > 1 ? fresh.slice(0, -1).map(local) : [];
+		row.stateTerm = body.id;
+		row.usedFVars = value ? (f.anatomy(value.anatomy)?.usedFVars ?? []) : [];
+		if (row.move === 'claim' && (h.type === t.expectedType || h.type === cx.declType))
+			row.restates = true;
+		inlineProof(row);
 		return [row, ...termRows(cx, body)];
 	}
 
@@ -139,6 +144,7 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 			row.lines = props.length === 1 ? [] : props;
 		}
 		row.label = body.expectedType ? { text: body.expectedType } : null;
+		row.stateTerm = body.id;
 		return fresh.length ? [row, ...termRows(cx, body)] : termRows(cx, body);
 	}
 
@@ -162,6 +168,7 @@ function valueRows(cx: TermContext, v: TermStep): Row[] {
 		row.kind = 'branch';
 		row.phrase = phrase.header(undefined, { text: p.expectedType ?? p.type });
 		row.label = { text: p.expectedType ?? p.type };
+		row.stateTerm = p.id;
 		row.children = rows;
 		return row;
 	});
@@ -186,6 +193,8 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 	const witnesses = witnessTexts(f, a, text);
 	row.label = t.expectedType ? { text: t.expectedType } : { text: t.type };
 	row.children = structural.length ? valueRows(cx, t) : [];
+	row.stateTerm = t.id;
+	row.usedFVars = a?.usedFVars ?? [];
 	if (witnesses.length) {
 		row.move = 'choose';
 		row.phrase = phrase.choose(witnesses);

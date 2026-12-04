@@ -65,3 +65,18 @@ export function binderText(locals: { name: string; type: { text: string } }[]): 
 	}
 	return out.join(', ');
 }
+
+/**
+ * Pieces of a text with a break opportunity after each `.` and `_` that sits
+ * inside a name, so that long Lean names wrap only there.
+ */
+export function breakable(text: string): string[] {
+	return text.split(/(?<=[\p{L}\p{N}'][._])(?=\p{L})/u);
+}
+
+/** Where a row sits horizontally: full steps for the first six levels, smaller ones after. */
+export function indentOf(depth: number): string {
+	const full = Math.min(depth, 6);
+	const deep = Math.max(depth - 6, 0);
+	return `calc(${full} * var(--indent) + ${deep} * var(--indent-deep))`;
+}

@@ -33,6 +33,13 @@ export interface DeclSummary {
 	name: string;
 	kind: string;
 	statement: string;
+	/** The target of the initial goal; null when there is no proof to read it from. */
+	conclusion: string | null;
+	/** Objects of the initial goal's context, as `name : type`. */
+	objects: { name: string; type: { text: string } }[];
+	/** Hypotheses of the initial goal's context. */
+	hypotheses: { name: string; type: { text: string } }[];
+	instances: number;
 	steps: number;
 	mode: ProofModel['mode'];
 	sourceLines: number;
@@ -65,6 +72,10 @@ export function summarize(file: string, data: LeanFile): FileSummary {
 		name: m.decl.name,
 		kind: m.decl.kind,
 		statement: m.statement,
+		conclusion: m.conclusion,
+		objects: m.given?.objects ?? [],
+		hypotheses: m.given?.facts ?? [],
+		instances: m.given?.instances ?? 0,
 		steps: m.steps,
 		mode: m.mode,
 		sourceLines: m.sourceLines,

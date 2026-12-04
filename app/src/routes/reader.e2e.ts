@@ -30,11 +30,34 @@ for (const [file, decl] of PROOFS) {
 		const rows = page.locator('[role=treeitem]');
 		await expect(rows.first()).toBeVisible();
 
-		await page.getByRole('button', { name: 'Fold all', exact: true }).click();
+		// fold all, unless the default folding already left everything folded
+		const foldAll = page.getByRole('button', { name: 'Fold all', exact: true });
+		if (await foldAll.isEnabled()) await foldAll.click();
+		await expect(foldAll).toBeDisabled();
 		const folded = await rows.count();
 		await page.locator('.fold[aria-label=Unfold]').first().click();
 		await expect.poll(() => rows.count()).toBeGreaterThan(folded);
 
+		// keys: the selection moves, and the board follows it
+		await page.locator('body').click({ position: { x: 5, y: 5 } });
+		await page.keyboard.press('j');
+		await expect(page.locator('[role=treeitem][aria-selected=true]')).toHaveCount(1);
+		await expect(page.getByRole('complementary', { name: 'Board' })).toContainText('After');
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('complementary', { name: 'Board' })).toContainText(
+			'At the start of the proof'
+		);
+		await page.keyboard.press('?');
+		await expect(page.getByRole('dialog', { name: 'Keys' })).toBeVisible();
+
 		expect(errors).toEqual([]);
 	});
 }
+
+test('the board becomes a sheet on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/read/Euclid/Nat.vlean_exists_infinite_primes');
+	await page.locator('.row.contradiction .line').click({ position: { x: 3, y: 8 } });
+	await page.locator('.sheet .handle').click();
+	await expect(page.locator('.sheet')).toContainText('Closed');
+});
