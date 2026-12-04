@@ -35,9 +35,10 @@ A proof has a claim that is "to show" and facts that are "granted". A
 definition has a thing "to build" and things "given". The page of a
 definition never says proof, show, claim or step. The header says what the
 declaration is, in the reader's words with the Lean word beside it:
-"Definition" (`def`), "A type and its forms" (`inductive`), "A record"
+"Definition" (`def`), "A type and its forms" (`inductive`), "A statement
+and its rules" (an `inductive` whose values are proofs), "A record"
 (`structure`), "Gives … the structure …" (`instance`), "Example"
-(`example`).
+(`example`), "Notation" (`notation`, `infix` and their kin).
 
 Given things are the ones the declaration itself names. Section variables
 it does not use are not listed.
@@ -193,6 +194,84 @@ thing from the data that is not there yet: which declaration a notation
 command stands for. Asked of the extractor; until it is there the line is
 not shown, and the notation's own row on the file's page is the only
 place that says it.
+
+## Decided on seeing the first pages (2026-12-04)
+
+The pages were built and looked at on a test file with one of each kind
+(`spike/Bench/Kinds.lean`). Five things the note had not said.
+
+**What an instance needs is shown.** `instance [Size α] : Size (List α)`
+gives lists a size because their elements have one. That argument is the
+content of the declaration. On the page of an instance, a definition, a
+type or a record, every instance argument stands in the "given" line, in
+Lean's text and Lean's order: "given `α : Type`, `[Size α]`". Its name is
+shown only when the author wrote one. (On a theorem's statement such an
+argument is a condition when it is a proposition, and counted otherwise;
+whether the count should become the same list is open.)
+
+**Given, and taken.** A type's parameters are "given": `List α` is given
+`α`. Its indices are not; they are what each form or rule fixes for
+itself. `Le3 : ℕ → ℕ → Prop` is given nothing and takes two numbers. The
+page says "takes `ℕ`, `ℕ`", each index in Lean's text and order, with no
+name invented.
+
+**A statement and its rules.** An inductive whose values are proofs
+(its sort is `Prop`) is not "a type and its forms". `Le3 n m` is a
+statement, and `refl` and `step` are the only rules that prove it. The
+header is "A statement and its rules", the count reads "2 rules". The
+picture is the same list; the dot under an argument of the same family
+means "a proof of this statement, granted", which is exactly what an
+induction on it grants.
+
+**A notation is its own text.** Lean names a notation with a made-up name
+(`«term_≼_»`). The reader never shows it. Wherever the declaration is
+named, on the file's page, in the links to the previous and next
+declaration, on its own page, it is the text of its command
+(`infix:50 " ≼ " => Le3`), in the mono face, under the header "Notation".
+
+**"Written" only for a real notation.** A form's line says "written
+`a :: as`" when Lean prints the form another way than the plain
+application. Lean's dot form of the same application
+(`left.node value right`) is not a notation and is not shown. Until the
+data says which it is, the reader compares the printed text with the two
+plain spellings and shows "written" only when it is neither.
+
+## Beside the declaration: "In this file"
+
+On a proof's page the right half holds the board: what is known at the
+chosen step. A definition has no steps, and its page was one narrow column
+with half the screen empty. What a reader wants next from a definition is
+what the code leaves out: what it is made of, and what is done with it.
+The file already tells both, and the reader's model of a file already
+holds them (which later declarations mention a definition, and whether in
+their statement or only in their proof).
+
+The right half of the page, from 1100 px up, and under the declaration
+below that, is headed "In this file" and holds up to five short lists, in
+this order. A list with nothing in it is not drawn.
+
+| List | What is in it |
+|---|---|
+| Built from | the file's own declarations this one mentions, as names with their cards |
+| Defined with it | later definitions whose type mentions it (for a type: the functions on it) |
+| Its structures | for a type: the instances given to it, by class name ("Size", "DecidableEq, derived"). For a class: the types given it |
+| Facts about it | later theorems whose statement mentions it: sign, name, statement, each a link |
+| Also used in | later declarations that mention it only in a proof or body: names |
+
+- The heading says "in this file" because that is all the data knows. A
+  library has many more facts about `Nat.Prime` than one file; the page
+  does not pretend otherwise.
+- A list longer than five shows five and "show N more", as the board does.
+  The count stands in the list's heading.
+- A statement in "Facts about it" is the theorem's statement as the file's
+  page draws it, breaking by the rules of `polish.md`, never cut.
+- When nothing later mentions the declaration: one line, "Nothing later in
+  this file mentions it", the same sentence a result gets.
+- This is the mathematician's "where is it used" for a definition, in no
+  action at all.
+
+Not here yet: trying the definition on values. That belongs with running
+Lean for the reader.
 
 ## Not in this
 
