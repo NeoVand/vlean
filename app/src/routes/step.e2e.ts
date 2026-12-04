@@ -1,6 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const AI = '/read/AIGenerated/induction_sumkexp3eqsumksq';
+/** The chain's opening slide has finished: until then its lines are clipped and the rows under it move. */
+async function opened(page: Page) {
+	await page.waitForFunction(() => {
+		const c = document.querySelector('.chains');
+		return !!c && c.getAnimations({ subtree: true }).length === 0;
+	});
+}
 const AFTER_SECOND = '∑ x ∈ Finset.range n, x ^ 3 + n ^ 3 = (∑ x ∈ Finset.range n, x + n) ^ 2';
 
 test('selection by step: the keys walk the chain of line 36, and the board follows', async ({
@@ -16,6 +23,8 @@ test('selection by step: the keys walk the chain of line 36, and the board follo
 	await expect(line).toHaveAttribute('data-chain-line', '2');
 	await expect(page.locator('.board .move')).toContainText('After');
 	await expect(page.locator('.board .move')).toContainText('Finset.sum_range_succ');
+	// the rule is written twice in the row: the head says which one
+	await expect(page.locator('.board .move')).toContainText('rewrite 2 of 3');
 	await expect(page.getByRole('navigation', { name: 'Still to show' })).toContainText(AFTER_SECOND);
 	// the row stays the selected row; the address names the line inside the brackets
 	await expect(row).toHaveCount(1);
@@ -45,29 +54,36 @@ test('a line picked with the pointer; down from the last line goes to the next r
 	await page.goto(`${AI}#L35.10`);
 	const row = page.locator('[role=treeitem][aria-selected=true]');
 	await row.locator('.chain-toggle').click();
-	await page.evaluate(() => {
-		const log: string[] = ((window as unknown as { __log: string[] }).__log = []);
-		const d = (e: Event) => {
-			const t = e.target as HTMLElement;
-			const s = getSelection();
-			log.push(`${e.type} ${t.tagName}.${String(t.className).slice(0, 40)} line=${t.closest?.('[data-chain-line]')?.getAttribute('data-chain-line')} collapsed=${s?.isCollapsed} sel="${String(s).slice(0, 30)}" fonts=${document.fonts.status} t=${Math.round(performance.now())}`);
-		};
-		for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click']) addEventListener(k, d, true);
-		document.fonts.addEventListener('loadingdone', () => log.push('fontsdone ' + Math.round(performance.now())));
-	});
-	const l3 = page.locator('[data-chain-line="3"]');
-	const box1 = await l3.evaluate((e) => JSON.stringify([...e.children].map((c) => c.getBoundingClientRect()).map((r) => [r.x, r.y, r.width, r.height].map(Math.round))));
-	await l3.click();
-	try {
-		await expect(l3).toHaveAttribute('aria-current', 'step', { timeout: 3000 });
-	} catch (e) {
-		const box2 = await l3.evaluate((e) => JSON.stringify([...e.children].map((c) => c.getBoundingClientRect()).map((r) => [r.x, r.y, r.width, r.height].map(Math.round))));
-		console.log('FAIL\n', box1, '\n', box2, '\n', await page.evaluate(() => (window as unknown as { __log: string[] }).__log.join('\n')), await page.evaluate(() => [location.hash, document.querySelector('[role=treeitem][aria-selected=true]')?.getAttribute('data-row'), document.querySelector('.lines')?.className, document.fonts.status]));
-		throw e;
-	}
+	// the chain opens with a slide: its lines take the pointer once it has finished
+	await opened(page);
+	await page.locator('[data-chain-line="3"]').click();
+	await expect(page.locator('[data-chain-line="3"]')).toHaveAttribute('aria-current', 'step');
 	// the address follows the line before the next key
 	await expect(page).not.toHaveURL(/#L35\.10$/);
 	await page.keyboard.press('ArrowDown');
 	await expect(page.locator('[data-chain-line][aria-current=step]')).toHaveCount(0);
 	await expect(page).not.toHaveURL(/#L35\./);
+});
+
+test('in an open chain, a reason selects the state after its rule; the space between does nothing', async ({
+	page
+}) => {
+	await page.goto(`${AI}#L35.10`);
+	const row = page.locator('[role=treeitem][aria-selected=true]');
+	await row.locator('.chain-toggle').click();
+	await opened(page);
+	// the arrow of the second rule: the state after it, line 2
+	await page.locator('[data-chain] .reason .arrow').nth(1).click();
+	await expect(page.locator('[data-chain-line][aria-current=step]')).toHaveAttribute(
+		'data-chain-line',
+		'2'
+	);
+	// the chain's own space (its margin, by the rule down its side): nothing changes, the row stays selected
+	const box = (await page.locator('[data-chain]').boundingBox())!;
+	await page.mouse.click(box.x + 5, box.y + box.height / 2);
+	await expect(page.locator('[role=treeitem][aria-selected=true]')).toHaveCount(1);
+	await expect(page.locator('[data-chain-line][aria-current=step]')).toHaveAttribute(
+		'data-chain-line',
+		'2'
+	);
 });

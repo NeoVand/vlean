@@ -51,10 +51,6 @@ export function splitName(name: string): { ns: string; last: string } {
 	return i < 0 ? { ns: '', last: name } : { ns: name.slice(0, i + 1), last: name.slice(i + 1) };
 }
 
-export function declHref(file: string, decl: string): string {
-	return `/read/${encodeURIComponent(file)}/${encodeURIComponent(decl)}`;
-}
-
 /** `x y : α, f : α → β` — consecutive locals of the same type grouped, in Lean's binder notation. */
 export function binderText(locals: { name: string; type: { text: string } }[]): string {
 	const out: string[] = [];

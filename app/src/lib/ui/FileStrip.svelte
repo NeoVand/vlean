@@ -164,7 +164,12 @@
 					stroke-width={on ? 1.6 : 0.8}
 					opacity={on ? 1 : lit.size ? 0.3 : 0.7}
 				/>
-				<circle cx={x} cy={mid(s.from)} r="1.2" fill={on ? 'var(--gold-line)' : 'var(--thread-rest)'} />
+				<circle
+					cx={x}
+					cy={mid(s.from)}
+					r="1.2"
+					fill={on ? 'var(--gold-line)' : 'var(--thread-rest)'}
+				/>
 			{/each}
 			{#each blocks as b, i (b.name)}
 				<rect
