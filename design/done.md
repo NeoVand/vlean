@@ -160,9 +160,11 @@ run.*
 The README says what this is, how to run it, and how to read a file of your
 own. The licence and the credit for every proof and book on the shelf are on
 the page. *The README is written (it was two lines), with both steps tried
-on a fresh file. The credits on the pages themselves still need a pass:
-the book's shelf carries its licence; whether every Mathlib page names its
-file and licence is to be checked.*
+on a fresh file. Both shelves ship their licence and a notice of their
+authors beside the data. Open: a Mathlib file's page does not yet say on
+the page whose it is (file, authors, licence, as its header states them);
+the book's shelf does. And the licence of the machine-written proofs'
+source is to be confirmed before anything is hosted.*
 
 ## Not in stage 1
 
