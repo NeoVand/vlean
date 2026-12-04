@@ -6,7 +6,6 @@
 	import Code from '@lucide/svelte/icons/code';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { S } from '#lib/reading/sentences.js';
-	import { lens } from '#lib/ui/lens.svelte.js';
 	import { prefs, type Theme, type View } from './prefs.svelte.js';
 
 	const views: { v: View; word: string; icon: typeof Code }[] = [
@@ -19,9 +18,6 @@
 		{ t: 'light', word: S.themeLight },
 		{ t: 'dark', word: S.themeDark }
 	];
-	function setTypeset(on: boolean) {
-		if (lens.typeset !== on) lens.toggle('typeset');
-	}
 </script>
 
 <div class="bar">
@@ -60,10 +56,10 @@
 	</div>
 	<div class="group" role="group" aria-label={S.symbols}>
 		<span class="label">{S.symbols}</span>
-		<button type="button" aria-pressed={lens.typeset} onclick={() => setTypeset(true)}>
+		<button type="button" aria-pressed={prefs.typeset} onclick={() => prefs.setTypeset(true)}>
 			{S.typeset}
 		</button>
-		<button type="button" aria-pressed={!lens.typeset} onclick={() => setTypeset(false)}>
+		<button type="button" aria-pressed={!prefs.typeset} onclick={() => prefs.setTypeset(false)}>
 			{S.asTyped}
 		</button>
 	</div>
