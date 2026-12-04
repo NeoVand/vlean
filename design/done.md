@@ -34,6 +34,12 @@ both themes, at 390, 768 and 1440 px, with each lens off and on.
 - Where the reader falls back to plain text because the data has no tree for
   a formula, it is counted, and the count is known. *Open: counted in polish
   round 2.*
+- A statement shows every condition Lean states. *Fails on Wilson's lemma
+  and Fermat's little theorem: that `p` is prime is written in Lean as an
+  instance argument, and the page counts it as "1 instance"
+  (`reading-test-results.md`, finding 24). Decided: such an argument is
+  drawn as a condition. Being built, and goes in with the swap to the
+  newer data.*
 
 ### 2. Readable, by the charter's two tests
 
@@ -232,9 +238,19 @@ work, anything with AI. The user chooses the route first (`platform-options.md`)
 
 ## Order of work
 
-1. Polish round 2 (running).
-2. The newer data in the app, and the induction picture.
-3. Lean that is not a proof.
-4. Runs, the function's known points, rows near the eye.
-5. The finishing pass: sections 5 to 9, then the reading tests of section 2.
-6. A last round by eye.
+As of 2026-12-04, evening. Two builders work side by side, each in its own
+checkout; their work is merged after review.
+
+1. Polish round 3 (running, first builder).
+2. Lean that is not a proof (running, second builder), on the newer data
+   (the extractor's round 8, reviewed and accepted).
+3. The newer data swapped in under the polished app, with the hidden
+   condition shown.
+4. The newer data read instead of worked out, and the induction picture.
+5. Operating the page: by pointer, finger, keys and voice
+   (`every-hand-and-eye.md`, and what counting actions found).
+6. Runs, the function's known points, rows near the eye.
+7. The data in parts, and the statement painted before the data.
+8. When something goes wrong; depth; the remaining items of sections 8
+   and 9; then the reading tests of section 2 again.
+9. A last round by eye.
