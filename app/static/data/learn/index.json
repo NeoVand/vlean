@@ -1,0 +1,73 @@
+{
+ "title": "Learn to read Lean",
+ "licence": "MIT",
+ "leanVersion": "4.36.0",
+ "chapters": [
+  {
+   "number": 1,
+   "slug": "why-lean",
+   "title": "Why Lean",
+   "about": "What it means for a computer to check a proof, and why people care.",
+   "file": "spike/Learn/C01_WhyLean.lean",
+   "json": "why-lean.json",
+   "textFrom": 9,
+   "declarations": 1,
+   "errors": 0,
+   "bytes": 135537
+  },
+  {
+   "number": 2,
+   "slug": "a-first-theorem",
+   "title": "A first theorem",
+   "about": "Its name, its statement, its proof.",
+   "file": "spike/Learn/C02_AFirstTheorem.lean",
+   "json": "a-first-theorem.json",
+   "textFrom": 9,
+   "declarations": 8,
+   "errors": 0,
+   "bytes": 59336
+  },
+  {
+   "number": 3,
+   "slug": "known-and-left-to-prove",
+   "title": "What is known and what is left to prove",
+   "about": "How a proof moves, with exact, intro and apply.",
+   "file": "spike/Learn/C03_KnownAndLeftToProve.lean",
+   "json": "known-and-left-to-prove.json",
+   "textFrom": 9,
+   "declarations": 7,
+   "errors": 0,
+   "bytes": 109929
+  }
+ ],
+ "planned": [
+  {
+   "number": 4,
+   "title": "Rewriting and calculating"
+  },
+  {
+   "number": 5,
+   "title": "And, or, there exists, for all"
+  },
+  {
+   "number": 6,
+   "title": "Facts along the way, and proof by contradiction"
+  },
+  {
+   "number": 7,
+   "title": "Induction"
+  },
+  {
+   "number": 8,
+   "title": "Proofs written as one expression"
+  },
+  {
+   "number": 9,
+   "title": "The library, and how to read its names"
+  },
+  {
+   "number": 10,
+   "title": "A real proof, line by line: Euclid's theorem"
+  }
+ ]
+}
