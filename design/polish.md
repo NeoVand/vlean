@@ -843,3 +843,30 @@ Seen in the new column beside a definition (Sensitivity's `e`, the fact
      does: after its relation sign, hung, and only when it does not fit
      on a line of its own. "with" begins the line of the bound it
      introduces.
+
+## Round 3, what its sharper measurement found and did not fix (2026-12-04)
+
+Round 3 measured four more pages (two squares, Wilson, Vitali, Sensitivity)
+and added four checks. The gate's list of known findings is the place
+where a finding waits; each line carries the number of its defect here.
+Four kinds were new and get their numbers now.
+
+115. **A unit splits where it could have started a new line.** Vitali at
+     1440 px: "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆
+     closedBall x K" begins on the line of what stands before it and is
+     broken, although it fits whole on a line of its own. The rule of 112,
+     one level down: a unit that fits a line, but not what is left of the
+     line it would start on, starts a new line, hung by the rule of
+     breaking.
+116. **A stacked mark is not centred as a column.** On the stage's line
+     the sign that stands over the name it comes from ("≤" over "np") has
+     7.1 px of room above and 4.9 px below. A sign over a name is one
+     column: equal room above the sign and below the name.
+117. **A one-line typeset formula sits 0.8 px off centre in its box.**
+     "To show" with Typeset on (Cantor's "False", Euclid's "∃ p, n ≤ p ∧
+     Prime p"). A typeset line is centred on its mathematical line within
+     the same half pixel as text.
+118. **A tag of two lines has uneven padding.** The induction hypothesis
+     as a tag (`ih : ∑ k ∈ Finset.range n, …`) now wraps, with 2 px above
+     and none below. A tag of several lines is judged on its first line's
+     capitals with its own padding, equal above and below.
