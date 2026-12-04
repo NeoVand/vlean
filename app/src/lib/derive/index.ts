@@ -5,6 +5,7 @@ export {
 	initialOpen,
 	visibleRows,
 	ancestors,
+	crumbRows,
 	nextLevel,
 	allBlocks,
 	allDecks,

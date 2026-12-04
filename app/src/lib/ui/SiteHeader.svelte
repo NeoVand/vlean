@@ -26,9 +26,10 @@
 			<span class={['crumb', 'here', c.mono && 'mono']}>{c.label}</span>
 		{/if}
 	{/each}
-	<span class="space"></span>
-	{@render actions?.()}
-	<ThemeSwitch />
+	<span class="acts">
+		{@render actions?.()}
+		<ThemeSwitch />
+	</span>
 </header>
 
 <style>
@@ -76,12 +77,24 @@
 		font-family: var(--mono);
 		font-size: 0.8rem;
 	}
-	.space {
-		flex: 1;
+	/* the page's controls, at the right; on a phone, on a line of their own when the crumbs need the room */
+	.acts {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-width: 0;
+		margin-left: auto;
 	}
 	@media (max-width: 40rem) {
 		.site {
-			padding: 0 1rem;
+			flex-wrap: wrap;
+			row-gap: 0.4rem;
+			height: auto;
+			min-height: 3rem;
+			padding: 0.45rem 1rem;
+		}
+		.acts {
+			gap: 0.4rem;
 		}
 	}
 </style>

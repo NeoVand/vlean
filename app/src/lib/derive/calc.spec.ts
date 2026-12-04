@@ -95,7 +95,9 @@ describe('calc: a block of rows in the chain’s alignment', () => {
 		expect(lineTexts(body)).toEqual(['x✝ < n', 'x✝ ≤ n - 1', 'x✝ + (n - 1 - x✝) = n - 1']);
 		// a node Lean's text does not name is a first line, from its printed term
 		expect(body.lines[0].from).toMatchObject({ text: 'mem_range.mp hi', code: true });
-		expect(fun.lines[0].accepted?.text).toBe(
+		// what Lean accepted it as is a line of its own, after the fixed words
+		expect(fun.reasons[0]).toMatchObject({ accepted: true, text: 'accepted by Lean as' });
+		expect(fun.lines[1].f.text).toBe(
 			'∀ x ∈ range n, (fun i => i + (n - 1 - i)) x = (fun x => n - 1) x'
 		);
 	});
@@ -171,16 +173,24 @@ describe('term-mode proofs read as proofs', () => {
 		expect(lineTexts(c)).toEqual([
 			'f a = {a | ¬a ∈ f a}',
 			'(a ∈ f a) = (a ∈ {a | ¬a ∈ f a})',
+			'(a ∈ f a) = ¬a ∈ f a',
 			'a ∈ f a ↔ ¬a ∈ f a',
 			'False'
 		]);
 		expect(c.lines[0].from?.fact?.name).toBe('ha');
-		expect(c.lines[1].accepted?.text).toBe('(a ∈ f a) = ¬a ∈ f a');
-		expect(c.reasons.map((r) => [r.lemma?.full, r.args])).toEqual([
+		expect(c.reasons.map((r) => [r.accepted ? 'accepted' : r.lemma?.full, r.args])).toEqual([
 			['congrArg', ['fun x => a ∈ x']],
+			['accepted', undefined],
 			['Iff.of_eq', []],
 			['iff_not_self', []]
 		]);
+		// folded: the outermost lemma alone, from what is fed to it; the rest behind "3 lemmas"
+		expect(last.phrase.map((s) => (s.k === 'word' ? s.s : ''))).toEqual(['Contradiction']);
+		expect(last.facts.map((c) => c.full)).toEqual(['iff_not_self']);
+		expect(last.from?.map((x) => x.text)).toEqual(['a ∈ f a ↔ ¬a ∈ f a']);
+		expect(last.using).toEqual([]);
+		// the Obtain row names `hf` once: in the term it takes apart
+		expect(obt.using).toEqual([]);
 	});
 
 	const euclid = named('Euclid', 'Nat.vlean_exists_infinite_primes');
@@ -188,9 +198,17 @@ describe('term-mode proofs read as proofs', () => {
 		const f1 = allRows(euclid!).find((r) => r.lean.startsWith('have f1'))!;
 		expect(f1.lemmas).toBe(3);
 		const c = f1.chains![0];
-		expect(lineTexts(c)).toEqual(['0 < n !', 'succ 0 < n !.succ', 'n ! + 1 ≠ 1']);
+		expect(lineTexts(c)).toEqual(['0 < n !', 'succ 0 < n !.succ', '1 < n ! + 1', 'n ! + 1 ≠ 1']);
 		expect(c.lines[0].from).toMatchObject({ text: 'factorial_pos', args: ['n'] });
-		expect(c.lines[1].accepted?.text).toBe('1 < n ! + 1');
+		expect(c.reasons[1].accepted).toBe(true);
+		// folded: "by ne_of_gt from 1 < n ! + 1", in the form the lemma accepted
+		expect(f1.facts.map((c) => c.full)).toEqual(['ne_of_gt']);
+		expect(f1.from?.map((x) => x.text)).toEqual(['1 < n ! + 1']);
+		// two proofs fed in: "from A and B"; `using` lists only what is fed to the outermost lemma
+		const h1 = allRows(euclid!).find((r) => r.lean.startsWith('have h₁'))!;
+		expect(h1.facts.map((c) => c.full)).toEqual(['Nat.dvd_factorial']);
+		expect(h1.from?.length).toBe(2);
+		expect(h1.using).toEqual(['h']);
 	});
 });
 

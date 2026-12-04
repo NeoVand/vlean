@@ -6,14 +6,21 @@
 import { calcPhrase, linkOf, linkRow, linkSteps, relationFormula, under } from './calc';
 import { nestedChain } from './chain';
 import { ownText } from './effect';
-import { recordedFacts, statesType, stepNames } from './facts';
+import {
+	fieldUse,
+	inWrittenOrder,
+	recordedFacts,
+	statesType,
+	stepNames,
+	type FieldUse
+} from './facts';
 import type { FileIndex, Local } from './file';
 import { isSort, start } from './file';
 import { TERM_STRUCTURAL, kindKey } from './kinds';
 import { WORDS, phrase } from './phrasebook';
-import type { Range, TacticStep, TermStep } from './schema';
+import type { Anatomy, Range, TacticStep, TermStep } from './schema';
 import { inlineProof, seqTree, tacticRows, witnessTexts, type BuildContext } from './tactic';
-import type { FactLine, Row, Seg } from './types';
+import type { FactChip, FactLine, Formula, Row, Seg } from './types';
 
 function isTerm(s: TacticStep | TermStep): s is TermStep {
 	return 'expectedType' in s;
@@ -127,7 +134,13 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 				if (value) {
 					row.facts = factsOf(cx, value, roots);
 					row.using = usingOf(cx, value);
-					nested(cx, row, value);
+					const va = nested(cx, row, value) ? f.anatomy(value.anatomy) : undefined;
+					const fold = va ? outermost(cx, va, row.facts) : null;
+					if (fold) {
+						row.facts = fold.chips;
+						row.using = fold.direct;
+						row.from = fold.from;
+					}
 				}
 			}
 		}
@@ -216,9 +229,11 @@ function destructRows(cx: TermContext, t: TermStep, m: TermStep): Row[] | null {
 		const props = fresh.filter((l) => l.isProp);
 		const row = baseRow(cx, t, span(t.range, disc.range), 'obtain');
 		row.lean = trimBlock(f.blockText(row.range));
+		// the hypotheses the term takes apart are named once, in it, each a handle
+		const used = usingOf(cx, disc);
 		const from: Seg[] = [
 			{ k: 'word', s: WORDS.from },
-			{ k: 'code', s: f.text(disc.range).replace(/\s+/g, ' ').trim() },
+			{ k: 'code', s: f.text(disc.range).replace(/\s+/g, ' ').trim(), handles: used },
 			{ k: 'word', s: WORDS.whichProves },
 			{ k: 'expr', f: { text: disc.type } }
 		];
@@ -233,7 +248,7 @@ function destructRows(cx: TermContext, t: TermStep, m: TermStep): Row[] | null {
 		row.label = { text: disc.type };
 		row.stateTerm = rhs.id;
 		row.facts = factsOf(cx, disc, roots);
-		row.using = usingOf(cx, disc);
+		row.using = [];
 		row.usedFVars = f.anatomy(disc.anatomy)?.usedFVars ?? [];
 		row.usedConstants = (f.anatomy(disc.anatomy)?.constants ?? []).map((c) => f.constantName(c));
 		if (hasStructure(f, disc, roots)) row.children = valueRows(cx, disc);
@@ -309,6 +324,7 @@ function calcRow(cx: TermContext, t: TermStep): Row | null {
 		const r = linkRow(f, `${t.id}`, i, st, link, rows, state);
 		if (r) row.children.push(r);
 	});
+	row.calc.start = row.children.find((r) => r.link?.k === 1)?.link?.lhs ?? undefined;
 	row.lean = trimBlock(f.blockText(t.range));
 	return row.children.length ? row : null;
 }
@@ -379,8 +395,10 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 		row.closes = true;
 		return row;
 	}
-	const facts = factsOf(cx, t, roots);
-	if (nested(cx, row, t) && structural.every((c) => absorbed(f, c, roots))) {
+	let facts = factsOf(cx, t, roots);
+	const fold = nested(cx, row, t) ? outermost(cx, a!, facts) : null;
+	if (fold) facts = fold.chips;
+	if (fold && structural.every((c) => absorbed(f, c, roots))) {
 		// the functions inside are proofs the chain reads: they make no rows of their own
 		structural.length = 0;
 		row.children = [];
@@ -389,7 +407,8 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 		row.move = 'contradiction';
 		row.phrase = phrase.contradiction();
 		row.facts = facts;
-		row.using = usingOf(cx, t);
+		row.using = fold ? fold.direct : usingOf(cx, t);
+		if (fold) row.from = fold.from;
 		row.closes = true;
 		return row;
 	}
@@ -400,13 +419,20 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 	}
 	let lead: string | null = facts[0]?.name ?? null;
 	const leadFull = facts[0]?.full;
+	const leadSuffix = facts[0]?.suffix;
 	if (lead) facts.shift();
 	else if (a.headKind === 'fvar' && a.head) lead = f.hyp(a.head)?.userName ?? null;
 	row.move = 'use';
 	row.phrase = phrase.byClosing(lead);
-	if (leadFull) for (const sg of row.phrase) if (sg.k === 'name') sg.full = leadFull;
+	if (leadFull)
+		for (const sg of row.phrase)
+			if (sg.k === 'name') {
+				sg.full = leadFull;
+				sg.suffix = leadSuffix;
+			}
 	row.facts = facts;
-	row.using = structural.length ? [] : usingOf(cx, t).filter((u) => u !== lead);
+	row.using = structural.length ? [] : (fold?.direct ?? usingOf(cx, t)).filter((u) => u !== lead);
+	if (fold) row.from = fold.from;
 	row.closes = true;
 	return row;
 }
@@ -420,16 +446,49 @@ function nested(cx: TermContext, row: Row, t: TermStep): boolean {
 	const a = f.anatomy(t.anatomy);
 	if (!a) return false;
 	const named = new Set<string>();
+	const fields: FieldUse[] = [];
 	const walk = (st: TermStep) => {
 		for (const n of (st.namedConstants as string[] | undefined) ?? []) named.add(n);
+		const u = st.range ? fieldUse(st.kind, f.text(st.range), st.headConst) : null;
+		if (u) fields.push(u);
 		for (const c of f.childrenOf.get(st.id) ?? []) if (isTerm(c) && !cx.byRoots.has(c.id)) walk(c);
 	};
 	walk(t);
-	const got = nestedChain(f, a, named, cx.namespaces);
+	const got = nestedChain(f, a, named, cx.namespaces, fields);
 	if (!got) return false;
 	row.chains = [got.chain];
 	row.lemmas = got.lemmas;
 	return true;
+}
+
+/**
+ * A nested application, folded (`design/chain.md`): the outermost lemma alone,
+ * then what each proof fed to it proves, in the form the lemma accepted; the
+ * inner lemmas and the hypotheses they use are behind the disclosure. `direct`
+ * are the hypotheses fed to the outermost lemma itself. A receiver written
+ * with field notation (`sum_add_distrib.symm`) is part of the lemma's chip,
+ * not something fed to it.
+ */
+function outermost(
+	cx: TermContext,
+	a: Anatomy,
+	chips: FactChip[]
+): { chips: FactChip[]; from: Formula[]; direct: string[] } | null {
+	const { f } = cx;
+	if (!a.head) return null;
+	const outer = chips.filter((c) => c.full === a.head || c.suffix?.full === a.head);
+	let fed = (a.args ?? []).filter((x) => x.binder === 'explicit' && x.isProof);
+	if (outer.some((c) => c.suffix?.full === a.head)) fed = fed.slice(1);
+	const from = fed.flatMap((x) => {
+		const text = x.expected ?? x.prop;
+		return text ? [{ text }] : [];
+	});
+	const direct = fed.flatMap((x) => {
+		if (x.kind === 'hyp' && x.ref) return [f.hyp(x.ref)?.userName ?? x.ref];
+		if (x.kind === 'bound' && x.ref) return [x.ref];
+		return [];
+	});
+	return { chips: outer, from, direct };
 }
 
 /** A structural part a nested chain reads in full: a function whose body is a term, with no blocks inside. */
@@ -452,18 +511,24 @@ function factsOf(cx: TermContext, t: TermStep, roots: Set<number>) {
 			.map((c) => c.id)
 	);
 	const named: string[] = [];
+	const fields: FieldUse[] = [];
 	const walk = (st: TacticStep | TermStep) => {
 		for (const n of stepNames(st)) if (!named.includes(n)) named.push(n);
+		if (isTerm(st) && st.range) {
+			const u = fieldUse(st.kind, f.text(st.range), st.headConst);
+			if (u) fields.push(u);
+		}
 		for (const c of f.childrenOf.get(st.id) ?? []) if (isTerm(c) && !stop.has(c.id)) walk(c);
 	};
 	walk(t);
-	return recordedFacts(
+	const chips = recordedFacts(
 		named,
 		new Set(a.constants.map((c) => f.constantName(c))),
 		t.headConst ?? undefined,
 		f.data.constants,
 		cx.namespaces
 	);
+	return t.range ? inWrittenOrder(chips, f.text(t.range), fields) : chips;
 }
 
 function usingOf(cx: TermContext, t: TermStep): string[] {

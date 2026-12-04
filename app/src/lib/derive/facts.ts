@@ -49,6 +49,87 @@ export function recordedFacts(
 	});
 }
 
+/**
+ * A lemma reached by field notation, as the author wrote it: `sum_add_distrib.symm`
+ * names `Eq.symm` through the suffix `.symm` on its receiver. Told from the
+ * record: a step written `R.s` (an identifier, or `(e).s`) whose head constant
+ * is `….s` and is not itself the name written.
+ */
+export interface FieldUse {
+	full: string;
+	receiver: string;
+	suffix: string;
+}
+
+export function fieldUse(
+	kind: string,
+	text: string,
+	head: string | null | undefined
+): FieldUse | null {
+	if (!head) return null;
+	const k = kind.slice(kind.lastIndexOf('.') + 1);
+	if (k !== 'ident' && k !== 'proj') return null;
+	const t = text.trim();
+	const m = /^([\s\S]+)\.([^.\s()]+)$/u.exec(t);
+	if (!m || !head.endsWith(`.${m[2]}`) || head === t || head.endsWith(`.${t}`)) return null;
+	return { full: head, receiver: m[1], suffix: `.${m[2]}` };
+}
+
+const IDENT_CHAR = /[\p{L}\p{N}_'!?₀-₉ₐ-ₜ]/u;
+
+/** Where a name is first written in a text, as a whole name (a dotted prefix allowed), or -1. */
+function writtenAt(text: string, name: string): number {
+	for (let i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + 1)) {
+		const before = text[i - 1] ?? ' ';
+		const after = text[i + name.length] ?? ' ';
+		if (!IDENT_CHAR.test(before) && !IDENT_CHAR.test(after)) return i;
+	}
+	return -1;
+}
+
+/**
+ * The chips of a row as the author wrote them: in source order, a lemma
+ * reached by field notation attached to its receiver's chip as a suffix
+ * (`sum_add_distrib` + `.symm`), or, when the receiver is no chip (a
+ * hypothesis, an expression), drawn as the suffix written. A chip whose
+ * name the text does not show keeps its recorded place after the others.
+ */
+export function inWrittenOrder(chips: FactChip[], text: string, fields: FieldUse[]): FactChip[] {
+	let out = chips.map((c) => ({ ...c }));
+	const at = new Map<FactChip, number>();
+	for (const u of fields) {
+		const head = out.find((c) => c.full === u.full && !c.suffix);
+		if (!head) continue;
+		const recv = out.find(
+			(c) =>
+				c !== head &&
+				(c.name === u.receiver || c.full === u.receiver || c.full.endsWith(`.${u.receiver}`))
+		);
+		const pos = text.indexOf(`${u.receiver}${u.suffix}`);
+		if (recv) {
+			recv.suffix = { text: u.suffix, full: u.full };
+			out = out.filter((c) => c !== head);
+			if (pos >= 0) at.set(recv, pos);
+		} else {
+			head.name = u.suffix;
+			if (pos >= 0) at.set(head, pos + u.receiver.length);
+		}
+	}
+	const where = (c: FactChip): number => {
+		const known = at.get(c);
+		if (known !== undefined) return known;
+		const i = writtenAt(text, c.name);
+		if (i >= 0) return i;
+		const last = c.full.slice(c.full.lastIndexOf('.') + 1);
+		const j = writtenAt(text, last);
+		return j >= 0 ? j : Infinity;
+	};
+	return out
+		.map((c, i) => ({ c, i, w: where(c) }))
+		.sort((a, b) => a.w - b.w || a.i - b.i)
+		.map((x) => x.c);
+}
+
 function stripComments(text: string): string {
 	return text.replace(/\/-[\s\S]*?-\//g, ' ').replace(/--[^\n]*/g, ' ');
 }

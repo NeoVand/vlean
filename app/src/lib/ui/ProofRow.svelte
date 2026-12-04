@@ -73,6 +73,30 @@
 
 	/** The fact a name on this row refers to. */
 	const factOf = (name: string) => reader.factAt(row, name);
+	/** Code cut at whole-name occurrences of the given names. */
+	function byNames(text: string, names: string[]): { s: string; name?: string }[] {
+		const out: { s: string; name?: string }[] = [];
+		const id = /[\p{L}\p{N}_'!?₀-₉ₐ-ₜ.]/u;
+		let at = 0;
+		for (let i = 0; i < text.length;) {
+			const n = names.find(
+				(m) =>
+					text.startsWith(m, i) &&
+					!id.test(text[i - 1] ?? ' ') &&
+					!id.test(text[i + m.length] ?? ' ')
+			);
+			if (!n) {
+				i++;
+				continue;
+			}
+			if (i > at) out.push({ s: text.slice(at, i) });
+			out.push({ s: n, name: n });
+			i += n.length;
+			at = i;
+		}
+		if (at < text.length) out.push({ s: text.slice(at) });
+		return out;
+	}
 	/** A `name : type` expression in the phrase that states a fact this row makes. */
 	function madeHere(text: string) {
 		const m = /^(\S+) : /u.exec(text);
@@ -213,8 +237,7 @@
 			block: isBlock,
 			folded: isBlock && !open,
 			uses: reader.usesAt.has(row.id),
-			'kind-lit': reader.kindRows.has(row.id),
-			'first-link': row.link?.k === 1 && !!row.link.lhs
+			'kind-lit': reader.kindRows.has(row.id)
 		}
 	]}
 	style:--x={indentOf(depth)}
@@ -254,10 +277,6 @@
 		{#if row.role === 'step'}<Mark move={row.move} />{/if}
 	</span>
 
-	{#if row.link?.k === 1 && row.link.lhs}
-		<!-- the chain's first line: the first relation's left side, alone, above the first link -->
-		<div class="link-start"><Formula f={row.link.lhs} /></div>
-	{/if}
 	<div class="body">
 		{#each words as w, i (i)}
 			<div class={['words', w.heading && 'heading']}>
@@ -285,10 +304,20 @@
 				{:else if seg.k === 'name'}
 					<span class="lead">
 						{#if seg.full}<NameCard full={seg.full}><Name name={seg.s} /></NameCard>
-						{:else}<Name name={seg.s} />{/if}
+						{:else}<Name name={seg.s} />{/if}{#if seg.suffix}<NameCard full={seg.suffix.full}>
+								<span class="suffix">{seg.suffix.text}</span>
+							</NameCard>{/if}
 					</span>
 				{:else if row.kind === 'Lean.Parser.Tactic.tacticSorry' && exercise?.current.exercise}
 					<LeftAsExercise solution={exercise.current.solution} />
+				{:else if seg.handles?.length}
+					<code class="code">
+						{#each byNames(seg.s, seg.handles) as p, j (j)}{#if p.name}<FactHandle
+									thread={factOf(p.name)}
+								>
+									{p.s}
+								</FactHandle>{:else}{p.s}{/if}{/each}
+					</code>
 				{:else}
 					<code class="code">{seg.s}</code>
 				{/if}
@@ -310,21 +339,48 @@
 						>
 							{WORDS.by}
 						</span>{/if}
-					{#each row.facts as fact (fact.full)}<NameCard full={fact.full}>
+					{#each row.facts as fact (fact.full)}{#if fact.suffix}
+							<!-- a lemma reached by field notation: one chip as written, a card on each part -->
 							<code
 								class={[
 									'chip',
 									fact.notInTerm && 'name-only',
-									reader.uses?.name === fact.full && 'lit'
+									(reader.uses?.name === fact.full || reader.uses?.name === fact.suffix.full) &&
+										'lit'
 								]}
 							>
-								<Name name={fact.name} />
+								<NameCard full={fact.full}><Name name={fact.name} /></NameCard><NameCard
+									full={fact.suffix.full}
+								>
+									<span class="suffix">{fact.suffix.text}</span>
+								</NameCard>
 							</code>
-						</NameCard>{/each}{#if row.facts.some((c) => c.notInTerm)}<span
+						{:else}<NameCard full={fact.full}>
+								<code
+									class={[
+										'chip',
+										fact.notInTerm && 'name-only',
+										reader.uses?.name === fact.full && 'lit'
+									]}
+								>
+									<Name name={fact.name} />
+								</code>
+							</NameCard>{/if}{/each}{#if row.facts.some((c) => c.notInTerm)}<span
 							class="word name-only-words"
 						>
 							{row.facts.every((c) => c.notInTerm) ? WORDS.namedHere : `${WORDS.dottedMeans}`}
 						</span>{/if}
+				</span>
+			{/if}
+			{#if row.from?.length}
+				<!-- a nested application, folded: what the proofs fed to the outermost lemma prove -->
+				<span class="from">
+					<span class="word">{WORDS.from}</span>
+					{#each row.from as fed, i (i)}{#if i > 0}<span class="word">{WORDS.and}</span>{/if}<span
+							class="expr"
+						>
+							<FactHandle thread={madeHere(fed.text)}><Formula f={fed} /></FactHandle>
+						</span>{/each}
 				</span>
 			{/if}
 			{#if row.using.length}
@@ -428,6 +484,16 @@
 				{#each row.after as a, i (i)}
 					<div class="goal"><span class="turnstile">⊢</span><Formula f={a} /></div>
 				{/each}
+			</div>
+		{/if}
+
+		{#if row.calc?.start && isBlock && open}
+			<!--
+				The chain's first line, the first relation's left side alone: it belongs
+				to the block, so it sits in the block's row, at its links' depth.
+			-->
+			<div class="link-start" style:--dx="calc({indentOf(depth + 1)} - {indentOf(depth)})">
+				<Formula f={row.calc.start} />
 			</div>
 		{/if}
 	</div>
@@ -573,8 +639,7 @@
 	 * depth, so the signs align; a side too wide wraps under itself, never under
 	 * the sign.
 	 */
-	.line.linked,
-	.link-start {
+	.line.linked {
 		position: relative;
 		padding-left: 1.75rem;
 	}
@@ -592,23 +657,10 @@
 	.line.linked > .link-rhs {
 		margin-right: 0.9rem;
 	}
+	/* the block's first line: at its links' depth, past their sign column */
 	.link-start {
+		margin: 0.45rem 0 -0.2rem calc(var(--dx) + 1.75rem);
 		color: var(--ink);
-	}
-	.link-start {
-		grid-column: 3;
-		grid-row: 1;
-		font-family: var(--serif);
-		font-size: 1.0625rem;
-		line-height: 1.6rem;
-	}
-	.row.first-link .node,
-	.row.first-link .meta {
-		grid-row: 2;
-	}
-	.row.first-link .body {
-		grid-row: 2;
-		grid-column: 3;
 	}
 	/* The row's line flows like a sentence: Lean's text wraps where it must. */
 	.line > :global(*) {
@@ -770,6 +822,13 @@
 	}
 	.using {
 		color: var(--ink);
+	}
+	.from > :global(* + *) {
+		margin-left: 0.4rem;
+	}
+	/* `.symm` after its receiver: the same chip, its own card */
+	.suffix {
+		color: var(--ink-2);
 	}
 	.uname {
 		font-family: var(--math);

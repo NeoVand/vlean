@@ -75,8 +75,15 @@ export type Seg =
 			k: 'name';
 			s: string;
 			/** The constant it resolves to, when it is a library fact. */ full?: string;
+			/** A lemma reached from it by field notation (`.symm`), with its own card. */
+			suffix?: { text: string; full: string };
 	  }
-	| { k: 'code'; s: string };
+	| {
+			k: 'code';
+			s: string;
+			/** Hypotheses the code names: each occurrence is a handle on its thread. */
+			handles?: string[];
+	  };
 
 /** A library fact a step used: the name the author wrote resolved to Lean's constant. */
 export interface FactChip {
@@ -84,6 +91,8 @@ export interface FactChip {
 	full: string;
 	/** Named by the step, not in the proof term it built (Lean's record). */
 	notInTerm?: boolean;
+	/** A lemma reached from this one by field notation (`.symm`), with its own card. */
+	suffix?: { text: string; full: string };
 }
 
 /** A step the author wrote; the header of a branch block; the header of a side proof. */
@@ -124,8 +133,17 @@ export interface Row {
 	rewrites?: number;
 	/** How many lemma applications the row's term nests, one inside another (its chain's reasons). */
 	lemmas?: number;
-	/** A `calc` block: what it proves (and was accepted as), and how many links it has. */
-	calc?: { proves: Formula; expected?: Formula; links: number };
+	/**
+	 * A nested application, folded: what each proof fed to the outermost lemma
+	 * proves, in the form the lemma accepted ("from A and B").
+	 */
+	from?: Formula[];
+	/**
+	 * A `calc` block: what it proves (and was accepted as), how many links it has,
+	 * and the chain's first line (the first relation's left side), which belongs to
+	 * the block, not to its first link.
+	 */
+	calc?: { proves: Formula; expected?: Formula; links: number; start?: Formula };
 	/** A link of a `calc` block: this row is the link's justification. */
 	link?: CalcLink;
 	/** What the row has to show, typed, when the record gives it with its pieces. */
@@ -177,7 +195,7 @@ export interface CalcLink {
 	k: number;
 	of: number;
 	relation: Formula;
-	/** The left side: drawn alone above the first link. */
+	/** The left side: the first link's is the block's first line. */
 	lhs: Formula | null;
 	sign: Formula | null;
 	/** The right side; the whole relation when it has no two sides. */

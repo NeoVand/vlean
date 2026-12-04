@@ -18,7 +18,8 @@
  */
 import type { FileIndex, Local } from './file';
 import { goalTerms } from './file';
-import { shorten } from './facts';
+import { shorten, type FieldUse } from './facts';
+import { WORDS } from './phrasebook';
 import { kindKey } from './kinds';
 import { pieceTree, type PNode } from './pieces';
 import type {
@@ -60,8 +61,6 @@ export interface ChainLine {
 	pale: 'lhs' | 'rhs' | null;
 	/** A first line's source (nested lemmas): the hypothesis, the lemma, or the term as written. */
 	from?: ChainReason;
-	/** What Lean accepted this fact as, where that prints differently (nested lemmas). */
-	accepted?: Formula;
 	/**
 	 * Several inner proofs feed the reason under them (nested lemmas): each is its
 	 * own short chain, drawn indented above this line; `via` is the lemma that
@@ -84,6 +83,12 @@ export interface ChainReason {
 	args?: string[];
 	/** The source is a term as written, not a name (`mem_range.mp hi`). */
 	code?: boolean;
+	/**
+	 * No lemma: the line below is what Lean accepted the line above as, where the
+	 * two print differently (nested lemmas). Drawn as the fixed words "accepted by
+	 * Lean as".
+	 */
+	accepted?: boolean;
 }
 
 export type ChainEnd =
@@ -414,7 +419,8 @@ export function nestedChain(
 	f: FileIndex,
 	root: AnatomyArg | Anatomy,
 	named: ReadonlySet<string>,
-	namespaces: string[]
+	namespaces: string[],
+	fields: FieldUse[] = []
 ): { chain: Chain; lemmas: number } | null {
 	let lemmas = 0;
 	const plain = (text: string, from?: ChainReason): ChainLine => ({
@@ -440,7 +446,9 @@ export function nestedChain(
 		const args = others.map(argText).filter((t): t is string => !!t);
 		if (n.headKind === 'const' && n.head) {
 			const name = shorten(n.head, namespaces);
-			return { text: name, rtl: false, lemma: { full: n.head, name }, args };
+			// reached by field notation: the suffix as written (`.symm`), with the lemma's card
+			const field = fields.find((u) => u.full === n.head);
+			return { text: field?.suffix ?? name, rtl: false, lemma: { full: n.head, name }, args };
 		}
 		const h = n.head ? f.hyp(n.head) : undefined;
 		return {
@@ -511,8 +519,10 @@ export function nestedChain(
 			const s = walk(x) ?? empty();
 			if (!s.lines.length)
 				s.lines.push(plain(x.prop ?? '', { text: argText(x) ?? '', rtl: false, code: true }));
-			if (x.expected && x.expected !== x.prop)
-				s.lines[s.lines.length - 1].accepted = { text: x.expected };
+			if (x.expected && x.expected !== x.prop) {
+				s.reasons.push({ text: WORDS.acceptedAs, rtl: false, accepted: true });
+				s.lines.push(plain(x.expected));
+			}
 			return s;
 		});
 		if (!subs.length) {

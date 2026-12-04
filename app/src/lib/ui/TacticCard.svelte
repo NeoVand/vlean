@@ -38,6 +38,31 @@
 	const parts = $derived(words?.doc ? firstParagraph(words.doc) : null);
 	const cardId = $derived(`tactic-card-${row.id}`);
 	const lit = $derived(words !== null && reader.kindLit === words.kind);
+	/** "A variant of …" only when the name written is not the one whose documentation this is. */
+	const variant = $derived(
+		words?.variantOf && words.variantOf !== row.tag ? words.variantOf : undefined
+	);
+	/** The word the row itself uses ("Obtain"); the mark's name when its phrase opens with none. */
+	const rowWord = $derived.by(() => {
+		const w = row.phrase[0];
+		return w?.k === 'word' && w.s !== ',' ? w.s : row.move ? MOVE_NAMES[row.move] : '';
+	});
+	/** Under the row when it fits in the window; above it when there is more room there. */
+	let above = $state(false);
+	let room = $state<number | null>(null);
+	function place(node: HTMLElement) {
+		// placed again when the rest of the documentation opens
+		void more;
+		const host = node.offsetParent ?? node.parentElement;
+		if (!host) return;
+		const r = host.getBoundingClientRect();
+		const h = node.scrollHeight;
+		const below = window.innerHeight - r.bottom - 8;
+		const over = r.top - 8;
+		above = h > below && over > below;
+		const space = above ? over : below;
+		room = h > space ? Math.max(space, 120) : null;
+	}
 
 	function show() {
 		clearTimeout(timer);
@@ -77,15 +102,22 @@
 	>
 		{@render children()}
 		{#if shown}
-			<span class="card" id={cardId} role="group" aria-label={`${words.name}: ${WORDS.leansDoc}`}>
+			<span
+				class={['card', above && 'above']}
+				id={cardId}
+				role="group"
+				aria-label={`${words.name}: ${WORDS.leansDoc}`}
+				style:max-height={room === null ? undefined : `${room}px`}
+				{@attach place}
+			>
 				<span class="head">
 					<code class="written">{row.tag}</code><span class="kind">{WORDS.tacticKind}</span>
 				</span>
 				<span class="label">{WORDS.leansDoc}</span>
-				{#if words.variantOf}
+				{#if variant}
 					<span class="variant">
 						<span class="word">{WORDS.variantOf}</span>
-						<code class="written small">{words.variantOf}</code><span class="word">
+						<code class="written small">{variant}</code><span class="word">
 							, {WORDS.itsDoc}
 						</span>
 					</span>
@@ -108,7 +140,7 @@
 					<span class="label">{WORDS.howRead}</span>
 					<span class="reads">
 						<Mark move={row.move} />
-						<span class="word">{MOVE_NAMES[row.move]}</span>
+						<span class="row-word">{rowWord}</span>
 					</span>
 				{/if}
 				<span class="label">{WORDS.inThisProof}</span>
@@ -193,6 +225,10 @@
 		gap: 0.3rem;
 		flex-wrap: wrap;
 	}
+	/* the comma sits against the name it follows */
+	.variant > .word:last-child {
+		margin-left: -0.3rem;
+	}
 	/* Lean's text: a quotation, with its source */
 	.doc {
 		display: block;
@@ -236,6 +272,17 @@
 		background: var(--ink);
 		color: var(--surface);
 		border-color: var(--ink);
+	}
+	.card.above {
+		top: auto;
+		bottom: calc(100% + 2px);
+	}
+	.card[style*='max-height'] {
+		overflow: auto;
+	}
+	.row-word {
+		font-size: 0.95rem;
+		color: var(--ink);
 	}
 	.reads {
 		display: inline-flex;
