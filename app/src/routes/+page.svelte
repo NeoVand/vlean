@@ -6,35 +6,35 @@
 <script lang="ts">
 	import { asset, resolve } from '$app/paths';
 	import type { AssetPath } from '$app/types';
-	import { onMount } from 'svelte';
 	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import { WORDS } from '#lib/derive/index.js';
-	import { loadFile, modelsOf } from '#lib/data/load.js';
+	import { modelsOf } from '#lib/data/load.js';
 	import { readFile, type Item, type ReadBlock } from '#lib/reading/read.js';
 	import { S } from '#lib/reading/sentences.js';
 	import SidePage from '#lib/side/SidePage.svelte';
-	import type { LeanFile } from '#lib/derive/index.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	/** The example: one theorem of the tutorial's first chapter, its docstring and its steps. */
-	const EXAMPLE = { file: 'learn-why-lean', decl: 'Learn.even_add_even' };
-	let example = $state<{ data: LeanFile; items: Item[] } | null>(null);
-	onMount(async () => {
-		const file = await loadFile(fetch, EXAMPLE.file);
-		const items = readFile(file, modelsOf(file), { file: EXAMPLE.file }).filter(
+	/**
+	 * The example: one theorem of the tutorial's first chapter, its docstring and its
+	 * steps; read from the file the server loaded, so it is drawn when the site is built.
+	 */
+	const EXAMPLE_DECL = 'Learn.even_add_even';
+	const example = $derived.by(() => {
+		const file = data.example;
+		const items = readFile(file, modelsOf(file), { file: data.exampleFile }).filter(
 			(it): it is ReadBlock => !('fold' in it)
 		);
 		const at = items.findIndex(
-			(it) => it.block.kind === 'statement' && it.block.decl === EXAMPLE.decl
+			(it) => it.block.kind === 'statement' && it.block.decl === EXAMPLE_DECL
 		);
-		if (at < 0) return;
+		if (at < 0) return null;
 		const doc = items[at - 1]?.block.kind === 'doc' ? [items[at - 1]] : [];
-		example = {
+		return {
 			data: file,
-			items: [...doc, ...items.slice(at).filter((it) => it.block.decl === EXAMPLE.decl)]
+			items: [...doc, ...items.slice(at).filter((it) => it.block.decl === EXAMPLE_DECL)] as Item[]
 		};
 	});
 
@@ -50,16 +50,18 @@
 		<p class="lede">{S.homeHow}</p>
 	</header>
 
-	<section class="example" aria-label={S.homeExample}>
-		<p class="caption">{S.homeExample}</p>
-		<div class="frame">
-			{#if example}
+	{#if example}
+		<section class="example" aria-label={S.homeExample}>
+			<p class="caption">
+				<span class="wide">{S.homeExample}</span><span class="narrow">
+					{S.homeExampleNarrow}
+				</span><span class="picture-say">{' ' + S.homeExamplePicture}</span>
+			</p>
+			<div class="frame">
 				<SidePage data={example.data} items={example.items} embedded />
-			{:else}
-				<p class="loading">{S.homeExampleLoading}</p>
-			{/if}
-		</div>
-	</section>
+			</div>
+		</section>
+	{/if}
 
 	<nav class="ways" aria-label={S.homeLearn + ', ' + S.homeRead}>
 		<a class="way" href={resolve('/learn')}>
@@ -187,12 +189,22 @@
 	.frame {
 		border: var(--line) solid var(--hairline-strong);
 		padding: 0.75rem 0.5rem;
-		min-height: 8rem;
 	}
-	.loading {
-		margin: 0;
-		padding: 0 0.5rem;
-		color: var(--ink-2);
+	/* the example's Lean and reading sit side by side, or one under the other below 900 pixels (as on a proof page) */
+	.narrow {
+		display: none;
+	}
+	@media (max-width: 899px) {
+		.wide {
+			display: none;
+		}
+		.narrow {
+			display: inline;
+		}
+	}
+	/* said only where the picture is drawn: a narrow page has none */
+	.example:not(:has(.moves-row)) .picture-say {
+		display: none;
 	}
 	.ways {
 		display: grid;

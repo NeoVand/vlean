@@ -179,7 +179,9 @@ export const S = {
 		'vlean puts a reading beside every line: what the line does, what the facts it names say, and what is left to prove.',
 	homeExample:
 		'A small proof, as this site shows it. On the left, Lean. On the right, its reading.',
-	homeExampleLoading: 'The example is being drawn.',
+	homeExampleNarrow:
+		'A small proof, as this site shows it: each line of Lean, and under it, its reading.',
+	homeExamplePicture: 'Under it, a picture of how the proof moves.',
 	homeLearn: 'Learn to read Lean',
 	homeLearnSay: 'A short tutorial in plain words. Nothing to install, and no programming needed.',
 	homeRead: 'Read a famous proof',

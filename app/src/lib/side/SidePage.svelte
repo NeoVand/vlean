@@ -161,7 +161,7 @@
 						<section class="pair">
 							<div class="lean-cell">
 								{#each it.blocks as b (b.from)}
-									<LeanCode text={b.text} from={b.from} {painter} {data} />
+									<LeanCode text={b.text} from={b.from} {painter} {data} numbers={!embedded} />
 								{/each}
 							</div>
 						</section>
@@ -208,6 +208,7 @@
 					{painter}
 					{data}
 					decl={b.decl ? declOf.get(b.decl) : undefined}
+					numbers={!embedded}
 				/>
 			</div>
 			<div class="read-cell">
