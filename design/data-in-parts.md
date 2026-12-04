@@ -16,8 +16,12 @@ of it has arrived and every model is built.
 - What a file's data holds, by weight (Bertrand, 2.9 MB before
   compression): the anatomies of steps 46 %, the steps 23 %, the goals
   11 %, the constants' documentation 8 %, the rest 12 %. Four squares and
-  the machine proof divide the same way. The anatomies are needed only by
-  a row that shows a lemma applied to a lemma, once it is on the screen.
+  the machine proof divide the same way. Inside the anatomies, the trees
+  of arguments are 85 % of the weight (1,145 of 1,350 KB); what the page
+  reads from every anatomy at once (the head, its statement, the facts it
+  uses, which the threads need) is the other 15 %. The reader reads
+  anatomies in ten places today; which of them need the trees before a
+  row is unfolded has to be found out first.
 - A file with eight theorems sends all eight to show one.
 
 ## The design
@@ -33,8 +37,8 @@ bytes, before any script runs. The rows' place says "fetching the proof"
 | Part | Holds | Fetched |
 |---|---|---|
 | The file's index | its declarations with statements, kinds, lines, counts | by the file's page, and by a theorem's page for the way to its neighbours |
-| One per declaration | its steps, goals, hypotheses, diffs, relations | by that theorem's page, at once |
-| Its anatomies | the inside of lemma applications | when a row that needs one is unfolded or comes near the screen |
+| One per declaration | its steps, goals, hypotheses, diffs, relations, and of each anatomy everything but its tree of arguments | by that theorem's page, at once |
+| Its trees of arguments | the inside of lemma applications | when a row that draws one is unfolded or comes near the screen |
 | The constants | names, kinds, documentation | at the first card, and when idle |
 | The Lean text | the source file | when idle, right after the rows are drawn, so the Lean button never waits |
 
