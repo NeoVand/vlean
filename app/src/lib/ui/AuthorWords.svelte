@@ -84,17 +84,16 @@
 
 {#snippet inl(
 	xs: Inline[]
-)}{#each glued(xs) as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}{@const full = constant(
-				x.s
-			)}<span class={{ glue: !!tailOf(x) }}
-				>{#if full}<NameCard {full}>
+)}{#each glued(xs) as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}{@const full =
+				constant(x.s)}<span class={{ glue: !!tailOf(x) }}>
+				{#if full}<NameCard {full}>
 						<code class="name" data-box="chip"><Name name={x.s} /></code>
 					</NameCard>{:else}<code data-box="chip">
 						{#each x.s.split(/(\s+)/u) as w, j (j)}{#if j % 2}{w}{:else if w}<span class="nm">
 									{#each breakable(w) as p, k (k)}{#if k}<wbr />{/if}{p}{/each}
 								</span>{/if}{/each}
-					</code>{/if}{tailOf(x)}</span
-			>{:else if x.t === 'em'}<em>
+					</code>{/if}{tailOf(x)}
+			</span>{:else if x.t === 'em'}<em>
 				{@render inl(x.kids)}
 			</em>{:else if x.t === 'cite'}<span class="cite" title={x.key}>
 				{@render inl(x.kids)}

@@ -956,6 +956,86 @@ if "Kinds.sumTo" in DK:
         {info(n).get("syntaxCommand") for n in DK if n.startswith("Kinds.«term") or n == "Kinds.tacticTriv"}
         == {"Lean.Parser.Command.mixfix", "Lean.Parser.Command.notation", "Lean.Parser.Command.macro"}))
     named.append(("Kinds: two examples", sum(1 for n in DK if n.startswith("example@")) == 2))
+    nt = info("Kinds.«term_≼_»").get("notation", {})
+    nn = info("Kinds.«term‖_‖ₜ»").get("notation", {})
+    named.append(("Kinds: infix ≼ for Le3; notation ‖ t ‖ₜ for Tree.node with Tree.leaf; macro has none",
+        nt.get("symbols") == [" ≼ "] and nt.get("constants") == ["Kinds.Le3"]
+        and nn.get("symbols") == ["‖", "‖ₜ"] and nn.get("constants") == ["Kinds.Tree.node", "Kinds.Tree.leaf"]
+        and "notation" not in info("Kinds.tacticTriv")))
+    named.append(("Kinds: Le3 lives in Prop, Tree does not",
+        info("Kinds.Le3")["inductive"]["inProp"] is True and info("Kinds.Tree")["inductive"]["inProp"] is False))
+    tn = info("Kinds.Tree")["inductive"]["constructors"][1]["applied"]
+    named.append(("Kinds: Tree.node applied without field notation; plain the same",
+        tn["text"] == "Tree.node left value right" and tn["plain"] == "Tree.node left value right"))
+    ls = DK["Kinds.listSize"]["skeleton"]["binders"]
+    named.append(("Kinds: listSize's instance binder is made up, α is written",
+        [(b["name"], b["inaccessible"]) for b in ls] == [("α", False), ("inst", True)]))
+    named.append(("Kinds: #eval sumTo 4, #check @Tree.node, #eval halve 9, #print sumTo with one message each",
+        [(c["kind"].split(".")[-1], (c.get("term") or {}).get("text"), len(c["messages"])) for c in d.get("commands", [])]
+        == [("eval", "sumTo 4", 1), ("check", "@Tree.node", 1), ("eval", "halve 9", 1), ("print", "sumTo", 1)]
+        and [d["messages"][c["messages"][0]]["text"] for c in d["commands"]][:1] == ["10"]))
+# Round 9b. (1) a notation says what it is for: its literal symbols occur in its command, and
+# its constants resolve to declarations named in the right-hand side. (2) every skeleton binder
+# and constructor argument says whether Lean made its name up; an argument without a name is
+# made up. (3) every constructor has `applied.plain`; the ones where it differs from
+# `applied.text` are listed. (4) `inProp` on every inductive; a family in Prop has a type
+# ending in `Prop`. (5) `#` commands: in source order, inside `source`, their messages inside
+# their range; every message's end is not before its start.
+src = d["source"]; srcb = src.encode()
+def at_bytes(r): return srcb[r[2]:r[5]].decode("utf-8", "replace")
+r9 = {"notations": 0, "binders": 0, "args": 0, "plainDiffers": [], "inductives": 0, "commands": 0, "msgsOut": 0}
+def binders_of(n):
+    for b in n.get("binders", []): yield b
+    for c in n.get("args", []): yield from binders_of(c)
+    for c in n.get("premises", []): yield from binders_of(c)
+    for k in ("arg", "body"):
+        if k in n: yield from binders_of(n[k])
+skels = [x["skeleton"] for x in d["declarations"] if "skeleton" in x] + [g["targetSkeleton"] for g in G.values() if "targetSkeleton" in g]
+for sk in skels:
+    for b in binders_of(sk):
+        r9["binders"] += 1
+        if not isinstance(b.get("inaccessible"), bool): problems += 1; print("binder without inaccessible:", b.get("name"))
+for x in d["declarations"]:
+    inf = x.get("info") or {}
+    if inf.get("syntaxCommand") in ("Lean.Parser.Command.notation", "Lean.Parser.Command.mixfix"):
+        r9["notations"] += 1
+        nt = inf.get("notation")
+        text = at_bytes(x["range"]) if x.get("range") else src
+        if not nt or not nt["symbols"] or any(sym.strip() not in text for sym in nt["symbols"]):
+            problems += 1; print("notation without its symbols:", x["name"], nt)
+        for c in (nt or {}).get("constants", []):
+            if c.split(".")[-1] not in text: problems += 1; print("notation constant not named in its command:", x["name"], c)
+    elif "notation" in inf: problems += 1; print("notation info on a non-notation:", x["name"])
+    ind = inf.get("inductive")
+    if ind:
+        r9["inductives"] += 1
+        if not isinstance(ind.get("inProp"), bool): problems += 1; print("inductive without inProp:", x["name"])
+        elif ind["inProp"] and not x["type"].rstrip().endswith("Prop"): problems += 1; print("inProp but type", x["name"], x["type"])
+        for c in ind["constructors"]:
+            for a in c.get("args", []):
+                r9["args"] += 1
+                if not isinstance(a.get("inaccessible"), bool) or ("name" not in a and not a["inaccessible"]):
+                    problems += 1; print("constructor argument without a made-up flag:", c["name"], a)
+            ap = c.get("applied")
+            if ap is None: continue
+            if not isinstance(ap.get("plain"), str): problems += 1; print("applied without plain:", c["name"]); continue
+            if " ".join(ap["plain"].split()) != " ".join(ap["text"].split()): r9["plainDiffers"].append((c["name"], ap["text"], ap["plain"]))
+last = -1
+for c in d.get("commands", []):
+    r9["commands"] += 1
+    r = c["range"]
+    if r[2] < last or not (0 <= r[2] <= r[5] <= len(srcb)) or not at_bytes(r).lstrip().startswith("#"):
+        problems += 1; print("command range:", c)
+    last = r[2]
+    for k in c["messages"]:
+        m = d["messages"][k]
+        if not ((r[0], r[1]) <= tuple(m["pos"]) <= (r[3], r[4])): r9["msgsOut"] += 1; problems += 1; print("message outside its command:", c["kind"], m)
+for m in d["messages"]:
+    if "endPos" in m and tuple(m["endPos"]) < tuple(m["pos"]): problems += 1; print("message ends before it starts:", m)
+print(f"round 9b: {r9['notations']} notations, {r9['binders']} skeleton binders and {r9['args']} constructor arguments flagged, "
+      f"{r9['inductives']} inductives with inProp, {r9['commands']} # commands ({r9['msgsOut']} messages outside), "
+      f"{len(r9['plainDiffers'])} constructors whose plain print differs")
+for n_, t_, p_ in r9["plainDiffers"]: print(f"  plain differs: {n_}: {t_!r} / {p_!r}")
 for n, ok in named: print(f"named case {'ok' if ok else 'FAILED'}: {n}")
 problems += sum(not ok for _, ok in named)
 

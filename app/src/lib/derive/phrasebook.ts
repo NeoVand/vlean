@@ -7,7 +7,7 @@
  */
 import type { FactLine, Formula, Move, Seg } from './types';
 
-// A count and its noun are joined by a no-break space (` `): they never part at a
+// A count and its noun are joined by a no-break space (`\u00a0`): they never part at a
 // line's end ("3 links", defect 78).
 
 export const WORDS = {

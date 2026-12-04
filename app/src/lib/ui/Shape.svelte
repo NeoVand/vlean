@@ -82,15 +82,18 @@
 	const changes = $derived(!!skeleton && skeleton.k !== 'leaf');
 </script>
 
-<!-- a bound's word stands apart from the formulas by the line's own gap, as "such that" does (defect 75) -->
+<!-- a bound's word stands apart from the formulas by the line's own gap, as "such that" does (defect 75);
+	the spaces are written as expressions: as plain text at the start of the `if` block they were dropped -->
+<!-- eslint-disable svelte/no-useless-mustaches -->
 {#snippet binders(gs: Group[])}{#each gs as g, i (i)}{#if i}<span class="sep">,</span>{/if}<span
 			class={['group', g.implicit && 'pale']}
 		>
 			<!-- the spaces are the text's (copied, read aloud); the gap is the group's -->
-			<Formula f={{ text: `${g.names} : ${g.type}` }} />{#if g.bound}&#32;<span class="w">
+			<Formula f={{ text: `${g.names} : ${g.type}` }} />{#if g.bound}{' '}<span class="w">
 					{WORDS.bound}
-				</span>&#32;<Formula f={{ text: g.bound }} />{/if}
+				</span>{' '}<Formula f={{ text: g.bound }} />{/if}
 		</span>{/each}{/snippet}
+<!-- eslint-enable svelte/no-useless-mustaches -->
 
 {#snippet fact(b: SkeletonBinder)}<Formula
 		f={b.name && !b.name.includes('✝')

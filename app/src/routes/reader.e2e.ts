@@ -153,7 +153,15 @@ test('Typeset: the Bertrand inequality has a fraction and a radical, and copies 
 	// a wrap of one-line chunks, broken at its relation first (the sign starts the second chunk)
 	const math = board.locator(`[data-lean-root][data-lean="${lean}"]`);
 	await expect(math).toBeVisible();
-	await expect(math.locator(':scope > math').last().locator('mo').first()).toHaveText('≤');
+	// was: the last of the root's own chunks starts with `≤`. Typeset now breaks by the term
+	// tree as plain text does (polish.md, 0b): the relation leads a run of its own
+	const leads = await math.evaluate((r) =>
+		[...r.querySelectorAll('math')].some((m) => {
+			const x = m.querySelector('mi, mo, mn');
+			return x?.tagName === 'mo' && x.textContent === '≤';
+		})
+	);
+	expect(leads).toBe(true);
 	await expect(math.locator('mfrac')).toHaveCount(1);
 	await expect(math.locator('msqrt')).toHaveCount(1);
 
@@ -241,7 +249,7 @@ async function firstLine(el: import('@playwright/test').Locator) {
 		const rects: { t: string; r: DOMRect }[] = [];
 		const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
 		for (let n = walk.nextNode(); n; n = walk.nextNode())
-			for (const m of (n.textContent ?? '').matchAll(/[^\s ⁠]+/gu)) {
+			for (const m of (n.textContent ?? '').matchAll(/[^\s\u2060]+/gu)) {
 				const r = document.createRange();
 				r.setStart(n, m.index);
 				r.setEnd(n, m.index + m[0].length);
@@ -309,5 +317,25 @@ test('the proof’s own map only when the proof is longer than the window (defec
 		// Wilson's lemma: 27 steps, longer than the window at both widths
 		await page.goto('/read/wilson/ZMod.wilsons_lemma');
 		await expect(page.locator('.strip-box .strip'), `long @${width}`).toBeVisible();
+	}
+});
+
+test('a list of names breaks after a comma, never before one (defect 87)', async ({ page }) => {
+	for (const width of [390, 1440]) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/read/vitali/Vitali.exists_disjoint_covering_ae');
+		const using = page.locator('.line', { hasText: 'u_count' }).locator('.using').first();
+		await expect(using).toBeVisible();
+		// each comma on the line of the name before it
+		const parted = await using.evaluate(
+			(u) =>
+				[...u.querySelectorAll('.sep')].filter((c) => {
+					const name = c.parentElement!.querySelector('.handle') ?? c.parentElement!;
+					const a = name.getBoundingClientRect();
+					const b = c.getBoundingClientRect();
+					return b.top > a.bottom - 2 || Math.abs(b.bottom - a.bottom) > 6;
+				}).length
+		);
+		expect(parted, `@${width}`).toBe(0);
 	}
 });

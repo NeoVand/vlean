@@ -93,4 +93,9 @@ macro "triv" : tactic => `(tactic| first | rfl | simp)
 
 example : double 2 = 4 := by triv
 
+#eval sumTo 4
+#check @Tree.node
+#eval halve 9
+#print sumTo
+
 end Kinds

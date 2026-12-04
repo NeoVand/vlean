@@ -232,7 +232,7 @@
 					{#each runsBy(joinAdded(granted.shown), (x) => x.l.added) as run (`${key}:${run.items[0].l.fvarId}`)}
 						{#if run.added}
 							<!-- what the step added, in rows next to each other: one outline (defect 91) -->
-							<li class="added-outline" data-box="formula">
+							<li class="added-outline" data-box="formula" data-joined>
 								<ul>
 									{#each run.items as { l, also } (l.fvarId)}
 										<GrantedLine

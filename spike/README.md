@@ -63,7 +63,7 @@ during a long run does not rebuild it halfway.
 | `Bench/Euclid.lean` | Mathlib's `Nat.exists_infinite_primes` (term mode) plus its tactic-mode corollary, verbatim |
 | `Bench/TacticHeavy.lean` | Mathlib's Schröder-Bernstein proof (`schroeder_bernstein_of_rel`), verbatim |
 | `Bench/AIGenerated.lean` | DeepSeek-Prover-V2's proof of miniF2F `induction_sumkexp3eqsumksq` (sum of cubes) |
-| `Bench/Kinds.lean` | Lean that is not a proof: one of each kind of declaration (original, round 8; see "Declarations that are not proofs") |
+| `Bench/Kinds.lean` | Lean that is not a proof: one of each kind of declaration (original, round 8; see "Declarations that are not proofs"); round 9b adds `#eval`, `#check`, `#print` lines before `end Kinds` |
 | `Bench/Large.lean` | DeepSeek-Prover-V2's 2,108-line proof of miniF2F `aime_1984_p7`, verbatim (not in `Bench.lean`: it takes 75 s to compile; its JSON, 32 MB, is not in `out/`) |
 | `out/*.json` | extractor output per benchmark |
 | `out/Euclid.txt` | `tools/dump.py --terms --anatomy` rendering of `out/Euclid.json` |
@@ -104,7 +104,16 @@ refer to it by id. One table entry or array element per line.
                 namedConstants: every constant an identifier inside the declaration's text
                 (statement and body) resolves to, the declaration itself left out; see
                 TacticStep.namedConstants
-  messages:     [ { severity, pos: [line, col], text } ]     -- errors, warnings, linter output
+  messages:     [ { severity, pos: [line, col], endPos?: [line, col], text } ]   -- errors,
+                warnings, linter output, `#eval` / `#check` output; endPos where Lean has one
+  commands:     [ { kind, range, term?, constants?, messages: [index] } ]   (round 9b) the
+                commands that are not declarations, in source order: every command whose first
+                token starts with `#` (`#eval`, `#check`, `#reduce`, `#print`, `#synth`, …, by
+                syntax kind, `Lean.Parser.Command.eval`). term: the first argument the info
+                tree elaborated (`sumTo 4`; `#print sumTo`'s `sumTo`), printed as a formula
+                (text, spans, terms) in the command's context; constants: those it mentions;
+                messages: indices into `messages` of those inside the command's range (an
+                `#eval`'s result is its message)
   comments:     [ { range, kind, text } ]   kind: line (--), block (/- -/), doc (/-- -/),
                 moduleDoc (/-! -/); text without delimiters. Read from the syntax: whitespace
                 trivia of the tokens, and the docComment / moduleDoc nodes, so nothing inside a
@@ -664,12 +673,39 @@ terminationBy?, decreasingBy?   ranges of those clauses
 abbrev?           true for `abbrev`
 syntaxCommand?    the parser of a `notation`, `infix` (`mixfix`), `macro`, `syntax` command is a
                   definition; this names the command kind
+notation?         (round 9b) for `notation`, `infix`, `infixl`, `infixr`, `prefix`, `postfix`:
+                  { symbols: the literal atoms in order as written (`[" ≼ "]`, `["‖", "‖ₜ"]`),
+                  kind? (for the mixfix forms: Lean.Parser.Command.infix, …), constants?: the
+                  constants the right-hand side names, resolved in the command's scope
+                  (namespace, open declarations), head first, each once (`["Kinds.Le3"]`;
+                  `["Kinds.Tree.node", "Kinds.Tree.leaf"]`) }. constants is left out when the
+                  head is not an identifier naming exactly one constant (a notation variable,
+                  `fun`, a literal, an ambiguous name); other identifiers that do not resolve
+                  (notation variables, bound names) are skipped. `macro`, `syntax`: nothing
 inductive?        { constructors: [ { name, args: [ { name? (only where the source writes
                   one: Lean's names for unnamed arguments carry macro scopes), type (printed,
-                  terms), binder, recursive (its type ends in a type of the block) } ],
-                  applied: the constructor applied to its parameters and arguments, as Lean
-                  prints it (`left.node value right`, `{ x := x, y := y }`, `Le3.step a✝`) } ],
-                  numParams, numIndices, recursive, mutual, isStructure, isClass }
+                  terms), binder, recursive (its type ends in a type of the block),
+                  inaccessible (see below) } ],
+                  applied: the constructor applied to its parameters and arguments, printed
+                  without field notation (round 9b; `Tree.node left value right`,
+                  `{ x := x, y := y }`, `Le3.step a✝`), with plain: the same term with all
+                  notation off (`pp.notation`, `pp.fieldNotation`, `pp.structureInstances`
+                  false), text only (`Point.mk x y`) } ],
+                  numParams, numIndices, recursive, mutual, isStructure, isClass,
+                  inProp (round 9b: the family's type ends in `Prop`, as `Le3`'s; a
+                  universe-polymorphic `Sort u` is not) }
+
+Whose name a binder has (round 9b). Every skeleton binder (in printed nodes and in
+`printed: false` ones) and every constructor argument has `inaccessible`: true exactly when
+Lean made the name up, read from the binder in the term (macro scopes, an inaccessible or an
+anonymous name): the `inst` of `[Size α]`, the `a` of `ℕ → ℕ → Prop`. `name` is unchanged (the
+printer's). The one test for "did the author write this name" is `inaccessible`. How the others
+relate: `nameShown: false` says only that this node's print does not show the name (an
+instance binder `[Size α]` is printed without one; a named instance binder `[h : Size α]`
+shows its name and is not inaccessible); a `✝` in a printed name (hypotheses, the constants
+table's binders) is the printer marking a name you cannot refer to, which is the same thing
+for an inaccessible binder, but the skeleton's one print renames instead (`a`, `a_1`), so the
+skeleton has no `✝` to test.
 structure?        { fields: [ { name, type (at a variable `self`), law (a proposition),
                   default? (the default's value, printed: Lean stores it as `id v`, shown `v`;
                   inherited from a parent without parameters), from? (the parent it comes from) } ],

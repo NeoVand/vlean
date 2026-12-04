@@ -366,9 +366,45 @@
 		const runs: M[][] = [];
 		const flush = () => {
 			if (!buf.length) return;
-			runs.push(joinTexts(buf));
+			const ms = joinTexts(buf);
 			buf = [];
-			out += RUN;
+			// a long dotted name may break before a dot, as in the plain view: a run ends there
+			// and the next begins with the dot (defect 92); the dot's run is never empty
+			let cur: M[] = [];
+			for (const m of ms) {
+				const names = m.t === 'text' && !m.mark ? nameRuns(m.text) : [];
+				if (m.t !== 'text' || !names.some((r) => r.name && r.pieces.length > 1)) {
+					cur.push(m);
+					continue;
+				}
+				// the name is one piece (a box, as in the plain view) that breaks before its dots
+				// only when wider than its line
+				let acc = '';
+				for (const r of names) {
+					if (!r.name || r.pieces.length < 2) {
+						acc += r.text;
+						continue;
+					}
+					if (acc) cur.push({ ...m, text: acc });
+					if (cur.length) {
+						runs.push(cur);
+						out += RUN;
+					}
+					out += '<span class="nm">';
+					r.pieces.forEach((p, k) => {
+						runs.push([{ ...m, text: p }]);
+						out += (k ? '<wbr>' : '') + RUN;
+					});
+					out += '</span>';
+					cur = [];
+					acc = '';
+				}
+				if (acc) cur.push({ ...m, text: acc });
+			}
+			if (cur.length) {
+				runs.push(cur);
+				out += RUN;
+			}
 		};
 		const edges = (ms: M[], prev: string, next: string): M[] => {
 			const trim = (m: M | undefined, f: (t: string) => string): M | undefined =>
@@ -389,7 +425,9 @@
 				if (it.k === 'text') {
 					buf.push(...layText(it.t, product));
 				} else if (it.k === 'node') {
-					if (!hasUnit(it.kids) || isShape(it.n)) {
+					// a piece with a long dotted name is walked into, so the name may break (defect 92)
+					const dotted = nameRuns(itemsText([it])).some((r) => r.name && r.pieces.length > 1);
+					if ((!hasUnit(it.kids) && !dotted) || isShape(it.n)) {
 						buf.push(...whole(it, product));
 						return;
 					}

@@ -40,7 +40,7 @@ test('Gauss: the calc is a block of rows, open, its signs in one column; a link 
 	expect(new Set(xs).size).toBe(1);
 	// each link keeps its justification's mark: two rewrites, a lemma, and the nested lemmas
 	await expect(links.locator('.node .mark')).toHaveCount(4);
-	await expect(links.nth(0).locator('.chain-toggle')).toHaveText(/2 rewrites/);
+	await expect(links.nth(0).locator('.chain-toggle')).toHaveText(/2\srewrites/); // a no-break space between them (defect 78)
 	await expect(links.nth(2).locator('.chain-toggle')).toHaveText(/lemmas/);
 
 	// selecting a link: to show, that one relation
@@ -83,7 +83,7 @@ test('Cantor reads as a proof: Suppose, Obtain, and the chain from the inside ou
 		/^\s*Contradiction\s+by\s+iff_not_self\s+from\s+a\s∈\sf\sa\s↔\s¬a\s∈\sf\sa\s+3\slemmas\u2060?\s*$/u
 	);
 	const toggle = rows.nth(2).locator('.chain-toggle');
-	await expect(toggle).toHaveText(/3 lemmas/);
+	await expect(toggle).toHaveText(/3\slemmas/);
 	await toggle.click();
 	const chain = rows.nth(2).locator('.nested');
 	await expect(chain).toContainText('written inline; read here from the inside out');
@@ -138,7 +138,8 @@ test('a tactic card: Lean’s words on rwa … at h, by keyboard, under its row'
 	await expect(card.locator('.count')).toHaveText('1 step');
 	await page.keyboard.press('Enter');
 	await expect(row).toHaveClass(/kind-lit/);
-	await expect(page.locator('.strip .marked')).toHaveCount(1);
+	// was: the strip's mark, one. The proof is shorter than the window: it has no map (defect 82)
+	await expect(page.locator('.strip')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(card).toHaveCount(0);
 });

@@ -28,7 +28,8 @@ test('the stage at the obtain row of real_main_inequality', async ({ page }) => 
 	await expect(stage.locator('.counts')).toContainText('claim drawn');
 
 	// pointing at the sign between x1 and x2 lights h2 on the board
-	const h2 = page.locator('.board .granted li', { hasText: 'h2 : x1 < x2' });
+	// a granted line is li.fact: an outline round added lines is an li too (defect 91)
+	const h2 = page.locator('.board .granted li.fact', { hasText: 'h2 : x1 < x2' });
 	await expect(h2).not.toHaveClass(/pointed/);
 	await stage.getByRole('button', { name: 'h2 : x1 < x2', exact: true }).hover();
 	await expect(h2).toHaveClass(/pointed/);
@@ -72,7 +73,7 @@ test('sets and maps: Schröder–Bernstein at hns', async ({ page }) => {
 	await expect(band.locator('[data-region="f \'\' s"]')).toBeVisible();
 	await expect(band.locator('[data-region="(f \'\' s)ᶜ"]')).toBeVisible();
 	// pointing at the merged region lights hns on the board
-	const hns = page.locator('.board li', { hasText: "hns : g '' (f '' s)ᶜ = sᶜ" }).first();
+	const hns = page.locator('.board li.fact', { hasText: "hns : g '' (f '' s)ᶜ = sᶜ" }).first();
 	await expect(hns).not.toHaveClass(/pointed/);
 	await band.locator("[data-region=\"sᶜ = g '' (f '' s)ᶜ\"]").hover();
 	await expect(hns).toHaveClass(/pointed/);
@@ -207,7 +208,7 @@ test('sets: Cantor, before and after the obtain row', async ({ page }) => {
 	await expect(band.locator('[data-region]')).toHaveCount(1);
 	await expect(band.locator('.sets .dot.hollow')).toHaveCount(1);
 	await expect(band.locator('.sets .dot.hollow')).toHaveText('a');
-	const ha = page.locator('.board li', { hasText: 'ha : f a = {a | ¬a ∈ f a}' }).first();
+	const ha = page.locator('.board li.fact', { hasText: 'ha : f a = {a | ¬a ∈ f a}' }).first();
 	await expect(ha).not.toHaveClass(/pointed/);
 	await region.hover();
 	await expect(ha).toHaveClass(/pointed/);

@@ -143,9 +143,13 @@
 	let barH = $state(0);
 	/** The band's height: rows scrolled to stop below it. */
 	let bandH = $state(0);
-	/** The proof's own map is drawn only when the proof is longer than the window (defect 82). */
+	/**
+	 * The proof's own map is drawn only when the proof is longer than the window (defect 82).
+	 * Until the proof is measured it is drawn unseen: drawing it later, in a second pass, made
+	 * the page's first draw 15% slower.
+	 */
 	let spineH = $state(0);
-	const mapped = $derived(spineH > (innerHeight.current ?? Infinity));
+	const mapped = $derived(!spineH || spineH > (innerHeight.current ?? Infinity));
 	/** How far below the window's top a row is brought into view: under the bar and the stage's band. */
 	const above = $derived(
 		barH + (bandStage && bandLook !== 'none' && (wide.current || !bandLine) ? bandH : 0) + 16
@@ -796,20 +800,20 @@
 			</aside>
 		{/if}
 		<div class="strip-col">
-			<div class="strip-box">
+			<div class="strip-box" style:visibility={spineH ? null : 'hidden'}>
 				{#if mapped}<Strip
-					{model}
-					window={reader.window}
-					selected={reader.selected}
-					onJump={jump}
-					weave={far}
-					lit={reader.lit}
-					marked={reader.kindRows}
-					onFact={(id: string | null, hover: boolean) => {
-						if (hover) reader.hoverFact = id;
-						else if (id) reader.selectFact(id);
-					}}
-				/>{/if}
+						{model}
+						window={reader.window}
+						selected={reader.selected}
+						onJump={jump}
+						weave={far}
+						lit={reader.lit}
+						marked={reader.kindRows}
+						onFact={(id: string | null, hover: boolean) => {
+							if (hover) reader.hoverFact = id;
+							else if (id) reader.selectFact(id);
+						}}
+					/>{/if}
 			</div>
 		</div>
 	{/if}

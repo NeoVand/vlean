@@ -118,6 +118,7 @@
 							<li
 								class={['object', 'card', whole && 'added-outline']}
 								data-box={whole ? 'formula' : undefined}
+								data-joined={whole || undefined}
 							>
 								<ul>
 									<GrantedLine
@@ -133,7 +134,7 @@
 										{#each runsBy(tags, (t) => !whole && !!t.added) as tr (tr.items[0].fvarId)}
 											{#if tr.added}
 												<!-- facts added under an object that was there before: outlined at their indent -->
-												<li class="added-outline tag-outline" data-box="formula">
+												<li class="added-outline tag-outline" data-box="formula" data-joined>
 													<ul>
 														{#each tr.items as f (f.fvarId)}
 															<GrantedLine l={f} {lit} tag within glow={glows(f.fvarId)} />
@@ -170,7 +171,7 @@
 			<ul>
 				{#each runsBy( cast.between.filter( (b) => show(b.fact.fvarId) ), (b) => !!b.fact.added ) as run (run.items[0].fact.fvarId)}
 					{#if run.added}
-						<li class="added-outline" data-box="formula">
+						<li class="added-outline" data-box="formula" data-joined>
 							<ul>
 								{#each run.items as b (b.fact.fvarId)}
 									{@render between(b, true)}
@@ -193,7 +194,7 @@
 			<ul>
 				{#each runsBy( cast.others.filter( (f) => show(f.fvarId) ), (f) => !!f.added ) as run (run.items[0].fvarId)}
 					{#if run.added}
-						<li class="added-outline" data-box="formula">
+						<li class="added-outline" data-box="formula" data-joined>
 							<ul>
 								{#each run.items as f (f.fvarId)}
 									<GrantedLine l={f} {lit} within glow={glows(f.fvarId)} />

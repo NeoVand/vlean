@@ -16,7 +16,7 @@
 		const m = /^([←→])\s+/u.exec(text);
 		// a no-break space joins the arrow to the first piece of the name
 		const rest = breakable(m ? text.slice(m[0].length) : text);
-		if (m) rest[0] = `${m[1]} ${rest[0]}`;
+		if (m) rest[0] = `${m[1]}\u00a0${rest[0]}`;
 		return rest;
 	});
 </script>

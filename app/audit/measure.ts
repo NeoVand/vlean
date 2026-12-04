@@ -685,7 +685,17 @@ export function measurePage(): PageMeasure {
 		const next = lab.nextElementSibling;
 		const r = lab.getBoundingClientRect();
 		if (!next || !r.width || lab.closest('.card, [role=tooltip]')) continue;
-		const bs = bandsOf(next);
+		// typeset, a line is the runs (each a MathML formula) that share a band: a script is
+		// not a line of its own
+		const maths = [...next.querySelectorAll('math')].map((m) => m.getBoundingClientRect());
+		const bs: { top: number; bottom: number }[] = maths.length ? [] : bandsOf(next);
+		for (const m of maths.filter((m) => m.width > 0).sort((a, b) => a.top - b.top)) {
+			const line = bs.find((l) => m.top < l.bottom - 3 && m.bottom > l.top + 3);
+			if (line) {
+				line.top = Math.min(line.top, m.top);
+				line.bottom = Math.max(line.bottom, m.bottom);
+			} else bs.push({ top: m.top, bottom: m.bottom });
+		}
 		if (bs.length < 2) continue;
 		if ((r.top + r.bottom) / 2 > bs[0].bottom + 1)
 			labelLate.push(`${(lab.textContent ?? '').trim()} | ${said(next, 40)}`);

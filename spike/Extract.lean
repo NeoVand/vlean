@@ -676,6 +676,11 @@ def boundsVar (x : Expr) (p : Expr) : Bool :=
 def leafJ (e : Expr) : MetaM Json := do
   return Json.mkObj [("k", "leaf"), ("text", ← ppCached e)]
 
+/-- Lean made this binder's name up: it has macro scopes (`inst` of `[Size α]`, the `a` of
+`ℕ → ℕ → Prop`) or is otherwise inaccessible; the author did not write it. -/
+def madeUpName (n : Name) : Bool :=
+  n.isAnonymous || n.hasMacroScopes || n.isInaccessibleUserName
+
 /-- The logical skeleton of a proposition, read off the connectives Lean prints: ∀ binders
 (with `→` for non-dependent propositional premises), ∃ (merging nested ones, and bounded forms
 `∃ x ∈ s, …`), ∧, ∨ (flattened as printed), ↔ and ¬. Everything else is a leaf, printed. No
@@ -722,7 +727,8 @@ where
         withLocalDecl n bi t fun x => do
           let b' := (b.instantiate1 x).consumeMData
           let base := [("name", toJson (displayName n)), ("type", toJson (← ppCached t)),
-                       ("binder", toJson (binderStr bi)), ("prop", toJson isP)]
+                       ("binder", toJson (binderStr bi)), ("prop", toJson isP),
+                       ("inaccessible", toJson (madeUpName n))]
           -- `∀ x, x ∈ s → P` is printed `∀ x ∈ s, P`
           match b' with
           | .forallE _ pt pb _ =>
@@ -745,7 +751,8 @@ where
       withLocalDecl n bi t fun x => do
         let b' := (b.instantiate1 x).consumeMData
         let isP ← try Meta.isProp t catch _ => pure false
-        let base := [("name", toJson (displayName n)), ("type", toJson (← ppCached t)), ("prop", toJson isP)]
+        let base := [("name", toJson (displayName n)), ("type", toJson (← ppCached t)), ("prop", toJson isP),
+                     ("inaccessible", toJson (madeUpName n))]
         -- `∃ x, x ∈ s ∧ P` is printed `∃ x ∈ s, P`
         if b'.isAppOfArity ``And 2 && boundsVar x b'.appFn!.appArg! then
           let bj := Json.mkObj (base ++ [("bound", toJson (← ppCached b'.appFn!.appArg!))])
@@ -1000,8 +1007,8 @@ partial def skelP (cx : SkelCx) (e : Expr) (p : SubExpr.Pos) (n : Nat) (cur : Lo
 where
   /-- a binder's JSON: its printed name, kind, and its type (and bound) as printed ranges, or
   printed aside when the print hides them -/
-  binderJ (l : LocalContext) (d : LocalDecl) (t : Expr) (tp : SubExpr.Pos) (bi : BinderInfo) (isP : Bool)
-      (bound? : Option (Expr × SubExpr.Pos)) : MetaM Json := do
+  binderJ (l : LocalContext) (d : LocalDecl) (orig : Name) (t : Expr) (tp : SubExpr.Pos) (bi : BinderInfo)
+      (isP : Bool) (bound? : Option (Expr × SubExpr.Pos)) : MetaM Json := do
     -- `type` / `bound` stay the text (as before round 8); where it sits goes beside them, flat:
     -- `typeRange` in the statement's print, or `typeTerms` when printed on its own
     -- the text at a range is checked against the type printed on its own (the round 7
@@ -1019,7 +1026,8 @@ where
       | none => pure ()
       return [(key, j.getObjValD "text"), (key ++ "Terms", j.getObjValD "terms")]
     let base := [("name", toJson (displayName d.userName))] ++ (← piece "type" t tp) ++
-                 [("binder", toJson (binderStr bi)), ("prop", toJson isP)]
+                 [("binder", toJson (binderStr bi)), ("prop", toJson isP),
+                  ("inaccessible", toJson (madeUpName orig))]
     match bound? with
     | some (x, q) => return Json.mkObj (base ++ (← piece "bound" x q))
     | none => return Json.mkObj base
@@ -1048,7 +1056,7 @@ where
         return Json.mkObj [("k", "forall"), ("range", toJson #[a, b]), ("binders", toJson (shareGroupTypes (markHiddenNames t binders))), ("body", body)]
       return body
     match e with
-    | .forallE _ t b bi =>
+    | .forallE bn t b bi =>
       let some l := cx.lctxAt? p.pushBindingBody (n + 1) | close (← skelFallback cx e p cur)
       let some d := cx.binderAt? l n | close (← skelFallback cx e p cur)
       let isP ← withLCtx cur cx.lis (try Meta.isProp t catch _ => pure false)
@@ -1068,11 +1076,11 @@ where
           if !pb.hasLooseBVars && bi == .default && boundsVar d.toExpr pt then
             if let some l2 := cx.lctxAt? p.pushBindingBody.pushBindingBody (n + 2) then
               if let some d2 := cx.binderAt? l2 (n + 1) then
-                let bj ← binderJ l d t p.pushBindingDomain bi isP (some (pt, p.pushBindingBody.pushBindingDomain))
+                let bj ← binderJ l d bn t p.pushBindingDomain bi isP (some (pt, p.pushBindingBody.pushBindingDomain))
                 return ← forallP (pb.instantiate1 d2.toExpr).consumeMData p.pushBindingBody.pushBindingBody (n + 2) l2
                   (binders.push bj) #[] start
-          forallP b' p.pushBindingBody (n + 1) l (binders.push (← binderJ l d t p.pushBindingDomain bi isP none)) #[] start
-        | _ => forallP b' p.pushBindingBody (n + 1) l (binders.push (← binderJ l d t p.pushBindingDomain bi isP none)) #[] start
+          forallP b' p.pushBindingBody (n + 1) l (binders.push (← binderJ l d bn t p.pushBindingDomain bi isP none)) #[] start
+        | _ => forallP b' p.pushBindingBody (n + 1) l (binders.push (← binderJ l d bn t p.pushBindingDomain bi isP none)) #[] start
     | _ => close (← skelP cx e p n cur)
   existsP (e : Expr) (p : SubExpr.Pos) (n : Nat) (cur : LocalContext) (binders : Array Json)
       (start : SubExpr.Pos) : MetaM Json := do
@@ -1088,7 +1096,7 @@ where
       skelStats.modify fun (x, y) => (x, y + 1)
       return Json.mkObj [("k", "exists"), ("binders", toJson binders), ("body", body), ("printed", toJson false)]
     if e.isAppOfArity ``Exists 2 && e.appArg!.consumeMData.isLambda then
-      let .lam _ t b bi := e.appArg!.consumeMData | unreachable!
+      let .lam bn t b bi := e.appArg!.consumeMData | unreachable!
       let lp := p.pushAppArg
       let some l := cx.lctxAt? lp.pushBindingBody (n + 1) | done (← skelFallback cx e p cur)
       let some d := cx.binderAt? l n | done (← skelFallback cx e p cur)
@@ -1097,9 +1105,9 @@ where
       -- `∃ x, x ∈ s ∧ P` is printed `∃ x ∈ s, P`
       if b'.isAppOfArity ``And 2 && boundsVar d.toExpr b'.appFn!.appArg! then
         let q := lp.pushBindingBody
-        let bj ← binderJ l d t lp.pushBindingDomain bi isP (some (b'.appFn!.appArg!, q.pushAppFn.pushAppArg))
+        let bj ← binderJ l d bn t lp.pushBindingDomain bi isP (some (b'.appFn!.appArg!, q.pushAppFn.pushAppArg))
         existsP b'.appArg! q.pushAppArg (n + 1) l (binders.push bj) start
-      else existsP b' lp.pushBindingBody (n + 1) l (binders.push (← binderJ l d t lp.pushBindingDomain bi isP none)) start
+      else existsP b' lp.pushBindingBody (n + 1) l (binders.push (← binderJ l d bn t lp.pushBindingDomain bi isP none)) start
     else
       if binders.isEmpty then return ← skelP cx e p n cur
       done (← skelP cx e p n cur)
@@ -3638,6 +3646,7 @@ structure Decl where
   isProof : Bool := false                -- its type is a proposition: its value is a proof
   info? : Option Json := none            -- Lean that is not a proof (README)
   generatedBy? : Option String := none   -- made by Lean for this declaration, not written
+  universes? : Option Json := none       -- its universe parameters, written or made up (README)
   deriving ToJson
 
 /-! ## What a declaration stands on (`--tower`) -/
@@ -3977,13 +3986,24 @@ def inductiveInfo (v : InductiveVal) : MetaM Json := do
         aj := aj.push (objOpt [
           ("name", if d.userName.hasMacroScopes then none else some (toJson (toString d.userName))),
           ("type", some (← printedHere t)), ("binder", some (toJson (binderStr d.binderInfo))),
-          ("recursive", some (toJson isRec))])
-      let applied ← printedHere (mkAppN (mkConst cn (cv.levelParams.map mkLevelParam)) (params ++ args))
+          ("recursive", some (toJson isRec)), ("inaccessible", some (toJson (madeUpName d.userName)))])
+      -- the form: the constructor applied, without field notation (`Tree.node left value right`,
+      -- not `left.node value right`); `plain`: the same with all notation off, as text (`a :: as`
+      -- is `List.cons a as`, `{ x := x, y := y }` is `Point.mk x y`)
+      let app := mkAppN (mkConst cn (cv.levelParams.map mkLevelParam)) (params ++ args)
+      let applied ← withOptions (pp.fieldNotation.set · false) (printedHere app)
+      let plain ← withOptions (fun o => ((pp.notation.set o false).setBool `pp.fieldNotation false).setBool
+          `pp.structureInstances false) do
+        let lctx ← getLCtx
+        withLCtx lctx (← localInstancesOf lctx) (ppCached app)
+      let applied := applied.setObjVal! "plain" (toJson plain)
       return Json.mkObj [("name", toJson (toString cn)), ("args", toJson aj), ("applied", applied)]
   return Json.mkObj [("constructors", toJson ctors), ("numParams", toJson v.numParams),
     ("numIndices", toJson v.numIndices), ("recursive", toJson v.isRec),
     ("mutual", toJson (v.all.map toString)),
-    ("isStructure", toJson (isStructure env v.name)), ("isClass", toJson (isClass env v.name))]
+    ("isStructure", toJson (isStructure env v.name)), ("isClass", toJson (isClass env v.name)),
+    -- the family lives in `Prop` (its type ends in `Prop`; a universe-polymorphic `Sort u` does not)
+    ("inProp", toJson (← forallTelescopeReducing v.type fun _ r => return (← whnfD r).isProp))]
 
 /-- A structure or class: its fields (name, type, law or data, default, the parent it comes
 from) and its parents. -/
@@ -4078,6 +4098,46 @@ where
     if inside && kinds.contains s.getKind then acc.push s
     else s.getArgs.foldl (init := acc) fun acc c => go c acc
 
+/-- A `notation`, `infix`, `infixl`, `infixr`, `prefix` or `postfix` command: its literal symbols
+in order as written (`" ≼ "`), and the constants its right-hand side names, resolved in the
+command's scope (`ns`, `opens`), head first. `constants` is left out when the head is not a
+constant (a notation variable, a `fun`, a literal) or does not resolve to exactly one. -/
+partial def notationInfo (env : Environment) (opts : Options) (ns : Name) (opens : List OpenDecl) (stx : Syntax) :
+    Option Json := Id.run do
+  unless stx.getKind == ``Parser.Command.notation || stx.getKind == ``Parser.Command.mixfix do return none
+  let items := if stx.getKind == ``Parser.Command.notation then stx[7].getArgs else #[stx[7]]
+  let rhs := stx[9]
+  let mut symbols : Array String := #[]
+  let mut vars : Array Name := #[]
+  for it in items do
+    if let some str := it.isStrLit? then symbols := symbols.push str
+    else if it.getKind == ``Parser.Command.identPrec then vars := vars.push it[0].getId
+    else if let some a := (it.getHead?.bind fun h => match h with | .atom _ v => some v | _ => none) then
+      symbols := symbols.push a
+  let mixKind := if stx.getKind == ``Parser.Command.mixfix then some (toString stx[3].getKind) else none
+  -- identifiers of the right-hand side in source order, the head first
+  let rec idents (s : Syntax) : Array Syntax :=
+    if s.isIdent then #[s] else s.getArgs.foldl (init := #[]) fun acc c => acc ++ idents c
+  let head? : Option Syntax :=
+    if rhs.isIdent then some rhs
+    else if rhs.getKind == ``Parser.Term.app && rhs[0].isIdent then some rhs[0] else none
+  let resolve (i : Syntax) : Option Name :=
+    match (ResolveName.resolveGlobalName env opts ns opens i.getId).filter (·.2.isEmpty) with
+    | [(n, _)] => some n
+    | _ => none
+  let mut out : List (String × Option Json) := [("symbols", some (toJson symbols)),
+    ("kind", mixKind.map toJson)]
+  if let some h := head? then
+    if !vars.contains h.getId then
+      if let some hn := resolve h then
+        let mut cs := #[hn]
+        for i in idents rhs do
+          if vars.contains i.getId then continue
+          if let some n := resolve i then
+            unless cs.contains n do cs := cs.push n
+        out := out ++ [("constants", some (toJson (cs.map toString)))]
+  return some (Json.mkObj (out.filterMap fun (k, v) => v.map (k, ·)))
+
 /-- What a declaration's syntax says: the ranges of `termination_by` / `decreasing_by`; for a
 definition by cases, its alternatives in order (each pattern's range, the right side's range);
 how an instance is given. -/
@@ -4109,6 +4169,38 @@ An `example` adds nothing to the environment, so it is read from the info tree: 
 own syntax gives its range; the elaborated body (the term node spanning the body syntax) gives
 the statement (its expected type, closed over the example's own binders and the section
 variables it mentions) and the proof term. Name: `example@LINE`, its first line. -/
+
+/-- The outermost term node whose syntax spans exactly `[sb, eb)`, binders included (a pattern
+variable is a binder): its context, local context and term. -/
+partial def termAt (fm : FileMap) (sb eb : Nat) (ctx? : Option ContextInfo) :
+    InfoTree → Option (ContextInfo × LocalContext × Expr)
+  | .context pci t => termAt fm sb eb (pci.mergeIntoOuter? ctx?) t
+  | .hole _ => none
+  | .node i cs => Id.run do
+    if let some ci := ctx? then
+      if let .ofTermInfo te := i then
+        if let some r := stxRange? fm te.stx then
+          if r.sb == sb && r.eb == eb then return some (ci, te.lctx, te.expr)
+    for c in cs do
+      if let some x := termAt fm sb eb ctx? c then return some x
+    return none
+
+/-- Universe names written in the source: identifiers in level position (`Type u`, `Sort u`,
+`.{u}`, a declaration's `foo.{u}`, `universe u`), with their byte offsets. -/
+partial def levelIdents (stx : Syntax) : Array (Nat × Name) :=
+  go false stx #[]
+where
+  go (lvl : Bool) (s : Syntax) (acc : Array (Nat × Name)) : Array (Nat × Name) :=
+    if s.isIdent then
+      if lvl then acc.push ((s.getPos?.map (·.byteIdx)).getD 0, s.getId.eraseMacroScopes) else acc
+    else
+      let k := s.getKind
+      let lvl' := lvl || k == ``Parser.Term.type || k == ``Parser.Term.sort ||
+        k == ``Parser.Term.explicitUniv || k == ``Parser.Command.universe
+      if k == ``Parser.Command.declId then
+        -- `foo.{u, v}`: the name, then the universe names
+        s.getArgs.extract 1 s.getNumArgs |>.foldl (init := acc) fun a c => go true c a
+      else s.getArgs.foldl (init := acc) fun a c => go lvl' c a
 
 /-- The outermost node whose syntax spans exactly `[sb, eb)` and that elaborated it: a term
 node (not a binder), or for a `by` body the tactic node. Returns the context, the local
@@ -4193,7 +4285,20 @@ def exampleOf (fm : FileMap) (t : InfoTree) :
 structure Message' where
   severity : String
   pos : Array Nat               -- [line, col]
+  endPos? : Option (Array Nat) := none   -- [line, col], when Lean gives one
   text : String
+  deriving ToJson
+
+/-- A command that is not a declaration (`#eval`, `#check`, `#print`, … : its first token
+starts with `#`): its syntax kind, its byte range, the term it is about where the info tree
+has one (as a formula, with the constants it mentions), and the messages it produced (indices
+into `messages`). -/
+structure HashCommand where
+  kind : String
+  range : Range
+  term? : Option Json := none
+  constants? : Option (Array String) := none
+  messages : Array Nat
   deriving ToJson
 
 /-- Sorted-key JSON object from a hash map. -/
@@ -4414,6 +4519,8 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     | .context (.commandCtx cci) (.node i _) => some (stxRange? fm i.stx, cci, i.stx)
     | _ => none
   let allLocal ← finalEnv.getLocalConstantInfos
+  -- universe names the source writes (round 9b), for `universes`
+  let writtenLevels := (#[header] ++ s.commands).foldl (init := #[]) fun acc c => acc ++ levelIdents c
   let mut generatedBy : Std.HashMap String String := {}
   let mut generatedOf : Std.HashMap String (Array String) := {}
   for ac in ← finalEnv.getLocalConstantInfos do
@@ -4461,9 +4568,28 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       if let .defnInfo _ := c then fs := fs ++ [("recursion", ← recursionInfo c.name)]
       return fs
     info := info ++ sem
+    -- each equation's patterns as Lean elaborated them (round 9b), beside their ranges
+    info := ← info.mapM fun (k, v?) => do
+      unless k == "equations" do return (k, v?)
+      let some (.arr alts) := v? | return (k, v?)
+      let alts ← alts.mapM fun a => do
+        let some (.arr pats) := a.getObjVal? "patterns" |>.toOption | return a
+        let terms ← pats.mapM fun pj => do
+          let some ns := (fromJson? pj : Except String (Array Nat)).toOption | return Json.null
+          let some sb := ns[2]? | return Json.null
+          let some eb := ns[5]? | return Json.null
+          let pr : Range := { sl := 0, sc := 0, sb, el := 0, ec := 0, eb }
+          let some t := trees.find? (fun t => (cmdRange? t).any fun cr => cr.sb ≤ pr.sb && pr.eb ≤ cr.eb) | return Json.null
+          let some (pci, lctx, e) := termAt fm pr.sb pr.eb none t | return Json.null
+          pci.runMetaM lctx do
+            withLCtx lctx (← localInstancesOf lctx) (printedHere (← instantiateMVars e))
+        return a.setObjVal! "patternTerms" (Json.arr terms)
+      return (k, some (Json.arr alts))
     -- a `notation`, `infix`, `macro`, `syntax` command: its parser is a definition
     if c.type.isConstOf ``Lean.ParserDescr || c.type.isConstOf ``Lean.TrailingParserDescr then
       info := info ++ [("syntaxCommand", cmd?.map fun (_, _, cs) => toJson (toString cs.getKind))]
+      if let some (_, cci, cs) := cmd? then
+        info := info ++ [("notation", notationInfo finalEnv cci.options cci.currNamespace cci.openDecls cs)]
     -- what Lean made for an inductive type: the local constants (auxiliary ones included)
     -- declared at the type's command, other than the type and its constructors
     if let (.inductInfo v, some (some cr, _, _)) := (c, cmd?) then
@@ -4525,6 +4651,9 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
       valueConstants := sortNames (← expandAuxIn finalEnv ((c.value? (allowOpaque := true)).map (·.getUsedConstants) |>.getD #[]))
       typeConstants := sortNames (← expandAuxIn finalEnv c.type.getUsedConstants)
       doc? := doc, skeleton? := skel, typeTerms? := if cfg.tagged then some tyTerms else none, tower? := tower
+      universes? := if c.levelParams.isEmpty then none else some (toJson (c.levelParams.toArray.map fun u =>
+        Json.mkObj [("name", toJson (toString u)),
+          ("written", toJson (writtenLevels.any fun (b, n) => n == u && b < r.eb))]))
       sorry? := if (c.value? (allowOpaque := true)).any (·.hasSorry) then some true else none
       isProof := declIsProof
       namedConstants := (st.namedAt.filterMap fun (b, n) =>
@@ -4558,7 +4687,34 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let msgs ← (s.commandState.messages.toArray.filter (inSel ·.pos)).mapM fun m => do
     return { severity := match m.severity with
                | .error => "error" | .warning => "warning" | .information => "info"
-             pos := #[m.pos.line, m.pos.column], text := (← m.data.toString) : Message' }
+             pos := #[m.pos.line, m.pos.column], endPos? := m.endPos.map fun p => #[p.line, p.column]
+             text := (← m.data.toString) : Message' }
+  let msgBytes := (s.commandState.messages.toArray.filter (inSel ·.pos)).map fun m => (fm.ofPosition m.pos).byteIdx
+  -- commands that are not declarations, in source order
+  let mut hashCmds : Array HashCommand := #[]
+  for t in trees do
+    let .context (.commandCtx _) (.node i _) := t | continue
+    let stx := i.stx
+    let isHash := match stx.getHead? with
+      | some (.atom _ v) => v.startsWith "#"
+      | _ => false
+    unless isHash do continue
+    let some r := stxRange? fm stx | continue
+    unless cfg.decls.isEmpty || cmdRanges.any (fun cr => cr.sb ≤ r.sb && r.eb ≤ cr.eb) do continue
+    let mut term? : Option Json := none
+    let mut consts? : Option (Array String) := none
+    for c in stx.getArgs.extract 1 stx.getNumArgs do
+      let some cr := stxRange? fm c | continue
+      let some (ci, lctx, _, v) := findBodyAt fm cr.sb cr.eb none t | continue
+      let res ← ci.runMetaM lctx do
+        withLCtx lctx (← localInstancesOf lctx) do
+          let v ← instantiateMVars v
+          return (← printedHere v, v.getUsedConstants)
+      term? := some res.1
+      consts? := some ((← expandAuxIn finalEnv res.2).map toString |>.qsort (· < ·))
+      break
+    let ms := (List.range msgBytes.size).toArray.filter fun k => r.sb ≤ msgBytes[k]! && msgBytes[k]! ≤ r.eb
+    hashCmds := hashCmds.push { kind := toString stx.getKind, range := r, term?, constants? := consts?, messages := ms }
   let comments := timed "comments" <| pure (commentsOf input fm (#[header] ++ s.commands))
   let comments ← comments
   -- with `--decl`: the comments inside the selected commands, and every module doc
@@ -4582,7 +4738,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
        ("tacticSteps", toJson tactics.size), ("termSteps", toJson terms.size),
        ("diffs", toJson st.diffs.size), ("anatomies", toJson st.anatomies.size),
        ("termsMismatched", toJson mismatched)]),
-    ("declarations", toJson decls), ("messages", toJson msgs), ("comments", toJson comments),
+    ("declarations", toJson decls), ("messages", toJson msgs), ("commands", toJson hashCmds), ("comments", toJson comments),
     ("goals", tableJson st.goals), ("hyps", tableJson st.hyps), ("constants", tableJson constsOut),
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies), ("props", toJson st.props),
