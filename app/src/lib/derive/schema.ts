@@ -59,6 +59,13 @@ export interface Tower {
 	axioms: string[];
 	layers: number;
 	areas?: [string, number][];
+	/** Things per layer (0 is the foot) and library area: `rows[layer][area]`. */
+	profile?: { areas: string[]; rows: number[][] };
+	/**
+	 * Statement only: its things counted at their layers in the full tower, with the
+	 * full profile's rows and columns; each cell at most the full tower's cell.
+	 */
+	inAll?: { rows: number[][] };
 }
 
 export interface Hyp {
@@ -199,6 +206,8 @@ export interface Declaration {
 	doc?: string;
 	skeleton?: Skeleton;
 	tower?: { all: Tower; statement: Tower };
+	/** The value contains `sorry`. */
+	sorry?: boolean;
 	[extra: string]: unknown;
 }
 
@@ -263,7 +272,10 @@ export function asLeanFile(raw: unknown): LeanFile {
 		stats: {},
 		...d,
 		// a `notation` is elaborated into a parser declaration: faithful, but not something to read
-		declarations: (d.declarations ?? []).filter((x) => !NOTATION_TYPES.has(x.type)),
+		declarations: (d.declarations ?? [])
+			.filter((x) => !NOTATION_TYPES.has(x.type))
+			// in source order: the extractor lists unnamed examples after the named declarations
+			.sort((a, b) => a.range[2] - b.range[2]),
 		// steps of an abandoned attempt are not rows (for now; how to show them is open)
 		tacticSteps: (d.tacticSteps ?? []).filter((s) => !s.discarded)
 	} as LeanFile;

@@ -1,14 +1,33 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
+	import { asset, resolve } from '$app/paths';
 	import { MOVES, MOVE_NAMES, WORDS } from '#lib/derive/index.js';
 	import { clothOf } from '#lib/ui/cloth.js';
 	import Mark from '#lib/ui/Mark.svelte';
 	import Name from '#lib/ui/Name.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';
+	import Skyline from '#lib/ui/Skyline.svelte';
+	import type { AssetPath } from '$app/types';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	/** The book lit together with its tower: pointed at or focused, on the shelf or in the skyline. */
+	let lit = $state<string | null>(null);
+	const towers = $derived(
+		data.books.flatMap((b) =>
+			b.tower
+				? [
+						{
+							slug: b.slug,
+							title: b.title,
+							pair: b.tower
+						}
+					]
+				: []
+		)
+	);
+	const mil = $derived(data.mil);
 
 	/**
 	 * Thickness grows with the step count, on a square-root scale so that the
@@ -118,16 +137,29 @@
 						'slot',
 						pulled && 'pulled',
 						i >= data.books.length / 2 && 'late',
-						lowCount[i] && 'low'
+						lowCount[i] && 'low',
+						lit === b.slug && 'lit'
 					]}
 					style:--w="{thickness(b.steps)}px"
 					style:--flat="{flatThickness(b.steps)}px"
 					style:--cloth={clothOf(b.area)}
-					onmouseenter={() => show(b.slug, 90)}
-					onmouseleave={() => hide(b.slug)}
-					onfocusin={() => show(b.slug)}
+					onmouseenter={() => {
+						lit = b.slug;
+						show(b.slug, 90);
+					}}
+					onmouseleave={() => {
+						if (lit === b.slug) lit = null;
+						hide(b.slug);
+					}}
+					onfocusin={() => {
+						lit = b.slug;
+						show(b.slug);
+					}}
 					onfocusout={(e) => {
-						if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) hide(b.slug);
+						if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) {
+							if (lit === b.slug) lit = null;
+							hide(b.slug);
+						}
 					}}
 					onkeydown={(e) => {
 						if (e.key === 'Escape' && pulled) {
@@ -175,6 +207,56 @@
 					<span class="swatch" style:background={clothOf(a)}></span>{areaName(a)}
 				</span>{#if i < areas.length - 1}<span class="sep">, </span>{/if}{/each}
 		</p>
+	</section>
+
+	{#if towers.length}
+		<section class="skyline-section" aria-labelledby="skyline">
+			<h2 id="skyline">{WORDS.tower.skyline}</h2>
+			<p class="apart">{WORDS.tower.apart}</p>
+			<Skyline {towers} {lit} onlight={(slug: string | null) => (lit = slug)} />
+		</section>
+	{/if}
+
+	<section class="book-shelf" id="book-{mil.id}" aria-labelledby="book-title">
+		<h2 id="book-title">{mil.title} <span class="by">{WORDS.book.by(mil.authors)}</span></h2>
+		<ol class="sections">
+			{#each mil.sections as s (s.section)}
+				<li class="volume">
+					<a class="vol" href={resolve('/read/[file]', { file: s.text.id })}>
+						<span class="num">{s.section}</span>
+						<span class="vol-title">{s.title}</span>
+						<span class="chapter">{s.chapterTitle}</span>
+					</a>
+					<span class="vol-foot">
+						{#if s.exercises}<span class="ex">{WORDS.exercises(s.exercises)}</span>{/if}
+						{#if s.solutions}<a href={resolve('/read/[file]', { file: s.solutions.id })}>
+								{WORDS.book.solutions}
+							</a>{/if}
+					</span>
+				</li>
+			{/each}
+		</ol>
+		<div class="attribution">
+			<p>
+				<cite>{mil.title}</cite>, {WORDS.book.by(mil.authors)}. {WORDS.book.from}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another site -->
+				<a href={mil.repositoryAt} rel="external">{WORDS.book.source(mil.commit)}</a>.
+			</p>
+			{#if mil.checkedWith}
+				<p>
+					{WORDS.book.checked(mil.checkedWith)}
+					{#if mil.toolchain}{WORDS.book.states(mil.toolchain)}{/if}
+				</p>
+			{/if}
+			<p>
+				{WORDS.book.licence(mil.codeLicense, mil.textLicense)}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a static file -->
+				<a href={asset(mil.notice as AssetPath)} rel="external">{WORDS.book.notice}</a>
+				<span class="sep">·</span>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a static file -->
+				<a href={asset(mil.licence as AssetPath)} rel="external">{WORDS.book.licenceFile}</a>
+			</p>
+		</div>
 	</section>
 
 	<section
@@ -356,6 +438,120 @@ lake exe extract Path/To/File.lean out/File.json</code
 	/* the counts of thin books alternate between two lines, so neighbours do not collide */
 	.slot.low .count {
 		top: calc(100% + 30px);
+	}
+	/* lit with its tower in the skyline */
+	.slot.lit:not(.pulled) .book {
+		translate: 0 -8px;
+	}
+	.slot.lit .count {
+		color: var(--ink);
+	}
+
+	.skyline-section {
+		margin-top: 3rem;
+	}
+	.apart {
+		margin: -0.4rem 0 1rem;
+		max-width: 40rem;
+		font-family: var(--serif);
+		font-size: 1.05rem;
+		line-height: 1.45;
+		color: var(--ink-2);
+	}
+
+	.book-shelf {
+		margin-top: 3rem;
+		scroll-margin-top: 1rem;
+	}
+	.sections {
+		list-style: none;
+		margin: 0;
+		padding: 0 0 0.6rem;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+		gap: 0.6rem;
+		border-bottom: 7px solid #d9ccb2;
+		box-shadow: 0 1px 0 #c7b899;
+	}
+	.volume {
+		display: grid;
+		grid-template-rows: 1fr auto;
+		gap: 0.35rem;
+		min-width: 0;
+	}
+	.vol {
+		display: grid;
+		align-content: start;
+		gap: 0.3rem;
+		min-height: 8.5rem;
+		padding: 0.7rem 0.75rem 0.8rem;
+		border-radius: 3px 3px 1px 1px;
+		background:
+			linear-gradient(
+				to bottom,
+				rgb(255 255 255 / 0.16) 0 2px,
+				transparent 2px calc(100% - 2px),
+				rgb(0 0 0 / 0.18) calc(100% - 2px)
+			),
+			#2f4a46;
+		color: #f6efe0;
+		text-decoration: none;
+		transition: translate 150ms ease;
+	}
+	.vol:hover {
+		translate: 0 -4px;
+	}
+	.num {
+		font-family: var(--sans);
+		font-size: 0.78rem;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		opacity: 0.8;
+		font-variant-numeric: tabular-nums;
+	}
+	.vol-title {
+		font-family: var(--serif);
+		font-size: 1.05rem;
+		line-height: 1.2;
+	}
+	.chapter {
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		opacity: 0.7;
+	}
+	.vol-foot {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.2rem 0.6rem;
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		color: var(--ink-3);
+	}
+	.vol-foot a {
+		color: var(--ink);
+	}
+	.ex {
+		color: var(--gold-ink);
+	}
+	.attribution {
+		margin-top: 1.1rem;
+		max-width: 44rem;
+		font-family: var(--sans);
+		font-size: 0.85rem;
+		line-height: 1.5;
+		color: var(--ink-2);
+	}
+	.attribution p {
+		margin: 0 0 0.35rem;
+	}
+	.attribution cite {
+		font-family: var(--serif);
+		font-size: 1rem;
+		color: var(--ink);
+	}
+	.attribution a {
+		color: var(--ink);
 	}
 
 	.book-card {
@@ -586,6 +782,12 @@ lake exe extract Path/To/File.lean out/File.json</code
 		}
 		.pulled .book {
 			translate: 10px 0;
+		}
+		.slot.lit:not(.pulled) .book {
+			translate: 6px 0;
+		}
+		.vol {
+			min-height: 0;
 		}
 		.title {
 			writing-mode: horizontal-tb;

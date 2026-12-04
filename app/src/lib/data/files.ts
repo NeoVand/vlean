@@ -1,7 +1,14 @@
 /**
  * Where the reader's files live. The gallery of famous proofs is in
  * `static/data/gallery/` (listed in its `index.json`); the three benchmark
- * files the design is judged on are in `static/data/`.
+ * files the design is judged on are in `static/data/`; a book's files are in
+ * `static/data/books/<book>/` (listed in its `index.json`).
+ *
+ * A file id is one URL segment of `[A-Za-z0-9-]+`:
+ *   - a benchmark name (`Euclid`),
+ *   - a gallery slug (`cantor`),
+ *   - a book's file: `<book>-<slug>` for a section's text file and
+ *     `<book>-<slug>-solutions` for its solutions file (`mil-sets-and-functions-sets`).
  */
 export const BENCHMARKS = ['Euclid', 'TacticHeavy', 'AIGenerated'] as const;
 
@@ -12,15 +19,49 @@ export const BENCHMARK_LABELS: Record<(typeof BENCHMARKS)[number], string> = {
 	AIGenerated: 'an AI-generated proof'
 };
 
+/** The books whose files the reader holds, by the prefix of their file ids. */
+export const BOOKS = ['mil'] as const;
+export type BookId = (typeof BOOKS)[number];
+
+const SOLUTIONS = '-solutions';
+
+export type FileRef =
+	| { kind: 'benchmark'; id: string }
+	| { kind: 'gallery'; id: string; slug: string }
+	| { kind: 'book'; id: string; book: BookId; slug: string; part: 'text' | 'solutions' };
+
 export function isBenchmark(id: string): boolean {
 	return (BENCHMARKS as readonly string[]).includes(id);
 }
 
-/** A file id is a gallery slug or a benchmark name. */
+/** What a file id names. Book slugs never end in `-solutions` (the book's index is checked). */
+export function parseFileId(id: string): FileRef {
+	if (isBenchmark(id)) return { kind: 'benchmark', id };
+	for (const book of BOOKS) {
+		if (!id.startsWith(`${book}-`)) continue;
+		const rest = id.slice(book.length + 1);
+		return rest.endsWith(SOLUTIONS)
+			? { kind: 'book', id, book, slug: rest.slice(0, -SOLUTIONS.length), part: 'solutions' }
+			: { kind: 'book', id, book, slug: rest, part: 'text' };
+	}
+	return { kind: 'gallery', id, slug: id };
+}
+
+/** The file id of a book section's text or solutions file. */
+export function bookFileId(book: BookId, slug: string, part: 'text' | 'solutions'): string {
+	return `${book}-${slug}${part === 'solutions' ? SOLUTIONS : ''}`;
+}
+
+export function bookDir(book: BookId): string {
+	return `/data/books/${book}`;
+}
+
 export function dataPath(id: string): string {
-	return isBenchmark(id)
-		? `/data/${encodeURIComponent(id)}.json`
-		: `/data/gallery/${encodeURIComponent(id)}.json`;
+	const f = parseFileId(id);
+	if (f.kind === 'benchmark') return `/data/${encodeURIComponent(id)}.json`;
+	if (f.kind === 'book')
+		return `${bookDir(f.book)}/${encodeURIComponent(f.slug)}${f.part === 'solutions' ? '.solutions' : ''}.json`;
+	return `/data/gallery/${encodeURIComponent(id)}.json`;
 }
 
 export function isFileId(id: string): boolean {
