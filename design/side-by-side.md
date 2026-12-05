@@ -605,6 +605,70 @@ Two rules follow, for every round from here:
    scan (`sloppy.mjs` in the scratch folder, to become a spec) is run before
    a round is called done.
 
+### Symbols get notes, as Lean words do (built 2026-12-05)
+
+The page explained `have` and `rw` where they were first met and explained
+no symbol: "Claim A. ∀ a ∈ t', r a ≤ 1.", "Left to prove: p ∣ n !", `↑n`.
+A symbol is a Lean word. A table of 100 entries (`reading/lean-symbols.json`),
+each checked against Lean's and Mathlib's sources, says for each symbol what
+it means and how it is recognised: in a printed formula by the function Lean
+recorded for that piece, and its type where the meaning depends on it (`/` on
+the natural numbers rounds down and on the reals does not; the four meanings
+of `↑`; `→` between statements and between types), in a source line by its
+shape. Each entry is noted once a page, at the row where the reader first
+meets it, in the Lean or in a formula the reading prints.
+
+- **Nothing is guessed.** Where the data does not say which meaning stands
+  there, the note that is true for every meaning is shown if the table has
+  one (`→`, `↑`), else nothing. Counted over the pages: a minus, a division
+  sign, a bar or a double bar printed in a formula without Lean's pieces
+  157 times, noted nowhere unless the same meaning is met elsewhere on the
+  page with its pieces.
+- **A wall.** A theorem's row with everything shown now carries up to 25
+  notes (Vitali's covering theorem: 10 names from the library, 3 Lean
+  words, 12 symbols), each a row of its own behind an icon. They are to
+  stand in three labelled groups, in the form "Why" has, each label an icon
+  with its word once.
+- Words that still have no note (`convert`, `conv`, `exacts`, `grind` and
+  others) are being written the same way, each against its source.
+
+### What "Steps" must still show (found 2026-12-05)
+
+"Steps" shows each step's first sentence. Over the 47 pages it leaves out
+927 lines of 2,968 steps: 490 say what is left to prove after the step, 320
+are the numbered rules of a rewrite, and about 115 are neither state nor
+reason. They are where a name gets its meaning: a case's assumption ("Now
+we also know h: x ≤ n."), an induction hypothesis, a fact that a step has
+rewritten ("Now h says p = 1."), and on Euclid the move of the proof itself
+("So it is enough to show that p ≤ n cannot be.", which stood hidden between
+"Claim np. n ≤ p." and "Suppose h: p ≤ n."). Later sentences cite those
+names, and the reader at "Steps" has not been shown them.
+
+The rule, to be stated as a check over every data file: **every name of the
+proof that a sentence shown at "Steps" uses was introduced, or last changed,
+by a sentence shown at "Steps"**. What is left to prove and the rules of a
+rewrite stay with "Explain": the next step's sentence carries on from them
+without naming them.
+
+### Three engines, and only one of them seen (2026-12-05)
+
+Chromium is the only engine that runs here; Firefox and Safari's engine run
+on GitHub. Their pictures were still of the earlier pages, so the new
+reader had never been looked at in two of the three engines a reader may
+come with. `shots.e2e.ts` now photographs the new reader in each.
+
+What their tests said on the first round that measured gaps and controls
+(364178f): no page is wider than its window in either, and nothing waits
+for a page that never settles. Two rules that hold in Chromium do not hold
+there. A control ("Explain") begins a line even after a plain word, because
+the no-break space that holds it holds in Chromium only; the way that holds
+everywhere is a box that does not wrap, around the control and the
+sentence's last unbreakable stretch. And the gap between two runs of a
+formula exceeds a word space several hundred times, mostly by 2 px after a
+square root, sometimes by more after a bracket that holds a script. Which
+of these are the engine's own boxes and which are ours is not known until
+the pictures are looked at; the limit is not raised to pass.
+
 ## Pictures: none yet, and one under trial
 
 The first version has no picture. That is a gap against the goal (a
