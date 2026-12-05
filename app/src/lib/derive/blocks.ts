@@ -98,6 +98,12 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 	};
 	/** Readings that start mid-line: the line they start on. */
 	const extra: { line: number; row: Row }[] = [];
+	/**
+	 * The steps already given a place. Two declarations can hold the same step of Lean's record
+	 * (the two instances of `deriving DecidableEq, Repr`; a function and the `go` of its `where`):
+	 * it is read once, with the declaration that comes first.
+	 */
+	const placed = new Set<string>();
 
 	const declOf = new Map<Declaration, ProofModel>(models.map((m) => [m.decl, m]));
 
@@ -166,6 +172,8 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 		const steps = sole ? [] : all;
 		cut({ line: start, kind: 'statement', decl: d.name, depth: 0, bodyUnread: !steps.length });
 		for (const r of steps) {
+			if (placed.has(r.id)) continue;
+			placed.add(r.id);
 			const [rl, rc] = r.range!;
 			const pre = lines[rl - 1].slice(0, rc);
 			// a bullet `·` before a step is the step's own mark; so is an arm's `| zero =>`

@@ -39,6 +39,21 @@ describe('blocks', () => {
 		});
 	}
 
+	// the page lists a block's steps by their id; the same id twice and the page does not open
+	// (Kinds: `deriving DecidableEq, Repr`, and a function with a `go` under `where`)
+	it('gives every step a place once, in every data file', () => {
+		const twice: string[] = [];
+		for (const { p, d } of files) {
+			const seen = new Set<string>();
+			for (const b of blocksOf(d!, buildFile(d!)))
+				for (const r of b.rows) {
+					if (seen.has(r.id)) twice.push(`${p.slice(DATA.length + 1)} line ${b.from}: ${r.id}`);
+					seen.add(r.id);
+				}
+		}
+		expect(twice).toEqual([]);
+	});
+
 	it("cuts Euclid's proof into its steps", () => {
 		const d = load(join(DATA, 'gallery/infinitely-many-primes.json'))!;
 		const blocks = blocksOf(d, buildFile(d)).filter((b) => b.decl === 'Nat.exists_infinite_primes');
