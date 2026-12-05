@@ -37,7 +37,7 @@ import {
 	type ReadKind,
 	type Say
 } from '#lib/reading/sentences.js';
-import { readLead } from '#lib/reading/read.js';
+import { readLead, readLeadKind } from '#lib/reading/read.js';
 
 /**
  * A box's name and words. A name Lean made up (`h✝`) is no name a reader can use:
@@ -324,61 +324,24 @@ export function movesOf(model: ProofModel): Moves {
 			: prop(statement);
 	};
 	/** A part's title: the reading's words, or "Case" and the tag Lean gave it. */
-	const partTitle = (
-		h: Row | undefined,
-		tag?: string
-	): Pick<LeftBox, 'label' | 'code' | 'title'> => {
-		const flat = (x: Say) =>
-			x
-				.map((p) => (p.t === 'math' ? p.f.text : p.s))
-				.join('')
-				.trim()
-				.replace(/\.$/u, '');
-		// a header's lead; for a case that is one step (`| zero => norm_num`), the words the
-		// reading gave the case ("Case 0."), not the step's own ("Lean checks"); else "Case"
-		// and Lean's tag
-		const read = h ? readLead(h) : undefined;
-		const own = h ? [flat(stepSay(h).lead), KIND_WORDS[stepSay(h).kind]] : [];
-		const lead =
-			h?.role === 'header'
-				? (read ?? stepSay(h).lead)
-				: read && !own.includes(flat(read))
-					? read
-					: null;
-		if (!lead) return { label: tag ? SHAPE.caseWord : '', code: tag ?? '', title: [] };
-		const named = lead.find((p) => p.t === 'code');
-		return named && named.t === 'code'
-			? { label: SHAPE.caseWord, code: named.s, title: [] }
-			: { label: '', code: '', title: lead };
-	};
-
 	/**
-	 * The titles of one split's parts, all of one kind: the reading's words where it gives
-	 * every part its own (and none is a bare "Part."); else Lean's tags, where every part
-	 * has one ("Case `nil`", "Case `cons`"); else each part's place ("Part 1 of 2").
+	 * A part's title: the words the reading gives the part ("First direction, left to right.",
+	 * "First case.", "Case 0.", "Right side."), from the row that takes it up, where the reading
+	 * made that row a part of its own. A row said once for every part ("In each of the four
+	 * parts:") or a step of its own ("Lean checks") titles none; and where the reading has no
+	 * words (or only a bare "Part."), no title: never Lean's tag as it stands (`hf.hf`).
 	 */
-	const splitTitles = (rows: (Row | undefined)[]): Pick<LeftBox, 'label' | 'code' | 'title'>[] => {
-		const read = rows.map((h) => partTitle(h, h?.caseTag));
-		const words = read.every(
-			(t) =>
-				t.title.length &&
-				!/^Part\.?$/u.test(
-					t.title
-						.map((p) => (p.t === 'math' ? p.f.text : p.s))
-						.join('')
-						.trim()
-				)
-		);
-		if (words) return read;
-		if (rows.every((h) => h?.caseTag))
-			return rows.map((h) => ({ label: SHAPE.caseWord, code: h!.caseTag!, title: [] }));
-		const named = read.every((t) => t.code);
-		if (named) return read;
-		return rows.map((_, i) => ({
-			label: '',
-			code: '',
-			title: [{ t: 'text', s: SHAPE.partOf(i + 1, rows.length) }]
-		}));
+	const partTitle = (h: Row | undefined): Pick<LeftBox, 'label' | 'code' | 'title'> => {
+		// the reading's record of the row; where the reading has not run, the sentence of its header
+		const read = h ? readLead(h) : undefined;
+		const said = h?.role === 'header' && !read ? stepSay(h) : undefined;
+		const kind = h ? (read ? readLeadKind(h) : said?.kind) : undefined;
+		const lead = kind === 'part' || kind === 'side' ? (read ?? said?.lead) : undefined;
+		// a bare "Part." says nothing the box does not; and a tag Lean made is said only where
+		// the Lean on the row writes it (`case mul =>`, `| zero =>`)
+		const bare = lead?.every((p) => p.t === 'text' && /^\s*Part\.?\s*$/u.test(p.s));
+		const tag = lead?.some((p) => p.t === 'code') && !/^(?:case|next|\|)\s/u.test(h!.lean.trim());
+		return { label: '', code: '', title: lead && !bare && !tag ? lead : [] };
 	};
 
 	/** Where each open term thread began (its claim's box, or the statement's), once a term row is in it. */
@@ -500,7 +463,7 @@ export function movesOf(model: ProofModel): Moves {
 					const parts = arms.length
 						? arms
 						: produced.map((p) => ({ goal: p, row: headerOf.get(p) ?? caseRowOf.get(p) }));
-					const titles = splitTitles(parts.map((x) => x.row));
+					const titles = parts.map((x) => partTitle(x.row));
 					for (const [i, { goal: p, row: h }] of parts.entries()) {
 						const goal = f.goal(p);
 						if (!goal) {

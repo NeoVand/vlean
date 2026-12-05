@@ -113,11 +113,11 @@ describe('how a proof moves', () => {
 		expect(hq[1].from).toBe(hq[0].id);
 	});
 
-	it('a part Lean names only by a tag: "Case" and the tag, never the tag as words', () => {
+	it('a part Lean names only by a tag (`h₁.refine_1`) has no title: never the tag', () => {
 		const m = moves('gallery/bertrand', 'centralBinom_le_of_no_bertrand_prime');
-		const parts = m.rows.flatMap((r) => r.left).filter((b) => b.code);
-		expect(parts.map((b) => [b.label, b.code])).toContainEqual(['Case', 'h₁.refine_1']);
-		expect(parts.every((b) => b.title.length === 0)).toBe(true);
+		const parts = m.rows.flatMap((r) => r.left).filter((b) => b.kind === 'goal');
+		expect(parts.length).toBeGreaterThan(2);
+		expect(parts.filter((b) => b.code || b.label)).toEqual([]);
 		// a step Lean checks by itself: its lead, and the tactic it runs
 		expect(text(m.rows.find((r) => r.kind === 'checks')!.step)).toBe('Lean simplifies (`dsimp`)');
 	});
@@ -325,9 +325,10 @@ describe('a fact Lean gives no name', () => {
 		expect(bad).toEqual([]);
 	}, 60_000);
 
-	it('the parts of one split are titled in one kind of words, and never a bare "Part."', () => {
+	it('a part is titled by the reading’s words for it, or not at all: never Lean’s tag, never a bare "Part."', () => {
 		const bad: string[] = [];
-		let splits = 0;
+		let parts = 0;
+		let worded = 0;
 		for (const file of files('')) {
 			const raw = JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')) as {
 				declarations?: unknown;
@@ -348,21 +349,39 @@ describe('a fact Lean gives no name', () => {
 					const groups = new Map<string, typeof r.left>();
 					for (const b of r.left)
 						if (b.kind === 'goal' && b.from) groups.set(b.from, [...(groups.get(b.from) ?? []), b]);
-					for (const parts of groups.values()) {
-						if (parts.length < 2) continue;
-						splits++;
-						const kinds = new Set(
-							parts.map((b) => (b.title.length ? 'words' : b.code ? 'tag' : 'none'))
-						);
-						const titles = parts.map((b) => `${b.label} ${b.code} ${text(b.title)}`.trim());
-						if (kinds.size > 1 || titles.some((t) => /^Part\.?$/u.test(t)))
-							bad.push(`${file} ${m.decl.name}: ${titles.join(' | ')}`);
+					for (const ps of groups.values()) {
+						if (ps.length < 2) continue;
+						for (const b of ps) {
+							parts++;
+							if (b.title.length) worded++;
+							const t = `${b.label} ${b.code} ${text(b.title)}`.trim();
+							if (b.code || b.label || /^Part\.?$/u.test(t) || /^In each of/u.test(t))
+								bad.push(`${file} ${m.decl.name}: ${t}`);
+						}
 					}
 				}
 			}
 		}
-		expect(splits).toBeGreaterThan(20);
+		expect(parts).toBeGreaterThan(100);
+		expect(worded).toBeGreaterThan(50);
 		expect(bad).toEqual([]);
+	}, 60_000);
+
+	it('the reading’s words for the parts of a split: IMO 1988, line 102', () => {
+		const data = asLeanFile(
+			JSON.parse(readFileSync(resolve(DATA, 'gallery/imo-1988-q6.json'), 'utf8'))
+		);
+		const ms = buildFile(data);
+		readFile(data, ms, { file: 'imo-1988-q6' });
+		const m = ms.find((x) => x.decl.name === 'Imo1988Q6.constant_descent_vieta_jumping')!;
+		const row = movesOf(m).rows.find((r) => r.row?.range?.[0] === 102)!;
+		expect(row.left.filter((b) => b.kind === 'goal').map((b) => text(b.title))).toEqual([
+			'First case.',
+			'Second case.',
+			'Third case.',
+			'',
+			''
+		]);
 	}, 60_000);
 });
 

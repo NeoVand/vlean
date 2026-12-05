@@ -607,6 +607,9 @@ interface EquationInfo {
 /** The lead the reading gave each row ("First case."), for a picture to name it the same way. */
 const leads = new WeakMap<Row, Say>();
 export const readLead = (r: Row): Say | undefined => leads.get(r);
+/** The kind of step the reading made of each row with a lead ("in each": a step said once for every part). */
+const leadKinds = new WeakMap<Row, ReadKind | 'in each'>();
+export const readLeadKind = (r: Row): ReadKind | 'in each' | undefined => leadKinds.get(r);
 
 /** A proof's rows in the order written: each row, then the rows under it. */
 const flatCache = new WeakMap<ProofModel, Row[]>();
@@ -2402,6 +2405,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				}
 			}
 			leads.set(r, s.lead);
+			leadKinds.set(r, one?.lead ? 'in each' : s.kind);
 			const at = r.range![0];
 			const st: StepReading = {
 				row: r,
