@@ -764,7 +764,10 @@ Scope (round 9a). Everything printed for a declaration's own statement (`type`, 
 `commandCtx` `ContextInfo` its info tree is wrapped in: namespace, open declarations, options,
 and the scoped states of the environment there, so local and scoped notation such as
 `local notation "‖" x "‖" => Fintype.card x` or `open Finset` applies as in its goals), over the
-file's final environment for the constants. Notation declared later in the file is not in
+file's final environment for the constants. A declaration with a dotted name
+(`theorem Nat.Prime.factorization' …`) is elaborated as `namespace Nat.Prime`, `theorem
+factorization' …`: its statement is printed in that inner command's context (round 10; with
+function application the outer one printed `Nat.factorization p`, its goal `factorization p`). Notation declared later in the file is not in
 force (`Le3 n m`, not `n ≼ m`, for `Le3`'s own constructors). The extractor prints
 "statements whose body is a `by`: …": the statement against the opening goal, the parameters
 introduced by cutting the statement's one print along its skeleton (whole `∀` groups and `→`
