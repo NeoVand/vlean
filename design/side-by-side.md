@@ -307,6 +307,44 @@ for. To be shown to the owner on one proof before any more are written.
   namespace as well was tried: it shortens `Finset.Icc` to `Icc` in the
   statement while the goal above it still says `Finset.Icc`, and the
   reader matches the one against the other.
+- **The data round with both rules is accepted (2026-12-05).** Measured
+  on 4,654 applications the files write: 86.4% are printed in their
+  author's form, against 84.8% with Lean's default. Almost all of what
+  remains (589 of 633) is written with the dot where Lean cannot print
+  one (a theorem such as `h₁.trans h₂`, `Nat.Prime`); the reading quotes
+  such terms from the source. The same round gives every proof written
+  as one expression a record of what each of its parts proves, and a
+  table of what Lean put in each `_`. Chapter 8 waited for these.
+- **A break never depends on a mark inside a box that does not wrap**
+  (2026-12-05, measured). Firefox had never wrapped a typeset formula.
+  Sixteen forms of break mark were tried on a real formula in the three
+  engines GitHub runs. Firefox honours none while the boxes around the
+  mark are `nowrap`, not even a real space in a span that wraps; it
+  wraps as soon as the boxes may. Chromium and Safari's engine are
+  lenient in different ways. So what must stay together is put in a
+  no-wrap box of its own, and breaks stand between such boxes, in boxes
+  that wrap: in a formula, before "Known here", after a sentence's last
+  formula. A guess about an engine that does not run on the building
+  machine is settled by a measurement on GitHub, not by reasoning.
+- **A "not" is said in words only when it covers the whole statement.**
+  Lean's `¬` binds tighter than ∧, ∨, → and ↔. `¬a ∧ b` was read "a ∧ b
+  does not hold", which is false; it is now left as Lean prints it.
+- **A long term does not belong in a sentence.** Ten sentences on the
+  shelf repeated a Lean term of more than 60 characters beside the same
+  term in the Lean column. Such a sentence names the facts the term is
+  built from and points at the line; the Why lines give their
+  statements. With the records of what each part proves, a term of a
+  few levels is read part by part instead (chapter 8's way).
+- **A stopgap that must go: statements read from their printed text.**
+  A library fact's statement comes from Lean as text without pieces, so
+  a "Why" line could not raise a power the sentence above it raised. A
+  small reader of Lean's operators (`reading/infix.ts`) now supplies
+  pieces for such a statement, never for one Lean gave pieces for, and
+  never a fraction (it cannot know the type). It reads shape from text,
+  which the charter's "faithful" does not allow to stand. Its error is
+  being measured against every formula Lean did give pieces for, and
+  the data round after this one supplies Lean's own pieces for library
+  statements; the reader is deleted then.
 
 ## Pictures: none yet, and one under trial
 

@@ -330,11 +330,56 @@ function bare(a: string): string {
 	return splitTop(inner, ')').length === 1 || !/[()]/u.test(inner) ? inner : a;
 }
 
+const BINDER = /^(?:[∀∃λ∑∏⋃⋂]|fun\s)/u;
+const RELATIONS = [' = ', ' ≠ ', ' < ', ' > ', ' ≤ ', ' ≥ ', ' ∈ ', ' ∉ ', ' ⊆ ', ' ∣ ', ' ≡ '];
+
+/**
+ * Whether a `¬` at the head of a statement covers all that follows it. Lean's `¬`
+ * binds tighter than ∧, ∨, → and ↔: `¬a ∧ b` is "not a, and b", and to say "a ∧ b
+ * does not hold" of it would be false. It covers the whole when none of those four
+ * stands at the top level, or when a binder (whose body runs to the end) comes first.
+ */
+export function notCoversAll(body: string): boolean {
+	let depth = 0;
+	for (let i = 0; i < body.length; i++) {
+		const c = body[i];
+		if ('([{⟨'.includes(c)) depth++;
+		else if (')]}⟩'.includes(c)) depth--;
+		else if (depth === 0) {
+			const wordStart = i === 0 || /[\s(]/u.test(body[i - 1]);
+			if (wordStart && BINDER.test(body.slice(i, i + 4))) return true;
+			if ([' ∧ ', ' ∨ ', ' → ', ' ↔ '].some((k) => body.startsWith(k, i))) return false;
+		}
+	}
+	return true;
+}
+
+/** The relation sign of a statement that has exactly one at its top level and no binder there; else none. */
+function soleRelation(b: string): string | null {
+	let depth = 0;
+	let found: string | null = null;
+	for (let i = 0; i < b.length; i++) {
+		const c = b[i];
+		if ('([{⟨'.includes(c)) depth++;
+		else if (')]}⟩'.includes(c)) depth--;
+		else if (depth === 0) {
+			const wordStart = i === 0 || /[\s(]/u.test(b[i - 1]);
+			if (wordStart && BINDER.test(b.slice(i, i + 4))) return null;
+			const rel = RELATIONS.find((k) => b.startsWith(k, i));
+			if (rel) {
+				if (found) return null;
+				found = rel;
+			}
+		}
+	}
+	return found;
+}
+
 /** A statement as words when it is a predicate of the table ("p is prime"), else as Lean prints it. */
 export function prop(s: string | Formula): Say {
 	const f = typeof s === 'string' ? { text: s } : s;
 	const t = f.text.trim();
-	const neg = t.startsWith('¬');
+	const neg = t.startsWith('¬') && notCoversAll(t.slice(1).trim());
 	const body = neg ? t.slice(1).trim() : t;
 	const words = splitTop(body, ' ').filter(Boolean);
 	const k = neg ? 1 : 0;
@@ -361,9 +406,10 @@ export function prop(s: string | Formula): Say {
 	if (neg) {
 		// Lean's own signs for a negated membership and equation; any other "not" in words
 		const b = bare(body);
-		const top = (sep: string) => splitTop(b, sep);
-		if (top(' ∈ ').length === 2) return [math(top(' ∈ ').join(' ∉ '))];
-		if (top(' = ').length === 2) return [math(top(' = ').join(' ≠ '))];
+		// only where that sign is the statement's one relation: in `a = ∑ i ∈ s, f i` the ∈ is the sum's
+		const rel = soleRelation(b);
+		if (rel === ' ∈ ') return [math(splitTop(b, rel).join(' ∉ '))];
+		if (rel === ' = ') return [math(splitTop(b, rel).join(' ≠ '))];
 		return [{ t: 'math', f: { text: t }, not: { text: b } }];
 	}
 	return [math(f)];

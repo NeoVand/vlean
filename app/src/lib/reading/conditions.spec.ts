@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
 import { readFile, type ReadBlock } from './read';
-import { prop, type Say } from './sentences';
+import { notCoversAll, prop, type Say } from './sentences';
 
 /**
  * Every theorem the site reads keeps its conditions: each named hypothesis of
@@ -105,4 +105,46 @@ describe('a theorem keeps its conditions', () => {
 			expect(lost, JSON.stringify(lost, null, 1)).toEqual([]);
 		}
 	);
+});
+
+/**
+ * Lean's `¬` binds tighter than ∧, ∨, → and ↔. A statement that begins with `¬` is
+ * said as "… does not hold" only when the `¬` covers all of it; otherwise it stays
+ * as Lean prints it (imo-1988-q6, line 144: `¬base mx my ∧ mx ≠ 0 ∧ …` after
+ * `push Not`, which read "base mx my ∧ mx ≠ 0 ∧ … does not hold").
+ */
+describe('a "not" at the head of a statement', () => {
+	const said = (t: string) => {
+		const s = prop(t);
+		const not = s.find((p) => p.t === 'math' && p.not);
+		return not && not.t === 'math' ? `not(${not.not!.text})` : flat(s);
+	};
+	it('covers the whole when nothing looser follows', () => {
+		expect(said('¬a < b')).toBe('not(a < b)');
+		expect(said('¬(a < b ∧ c)')).toBe('not(a < b ∧ c)');
+		expect(said('¬∃ x, p x ∧ q x')).toBe('not(∃ x, p x ∧ q x)');
+		// the ∈ is the sum's, not the statement's: it is not turned into ∉
+		expect(said('¬a = ∑ i ∈ s, f i ∧ g i')).toBe('not(a = ∑ i ∈ s, f i ∧ g i)');
+		expect(said('¬a = b')).toBe('a≠b');
+		expect(said('¬x ∈ {y | y = 1}')).toBe('x∉{y|y=1}');
+		expect(said('¬(x ∈ s)')).toBe('x∉s');
+	});
+	it('covers only the first part before ∧, ∨, → and ↔: the statement is left as Lean prints it', () => {
+		for (const t of [
+			'¬base mx my ∧ mx ≠ 0 ∧ mx ≠ my',
+			'¬a < b ∨ c',
+			'¬p → False',
+			'¬Even (degree v) ↔ v = V1 ∨ v = V2',
+			'¬a = b ∧ c = d',
+			'¬x ∈ s ∧ y ∈ s'
+		]) {
+			expect(
+				prop(t).some((p) => p.t === 'math' && p.not),
+				t
+			).toBe(false);
+			expect(flat(prop(t)), t).toBe(t.replace(/\s+/gu, ''));
+		}
+		expect(notCoversAll('f (a ∧ b) c')).toBe(true);
+		expect(notCoversAll('xfun y ∧ z')).toBe(false);
+	});
 });
