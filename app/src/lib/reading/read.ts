@@ -54,6 +54,9 @@ import {
 	math,
 	text,
 	COUNTS,
+	setClassHeads,
+	UNNAMED,
+	UNNAMED_FIRST,
 	type Say
 } from './sentences';
 
@@ -334,7 +337,10 @@ function goalsAround(
  * The known facts a tactic step's proof used, from Lean's record (`directFVars`
  * that are statements), in the order they stand in what is known before it.
  */
-function usedFactsIn(data: LeanFile, r: Row): { names: string[]; unnamed: number } | undefined {
+function usedFactsIn(
+	data: LeanFile,
+	r: Row
+): { names: string[]; unnamed: number; unnamedSay: Formula[] } | undefined {
 	if (r.origin !== 'tactic' || r.stepId == null) return undefined;
 	const step = data.tacticSteps.find((t) => t.id === r.stepId);
 	const ids = (step?.directFVars as string[] | undefined) ?? [];
@@ -347,7 +353,10 @@ function usedFactsIn(data: LeanFile, r: Row): { names: string[]; unnamed: number
 	const names = facts
 		.filter((id) => !data.hyps[id].inaccessible)
 		.map((id) => data.hyps[id].userName);
-	return { names, unnamed: facts.length - names.length };
+	const unnamedSay = facts
+		.filter((id) => data.hyps[id].inaccessible)
+		.map((id) => ({ text: data.hyps[id].type, terms: data.hyps[id].typeTerms }));
+	return { names, unnamed: facts.length - names.length, unnamedSay };
 }
 
 function factsAfter(model: ProofModel, r: Row): Map<string, Formula> | undefined {
@@ -454,6 +463,13 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const modelOf = new Map(models.map((m) => [m.decl.name, m]));
 	const declOf = new Map<string, Declaration>(data.declarations.map((d) => [d.name, d]));
 	const notes = guideOf(opts.file);
+	setClassHeads(
+		new Set(
+			Object.entries(data.constants)
+				.filter(([, c]) => c.kind === 'class')
+				.map(([n]) => n)
+		)
+	);
 	const metNames = new Set<string>();
 	const metWords = new Set<string>();
 	/** What a lifted `↑x` lands in, from the pieces Lean tagged (read once, when the reading first prints `↑`). */
@@ -696,6 +712,22 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		i = j;
 	}
 
+	const capitalWord = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+
+	/** `@[deprecated …] alias a := b`: its attributes, the new name, the old. */
+	const ALIAS = /^\s*(?:(@\[[^\]]*\])\s*)?(?:protected\s+|private\s+)?alias\s+(\S+)\s*:=\s*(\S+)/mu;
+
+	/** Commands read every time they stand, for they set up something of their own each time. */
+	const EVERY_TIME = new Set([
+		'section',
+		'namespace',
+		'open',
+		'open-in',
+		'set_option-in',
+		'mutual',
+		'variable'
+	]);
+
 	/** A sentence after its lead: the space between them is the page's. */
 	const trimLead = (say: Say): Say =>
 		say[0]?.t === 'text' && /^\s/u.test(say[0].s)
@@ -823,7 +855,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			if (ask) out.command = ask;
 			else if (w[0] === 'end') out.command = endSay(scopes.pop());
 			else if (w[0] === 'variable' && variableSay(b.text)) out.command = variableSay(b.text)!;
-			else if (c && !metCommands.has(c.key)) {
+			else if (c && (EVERY_TIME.has(c.key) || !metCommands.has(c.key))) {
 				metCommands.add(c.key);
 				out.command = c.say;
 			}
@@ -859,6 +891,27 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					: undefined;
 				out.block = { ...b, bodyUnread: false };
 			}
+		} else if (b.kind === 'statement' && decl && ALIAS.test(b.text)) {
+			// `alias a := b`: another name for a fact, kept for older files when it is marked deprecated
+			const m = ALIAS.exec(b.text)!;
+			out.statement = {
+				kind: 'definition',
+				lead: [text('Another name.')],
+				say: [
+					code(m[2]),
+					text(' is another name for '),
+					code(m[3]),
+					text('.'),
+					...(m[1] && /deprecated/u.test(m[1])
+						? [
+								text(' It is kept so that older Lean files still work; new ones should use '),
+								code(m[3]),
+								text('.')
+							]
+						: [])
+				]
+			};
+			out.block = { ...b, bodyUnread: false };
 		} else if (b.kind === 'statement' && decl) {
 			const st = statementSay(decl);
 			out.statement = { ...st };
@@ -1422,6 +1475,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					out.words.push({ word: '↑', plain: liftNote(lift[1], liftType(lift[0])) });
 				}
 			}
+			// `⋯`, the first time the reading prints one: a proof Lean leaves out when it prints
+			if (!metWords.has('⋯') && printed(out).includes('⋯')) {
+				metWords.add('⋯');
+				out.words.push({ word: '⋯', plain: S.elidedProofNote });
+			}
 			// a subtraction of natural numbers, the first time a declaration's reading prints one
 			if (b.decl && !subNoted.has(b.decl) && natSubIn(printed(out))) {
 				subNoted.add(b.decl);
@@ -1430,8 +1488,53 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			for (const t of tokenize(b.text))
 				if (t.kind === 'comment' || t.kind === 'doc') out.comments.push(t.text);
 		}
+		// the same sentence again on the same line (`(by norm_num1)` three times): said once, with the count
+		{
+			const key = (x: StepReading) =>
+				JSON.stringify([x.row.range?.[0], x.lead, x.say, x.changed, x.kind]);
+			const merged: StepReading[] = [];
+			let times = 1;
+			const close = () => {
+				const last = merged[merged.length - 1];
+				if (last && times > 1) {
+					const word =
+						times === 2 ? 'Twice' : `${capitalWord(COUNTS[times] ?? String(times))} times`;
+					last.say = [text(' '), ...last.lead, ...last.say];
+					last.lead = [text(`${word}:`)];
+				}
+				times = 1;
+			};
+			for (const x of out.steps) {
+				const last = merged[merged.length - 1];
+				if (last && !x.part && key(last) === key(x)) {
+					times++;
+					for (const w of x.why) if (!last.why.some((y) => y.full === w.full)) last.why.push(w);
+					continue;
+				}
+				close();
+				merged.push(x);
+			}
+			close();
+			out.steps = merged;
+		}
+		// a fact Lean gives no name: the first time in a declaration, why it has none
+		if (b.decl && !unnamedNoted.has(b.decl)) {
+			const says = [
+				...(out.statement?.start ?? []),
+				...out.steps.flatMap((x) => [x.say, ...x.changed])
+			];
+			for (const say of says) {
+				const k = say.findIndex((p) => p.t === 'text' && p.s === UNNAMED);
+				if (k < 0) continue;
+				say[k] = text(UNNAMED_FIRST);
+				unnamedNoted.add(b.decl);
+				break;
+			}
+		}
 		return out;
 	};
+	/** Declarations whose reading has said why a fact has no name. */
+	const unnamedNoted = new Set<string>();
 
 	/**
 	 * The library's facts written in a piece of Lean, in the order written, each

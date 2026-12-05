@@ -401,7 +401,7 @@ describe('the reading', () => {
 	it('reads Bertrand’s cases from a library fact, its fun, revert and run_tac', () => {
 		const bs = blocks('gallery/bertrand', 'bertrand');
 		expect(said(at(bs, 228).steps[0])).toBe(
-			'Cases. By lt_or_ge, either 511 < n or n ≤ 511, so there are two cases. In each, the same statement is left to prove.'
+			'Cases. By lt_or_ge, either 511 < n or n ≤ 511, so there are two cases. In each, the same statement is left to prove: there is a natural number p such that p is prime, n < p and p ≤ 2 * n.'
 		);
 		expect(said(at(bs, 231).steps[0])).toBe('First case. h: 511 < n.');
 		expect(said(at(bs, 232).steps[0])).toMatch(/^Second case\. h: n ≤ 511\. /u);

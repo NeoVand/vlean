@@ -90,7 +90,7 @@ describe('Lean that is not a proof', () => {
 });
 
 const KINDS = `5: The file builds on the library files named here: what they define and prove can be used below.
-7: What follows is named inside \`Kinds\`: a theorem written \`foo\` here is called \`Kinds.foo\`.
+7: From here to \`end Kinds\`, each new name gets \`Kinds.\` in front, and a name that begins with \`Kinds.\` can be written without it.
 10: Definition. \`sumTo\` takes a natural number and gives a natural number.
 10: \`sumTo\` is used inside its own definition, each time on a smaller number, so working it out always ends.
 11: For 0, the value is 0.

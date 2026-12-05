@@ -104,6 +104,8 @@ export const KIND_WORDS: Record<ReadKind, string> = {
 export const S = {
 	pageTitle: (title: string) => `${title}: Lean and its reading`,
 	contents: 'In this file',
+	elidedProofNote:
+		'⋯ stands for a proof inside the formula. Lean leaves proofs out when it prints, because which proof it is does not change what the formula says.',
 	contentsMain: 'the theorem this page is about',
 	contentsNone: 'This file has no declarations the page can read yet.',
 	// the bar
@@ -448,7 +450,34 @@ function fact(s: string | Formula): Say {
 	const f = typeof s === 'string' ? { text: s } : s;
 	const nt = nameAndType(f.text);
 	if (!nt) return prop(f);
+	// a name Lean made (`h✝`) is no name a proof can use: the statement alone
+	if (MADE.test(nt[0])) return [...prop(nt[1]), text(UNNAMED)];
 	return [code(nt[0]), text(': '), ...prop(nt[1])];
+}
+
+/** A name Lean made up: shown with ✝ (or †), never written by the author. */
+export const MADE = /[✝†]/u;
+/** Said after a fact Lean gives no name; the first time in a declaration, the reading says why. */
+export const UNNAMED = ' (without a name)';
+export const UNNAMED_FIRST = ' (Lean gives this fact no name a proof can use)';
+
+/** The classes in the file's table (`Nat.AtLeastTwo`): a fact of one Lean made is its own bookkeeping. */
+let classHeads = new Set<string>();
+export function setClassHeads(heads: Set<string>) {
+	classHeads = heads;
+}
+
+/**
+ * The facts a sentence lists: a fact Lean made whose statement is a class it looks up by itself
+ * (`pf✝: Nat.AtLeastTwo 2`, how a numeral is read) is left out.
+ */
+export function shownFacts<T extends { name: string; type: Formula | string }>(ls: T[]): T[] {
+	return ls.filter((l) => {
+		if (!MADE.test(l.name)) return true;
+		const t = typeof l.type === 'string' ? l.type : l.type.text;
+		const head = /^@?([\p{L}_][\p{L}\p{N}_'.]*)/u.exec(t.trim())?.[1] ?? '';
+		return !classHeads.has(head);
+	});
 }
 
 /** Types a reader knows by a name: ℕ is "natural number". */
@@ -466,6 +495,26 @@ export const TYPE_WORDS: Record<string, [string, string]> = {
  * "type α", or, for a type with no name of ours, "n of type T".
  */
 export function objectsOf(ns: string[], type: string): Say {
+	// objects Lean named, not the author: counted, with how Lean shows them
+	const made = ns.filter((n) => MADE.test(n));
+	if (made.length) {
+		const own = ns.filter((n) => !MADE.test(n));
+		const w = TYPE_WORDS[type.trim()];
+		const many = made.length > 1;
+		const kind = /^(?:Type|Sort)\b/u.test(type)
+			? [text(many ? 'types' : 'type')]
+			: w
+				? [text(w[many ? 1 : 0])]
+				: [text(many ? 'values of type ' : 'value of type '), math(type)];
+		const these: Say = [
+			text(many ? `${COUNTS[made.length] ?? made.length} ` : ''),
+			...kind,
+			text(` the proof gives no name (Lean shows ${many ? 'them' : 'it'} as `),
+			...list(made.map((n) => [math(n)])),
+			text(')')
+		];
+		return own.length ? [...objectsOf(own, type), text(', and '), ...these] : these;
+	}
 	const each = list(ns.map((n) => [math(n)]));
 	if (/^(?:Type|Sort)\b/u.test(type)) return [text(ns.length > 1 ? 'types ' : 'type '), ...each];
 	const w = TYPE_WORDS[type.trim()];
@@ -950,6 +999,11 @@ function sameButForm(parts: Formula[], tags: string[]): boolean {
 	return parts.every((p, i) => p.text === parts[0].text.replace(at, () => tags[i]));
 }
 
+/** "What is left to prove splits into two parts, each proved below:", the parts on lines of their own. */
+function partsHead(n: number): Say {
+	return [text(` What is left to prove splits into ${COUNTS[n] ?? n} parts, each proved below:`)];
+}
+
 /** The parts a splitting step leaves, from the headers that take them up. */
 function partsSay(parts: Formula[], tags: string[] = []): Say {
 	if (!parts.length) return [];
@@ -977,7 +1031,9 @@ function partsSay(parts: Formula[], tags: string[] = []): Say {
 	}
 	return [
 		text(
-			` What is left to prove splits into ${parts.length === 2 ? 'two parts' : parts.length === 3 ? 'three parts' : `${parts.length} parts`}, each proved below: `
+			parts.length === 1
+				? ' One part is left, proved below: '
+				: ` What is left to prove splits into ${parts.length === 2 ? 'two parts' : parts.length === 3 ? 'three parts' : `${parts.length} parts`}, each proved below: `
 		),
 		...parts.flatMap((p, i) => [text(i === 0 ? 'first ' : ', then '), math(p)]),
 		text('.')
@@ -1044,9 +1100,18 @@ export interface RuleCheck {
 }
 
 /** Up to four facts by name; beyond that the first three and "and N more known facts". */
-export function usedSay(used: { names: string[]; unnamed: number }): Say {
+export function usedSay(used: { names: string[]; unnamed: number; unnamedSay?: Formula[] }): Say {
 	const all = used.names.length + used.unnamed;
 	if (!all) return [];
+	// a few, some without a name: each by its statement
+	if (all <= 4 && used.unnamedSay?.length === used.unnamed)
+		return [
+			text(', using '),
+			...list([
+				...used.names.map((n) => [code(n)]),
+				...used.unnamedSay.map((f) => [math(f), text(', which is known here without a name')])
+			])
+		];
 	const shown =
 		all > 4 || used.unnamed ? used.names.slice(0, Math.min(3, used.names.length)) : used.names;
 	const rest = all - shown.length;
@@ -1568,6 +1633,19 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		case 'define': {
 			const f = e[0];
 			const parts = f ? splitTop(f.text, ' := ') : [];
+			// a value Lean prints with a proof left out at its head (`⋯.coeffs`): as written instead
+			const written = /^(?:set|let|obtain|pose)\s+([\s\S]*?)\s*:=\s*([\s\S]+)$/u.exec(lean.trim());
+			if (parts.length >= 2 && /^⋯/u.test(parts.slice(1).join(' := ').trim()) && written)
+				return {
+					kind: 'define',
+					lead: [text('Define')],
+					say: end([
+						text(' '),
+						math(parts[0]),
+						text(' to be '),
+						code(written[2].replace(/\s+with\s+\S+$/u, '').trim())
+					])
+				};
 			if (parts.length >= 2)
 				return {
 					kind: 'define',
@@ -1638,7 +1716,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 						? [text(article(nt[1])), ...object(o.text)]
 						: object(o.text);
 				});
-				const facts = r.lines.map((l) => fact(`${l.name} : ${l.type.text}`));
+				const facts = shownFacts(r.lines).map((l) => fact(`${l.name} : ${l.type.text}`));
 				const got =
 					things.length && facts.length
 						? [...list(things), text(', with '), ...list(facts)]
@@ -1679,8 +1757,11 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				say: [
 					text(' any '),
 					...list(objects.map((o) => object(o.text))),
-					...(r.lines.length
-						? [text(', with '), ...list(r.lines.map((l) => fact(`${l.name} : ${l.type.text}`)))]
+					...(shownFacts(r.lines).length
+						? [
+								text(', with '),
+								...list(shownFacts(r.lines).map((l) => fact(`${l.name} : ${l.type.text}`)))
+							]
 						: []),
 					text('.')
 				],
@@ -1690,7 +1771,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		case 'suppose': {
 			const said = e.length
 				? e.map((x) => fact(x))
-				: r.lines.map((l) => fact(`${l.name} : ${l.type.text}`));
+				: shownFacts(r.lines).map((l) => fact(`${l.name} : ${l.type.text}`));
 			return {
 				kind: 'suppose',
 				lead: [text('Suppose')],
@@ -1808,6 +1889,20 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 					saidGoal: ctx.goalsAfter?.length === 1
 				};
 			const n = left.length ? left.length : (ctx.goalsAfter?.length ?? 0);
+			const longList =
+				left.length > 3 || left.reduce((n, a) => n + Array.from(a.text).length, 0) > 300;
+			if (left.length > 1 && longList)
+				return {
+					kind: 'by',
+					lead: [text('By')],
+					say: [
+						text(' '),
+						by ? code(by) : code(lean),
+						text(', it is enough to prove each of these:')
+					],
+					lines: left.map((a, i) => [text(`${i + 1}. `), math(a)]),
+					saidGoal: true
+				};
 			const what: Say = left.length
 				? [
 						text(
@@ -1877,16 +1972,52 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 								]),
 						...(same
 							? ctx.before && cases[0].text === ctx.before.text && cases[0].text.length > 30
-								? [text(' In each, the same statement is left to prove.')]
+								? [
+										text(' In each, the same statement is left to prove: '),
+										...goalWords(cases[0], ctx.decl),
+										text('.')
+									]
 								: [text(' In each, '), ...goalWords(cases[0], ctx.decl), text(' is left to prove.')]
 							: [])
 					],
 					saidGoal: true
 				};
 			}
+			// parts too long to say in one sentence: one under another
+			const longParts =
+				cases.length > 1 &&
+				cases.length <= 4 &&
+				cases.reduce((n, c) => n + Array.from(c.text).length, 0) > 250;
 			const on =
-				/^(?:induction|cases|rcases)\s+([\p{L}_][\p{L}\p{N}_'.]*)\s*$/u.exec(lean.trim())?.[1] ??
-				(word === 'induction' ? (/^induction\s+(\S+)/u.exec(lean)?.[1] ?? null) : null);
+				/^(?:induction|cases|rcases)\s+([\p{L}_][\p{L}\p{N}_'.]*)(?:\s+with\b[\s\S]*)?$/u.exec(
+					lean.trim()
+				)?.[1] ?? (word === 'induction' ? (/^induction\s+(\S+)/u.exec(lean)?.[1] ?? null) : null);
+			// an induction on anything but a number: its cases by Lean's tags for them
+			const tags = ctx.tagsAfter ?? [];
+			if (
+				word === 'induction' &&
+				!ctx.nat &&
+				tags.length === cases.length &&
+				tags.length > 0 &&
+				tags.every(Boolean)
+			)
+				return {
+					kind: word,
+					lead: [text('Induction')],
+					say: [
+						...(on ? [text(' on '), code(on), text('.')] : [text('.')]),
+						...(tags.length === 2 && tags[0] === 'nil' && tags[1] === 'cons'
+							? [text(' Two cases: the empty list, and a list built from a shorter one.')]
+							: tags.length === 1
+								? [text(' One case, proved below.')]
+								: [
+										text(` One case for each of its ${COUNTS[tags.length] ?? tags.length} forms: `),
+										...list(tags.map((t) => [code(t)])),
+										text('.')
+									])
+					],
+					saidGoal: false
+				};
 			if (word === 'induction' && ctx.nat)
 				return {
 					kind: word,
@@ -1899,11 +2030,14 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				};
 			return {
 				kind: word,
-				lead: [text(word === 'induction' ? 'Induction' : on ? 'Cases' : 'Cases.')],
+				lead: [
+					text(word === 'induction' ? (on ? 'Induction' : 'Induction.') : on ? 'Cases' : 'Cases.')
+				],
 				say: [
 					...(on ? [text(' on '), code(on), text('.')] : []),
-					...partsSay(cases, ctx.tagsAfter)
+					...(longParts ? partsHead(cases.length) : partsSay(cases, ctx.tagsAfter))
 				],
+				...(longParts ? { lines: cases.map((c, i) => [text(`${i + 1}. `), math(c)]) } : {}),
 				saidGoal: !!cases.length
 			};
 		}
@@ -2310,6 +2444,51 @@ function tacticSay(r: Row, lean: string, ctx: StepContext): StepSay | null {
 				saidAdded: !!at
 			};
 		}
+		case 'contrapose':
+		case 'contrapose!': {
+			// `contrapose h`: from h : Q prove P becomes from ¬P prove ¬Q
+			const h = /^contrapose!?\s+([^\s]+)/u.exec(lean)?.[1];
+			const q = h ? ctx.facts?.get(h) : undefined;
+			const p = ctx.before;
+			// `contrapose` on an "if": the statement turned around, as Lean has it after
+			if (!h && ctx.after)
+				return {
+					kind: 'opposite',
+					lead: [text('The other way round.')],
+					say: [
+						text(' It is enough to prove the statement turned around: '),
+						...goalWords(ctx.after, ctx.decl),
+						text('.')
+					],
+					saidGoal: true
+				};
+			if (!h || !q || !p) return null;
+			const now = ctx.known?.get(h);
+			return {
+				kind: 'opposite',
+				lead: [text('The other way round.')],
+				say: [
+					text(' It is enough to prove: if '),
+					math(p),
+					text(' does not hold, then '),
+					math(q),
+					text(' does not hold.'),
+					...(now && ctx.after
+						? [
+								text(' Now '),
+								code(h),
+								text(' says '),
+								...prop(now),
+								text(', and left to prove is '),
+								...goalWords(ctx.after, ctx.decl),
+								text('.')
+							]
+						: [])
+				],
+				saidGoal: true,
+				saidAdded: true
+			};
+		}
 		case 'left':
 		case 'right': {
 			// on an "or" the general sentence says it; on anything else, what Lean built
@@ -2321,9 +2500,9 @@ function tacticSay(r: Row, lean: string, ctx: StepContext): StepSay | null {
 					kind: 'side',
 					lead: [text(side === 'left' ? 'Left side.' : 'Right side.')],
 					say: [
-						text(' Lean reads what is left to prove as an “or”'),
-						...(b.prop ? [text(', '), math({ text: b.prop })] : []),
-						text(`, and it is enough to prove its ${side} side`),
+						text(' Written out, what is left to prove is an “or”'),
+						...(b.prop ? [text(': '), math({ text: b.prop })] : []),
+						text(`. It is enough to prove its ${side} side`),
 						...(ctx.after
 							? [text(': '), ...goalWords(ctx.after, ctx.decl), text('.')]
 							: [text('.')])
@@ -2371,8 +2550,13 @@ function machineSay(r: Row, lean: string, how: string, ctx: StepContext): StepSa
 	const word = /^[\w?!]+/u.exec(lean)?.[0] ?? r.tag;
 	const say: Say = [text(` ${r.closes ? 'this' : 'part of this'} ${how} (`), code(word), text(')')];
 	const from = /\busing!?\s+([\s\S]+)$/u.exec(lean)?.[1].replace(/\s+/gu, ' ').trim();
-	if (from) say.push(text(' from '), code(from));
-	const hints = r.hints.filter((h) => !/^using!?\s/u.test(h));
+	const hints = [
+		...(from ? [from] : []),
+		...r.hints.filter((h) => !/^using!?\s/u.test(h) && !h.startsWith('-'))
+	];
+	// `simp [-foo]` takes foo away from the facts simp uses by itself
+	const without = r.hints.filter((h) => h.startsWith('-')).map((h) => h.slice(1).trim());
+	if (without.length) say.push(text(', without '), ...list(without.map((h) => [code(h)])));
 	if (hints.length) say.push(text(', using '), ...list(hints.map((h) => [code(h)])));
 	else if (ctx.used) {
 		// (not the facts named after `using`: they are said already)
@@ -2411,6 +2595,7 @@ function rewriteSay(r: Row, ctx: StepContext): StepSay {
 	const hyps = chains.filter((c) => c.what.k === 'hyp');
 	const goal = chains.find((c) => c.what.k === 'goal');
 	const say: Say = [];
+	const hypLines: Say[] = [];
 	if (hyps.length) {
 		const names = hyps.map((c) => (c.what.k === 'hyp' ? c.what.name : ''));
 		const rules = rulesOf(hyps[0]);
@@ -2421,11 +2606,20 @@ function rewriteSay(r: Row, ctx: StepContext): StepSay {
 			...list(rules),
 			text('.')
 		);
-		for (const c of hyps) {
-			const last = c.lines[c.lines.length - 1];
-			if (c.what.k === 'hyp' && last)
-				say.push(text(' Now '), code(c.what.name), text(' says '), ...prop(last.f), text('.'));
-		}
+		// several facts: what each now says on a line of its own
+		if (hyps.length > 1) {
+			say.splice(say.length - 1, 1, text('. What each now says:'));
+			for (const c of hyps) {
+				const last = c.lines[c.lines.length - 1];
+				if (c.what.k === 'hyp' && last)
+					hypLines.push([code(c.what.name), text(': '), ...prop(last.f), text('.')]);
+			}
+		} else
+			for (const c of hyps) {
+				const last = c.lines[c.lines.length - 1];
+				if (c.what.k === 'hyp' && last)
+					say.push(text(' Now '), code(c.what.name), text(' says '), ...prop(last.f), text('.'));
+			}
 	}
 	if (goal && goal.reasons.length >= 3) {
 		const long = rewriteLines(goal, r.closes, ctx);
@@ -2434,7 +2628,7 @@ function rewriteSay(r: Row, ctx: StepContext): StepSay {
 			kind: 'rewrite',
 			lead: [text('Rewrite')],
 			say,
-			lines: long.lines,
+			lines: [...hypLines, ...(long.lines ?? [])],
 			linesSay: 'all',
 			saidGoal: true,
 			saidAdded: !!hyps.length
@@ -2467,6 +2661,7 @@ function rewriteSay(r: Row, ctx: StepContext): StepSay {
 		kind: 'rewrite',
 		lead: [text('Rewrite')],
 		say,
+		...(hypLines.length ? { lines: hypLines } : {}),
 		saidGoal: true,
 		saidAdded: !!hyps.length
 	};
@@ -2727,6 +2922,13 @@ function linkSay(l: Link, next: Link | undefined, inner: boolean): Say {
  */
 function conclusion(lean: string, names?: TermNames): StepSay {
 	const t = lean.replace(/^(?:exact|apply|refine)\s+/u, '').trim();
+	if (t === 'assumption')
+		return {
+			kind: 'conclusion',
+			lead: [text('Conclusion.')],
+			say: [text(' This is one of the facts known here; Lean finds which.')],
+			saidGoal: true
+		};
 	const ls = links(t, names);
 	const say: Say = [];
 	if (!ls) say.push(text(' This is '), code(t), text('.'));
@@ -2782,12 +2984,18 @@ export function changedSay(r: Row, s: StepSay, decl?: StepContext['decl']): Say[
 	const added = lines.filter((l) => !changed.includes(l));
 	if (!s.saidAdded)
 		for (const l of changed)
-			out.push(end([text('Now '), code(l.name), text(' says '), ...prop(l.type)]));
-	if (!s.saidAdded && added.length)
+			out.push(
+				end(
+					MADE.test(l.name)
+						? [text('Now the fact without a name says '), ...prop(l.type)]
+						: [text('Now '), code(l.name), text(' says '), ...prop(l.type)]
+				)
+			);
+	if (!s.saidAdded && shownFacts(added).length)
 		out.push(
 			end([
 				text('Now we also know '),
-				...list(added.map((l) => fact(`${l.name} : ${l.type.text}`)))
+				...list(shownFacts(added).map((l) => fact(`${l.name} : ${l.type.text}`)))
 			])
 		);
 	if (!s.saidGoal && r.after.length)
@@ -2876,6 +3084,38 @@ export function commandSay(line: string): { key: string; say: Say } | null {
 			.slice(from)
 			.filter((x) => x && !x.startsWith('--'))
 			.map((x) => [code(x)]);
+	// `… in`: for the one declaration after it
+	if (/\sin$/u.test(t.replace(/\s*--.*$/u, ''))) {
+		const scoped = /^open\s+scoped\s+(.+?)\s+in$/u.exec(t);
+		if (scoped)
+			return {
+				key: 'open-in',
+				say: [
+					text('For the next declaration only: the notation and the instances of '),
+					...list(scoped[1].split(/\s+/u).map((x) => [code(x)])),
+					text(' are in use.')
+				]
+			};
+		const open = /^open\s+(.+?)\s+in$/u.exec(t);
+		if (open)
+			return {
+				key: 'open-in',
+				say: [
+					text('For the next declaration only, names inside '),
+					...list(open[1].split(/\s+/u).map((x) => [code(x)])),
+					text(' can be written without that prefix.')
+				]
+			};
+		if (w0 === 'set_option')
+			return {
+				key: 'set_option-in',
+				say: [
+					text(
+						'A setting for Lean itself, for the next declaration only. It does not change what is proved.'
+					)
+				]
+			};
+	}
 	switch (w0) {
 		case 'module':
 			return {
@@ -2915,20 +3155,25 @@ export function commandSay(line: string): { key: string; say: Say } | null {
 			const ns = words[1] ?? '';
 			return {
 				key: 'namespace',
-				say: end([
-					text('What follows is named inside '),
-					code(ns),
-					text(': a theorem written '),
-					code('foo'),
-					text(' here is called '),
-					code(`${ns}.foo`)
-				])
+				say: [
+					text('From here to '),
+					code(`end ${ns}`),
+					text(', each new name gets '),
+					code(`${ns}.`),
+					text(' in front, and a name that begins with '),
+					code(`${ns}.`),
+					text(' can be written without it.')
+				]
 			};
 		}
 		case 'section':
 			return {
 				key: 'section',
-				say: [text('A section begins. Settings made inside it, such as variables, end with it.')]
+				say: [
+					text('A section begins. What a '),
+					code('variable'),
+					text(' line sets up inside it ends where the section ends.')
+				]
 			};
 		case 'mutual':
 			return {
@@ -2998,10 +3243,29 @@ export function startSay(b: Board, decl?: StepContext['decl'], statement?: strin
 	if (!g) return [];
 	const known: Say[] = [
 		...g.objects.map((o) => [math(o.name)]),
-		...g.facts.map((f) => (f.inst ? [math(f.type)] : fact(`${f.name} : ${f.type.text}`)))
+		...shownFacts(g.facts).map((f) =>
+			f.inst ? [math(f.type)] : fact(`${f.name} : ${f.type.text}`)
+		)
 	];
 	if (!known.length && statement !== undefined && g.target.text.trim() === statement.trim())
 		return [];
+	// many facts: named on a line each
+	const facts = shownFacts(g.facts).filter((f) => !f.inst);
+	if (facts.length > 3) {
+		const objects: Say[] = [
+			...g.objects.map((o) => [math(o.name)]),
+			...g.facts.filter((f) => f.inst).map((f) => [math(f.type)])
+		];
+		return [
+			[
+				text('At the start we know '),
+				...(objects.length ? [...list(objects), text(', and ')] : []),
+				text(`${COUNTS[facts.length] ?? facts.length} facts:`)
+			],
+			...facts.map((f) => end(fact(`${f.name} : ${f.type.text}`))),
+			end([text('Left to prove: '), ...goalWords(g.target, decl)])
+		];
+	}
 	return [
 		[
 			...(known.length

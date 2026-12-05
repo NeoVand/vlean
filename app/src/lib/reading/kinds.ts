@@ -881,18 +881,21 @@ function notationReading(data: LeanFile, d: Declaration): DeclReading | null {
 export function askSay(data: LeanFile, line: number, first: string): Say | null {
 	const m = /^#(eval|reduce|check|print)\s+([\s\S]+)$/u.exec(first.trim());
 	if (!m) return null;
-	const what = m[2].trim();
+	// a long expression asked about is not repeated: it stands on the Lean side
+	const asked = m[2].trim();
+	const what = asked.length > 80 || asked.includes('\n') ? null : asked;
 	const answer = (data.messages ?? []).find(
 		(x) =>
 			(x as { pos?: number[] }).pos?.[0] === line &&
 			(x as { severity?: string }).severity === 'info'
 	) as { text?: string } | undefined;
 	// `#check x` answers `x : T`: the type is what was asked
+	const brief = (x: string) => !x.includes('\n') && x.length <= 160;
 	const ans = answer?.text
 		?.trim()
 		.replace(
 			m[1] === 'check'
-				? new RegExp(`^${what.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\s*:\\s*`, 'u')
+				? new RegExp(`^${asked.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\s*:\\s*`, 'u')
 				: /^$/u,
 			''
 		);
@@ -901,19 +904,23 @@ export function askSay(data: LeanFile, line: number, first: string): Say | null 
 		case 'reduce':
 			return [
 				text('Lean is asked to work out '),
-				math(what),
+				...(what ? [math(what)] : [text('what is written here')]),
 				text('.'),
-				...(ans && !ans.includes('\n') ? [text(' Its answer: '), math(ans), text('.')] : [])
+				...(ans && brief(ans) ? [text(' Its answer: '), math(ans), text('.')] : [])
 			];
 		case 'check':
 			return [
 				text('Lean is asked for the type of '),
-				math(what),
+				...(what ? [math(what)] : [text('what is written here')]),
 				text('.'),
-				...(ans && !ans.includes('\n') ? [text(' Its answer: '), math(ans), text('.')] : [])
+				...(ans && brief(ans) ? [text(' Its answer: '), math(ans), text('.')] : [])
 			];
 		default:
-			return [text('Lean is asked to show how '), code(what), text(' is defined.')];
+			return [
+				text('Lean is asked to show how '),
+				...(what ? [code(what)] : [text('what is named here')]),
+				text(' is defined.')
+			];
 	}
 }
 
