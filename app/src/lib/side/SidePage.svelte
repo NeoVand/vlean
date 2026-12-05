@@ -5,7 +5,7 @@
 	then its reading.
 -->
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import type { LeanFile } from '#lib/derive/index.js';
 	import { Painter } from '#lib/reading/colours.js';
 	import { commentWords, type Item, type ReadBlock } from '#lib/reading/read.js';
@@ -125,6 +125,26 @@
 		}
 	});
 
+	/**
+	 * A link to a line (`#L12`, a guide's note) whose line is inside a folded part:
+	 * the part unfolds first, then the page goes to the line.
+	 */
+	async function toLine(e: MouseEvent) {
+		const a = (e.target as Element | null)?.closest?.('a[href^="#L"]');
+		if (!a) return;
+		const n = Number(/^#L(\d+)$/u.exec(a.getAttribute('href') ?? '')?.[1]);
+		if (!n) return;
+		const i = items.findIndex((it) => 'fold' in it && it.from <= n && n <= it.to);
+		if (i < 0 || opened.has(i)) return;
+		e.preventDefault();
+		opened.add(i);
+		await tick();
+		const line = document.getElementById(`L${n}`);
+		if (!line) return;
+		history.pushState(null, '', `#L${n}`);
+		line.scrollIntoView({ block: 'start' });
+	}
+
 	onMount(() => {
 		lens.load();
 		prefs.learn = learn;
@@ -139,7 +159,9 @@
 	data-view={embedded ? 'side' : prefs.view}
 >
 	{#if head}<div class="edge">{@render head()}</div>{/if}
-	<div class="sheet" bind:clientWidth={sheetWidth}>
+	<!-- a press on a line's link is handled here, for the links of every note below -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="sheet" bind:clientWidth={sheetWidth} onclick={toLine}>
 		{#each items as it, i (i)}
 			{#if 'fold' in it}
 				<section class="pair fold" data-fold={it.kind}>

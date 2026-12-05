@@ -646,3 +646,21 @@ test('the picture names an “or”’s cases as the reading does, their facts i
 	const text = (await pic.innerText()).replace(/\s+/gu, '');
 	expect(text.indexOf('h₁')).toBeLessThan(text.indexOf('h₂'));
 });
+
+test('a guide’s link to a line inside a folded part unfolds the part, then goes to the line', async ({
+	page
+}) => {
+	for (const [url, n] of [
+		['/side/vitali', 62],
+		['/side/wilson', 58],
+		['/side/fermat-little', 543]
+	] as const) {
+		await open(page, url);
+		const line = page.locator(`#L${n}`);
+		await expect(line).toHaveCount(0);
+		await page.locator(`a.line-link[href="#L${n}"]`).first().click();
+		await expect(line).toBeVisible();
+		await expect(line).toBeInViewport();
+		expect(new URL(page.url()).hash).toBe(`#L${n}`);
+	}
+});
