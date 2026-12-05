@@ -76,14 +76,14 @@ test('in "Lean and picture" the first proof of a page has a key: one sentence, a
 			['Goes next', 'went'],
 			['Came here', 'came']
 		] as const)
-			if (words.includes(word as never))
+			if (words.includes(word))
 				expect(
 					await key.locator('li', { hasText: word }).evaluate((li, how) => {
 						const sample = li.querySelector('.formula')!;
 						const marked = [...sample.querySelectorAll(`[data-how="${how}"]`)]
 							.map((e) => e.textContent)
 							.join('');
-						return [sample.textContent!.replace(/\s+/gu, ''), marked.replace(/\s+/gu, '')];
+						return [sample.textContent.replace(/\s+/gu, ''), marked.replace(/\s+/gu, '')];
 					}, how),
 					`${f}: the sample of "${word}"`
 				).toEqual(['x+1', 'x+1']);
