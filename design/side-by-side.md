@@ -931,6 +931,27 @@ now: giving an italic letter that ends a unit its overhang in two
 engines, and measuring ink in the test, is typesetting polish that waits
 for the owner's look.
 
+**GitHub on a5447d2.** A fraction now stands in an `mpadded`, on the
+hypothesis that Firefox gives a fraction TeX's thin space after a
+relation's sign: all nine of Bertrand's relations pass there, and the
+other two engines are unmoved. Of Firefox's relations only the five
+`↥W =` are left. The cut box of √2's picture at 390 px now names itself:
+`k10: 88 px in 85 px`, the fact `hy: ↑y = √↑q`, a formula that ends in a
+root. One hypothesis, one commit, one push at a time has cleared every
+failure it was tried on today; the three guesses pushed together last
+week cleared none.
+
+**The fourth pass (76eef93, 41ff679, 5f15e75).** A proof written as one
+term has its step in the picture (thirteen proofs of the shelf had a
+start and nothing after it); an alias is not pictured. A part's box is
+titled by the reading's words for it and never by Lean's raw tag: of 213
+part boxes on the shelf 114 raw tags are gone, 92 parts have words, 121
+have none, because the reading has words only for a part with a header
+of its own. A reason that only says the step's word again is not printed
+under it. Found while doing it: the reading's "Part 1 of 3" at Bertrand's
+line 84 stands where the step makes two parts. With the reader's builder,
+as a possible false count.
+
 **The first trial of 3: the file as a map (d77cc16, 70c5b02, live,
 rough).** In the view "Lean and picture" the list "In this file" gives
 way to a map: one row for each declaration in the file's order, its
