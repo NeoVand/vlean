@@ -3,6 +3,9 @@
  * Lean's context at its row, with that name and that statement, and one marked "Proved
  * here" is new in the context after its step; every box of "What is left to prove" is a
  * goal Lean has there, and a claim's name is a hypothesis Lean makes with that statement.
+ * "At its row" is the step's own record: before it, just after it, and inside the blocks
+ * it opens (the arms of an `induction … with`, the claim beside a `suffices`); never a
+ * later step, so that a box drawn before Lean has it is caught.
  * Checked against Lean's record of the steps' goals and contexts, never against words.
  */
 import { indexOf } from '#lib/derive/model.js';
@@ -40,24 +43,13 @@ export function untrueBoxes(model: ProofModel, moves: Moves): Untrue[] {
 		return r?.origin === 'tactic' && r.stepId !== undefined ? f.tactics.get(r.stepId) : undefined;
 	};
 	const out: Untrue[] = [];
-	// the hypotheses Lean has at a row and after it (at any later step of the proof)
-	const later: Ctx[] = [];
-	let acc: Ctx = new Set();
-	const goalKeysLater: Set<string>[] = [];
-	let keys = new Set<string>();
-	for (let i = moves.rows.length - 1; i >= 0; i--) {
-		const s = i === 0 ? undefined : stepOf(i);
-		const here =
-			i === 0 && model.start?.goal
-				? [model.start.goal]
-				: s
-					? [...s.goalsBefore, ...s.goalsAfter]
-					: [];
-		acc = new Set([...acc, ...ctxOf(here)]);
-		keys = new Set([...keys, ...(s ? s.goalsBefore : here)]);
-		later[i] = acc;
-		goalKeysLater[i] = keys;
+	// Lean's steps by the step they are part of, and the steps the picture draws as rows
+	const kidsOf = new Map<number, typeof model.data.tacticSteps>();
+	for (const t of model.data.tacticSteps) {
+		const p = t.parentTacticId ?? t.parentId;
+		if (p !== null) kidsOf.set(p, [...(kidsOf.get(p) ?? []), t]);
 	}
+	const drawn = new Set(moves.rows.flatMap((_, i) => stepOf(i)?.id ?? []));
 	moves.rows.forEach((mr, i) => {
 		const s = i === 0 ? undefined : stepOf(i);
 		const rowId = mr.row?.id ?? 'start';
@@ -65,7 +57,6 @@ export function untrueBoxes(model: ProofModel, moves: Moves): Untrue[] {
 		// term's, not checked here
 		if (i > 0 ? !s : !model.start?.goal) return;
 		const before = s ? ctxOf(s.goalsBefore) : new Set<string>();
-		// just after the step: its goals after, and the next step's goals before (a step that closes)
 		// just after the step: its goals after; the goals after each step it is part of (a
 		// claim's own row, an `obtain … := by`); and the goals before the next step that begins
 		// where it ends (a `cases … with`, a `calc` spans its arms and links)
@@ -85,10 +76,21 @@ export function untrueBoxes(model: ProofModel, moves: Moves): Untrue[] {
 		const after = s
 			? new Set([...ctxOf(s.goalsAfter), ...ctxOf(outer), ...(next ? ctxOf(next.goalsBefore) : [])])
 			: before;
+		// the blocks the step opens: the goals Lean records inside it down to the first steps
+		// the picture draws (the arms of an `induction … with`, a `cases … with`, with their
+		// hypotheses), and the claims drawn at its row (inside a `suffices`, what it supposes)
+		const opens: string[] = mr.left.flatMap((b) => (b.kind === 'claim' && b.goal ? [b.goal] : []));
+		if (s)
+			for (let kids = kidsOf.get(s.id) ?? []; kids.length;) {
+				opens.push(...kids.flatMap((t) => t.goalsBefore));
+				kids = kids.filter((t) => !drawn.has(t.id)).flatMap((t) => kidsOf.get(t.id) ?? []);
+			}
+		const afterKeys = s ? [...s.goalsAfter, ...outer, ...(next?.goalsBefore ?? []), ...opens] : [];
+		const here = s ? new Set([...before, ...after, ...ctxOf(opens)]) : ctxOf([model.start!.goal!]);
 		for (const k of mr.known) {
 			if (!k.lean) continue; // a sentence of the reading, not one of Lean's locals
 			const key = `${k.lean.name}|${flat(k.lean.type)}`;
-			if (!later[i].has(key)) out.push({ row: rowId, box: k.id, kind: 'known', what: key });
+			if (!here.has(key)) out.push({ row: rowId, box: k.id, kind: 'known', what: key });
 			// proved here: after the step Lean has a local of that name and statement that it did
 			// not have before (by its id: a name can be taken again)
 			else if (
@@ -112,12 +114,12 @@ export function untrueBoxes(model: ProofModel, moves: Moves): Untrue[] {
 				if (!g) {
 					if (i > 0 || model.start?.goal)
 						out.push({ row: rowId, box: b.id, kind: 'goal', what: 'no goal of Lean' });
-				} else if (!mine.has(b.goal!) && !goalKeysLater[i].has(b.goal!))
+				} else if (!mine.has(b.goal!) && !afterKeys.includes(b.goal!))
 					out.push({
 						row: rowId,
 						box: b.id,
 						kind: 'goal',
-						what: `${b.goal}: not a goal here or later`
+						what: `${b.goal}: not a goal of Lean's at this step`
 					});
 				continue;
 			}
@@ -139,7 +141,7 @@ export function untrueBoxes(model: ProofModel, moves: Moves): Untrue[] {
 				continue;
 			}
 			const name = b.say.find((p) => p.t === 'code');
-			if (name && name.t === 'code' && !later[i].has(`${name.s}|${flat(g.type)}`))
+			if (name && name.t === 'code' && !here.has(`${name.s}|${flat(g.type)}`))
 				out.push({ row: rowId, box: b.id, kind: 'claim name', what: `${name.s}|${flat(g.type)}` });
 		}
 	});

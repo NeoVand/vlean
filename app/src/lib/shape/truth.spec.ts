@@ -66,6 +66,14 @@ describe('the guard sees an untrue box', () => {
 		k.lean = { name: 'this', type: 'f x ≤ 0' };
 		expect(untrueBoxes(m, mv).map((u) => u.kind)).toEqual(['known']);
 	});
+	it('a fact drawn before Lean has it', () => {
+		const mv = movesOf(m);
+		const from = mv.rows.find((r) => r.row?.range?.[0] === 101)!;
+		const h1 = from.known.find((b) => b.lean?.name === 'h1')!;
+		from.known = from.known.filter((b) => b !== h1);
+		mv.rows.find((r) => r.row?.range?.[0] === 99)!.known.push(h1);
+		expect(untrueBoxes(m, mv).map((u) => [u.kind, u.box])).toEqual([['known', h1.id]]);
+	});
 	it('a goal Lean does not have there', () => {
 		const mv = movesOf(m);
 		const g = at(mv, 100).left.find((b) => b.kind === 'goal')!;
