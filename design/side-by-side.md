@@ -287,9 +287,19 @@ right, runs to a contradiction and crosses to the left) and on √2 (the
 (27 rows, four columns) and the IMO lemma (74 rows, twelve columns) it
 does not read. So: it is drawn **after a proof's last step** (the reader
 has read the steps; the picture shows the whole movement), and only when
-the proof has 3 to 30 rows and at most 3 columns of "left to prove" (2 on
+the proof has 4 to 30 rows and at most 3 columns of "left to prove" (2 on
 a narrow screen). For larger proofs nothing is drawn until the folds
 below exist.
+
+**After its first hour on real pages, 2026-12-04.** Two rules were added.
+A proof of two steps gets no picture (the start and two rows only
+restate two lines of reading, and in a chapter they push the prose
+apart); hence four rows at least. And a box never reads as a different
+statement: on a phone Euclid's first box was cut to "∃ p, n ≤ p" with
+nothing to show the cut. A box shows its whole statement up to four
+lines, the lanes give way before a formula does, and a statement that is
+still cut ends with "…" and says so. A second picture on a page carries
+one sentence in place of the caption.
 
 What we expect to be hard: a proof of eighty steps. The folds we would
 try: a run of steps that only pass the goal on becomes one row; a claim's
