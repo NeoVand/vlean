@@ -98,14 +98,7 @@
 		<div class="group" role="group" aria-label={S.detail}>
 			<span class="label">{S.detail}</span>
 			{#each levels as x (x.l)}
-				<button
-					type="button"
-					aria-pressed={prefs.level === x.l}
-					onclick={() => {
-						prefs.level = x.l;
-						prefs.save();
-					}}
-				>
+				<button type="button" aria-pressed={prefs.level === x.l} onclick={() => prefs.choose(x.l)}>
 					{x.word}
 				</button>
 			{/each}

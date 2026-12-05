@@ -18,6 +18,9 @@ async function open(page: Page, url: string) {
 	// a big page, on a slower machine (GitHub's, in WebKit and Firefox), takes longer than 5 s
 	await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
 	await expect(page.locator('h1, .kicker').first()).toBeVisible();
+	// a level asked for in the address is set once the page wakes: wait for it, so nothing is measured before
+	const asked = /[?&]detail=everything\b/u.test(url);
+	if (asked) await expect(page.locator('main')).toHaveAttribute('data-level', 'all');
 	return errors;
 }
 
@@ -48,9 +51,9 @@ for (const url of PAGES) {
 test("Euclid's page shows the guide's five notes, Cantor's its four; a file without notes shows none", async ({
 	page
 }) => {
-	await open(page, '/side/infinitely-many-primes');
+	await open(page, '/side/infinitely-many-primes?detail=everything');
 	await expect(page.locator('[data-guide]')).toHaveCount(5);
-	await open(page, '/side/cantor');
+	await open(page, '/side/cantor?detail=everything');
 	await expect(page.locator('[data-guide]')).toHaveCount(4);
 	await open(page, '/side/Kinds');
 	await expect(page.locator('h1')).toBeVisible();
@@ -127,7 +130,7 @@ test('Euclid opens on the theorem, and its proof fits in two windows', async ({ 
 });
 
 test("Why names every library fact of Euclid's steps", async ({ page }) => {
-	await open(page, '/side/infinitely-many-primes');
+	await open(page, '/side/infinitely-many-primes?detail=everything');
 	const why = (h: string) =>
 		page
 			.locator('section.pair', { has: page.locator('.lean-cell', { hasText: `have ${h}` }) })
@@ -178,7 +181,7 @@ for (const scheme of ['light', 'dark'] as const) {
 	}) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await open(page, '/side/infinitely-many-primes');
+		await open(page, '/side/infinitely-many-primes?detail=everything');
 		const pair = page.locator('section.pair', {
 			has: page.locator('.lean-cell', { hasText: 'have f1' })
 		});
@@ -244,7 +247,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test('“Known here” says facts in words and names what the proof is talking about', async ({
 	page
 }) => {
-	await open(page, '/side/infinitely-many-primes');
+	await open(page, '/side/infinitely-many-primes?detail=everything');
 	const pair = page.locator('section.pair', {
 		has: page.locator('.lean-cell', { hasText: 'have np' })
 	});
@@ -278,7 +281,7 @@ test('the header opens, and each of the three views shows what it says', async (
 test('a formula in a sentence is set as the same formula under “Left to prove”', async ({
 	page
 }) => {
-	await open(page, '/side/bertrand');
+	await open(page, '/side/bertrand?detail=everything');
 	const pair = page.locator('section.pair', {
 		has: page.locator('.lean-cell', { hasText: 'theorem real_main_inequality' })
 	});
@@ -300,7 +303,7 @@ test('a chapter’s title is the page’s h1 and the document’s title, said on
 
 test('at 390 px “Known here” ends the head line, not a row of its own', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await open(page, '/side/infinitely-many-primes');
+	await open(page, '/side/infinitely-many-primes?detail=everything');
 	const head = page
 		.locator('section.pair', { has: page.locator('.lean-cell', { hasText: 'have f1' }) })
 		.locator('.step-head')
@@ -389,7 +392,7 @@ test('at 390 px a sentence’s full stop stays on its last formula’s line, and
 	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await open(page, '/side/sqrt-two-irrational');
+	await open(page, '/side/sqrt-two-irrational?detail=everything');
 	const heads = page
 		.locator('section.pair', { has: page.locator('.lean-cell', { hasText: 'rintro ⟨y, hy⟩' }) })
 		.locator('.step-head');
@@ -585,7 +588,7 @@ test('“Known here” and the full stop come after the whole formula, never ins
 		'/side/learn-euclid-line-by-line',
 		'/learn/known-and-left-to-prove'
 	]) {
-		await open(page, url);
+		await open(page, `${url}?detail=everything`);
 		await page.waitForTimeout(300);
 		const bad = await page.evaluate(() =>
 			[...document.querySelectorAll('.formula .stop')].flatMap((t) => {
@@ -617,7 +620,7 @@ test('round 6, part B: a guide’s “line 135” goes to the line; Why shows up
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await open(page, '/side/sqrt-two-irrational');
+	await open(page, '/side/sqrt-two-irrational?detail=everything');
 	const link = page.locator('[data-guide] a.line-link', { hasText: 'Line 135' }).first();
 	await expect(link).toHaveAttribute('href', '#L135');
 	await link.click();

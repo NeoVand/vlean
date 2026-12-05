@@ -118,10 +118,9 @@ export const S = {
 	levelSteps: 'Steps',
 	levelReasons: 'Steps and reasons',
 	levelAll: 'Everything',
-	/** At "Steps", a row's control that opens its reasons, what changed and its notes. */
-	rowWhy: 'Why',
-	/** The same, on a row that has notes or what changed but no reasons. */
-	rowMore: 'More',
+	/** At "Steps", a row's one control: it opens the row's reasons, what changed, its notes and "Known here". */
+	explainRow: 'Explain',
+	explainRowLabel: 'Explain this step',
 	symbols: 'Symbols',
 	typeset: 'Typeset',
 	asTyped: 'As typed',

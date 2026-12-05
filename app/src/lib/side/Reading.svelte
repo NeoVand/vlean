@@ -2,16 +2,16 @@
 	The reading of one block, short: a step is its head line (icon, word,
 	sentence, and "Known here" at its end), its facts under "Why", one line on
 	each, and at most a line of what changed. Notes are one line each. A
-	guide's note stands below the reading, so the reading is level with its Lean.
+	guide's note beside a step stands below the reading, so the reading is level
+	with its Lean; a guide's note about a whole theorem stands above it (SidePage).
 	How much of it is shown is the page's level (prefs.level): at "Steps" only
-	the sentences, and a row with more to say has a "Why" at its first sentence
-	that opens the rest of that row in place.
+	the sentences, and a row with more to say has one control, "Explain", at the
+	end of its first sentence, that opens the rest of that row, "Known here" with it.
 -->
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
 	import Library from '@lucide/svelte/icons/library';
 	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
-	import Compass from '@lucide/svelte/icons/compass';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -25,6 +25,8 @@
 	import Prose from './Prose.svelte';
 	import Inline from './Inline.svelte';
 	import Known from './Known.svelte';
+	import GuideNote from './GuideNote.svelte';
+	import type { Snippet } from 'svelte';
 	import { codeBreaks } from './wrap';
 
 	interface Props {
@@ -44,21 +46,21 @@
 	/** The reasons and what changed are shown; the notes are shown. */
 	const reasons = $derived(level !== 'steps' || opened);
 	const notes = $derived(level === 'all' || opened);
-	/** A guide's note at a theorem's head (what the statement says, the idea of the proof) is part of every level. */
-	const headNotes = $derived(b.kind === 'statement');
-	const hasWhy = $derived(
-		!!r.statement?.proof?.why.length || r.steps.some((s) => s.why.length > 0)
-	);
+	/** The guide's notes beside a single step; those about a whole theorem stand above it, on the page. */
+	const stepNotes = $derived(b.kind === 'statement' ? [] : r.guide);
 	/** The row says more than its sentences: at "Steps" it has a control that opens the rest. */
 	const more = $derived(
-		hasWhy ||
+		!!r.statement?.proof?.why.length ||
+			r.steps.some((s) => s.why.length > 0) ||
 			!!r.statement?.start?.length ||
 			r.steps.some((s) => s.changed.length > 0) ||
 			(docs && r.docs.length > 0) ||
 			(words && r.words.length > 0) ||
-			(!headNotes && r.guide.length > 0)
+			stepNotes.length > 0
 	);
 	const control = $derived(level === 'steps' && more);
+	/** "Known here" at each step: at "Steps" a row with "Explain" has it inside what that opens. */
+	const knownShown = $derived(!!r.model && (!control || opened));
 	/** Where the control stands: the row's first sentence, or a line of its own when it has none. */
 	const anchor = $derived(
 		r.statement ? 'statement' : r.steps.length ? 'step' : r.command ? 'command' : 'alone'
@@ -86,18 +88,6 @@
 				];
 		}
 		return [[], say];
-	}
-	/** A guide's note cut at each "line 135" it names: the line becomes a link to that line of the Lean. */
-	function lineLinks(t: string): (string | { n: number; text: string })[] {
-		const out: (string | { n: number; text: string })[] = [];
-		let last = 0;
-		for (const m of t.matchAll(/\b[Ll]ine (\d+)\b/gu)) {
-			if (m.index > last) out.push(t.slice(last, m.index));
-			out.push({ n: Number(m[1]), text: m[0] });
-			last = m.index + m[0].length;
-		}
-		if (last < t.length) out.push(t.slice(last));
-		return out;
 	}
 	/** Words after a lead that begin with a stop (`For 0, the value …`) follow it with no gap. */
 	/** The space between a lead and the words after it, left out before a comma or a full stop. */
@@ -141,13 +131,23 @@
 		class="quiet more-toggle"
 		data-more
 		aria-expanded={opened}
+		aria-label={S.explainRowLabel}
 		onclick={() => (opened = !opened)}
 	>
 		{#if opened}<ChevronDown size={13} aria-hidden="true" />{:else}<ChevronRight
 				size={13}
 				aria-hidden="true"
-			/>{/if}{hasWhy ? S.rowWhy : S.rowMore}
+			/>{/if}{S.explainRow}
 	</button>{/snippet}
+
+<!-- a sentence with a control at its end: the control keeps the last word with it, never a line alone -->
+{#snippet ending(say: SayT, tail: Snippet | undefined)}
+	{#if tail}
+		{@const [said, last] = lastWord(say)}<Say say={said} /><span class="keep">
+			<span class="sentence"><Say say={last} {tail} /></span>
+		</span>
+	{:else}<Say {say} />{/if}
+{/snippet}
 
 <div class="reading">
 	{#if control && anchor === 'alone'}
@@ -173,19 +173,19 @@
 
 	{#if r.command}
 		<p class="plain">
-			<Say say={r.command} tail={control && anchor === 'command' ? moreToggle : undefined} />
+			{@render ending(r.command, control && anchor === 'command' ? moreToggle : undefined)}
 		</p>
 	{/if}
 
 	{#if r.statement}
-		<p class="head">
+		<p class={['head', control && 'step-head']}>
 			<span class="sentence">
 				{@render icon(r.statement.kind)}<strong class:tight={tight(r.statement.say)}>
 					<Say say={r.statement.lead} />
-				</strong>{#if !tight(r.statement.say)}{SPACE}{/if}<Say
-					say={r.statement.say}
-					tail={control ? moreToggle : undefined}
-				/>
+				</strong>{#if !tight(r.statement.say)}{SPACE}{/if}{@render ending(
+					r.statement.say,
+					control ? moreToggle : undefined
+				)}
 			</span>
 		</p>
 		{#each reasons ? (r.statement.start ?? []) : [] as s, i (i)}
@@ -213,8 +213,8 @@
 	{#each r.steps as s, si (s.row.id)}
 		{@const [said, last] = lastWord(s.say)}
 		{@const here = control && anchor === 'step' && si === 0}
-		{#snippet toggle()}{#if here}{@render moreToggle()}{/if}{#if r.model && !s.part}<span
-					class="gap"
+		{@const known = knownShown && !s.part}
+		{#snippet toggle()}{#if here}{@render moreToggle()}{/if}{#if known}<span class="gap"
 				></span><button
 					type="button"
 					class="quiet known-toggle"
@@ -234,7 +234,7 @@
 					/>
 				</span><span class="keep">
 					<span class="sentence">
-						<Say say={last} tail={(r.model && !s.part) || here ? toggle : undefined} />
+						<Say say={last} tail={known || here ? toggle : undefined} />
 					</span>
 				</span>
 			</p>
@@ -242,7 +242,7 @@
 			{#each reasons ? s.changed : [] as c, i (i)}
 				<p class="changed"><Say say={c} /></p>
 			{/each}
-			{#if r.model && !s.part && shown.has(`known:${s.row.id}`)}
+			{#if r.model && known && shown.has(`known:${s.row.id}`)}
 				<Known model={r.model} row={s.row} />
 			{/if}
 		</div>
@@ -286,29 +286,12 @@
 		</p>
 	{/if}
 
-	{#each headNotes || notes ? r.guide : [] as g, i (i)}
-		<div class="guide" data-guide>
-			<p>
-				<span class="gwho">
-					<Compass size={14} strokeWidth={1.75} aria-hidden="true" />
-					{S.guideNote}
-				</span>
-				<strong>{g.title}.</strong>
-				{#each lineLinks(g.text) as part, k (k)}{#if typeof part === 'string'}<Inline
-							text={part}
-						/>{:else}<a class="line-link" href="#L{part.n}">{part.text}</a>{/if}{/each}
-			</p>
-		</div>
+	{#each notes ? stepNotes : [] as g, i (i)}
+		<div class="step-guide"><GuideNote {g} /></div>
 	{/each}
 </div>
 
 <style>
-	.line-link {
-		color: inherit;
-		text-decoration: underline;
-		text-decoration-color: var(--hairline-strong);
-		text-underline-offset: 2px;
-	}
 	.reading {
 		display: flex;
 		flex-direction: column;
@@ -457,23 +440,8 @@
 	.author {
 		color: var(--ink-2);
 	}
-	.guide {
+	.step-guide {
 		margin-top: 0.3rem;
-		font-size: 0.88em;
-		color: var(--ink-2);
-		line-height: 1.45;
-	}
-	.gwho {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25em;
-		color: var(--note-ink);
-		font-weight: 600;
-		margin-right: 0.3em;
-	}
-	.guide strong {
-		font-weight: 650;
-		color: var(--ink);
 	}
 	.unread {
 		display: flex;

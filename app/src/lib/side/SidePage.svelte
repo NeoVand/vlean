@@ -8,7 +8,12 @@
 	import { onMount, tick, type Snippet } from 'svelte';
 	import type { LeanFile } from '#lib/derive/index.js';
 	import { Painter } from '#lib/reading/colours.js';
-	import { commentWords, type Item, type ReadBlock } from '#lib/reading/read.js';
+	import {
+		commentWords,
+		type GuideNote as Note,
+		type Item,
+		type ReadBlock
+	} from '#lib/reading/read.js';
 	import { S } from '#lib/reading/sentences.js';
 	import { lens } from '#lib/ui/lens.svelte.js';
 	import { setPieces } from '#lib/ui/context.js';
@@ -23,6 +28,7 @@
 	import { movesWorth } from '#lib/shape/moves.js';
 	import type { ProofModel } from '#lib/derive/index.js';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
+	import GuideNote from './GuideNote.svelte';
 
 	interface Props {
 		data: LeanFile;
@@ -53,6 +59,26 @@
 		embedded = false,
 		movesShown = () => true
 	}: Props = $props();
+
+	// set before the first drawing, so that a chapter is drawn at the tutorial's level from the start
+	// svelte-ignore state_referenced_locally
+	prefs.learn = learn;
+
+	/**
+	 * The guide's notes about a whole theorem (those at its statement), by the item
+	 * they stand above: the theorem's doc comment when it has one, else its statement.
+	 */
+	const intros = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const out = new Map<number, Note[]>();
+		items.forEach((it, i) => {
+			if ('fold' in it || it.block.kind !== 'statement' || !it.guide.length) return;
+			const before = items[i - 1];
+			const doc = before && !('fold' in before) && before.block.kind === 'doc';
+			out.set(doc ? i - 1 : i, it.guide);
+		});
+		return out;
+	});
 
 	/** The width of the sheet the picture stands in: the picture's rule depends on it. */
 	let sheetWidth = $state(0);
@@ -206,6 +232,12 @@
 					{/if}
 				{/if}
 			{:else}
+				{@const intro = intros.get(i)}
+				{#if intro && prefs.view !== 'lean' && !embedded}
+					<section class="intro-row" data-intro>
+						{#each intro as g, k (k)}<GuideNote {g} />{/each}
+					</section>
+				{/if}
 				{@render one(it)}
 				{@const m = ends.get(i)}
 				{#if m && it.block.decl && movesShown(it.block.decl) && (embedded || prefs.view !== 'lean')}
@@ -279,6 +311,16 @@
 	.moves-row {
 		max-width: 76rem;
 		padding: 1.25rem 0.5rem;
+	}
+	/* the guide's notes about a whole theorem: an introduction above it, across the page, side by side */
+	.intro-row {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 34rem));
+		gap: 0.75rem 2rem;
+		padding: 1rem 0.5rem 0.75rem;
+	}
+	[data-view='reading'] .intro-row {
+		grid-template-columns: minmax(0, 34rem);
 	}
 	/* the title, notices and foot keep the left edge of the code and the prose */
 	.edge {
@@ -396,6 +438,10 @@
 		}
 		.edge {
 			padding: 0 0.25rem;
+		}
+		.intro-row {
+			padding-left: 0.25rem;
+			padding-right: 0.25rem;
 		}
 		/* on a phone, half a step per level, six levels at most: the reading keeps its width */
 		.read-cell {

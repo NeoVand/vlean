@@ -1,13 +1,17 @@
 /**
  * How much the reading says (design/side-by-side.md, "Compress, measured"):
  * the bar's "Detail" sets three levels. At "Steps" a row shows its sentences,
- * and a row with more to say opens the rest with its own control, for that row
- * only. The level is remembered, apart for the shelf and the tutorial, and a
- * choice saved under the old "Explain Lean words" carries over.
+ * and a row with more to say has one control, "Explain", that opens the rest
+ * of that row, "Known here" with it. The shelf opens at "Steps", the tutorial
+ * at "Steps and reasons"; a level is saved only when the reader chose it (a
+ * press, or `?detail=` in the address), and an old saved value counts only
+ * where it differs from what was then the default. The guide's notes about a
+ * whole theorem stand above it, across the page.
  */
 import { expect, test, type Page } from '@playwright/test';
 
 const EUCLID = '/side/infinitely-many-primes';
+const CHAPTER = '/learn/a-first-theorem';
 
 async function open(page: Page, url: string) {
 	await page.goto(url);
@@ -18,35 +22,49 @@ async function open(page: Page, url: string) {
 const detail = (page: Page) => page.getByRole('group', { name: 'Detail' });
 const level = (page: Page, word: string) =>
 	detail(page).getByRole('button', { name: word, exact: true });
+const pressed = (page: Page, word: string) =>
+	expect(level(page, word)).toHaveAttribute('aria-pressed', 'true');
 
 /** What only a row's detail shows: reasons, what changed, notes, a guide's note beside a single step. */
-const DETAIL =
-	'.read-cell :is(.why, .changed, .note), .pair:not([data-kind="statement"]) [data-guide]';
+const DETAIL = '.read-cell :is(.why, .changed, .note, [data-guide])';
 
 for (const width of [1440, 390]) {
-	test(`at “Steps” a row’s detail opens with its own control, for that row only (${width} px)`, async ({
+	test(`at “Steps” a row has one control, “Explain”, that opens that row only, “Known here” with it (${width} px)`, async ({
 		page
 	}) => {
 		await page.setViewportSize({ width, height: 900 });
 		await open(page, EUCLID);
-		if (width < 720) await page.getByRole('button', { name: /^Reading settings/u }).click();
-		await level(page, 'Steps').click();
-		if (width < 720) await page.keyboard.press('Escape');
 		await expect(page.locator('main')).toHaveAttribute('data-level', 'steps');
 		const sheet = page.locator('.sheet');
 		await expect(sheet.locator(DETAIL)).toHaveCount(0);
-		// the theorem's head keeps the guide's notes on what it says and how the proof goes
-		await expect(page.locator('.pair[data-kind="statement"] [data-guide]').first()).toBeVisible();
+		// never two controls on a row, and never two on a sentence
+		const counts = await page
+			.locator('section.pair')
+			.evaluateAll((rows) =>
+				rows.map((r) => [
+					r.querySelectorAll('[data-more]').length,
+					r.querySelector('[data-more]') ? r.querySelectorAll('.known-toggle').length : 0,
+					...[...r.querySelectorAll('.reading p')].map(
+						(p) => p.querySelectorAll('[data-more], .known-toggle').length
+					)
+				])
+			);
+		expect(Math.max(...counts.flat())).toBe(1);
+		expect(counts.flat().some((n) => n === 1)).toBe(true);
+		expect(counts.every(([explain, known]) => explain <= 1 && known === 0)).toBe(true);
 
 		const f1 = page.locator('section.pair', {
 			has: page.locator('.lean-cell', { hasText: 'have f1' })
 		});
 		const control = f1.locator('[data-more]');
-		await expect(control).toHaveText('Why');
+		await expect(control).toHaveText('Explain');
+		await expect(control).toHaveAccessibleName('Explain this step');
 		await expect(control).toHaveAttribute('aria-expanded', 'false');
+		await expect(f1.locator('.known-toggle')).toHaveCount(0);
 		await control.click();
 		await expect(control).toHaveAttribute('aria-expanded', 'true');
 		await expect(f1.locator('.why')).toBeVisible();
+		await expect(f1.locator('.known-toggle')).toBeVisible();
 		// every piece of detail on the page is this row's
 		const all = await sheet.locator(DETAIL).count();
 		expect(all).toBeGreaterThan(0);
@@ -55,82 +73,190 @@ for (const width of [1440, 390]) {
 			.locator(DETAIL)
 			.evaluateAll((ns) => ns.map((n) => n.closest('section.pair')?.getAttribute('data-from')));
 		expect(rows).toEqual(Array(all).fill(from));
+		// the control keeps the sentence's last word with it: it never begins a line
+		const [c, word] = await f1.locator('.step-head .keep').evaluate((k) => {
+			const b = k.querySelector('[data-more]')!.getBoundingClientRect();
+			const r = document.createRange();
+			r.selectNodeContents(k);
+			return [b, r.getClientRects()[0]].map((x) => ({ top: x.top, left: x.left }));
+		});
+		expect(c.left).toBeGreaterThan(word.left);
 		await control.click();
 		await expect(sheet.locator(DETAIL)).toHaveCount(0);
+		await expect(f1.locator('.known-toggle')).toHaveCount(0);
 	});
 }
 
-test('at “Steps” a row with nothing more to say has no control', async ({ page }) => {
+test('at “Steps” a row with nothing to explain has “Known here” alone; the other levels have no “Explain”', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await open(page, EUCLID);
-	const more = async () =>
-		page.locator('section.pair[data-from]').evaluateAll((rows, sel) => {
-			const out: Record<string, boolean> = {};
-			for (const r of rows as HTMLElement[])
-				out[r.dataset.from!] = !!r.querySelector('[data-more]') || !!r.querySelector(sel);
-			return out;
-		}, DETAIL);
-	// at "Everything", which rows have detail
-	const everything = await more();
-	await level(page, 'Steps').click();
-	// at "Steps", the rows with a control: the same rows
-	const steps = await page.locator('section.pair[data-from]').evaluateAll((rows) => {
+	// which rows have detail, read at "Everything"
+	await level(page, 'Everything').click();
+	await expect(page.locator('[data-more]')).toHaveCount(0);
+	const withDetail = await page.locator('section.pair[data-from]').evaluateAll((rows, sel) => {
 		const out: Record<string, boolean> = {};
-		for (const r of rows as HTMLElement[]) out[r.dataset.from!] = !!r.querySelector('[data-more]');
+		for (const r of rows as HTMLElement[]) out[r.dataset.from!] = !!r.querySelector(sel);
+		return out;
+	}, DETAIL);
+	await level(page, 'Steps and reasons').click();
+	await expect(page.locator('[data-more]')).toHaveCount(0);
+	await level(page, 'Steps').click();
+	const steps = await page.locator('section.pair[data-from]').evaluateAll((rows) => {
+		const out: Record<string, [boolean, boolean]> = {};
+		for (const r of rows as HTMLElement[])
+			out[r.dataset.from!] = [!!r.querySelector('[data-more]'), !!r.querySelector('.known-toggle')];
 		return out;
 	});
-	// a statement's "At the start …" lines are detail too, which `.changed` covers
-	expect(steps).toEqual(everything);
-	expect(Object.values(steps).filter(Boolean).length).toBeGreaterThan(3);
-	expect(Object.values(steps).some((x) => !x)).toBe(true);
+	for (const [from, [explain]] of Object.entries(steps))
+		expect(explain, from).toBe(withDetail[from]);
+	// a row with nothing to explain and a step: "Known here" alone (Euclid's "Suppose h" stands in a row
+	// with "Claim np"; Bertrand has such rows)
+	await open(page, '/side/bertrand');
+	const alone = await page
+		.locator('section.pair')
+		.evaluateAll(
+			(rows) =>
+				rows.filter((r) => !r.querySelector('[data-more]') && r.querySelector('.known-toggle'))
+					.length
+		);
+	expect(alone).toBeGreaterThan(0);
 });
 
-test('the level is kept from page to page and after a reload; the tutorial keeps its own', async ({
+test('a page of the shelf opens at “Steps”, a chapter at “Steps and reasons”; a press is kept from page to page and after a reload', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await open(page, EUCLID);
-	// a first visit: the shelf says everything
-	await expect(level(page, 'Everything')).toHaveAttribute('aria-pressed', 'true');
-	await level(page, 'Steps').click();
-	await expect(level(page, 'Steps')).toHaveAttribute('aria-pressed', 'true');
+	await pressed(page, 'Steps');
+	// a press on another setting saves no level
+	await page.getByRole('button', { name: 'Dark', exact: true }).click();
+	await page.getByRole('button', { name: 'As typed', exact: true }).click();
+	const saved = await page.evaluate(
+		() =>
+			JSON.parse(localStorage.getItem('vlean.side') ?? '{}') as {
+				detail?: string;
+				detailLearn?: string;
+			}
+	);
+	expect(saved.detail).toBeUndefined();
+	expect(saved.detailLearn).toBeUndefined();
+	await open(page, CHAPTER);
+	await pressed(page, 'Steps and reasons');
+	await expect(page.locator('main')).toHaveAttribute('data-level', 'reasons');
+
+	await open(page, EUCLID);
+	await level(page, 'Everything').click();
 	await open(page, '/side/cantor');
-	await expect(level(page, 'Steps')).toHaveAttribute('aria-pressed', 'true');
-	await expect(page.locator('main')).toHaveAttribute('data-level', 'steps');
+	await pressed(page, 'Everything');
 	await page.reload();
 	await expect(page.locator('main')).toBeVisible();
-	await expect(level(page, 'Steps')).toHaveAttribute('aria-pressed', 'true');
-	// the tutorial opens at steps and reasons, and a change there stays there
-	await open(page, '/learn/a-first-theorem');
-	await expect(level(page, 'Steps and reasons')).toHaveAttribute('aria-pressed', 'true');
-	await level(page, 'Everything').click();
+	await pressed(page, 'Everything');
+	// the tutorial keeps its own
+	await open(page, CHAPTER);
+	await pressed(page, 'Steps and reasons');
+	await level(page, 'Steps').click();
 	await open(page, EUCLID);
-	await expect(level(page, 'Steps')).toHaveAttribute('aria-pressed', 'true');
-	await open(page, '/learn/a-first-theorem');
-	await expect(level(page, 'Everything')).toHaveAttribute('aria-pressed', 'true');
+	await pressed(page, 'Everything');
+	await open(page, CHAPTER);
+	await pressed(page, 'Steps');
 });
 
-test('a choice saved under “Explain Lean words” carries over: on is Everything, off is Steps and reasons', async ({
+const OLD: [string, Record<string, unknown>, string, string][] = [
+	// [what, saved, the shelf opens at, a chapter opens at]
+	[
+		'old defaults say nothing',
+		{ explain: true, explainLearn: false },
+		'Steps',
+		'Steps and reasons'
+	],
+	[
+		'round 1 defaults say nothing',
+		{ level: 'all', levelLearn: 'reasons' },
+		'Steps',
+		'Steps and reasons'
+	],
+	[
+		'old choices are kept',
+		{ explain: false, explainLearn: true },
+		'Steps and reasons',
+		'Everything'
+	],
+	[
+		'round 1 choices are kept',
+		{ level: 'reasons', levelLearn: 'all' },
+		'Steps and reasons',
+		'Everything'
+	],
+	['round 1 choices of Steps are kept', { level: 'steps', levelLearn: 'steps' }, 'Steps', 'Steps']
+];
+for (const [what, saved, shelf, chapter] of OLD)
+	test(`an old saved value counts only where it was a choice: ${what}`, async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page, EUCLID);
+		await page.evaluate((s) => localStorage.setItem('vlean.side', JSON.stringify(s)), saved);
+		await open(page, EUCLID);
+		await pressed(page, shelf);
+		await open(page, CHAPTER);
+		await pressed(page, chapter);
+	});
+
+test('`?detail=` in the address sets the level and saves it; another value is ignored', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, `${EUCLID}?detail=everything`);
+	await pressed(page, 'Everything');
+	await expect(page.locator('.read-cell .note').first()).toBeVisible();
+	await open(page, '/side/cantor');
+	await pressed(page, 'Everything');
+	await open(page, `${EUCLID}?detail=reasons`);
+	await pressed(page, 'Steps and reasons');
+	await open(page, `${EUCLID}?detail=nonsense`);
+	await pressed(page, 'Steps and reasons');
+	await open(page, `${CHAPTER}?detail=steps`);
+	await pressed(page, 'Steps');
+	await open(page, EUCLID);
+	await pressed(page, 'Steps and reasons');
+});
+
+test('the guide’s notes about a whole theorem stand above it, across the page, at every level but “Lean only”', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await open(page, EUCLID);
-	await page.evaluate(() =>
-		localStorage.setItem('vlean.side', JSON.stringify({ explain: false, explainLearn: true }))
-	);
-	await open(page, EUCLID);
-	await expect(level(page, 'Steps and reasons')).toHaveAttribute('aria-pressed', 'true');
-	await expect(page.locator('.sheet .why').first()).toBeVisible();
-	await expect(page.locator('.sheet [data-more]')).toHaveCount(0);
-	await open(page, '/learn/a-first-theorem');
-	await expect(level(page, 'Everything')).toHaveAttribute('aria-pressed', 'true');
-	await page.evaluate(() =>
-		localStorage.setItem('vlean.side', JSON.stringify({ explain: true, explainLearn: false }))
-	);
-	await open(page, EUCLID);
-	await expect(level(page, 'Everything')).toHaveAttribute('aria-pressed', 'true');
-	await open(page, '/learn/a-first-theorem');
-	await expect(level(page, 'Steps and reasons')).toHaveAttribute('aria-pressed', 'true');
+	const intro = page.locator('[data-intro]');
+	await expect(intro).toHaveCount(1);
+	await expect(intro.locator('[data-guide]')).toHaveCount(2);
+	await expect(intro).toContainText('What the statement says');
+	await expect(intro).toContainText('The idea of the proof');
+	// above the theorem's doc comment (line 33), outside the two columns, the two notes side by side
+	const [band, doc, a, b] = await Promise.all([
+		intro.boundingBox(),
+		page.locator('section.pair[data-from="33"]').boundingBox(),
+		intro.locator('[data-guide]').nth(0).boundingBox(),
+		intro.locator('[data-guide]').nth(1).boundingBox()
+	]);
+	expect(band!.y + band!.height).toBeLessThanOrEqual(doc!.y + 1);
+	expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
+	expect(a!.width).toBeLessThanOrEqual(34 * 16 + 1);
+	await expect(page.locator('.read-cell [data-guide]')).toHaveCount(0);
+	for (const l of ['Steps and reasons', 'Everything']) {
+		await level(page, l).click();
+		await expect(intro.locator('[data-guide]')).toHaveCount(2);
+	}
+	// at "Everything" the notes beside single steps are in the reading
+	await expect(page.locator('.read-cell [data-guide]')).toHaveCount(3);
+	// one under the other in "Reading only"
+	await page.getByRole('button', { name: 'Reading only', exact: true }).click();
+	const [c, d] = await Promise.all([
+		intro.locator('[data-guide]').nth(0).boundingBox(),
+		intro.locator('[data-guide]').nth(1).boundingBox()
+	]);
+	expect(d!.y).toBeGreaterThan(c!.y + c!.height - 1);
+	await page.getByRole('button', { name: 'Lean only', exact: true }).click();
+	await expect(intro).toHaveCount(0);
 });
 
 test('at “Steps” the reading of Euclid’s proof, lines 35 to 44, is no taller than twice its Lean', async ({
@@ -138,30 +264,21 @@ test('at “Steps” the reading of Euclid’s proof, lines 35 to 44, is no tall
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await open(page, EUCLID);
-	await level(page, 'Steps').click();
+	await pressed(page, 'Steps');
 	await page.waitForTimeout(300);
-	const [lean, reading, notes] = await page
-		.locator('section.pair[data-from]')
-		.evaluateAll((rows) => {
-			const inner = (el: Element | null) =>
-				el ? [...el.children].reduce((h, c) => h + c.getBoundingClientRect().height, 0) : 0;
-			let l = 0,
-				r = 0,
-				g = 0;
-			for (const row of rows as HTMLElement[]) {
-				const from = Number(row.dataset.from);
-				if (from < 35 || from > 44) continue;
-				l += inner(row.querySelector('.lean-cell'));
-				r += inner(row.querySelector('.read-cell'));
-				for (const n of row.querySelectorAll('[data-guide]')) g += n.getBoundingClientRect().height;
-			}
-			return [l, r, g];
-		});
+	const [lean, reading] = await page.locator('section.pair[data-from]').evaluateAll((rows) => {
+		const inner = (el: Element | null) =>
+			el ? [...el.children].reduce((h, c) => h + c.getBoundingClientRect().height, 0) : 0;
+		let l = 0,
+			r = 0;
+		for (const row of rows as HTMLElement[]) {
+			const from = Number(row.dataset.from);
+			if (from < 35 || from > 44) continue;
+			l += inner(row.querySelector('.lean-cell'));
+			r += inner(row.querySelector('.read-cell'));
+		}
+		return [l, r];
+	});
 	expect(lean).toBeGreaterThan(100);
-	// The guide's two notes at the theorem's head ("What the statement says", "The idea of
-	// the proof") stand at every level, as the brief's table has it; they are counted apart.
-	console.log(
-		`Euclid at Steps: Lean ${lean}px, reading ${reading}px, of which the guide's head notes ${notes}px`
-	);
-	expect(reading - notes).toBeLessThanOrEqual(2 * lean);
+	expect(reading).toBeLessThanOrEqual(2 * lean);
 });

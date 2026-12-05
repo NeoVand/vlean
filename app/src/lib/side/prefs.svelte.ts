@@ -1,8 +1,8 @@
 /**
  * The side-by-side page's choices, remembered between visits: the view, how
- * much the reading says (everything on the shelf, steps and reasons in the
- * tutorial, each remembered apart), symbols (typeset unless the reader chose
- * otherwise), the theme.
+ * much the reading says (steps on the shelf, steps and reasons in the
+ * tutorial, each remembered apart, and only once the reader chose it), symbols
+ * (typeset unless the reader chose otherwise), the theme.
  */
 import { lens } from '#lib/ui/lens.svelte.js';
 
@@ -18,14 +18,36 @@ export type Theme = 'system' | 'light' | 'dark';
  */
 export type Level = 'steps' | 'reasons' | 'all';
 const isLevel = (x: unknown): x is Level => x === 'steps' || x === 'reasons' || x === 'all';
-/** The old setting "Explain Lean words": on is everything, off is steps and reasons. */
-const fromExplain = (on: boolean): Level => (on ? 'all' : 'reasons');
+/** The words of the address's `?detail=`, to a level. */
+const ADDRESS: Record<string, Level> = { steps: 'steps', reasons: 'reasons', everything: 'all' };
+const SHELF: Level = 'steps';
+/**
+ * An old saved level, or else an old "Explain Lean words" (on: everything, off: steps
+ * and reasons), counted only where it differs from what was then the default.
+ */
+function oldChoice(level: unknown, explain: unknown, was: Level): Level | undefined {
+	const l = isLevel(level)
+		? level
+		: typeof explain === 'boolean'
+			? explain
+				? 'all'
+				: 'reasons'
+			: undefined;
+	return l === was ? undefined : l;
+}
+const LEARN: Level = 'reasons';
 
 interface Saved {
 	view?: View;
+	/** The level the reader chose, on the shelf and in the tutorial; absent until they chose one. */
+	detail?: Level;
+	detailLearn?: Level;
+	/**
+	 * Saved before (read, never written): round 1's levels and "Explain Lean words", which
+	 * were written whenever anything was saved. A value equal to its old default says nothing.
+	 */
 	level?: Level;
 	levelLearn?: Level;
-	/** Saved before the levels: read once, then replaced by `level`. */
 	explain?: boolean;
 	explainLearn?: boolean;
 	typeset?: boolean;
@@ -33,8 +55,11 @@ interface Saved {
 
 class Prefs {
 	view = $state<View>('side');
-	levelShelf = $state<Level>('all');
-	levelLearn = $state<Level>('reasons');
+	levelShelf = $state<Level>(SHELF);
+	levelLearn = $state<Level>(LEARN);
+	/** The levels the reader chose (a press, or the address): only these are saved. */
+	chosenShelf: Level | undefined;
+	chosenLearn: Level | undefined;
 	/** The page is a chapter of the tutorial. */
 	learn = $state(false);
 	typeset = $state(true);
@@ -56,10 +81,12 @@ class Prefs {
 			try {
 				const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved;
 				if (s.view === 'side' || s.view === 'reading' || s.view === 'lean') this.view = s.view;
-				if (isLevel(s.level)) this.levelShelf = s.level;
-				else if (typeof s.explain === 'boolean') this.levelShelf = fromExplain(s.explain);
-				if (isLevel(s.levelLearn)) this.levelLearn = s.levelLearn;
-				else if (typeof s.explainLearn === 'boolean') this.levelLearn = fromExplain(s.explainLearn);
+				this.chosenShelf = isLevel(s.detail) ? s.detail : oldChoice(s.level, s.explain, 'all');
+				this.chosenLearn = isLevel(s.detailLearn)
+					? s.detailLearn
+					: oldChoice(s.levelLearn, s.explainLearn, 'reasons');
+				if (this.chosenShelf) this.levelShelf = this.chosenShelf;
+				if (this.chosenLearn) this.levelLearn = this.chosenLearn;
 				if (typeof s.typeset === 'boolean') this.typeset = s.typeset;
 			} catch {
 				// a damaged entry is the same as none
@@ -67,6 +94,9 @@ class Prefs {
 			const t = document.documentElement.dataset.theme;
 			this.theme = t === 'light' || t === 'dark' ? t : 'system';
 		}
+		// `?detail=` in the address sets the level, as a press on the control does
+		const asked = ADDRESS[new URLSearchParams(location.search).get('detail') ?? ''];
+		if (asked) this.choose(asked);
 		// these pages' own choice of symbols, laid over the reader's lens for as long as they are open
 		lens.typeset = this.typeset;
 	}
@@ -75,14 +105,22 @@ class Prefs {
 		try {
 			const s: Saved = {
 				view: this.view,
-				level: this.levelShelf,
-				levelLearn: this.levelLearn,
+				detail: this.chosenShelf,
+				detailLearn: this.chosenLearn,
 				typeset: this.typeset
 			};
 			localStorage.setItem(KEY, JSON.stringify(s));
 		} catch {
 			// not remembered: this page keeps it
 		}
+	}
+
+	/** The reader's choice of level, for the kind of page open (shelf or tutorial): kept and saved. */
+	choose(l: Level) {
+		this.level = l;
+		if (this.learn) this.chosenLearn = l;
+		else this.chosenShelf = l;
+		this.save();
 	}
 
 	setTypeset(on: boolean) {
