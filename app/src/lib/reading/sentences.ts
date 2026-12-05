@@ -2116,5 +2116,7 @@ export const SHAPE = {
 		'On the reading page this picture is not drawn for this proof: it is too long or too wide to help, or it has nothing to show.',
 	again:
 		'The same kind of picture as above: what is known on the left, what is left to prove on the right.',
-	cut: '(cut short: press to show the whole statement)'
+	cut: '(cut short: press to show the whole statement)',
+	narrow:
+		'The picture does not fit a screen this narrow. Turn the phone on its side, or open the page on a wider screen.'
 };

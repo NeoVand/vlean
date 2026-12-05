@@ -67,7 +67,8 @@ test('a long statement is cut with the mark, and pressed shows the whole', async
 
 /**
  * The picture never reaches past its own box, nor a lane past the picture, in
- * any engine: the property is held here in the engine this machine has.
+ * any engine: the property is held here in the engine this machine has. A
+ * picture that would not fit is not drawn; a sentence says so in its place.
  */
 const PICTURES = [
 	'/',
@@ -80,18 +81,16 @@ const PICTURES = [
 	'/shape/sqrt-two-irrational',
 	'/shape/learn-known-and-left-to-prove'
 ];
+const NARROW = 'The picture does not fit a screen this narrow.';
 
 async function within(page: Page) {
-	return page.locator('section.moves').evaluateAll((list) =>
+	return page.locator('section.moves[data-drawn]').evaluateAll((list) =>
 		list.flatMap((s) => {
 			const out: string[] = [];
 			const box = s.getBoundingClientRect();
 			const holder = s.parentElement!.getBoundingClientRect();
 			const name = (e: Element) =>
-				`${e.className.toString().split(' ')[0]} "${(e.textContent ?? '')
-					.replace(/\u200B/gu, '')
-					.trim()
-					.slice(0, 30)}"`;
+				`${e.className.toString().split(' ')[0]} "${(e.textContent ?? '').trim().slice(0, 30)}"`;
 			if (box.right > holder.right + 0.5)
 				out.push(
 					`the picture ${Math.round(box.right)} > its container ${Math.round(holder.right)}`
@@ -106,32 +105,136 @@ async function within(page: Page) {
 }
 
 for (const url of PICTURES)
-	test(`at 390 px the picture keeps inside its box: ${url}`, async ({ page }) => {
+	test(`at 390 px a picture drawn keeps inside its box: ${url}`, async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(url);
-		await expect(page.locator('section.moves').first()).toBeVisible();
+		await expect(page.locator('section.moves .caption').first()).toBeVisible();
 		await page.waitForTimeout(600);
 		expect(await within(page)).toEqual([]);
 	});
 
-test('squeezed past a phone, at 320 px, a box too narrow for its statement cuts it, and the picture still keeps inside', async ({
+test(`at 320 px √2's picture does not fit: a sentence in its place, nothing of it seen`, async ({
 	page
 }) => {
-	const { list } = await boxes(page, '/side/sqrt-two-irrational', 320);
-	expect(await within(page)).toEqual([]);
-	const i = list.findIndex((b) => b.marked);
-	expect(i, 'a box is cut short').toBeGreaterThanOrEqual(0);
-	for (const b of list)
-		if (!b.whole) {
-			expect(b.marked, b.id).toBe(true);
-			expect(b.mark, b.id).toBe('"…"');
-			expect(b.said, b.id).toBe(true);
-		}
-	const box = page.locator('.moves .box[data-id]').nth(i);
-	await box.click();
-	await expect(box).toHaveAttribute('aria-expanded', 'true');
-	await expect(box).not.toHaveClass(/\bcut\b/u);
+	{
+		const width = 320;
+		await page.setViewportSize({ width, height: 844 });
+		await page.goto('/side/sqrt-two-irrational');
+		const moves = page.locator('section.moves');
+		await expect(moves.locator('.caption')).toHaveText(new RegExp(`^${NARROW}`, 'u'));
+		await expect(moves).not.toHaveAttribute('data-drawn');
+		await expect(moves.locator('.grid')).toBeHidden();
+		expect(await moves.locator('.grid').evaluate((g) => g.closest('.frame')!.clientHeight)).toBe(0);
+		// nothing of the picture passes the page's edge: what is laid out to be measured is held in
+		// a box of no height that clips it
+		const frame = await moves.locator('.frame').evaluate((f) => {
+			const r = f.getBoundingClientRect();
+			return { right: r.right, overflow: getComputedStyle(f).overflowX, w: innerWidth };
+		});
+		expect(frame.right).toBeLessThanOrEqual(frame.w + 0.5);
+		expect(frame.overflow).toBe('hidden');
+	}
 });
+
+// with the narrow layout's own gaps √2's picture fits at 390 px, each lane as wide as its longest
+// piece; a statement of more than four lines is cut there with the mark, which is not a cut
+// through a line
+test('at 390 px √2’s picture fits and is drawn: every box whole, or held at four lines and marked', async ({
+	page
+}) => {
+	const { list } = await boxes(page, '/side/sqrt-two-irrational', 390);
+	await expect(page.locator('section.moves')).toHaveAttribute('data-drawn', '');
+	for (const b of list.filter((b) => !b.whole)) {
+		expect(b.marked, b.id).toBe(true);
+		expect(b.said, b.id).toBe(true);
+	}
+	const sideways = await page
+		.locator('section.moves .box[data-id] .text')
+		.evaluateAll((ts) => ts.filter((t) => t.scrollWidth > t.clientWidth + 2).length);
+	expect(sideways, 'no box cut sideways').toBe(0);
+	expect(await within(page)).toEqual([]);
+});
+
+test('from 320 px to a phone on its side, 844 px wide: √2’s picture comes back when the window widens', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 844 });
+	await page.goto('/side/sqrt-two-irrational');
+	const moves = page.locator('section.moves');
+	await expect(moves.locator('.caption')).toHaveText(new RegExp(`^${NARROW}`, 'u'));
+	await page.setViewportSize({ width: 844, height: 390 });
+	await expect(moves).toHaveAttribute('data-drawn', '');
+	await expect(moves.locator('.grid')).toBeVisible();
+	await expect(moves.locator('.caption')).toHaveText(/^Read from top to bottom/u);
+	expect(await within(page)).toEqual([]);
+});
+
+/** The lines a typeset formula is drawn on: the distinct tops of its MathML runs. */
+const linesOf = (root: Element) => {
+	const tops: number[] = [];
+	for (const m of root.querySelectorAll('math')) {
+		const t = m.getBoundingClientRect().top;
+		if (!tops.some((x) => Math.abs(x - t) < 6)) tops.push(t);
+	}
+	return tops.length;
+};
+
+test('at 390 px the welcome page’s picture is drawn, its formula wrapped: a + b = k + m + (k + m) takes more than one line', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	const moves = page.locator('.example section.moves');
+	await expect(moves).toHaveAttribute('data-drawn', '');
+	const f = moves.locator('.box [data-lean="a + b = k + m + (k + m)"]').first();
+	await expect(f).toBeVisible();
+	expect(await f.evaluate(linesOf)).toBeGreaterThan(1);
+});
+
+// Euclid's reading has no formula wider than its column at 390 px (the widest, `(n ! + 1).minFac`,
+// is 208 px of 338): the chapter of the welcome page's proof and Bertrand's page have them
+for (const url of ['/learn/why-lean', '/side/bertrand'])
+	test(`at 390 px a typeset formula in the reading wider than its column takes more than one line: ${url}`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(url);
+		await expect(page.locator('main .formula.typeset').first()).toBeVisible();
+		await page.waitForTimeout(600);
+		const found = await page.evaluate((lines) => {
+			const count = new Function(`return ${lines}`)() as (e: Element) => number;
+			const out: { lean: string; one: number; room: number; lines: number }[] = [];
+			for (const f of document.querySelectorAll<HTMLElement>('main .formula.typeset[data-lean]')) {
+				if (f.closest('.moves')) continue;
+				// its width on one line: a copy that may not break
+				const copy = f.cloneNode(true) as HTMLElement;
+				for (const w of copy.querySelectorAll('.wb')) w.remove();
+				copy.style.cssText =
+					'position:absolute;visibility:hidden;white-space:nowrap;width:max-content;max-width:none';
+				f.after(copy);
+				const one = copy.getBoundingClientRect().width;
+				copy.remove();
+				// the room: the nearest box that is not inline (the formula's own column)
+				let holder = f.parentElement!;
+				while (getComputedStyle(holder).display.startsWith('inline') && holder.parentElement)
+					holder = holder.parentElement;
+				const room = holder.getBoundingClientRect().width;
+				if (one > room + 1)
+					out.push({
+						lean: f.dataset.lean!,
+						one: Math.round(one),
+						room: Math.round(room),
+						lines: count(f)
+					});
+			}
+			return out;
+		}, linesOf.toString());
+		expect(found.length, 'a formula wider than its column').toBeGreaterThan(0);
+		for (const x of found)
+			expect(x.lines, `${x.lean}: ${x.one} px on one line, ${x.room} px of room`).toBeGreaterThan(
+				1
+			);
+	});
 
 test('copying a page of typeset formulas yields Lean’s text, with no zero-width space from their breaks', async ({
 	page

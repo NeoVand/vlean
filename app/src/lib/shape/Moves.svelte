@@ -45,6 +45,16 @@
 
 	type Line = { d: string; kind: 'join' | 'use' | 'cross'; ends: string[] };
 	let grid: HTMLDivElement | undefined = $state();
+	let section: HTMLElement | undefined = $state();
+	/**
+	 * Whether the picture fits its box with each lane as wide as its longest
+	 * unbreakable piece (null until measured). A picture that would fit only by
+	 * cutting its formulas sideways is not drawn: a cut through a formula's middle
+	 * line reads as a different statement, and no mark repairs that.
+	 */
+	let fits: boolean | null = $state(null);
+	/** A picture before this one on the page is drawn: "the same kind of picture as above" holds. */
+	let afterOne = $state(false);
 	let lines: Line[] = $state([]);
 	let size = $state({ w: 0, h: 0 });
 	/** Boxes shown whole (pressed). */
@@ -87,11 +97,19 @@
 
 	function measure() {
 		if (!grid) return;
-		// the lanes as wide as their pieces wherever that fits; where it does not, the lanes keep
-		// to their shares (`tight`) and a box too narrow for its statement cuts it with the mark.
-		// The markup starts tight, so that before this runs nothing can reach past the page.
-		grid.classList.remove('tight');
-		if (overflows(grid)) grid.classList.add('tight');
+		// laid out unseen until this has run (`.frame.unseen`), so nothing half-drawn shows and
+		// nothing passes the page's edge; drawn only if it fits
+		const ok = !overflows(grid);
+		if (ok !== untrack(() => fits)) fits = ok;
+		const before = [...document.querySelectorAll('section.moves[data-drawn]')].some(
+			(s) =>
+				s !== section && !!(s.compareDocumentPosition(section!) & Node.DOCUMENT_POSITION_FOLLOWING)
+		);
+		if (before !== untrack(() => afterOne)) afterOne = before;
+		if (!ok) {
+			if (untrack(() => lines.length)) lines = [];
+			return;
+		}
 		const g = grid.getBoundingClientRect();
 		const at = (id: string) => {
 			const el = grid!.querySelector<HTMLElement>(`[data-id="${id}"]`);
@@ -239,117 +257,137 @@
 	});
 </script>
 
-<section class="moves" aria-label={SHAPE.title}>
+<section
+	class="moves"
+	aria-label={SHAPE.title}
+	bind:this={section}
+	data-drawn={fits ? '' : undefined}
+>
 	<h3>{SHAPE.title}</h3>
-	<p class="caption">
-		{[again ? SHAPE.again : SHAPE.caption, crosses ? SHAPE.crossing : ''].join(' ').trim()}
-	</p>
-	<div class="grid tight" bind:this={grid} style:--cols={moves.cols}>
-		<div class="head known-head">{SHAPE.known}</div>
-		<div class="head step-head">{SHAPE.step}</div>
-		<div class="head">{SHAPE.left}</div>
-		{#each moves.rows as r (r.at)}
-			<div class="known">
-				{#each r.known as k (k.id)}
-					<button
-						type="button"
-						class={[
-							'box',
-							k.kind,
-							whole.has(k.id) && 'whole',
-							cut.includes(k.id) && 'cut',
-							hot === k.id && 'pointed'
-						]}
-						data-id={k.id}
-						aria-expanded={whole.has(k.id)}
-						title={SHAPE.showWhole}
-						onclick={() => press(k.id)}
-						{...point(k.id)}
-					>
-						{#if k.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
-						<span class="text">
-							{#if k.name}<code class="name">{k.name}</code>{/if}<Say say={k.say} />
-						</span>
-						{#if cut.includes(k.id)}<span class="hidden">{SHAPE.cut}</span>{/if}
-					</button>
-				{/each}
-			</div>
-			{#if r.kind && r.row}
-				{@const Icon = KIND_ICONS[r.kind]}
-				<button
-					type="button"
-					class={['step', hot === `s${r.at}` && 'pointed']}
-					data-id="s{r.at}"
-					style:--depth={r.depth}
-					onclick={() => pick(r)}
-					{...point(`s${r.at}`)}
-				>
-					<span class="icon" data-id="i{r.at}"><Icon size={15} aria-hidden="true" /></span>
-					<span class="words long"><Say say={r.step} /></span>
-					<span class="words short">{r.word}</span>
-				</button>
-			{:else}
-				<div class="step start" data-id="s{r.at}">{SHAPE.start}</div>
-			{/if}
-			<div class="lane">
-				{#each r.left as b (b.id)}
-					{#if b.kind === 'done'}
-						<div
-							class={['box', 'done', hot === b.id && 'pointed']}
-							data-id={b.id}
-							style:grid-column={b.col + 1}
-							role="img"
-							aria-label={SHAPE.nothingLeft}
-							{...point(b.id)}
-						>
-							<CircleCheck size={15} aria-hidden="true" />
-							<span>{SHAPE.nothingLeft}</span>
-						</div>
-					{:else}
+	{#if fits}
+		<p class="caption">
+			{[again && afterOne ? SHAPE.again : SHAPE.caption, crosses ? SHAPE.crossing : '']
+				.join(' ')
+				.trim()}
+		</p>
+	{:else if fits === false}
+		<p class="caption">{SHAPE.narrow}</p>
+	{/if}
+	<div class={['frame', !fits && 'unseen']}>
+		<div class="grid" bind:this={grid} style:--cols={moves.cols}>
+			<div class="head known-head">{SHAPE.known}</div>
+			<div class="head step-head">{SHAPE.step}</div>
+			<div class="head">{SHAPE.left}</div>
+			{#each moves.rows as r (r.at)}
+				<div class="known">
+					{#each r.known as k (k.id)}
 						<button
 							type="button"
 							class={[
 								'box',
-								b.kind,
-								whole.has(b.id) && 'whole',
-								cut.includes(b.id) && 'cut',
-								hot === b.id && 'pointed'
+								k.kind,
+								whole.has(k.id) && 'whole',
+								cut.includes(k.id) && 'cut',
+								hot === k.id && 'pointed'
 							]}
-							data-id={b.id}
-							style:grid-column={b.col + 1}
-							aria-expanded={whole.has(b.id)}
+							data-id={k.id}
+							aria-expanded={whole.has(k.id)}
 							title={SHAPE.showWhole}
-							onclick={() => press(b.id)}
-							{...point(b.id)}
+							onclick={() => press(k.id)}
+							{...point(k.id)}
 						>
-							{#if b.label || b.title.length}
-								<span class="note">
-									{#if b.kind === 'claim'}<Flag size={12} aria-hidden="true" />{/if}
-									{#if b.label}<span>{b.label}</span>{/if}
-									{#if b.code}<code class="name">{b.code}</code>{/if}
-									{#if b.title.length}<span><Say say={b.title} /></span>{/if}
-								</span>
-							{/if}
-							<span class="text"><Say say={b.say} /></span>
-							{#if cut.includes(b.id)}<span class="hidden">{SHAPE.cut}</span>{/if}
+							{#if k.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
+							<span class="text">
+								{#if k.name}<code class="name">{k.name}</code>{/if}<Say say={k.say} />
+							</span>
+							{#if cut.includes(k.id)}<span class="hidden">{SHAPE.cut}</span>{/if}
 						</button>
-					{/if}
-				{/each}
-			</div>
-		{/each}
-		<svg class="lines" width={size.w} height={size.h} aria-hidden="true">
-			{#each lines as l, i (i)}
-				<!-- a crossing breaks the lines it passes over, so they do not read as joined -->
-				{#if l.kind === 'cross'}<path d={l.d} class="halo" />{/if}
-				<path d={l.d} class={lineClass(l)} />
+					{/each}
+				</div>
+				{#if r.kind && r.row}
+					{@const Icon = KIND_ICONS[r.kind]}
+					<button
+						type="button"
+						class={['step', hot === `s${r.at}` && 'pointed']}
+						data-id="s{r.at}"
+						style:--depth={r.depth}
+						onclick={() => pick(r)}
+						{...point(`s${r.at}`)}
+					>
+						<span class="icon" data-id="i{r.at}"><Icon size={15} aria-hidden="true" /></span>
+						<span class="words long"><Say say={r.step} /></span>
+						<span class="words short">{r.word}</span>
+					</button>
+				{:else}
+					<div class="step start" data-id="s{r.at}">{SHAPE.start}</div>
+				{/if}
+				<div class="lane">
+					{#each r.left as b (b.id)}
+						{#if b.kind === 'done'}
+							<div
+								class={['box', 'done', hot === b.id && 'pointed']}
+								data-id={b.id}
+								style:grid-column={b.col + 1}
+								role="img"
+								aria-label={SHAPE.nothingLeft}
+								{...point(b.id)}
+							>
+								<CircleCheck size={15} aria-hidden="true" />
+								<span>{SHAPE.nothingLeft}</span>
+							</div>
+						{:else}
+							<button
+								type="button"
+								class={[
+									'box',
+									b.kind,
+									whole.has(b.id) && 'whole',
+									cut.includes(b.id) && 'cut',
+									hot === b.id && 'pointed'
+								]}
+								data-id={b.id}
+								style:grid-column={b.col + 1}
+								aria-expanded={whole.has(b.id)}
+								title={SHAPE.showWhole}
+								onclick={() => press(b.id)}
+								{...point(b.id)}
+							>
+								{#if b.label || b.title.length}
+									<span class="note">
+										{#if b.kind === 'claim'}<Flag size={12} aria-hidden="true" />{/if}
+										{#if b.label}<span>{b.label}</span>{/if}
+										{#if b.code}<code class="name">{b.code}</code>{/if}
+										{#if b.title.length}<span><Say say={b.title} /></span>{/if}
+									</span>
+								{/if}
+								<span class="text"><Say say={b.say} /></span>
+								{#if cut.includes(b.id)}<span class="hidden">{SHAPE.cut}</span>{/if}
+							</button>
+						{/if}
+					{/each}
+				</div>
 			{/each}
-		</svg>
+			<svg class="lines" width={size.w} height={size.h} aria-hidden="true">
+				{#each lines as l, i (i)}
+					<!-- a crossing breaks the lines it passes over, so they do not read as joined -->
+					{#if l.kind === 'cross'}<path d={l.d} class="halo" />{/if}
+					<path d={l.d} class={lineClass(l)} />
+				{/each}
+			</svg>
+		</div>
 	</div>
 </section>
 
 <style>
 	.moves {
 		margin: 0;
+	}
+	/* until measured, and when it does not fit: laid out, so that it can be measured, but unseen,
+	   taking no room, and clipped, so that nothing of it passes the page's edge */
+	.frame.unseen {
+		height: 0;
+		overflow: hidden;
+		visibility: hidden;
 	}
 	h3 {
 		margin: 0 0 0.4rem;
@@ -368,8 +406,8 @@
 	.grid {
 		position: relative;
 		display: grid;
-		/* a lane is never narrower than its longest unbreakable piece of formula, where that fits;
-		   where it does not (`tight`, read from the layout), the lanes keep to their shares */
+		/* a lane is never narrower than its longest unbreakable piece of formula; a picture that
+		   does not fit so is not drawn (`fits`) */
 		grid-template-columns: minmax(min-content, 1fr) 14rem minmax(min-content, 1.25fr);
 		column-gap: 1.5rem;
 		row-gap: 0.75rem;
@@ -397,9 +435,6 @@
 		gap: 0.5rem;
 		min-width: 0;
 	}
-	.grid:global(.tight) {
-		grid-template-columns: minmax(0, 1fr) 14rem minmax(0, 1.25fr);
-	}
 	.lane {
 		display: grid;
 		grid-template-columns: repeat(var(--cols), minmax(min-content, 1fr));
@@ -408,9 +443,6 @@
 		align-items: start;
 		justify-items: start;
 		min-width: 0;
-	}
-	.grid:global(.tight) .lane {
-		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
 	}
 
 	/* the step: its icon and the reading's words, level with the first line of a box */
@@ -519,11 +551,9 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
-	/* pressed, the whole statement: all its lines, and a run of formula wider than the lane
-	   scrolls inside the box rather than being cut */
+	/* pressed, the whole statement: all its lines */
 	.box.whole .text {
 		max-height: none;
-		overflow-x: auto;
 	}
 	.box.object {
 		border-style: dashed;
@@ -601,9 +631,6 @@
 			grid-template-columns:
 				minmax(min-content, 0.85fr) minmax(3.75rem, 5.25rem)
 				minmax(min-content, 1.15fr);
-		}
-		.grid:global(.tight) {
-			grid-template-columns: minmax(0, 0.85fr) minmax(3.75rem, 5.25rem) minmax(0, 1.15fr);
 			column-gap: 0.4rem;
 		}
 		.step-head {
