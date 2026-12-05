@@ -39,10 +39,14 @@ for (const url of PAGES) {
 	});
 }
 
-test("Euclid's page shows the guide's five notes; Cantor's none", async ({ page }) => {
+test("Euclid's page shows the guide's five notes, Cantor's its four; a file without notes shows none", async ({
+	page
+}) => {
 	await open(page, '/side/infinitely-many-primes');
 	await expect(page.locator('[data-guide]')).toHaveCount(5);
 	await open(page, '/side/cantor');
+	await expect(page.locator('[data-guide]')).toHaveCount(4);
+	await open(page, '/side/Kinds');
 	await expect(page.locator('h1')).toBeVisible();
 	await expect(page.locator('[data-guide]')).toHaveCount(0);
 });
