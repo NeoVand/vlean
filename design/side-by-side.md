@@ -374,6 +374,47 @@ for. To be shown to the owner on one proof before any more are written.
   the data round after this one supplies Lean's own pieces for library
   statements; the reader is deleted then.
 
+## Compress, measured (2026-12-05)
+
+The charter says a view larger than the text it explains has failed, and
+the owner said of the first site that it was "more complicated than the
+source code". Measured on the live shelf, at 1440 px: the reading column
+is 2.5 to 6.7 times the height of the Lean beside it (Vitali 2.5, Bertrand
+3.4, Euclid 4.7, Wilson 6.2, the birthday problem 6.7), and since rows are
+aligned, the Lean is pulled apart by as much. On a small proof the room
+goes to the guide's notes and the notes on Lean words, which is teaching
+and is meant. On a large one it goes to the step sentences, which print
+what is left to prove after each step (Bertrand: 143 sentences, 6,600 px),
+then to the Why lines (4,000 px).
+
+What follows from it, in the order it is built:
+
+1. **Nothing is said twice.** A fact with a nested term said its lemmas
+   in the sentence and again in the Why lines. Why a step holds becomes a
+   short derivation, said once: the outermost fact with its statement,
+   and under it, indented, each part as "the statement it proves, by the
+   fact that proves it". It is the term's tree drawn in words, it is what
+   the code leaves out, and it takes half the lines:
+
+       Fact f1. n ! + 1 ≠ 1.
+       Why  ne_of_gt: if b < a, then a ≠ b.
+              1 < n ! + 1, by Nat.succ_lt_succ: if n < m, then n + 1 < m + 1.
+                0 < n !, by Nat.factorial_pos. Lean filled in the blank with n.
+
+2. **A rewrite of several rules is a list**, and a side of the equation
+   that no rule touches is said once.
+3. **A second scale.** The page has one scale, every step. A long proof
+   needs the scale above it: its moves (the facts it establishes on the
+   way, its cases, how it ends), a handful of lines at the proof's head,
+   each leading to its step. For a small proof the picture "How this
+   proof moves" is that scale; for a large one nothing is, yet. And the
+   scale above that: the file's declarations, as a list that stays beside
+   the page. Not built before the owner has seen the first two and said
+   what they make of the page as it is.
+
+The measure is kept: reading height over Lean height, per shelf page, is
+looked at after each round, and a round that raises it says why.
+
 ## Pictures: none yet, and one under trial
 
 The first version has no picture. That is a gap against the goal (a
