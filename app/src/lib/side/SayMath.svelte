@@ -22,7 +22,12 @@
 		stop = ''
 	}: { f: FormulaT; short: boolean; tail?: Snippet; stop?: string } = $props();
 
-	/** The column's width when the typeset formula did not fit it (0: it fits). */
+	/**
+	 * The column's width the typeset formula needs, once it was found too wide (0: it
+	 * fits): the column's width then, and as much again as the formula passed it. It
+	 * is typeset again only in a column that wide, so a column that changes by a
+	 * little (a scroll bar coming and going) does not swap it back and forth.
+	 */
 	let tooWideAt = $state(0);
 
 	function fit(node: HTMLElement) {
@@ -31,31 +36,45 @@
 		const check = () => {
 			const width = column.clientWidth;
 			if (tooWideAt) {
-				if (width > tooWideAt) tooWideAt = 0;
+				if (width >= tooWideAt) {
+					tooWideAt = 0;
+					// typeset again: measured again once it is drawn, as nothing else may say so
+					// (the column has its new width already, and an inline box is never observed)
+					again();
+				}
 				return;
 			}
 			if (!lens.typeset) return;
 			const box = column.getBoundingClientRect();
 			const style = getComputedStyle(column);
-			const right = box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+			// the column's right edge, and never past the window's: a column that grows to
+			// hold a formula it cannot break still leaves it past the page
+			const right = Math.min(
+				box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+				document.documentElement.clientWidth
+			);
 			// (with the sentence's stop, set in the formula's last stretch: it goes with the formula)
-			for (const m of node.querySelectorAll('math, .stop')) {
-				if (m.getBoundingClientRect().right > right + 1) {
-					tooWideAt = width;
-					return;
-				}
-			}
+			let past = 0;
+			for (const m of node.querySelectorAll('math, .stop'))
+				past = Math.max(past, m.getBoundingClientRect().right - right);
+			if (past > 1) tooWideAt = width + Math.ceil(past);
 		};
 		const again = () => requestAnimationFrame(check);
 		const seen = new ResizeObserver(again);
 		seen.observe(column);
 		seen.observe(node);
+		// and whenever the formula is drawn anew (typeset again, a range set beside its sign):
+		// its markup may come after the first look, and nothing else would say so. Looked at
+		// at once, before the page is drawn: a formula too wide is never shown past its column
+		const redrawn = new MutationObserver(check);
+		redrawn.observe(node, { childList: true, subtree: true });
 		// the formula widens when its faces come in, the column staying as it was; and an
 		// inline box is never reported by the observer (it has no size of its own to watch)
 		document.fonts.addEventListener('loadingdone', again);
 		void document.fonts.ready.then(again);
 		return () => {
 			seen.disconnect();
+			redrawn.disconnect();
 			document.fonts.removeEventListener('loadingdone', again);
 		};
 	}
