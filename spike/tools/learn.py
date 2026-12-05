@@ -40,10 +40,12 @@ HELD = [
     (8, "one-expression", "Learn/C08_OneExpression.lean",
      "Proofs written as one expression",
      "Facts given what they need, the dot, the blank, fun and the pointed brackets."),
+    (9, "the-library", "Learn/C09_TheLibrary.lean",
+     "The library, and how to read its names",
+     "How facts are named, and the three kinds of brackets in a statement."),
 ]
 # Chapters that are planned and not written. The index lists them so the contents can say so.
 PLANNED = [(n, t) for n, _, _, t, _ in HELD] + [
-    (9, "The library, and how to read its names"),
     (10, "A real proof, line by line: Euclid's theorem"),
 ]
 
