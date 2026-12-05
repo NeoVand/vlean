@@ -4,10 +4,11 @@
 Usage (from spike/, toolchain on PATH):  python3 tools/gallery.py [slug ...]
 Writes ../app/static/data/gallery/<slug>.json (with --tower and --decl) and index.json there:
 the app reads the gallery from that folder, so it is kept in one place only.
-A JSON over 5 MB is moved to $VLEAN_SCRATCH (if set) instead and marked in the index.
+A JSON over the limit below (what is sent, compressed) is moved to $VLEAN_SCRATCH (if set)
+instead and marked in the index.
 """
 import json
-import shutil, os, re, subprocess, sys, time
+import gzip, shutil, os, re, subprocess, sys, time
 import yaml
 
 M = ".lake/packages/mathlib/"
@@ -51,11 +52,23 @@ GALLERY = [
     ("vitali", "Mathlib/MeasureTheory/Covering/Vitali.lean",
      ["Vitali.exists_disjoint_covering_ae"], ""),
 ]
-# A file above this size is moved out of the gallery folder (and out of the reader's shelf).
-# Raised from 5 MB on 2026-12-04: the sensitivity theorem stood 3.6 KB under it, and a round
-# that adds a field would have dropped it from the shelf without a word. The hosts in
-# design/platform-options.md take 25 MB a file.
-LIMIT = 6_000_000
+# A file is moved out of the gallery folder (and out of the reader's shelf) when what the site
+# sends for it is too much: the site serves its data compressed, so the cost to a reader (on a
+# phone, too) is the gzip size, here measured with Python's gzip at level 6. sensitivity.json is
+# 5.06 MB raw and goes out as about 465 KB. LIMIT bounds that; LIMIT_RAW only bounds what the
+# browser must parse once it has the file. (History: a raw 5 MB limit, raised to 6 MB on
+# 2026-12-04, then replaced by these two in round 11, when sensitivity passed 6 MB raw at 567 KB
+# sent.)
+LIMIT = 1_000_000        # gzip bytes
+LIMIT_RAW = 10_000_000   # raw bytes
+
+
+def gzip_size(path):
+    """The bytes sent for a file: its gzip size at level 6."""
+    with open(path, "rb") as f:
+        return len(gzip.compress(f.read(), compresslevel=6))
+
+
 # An entry listing declarations whose file has at most this many lines is extracted whole
 # (round 10: infinitely-many-primes 57, wilson 132, schroeder-bernstein 158)
 WHOLE_LINES = 160
@@ -175,6 +188,7 @@ def main():
                            "failed": r.stderr[-2000:]}
             continue
         size = os.path.getsize(out)
+        sent = gzip_size(out)
         d = json.load(open(out))
         s = summary(d)
         # main and title from the listed declarations, as when the entry was extracted with --decl
@@ -188,13 +202,14 @@ def main():
              "tacticNodes": s["tacticNodes"], "termSteps": s["termSteps"],
              "maxHyps": s["maxHyps"], "longestGoalChars": s["longestGoal"],
              "tower": s["towers"], "errors": s["errors"],
-             "seconds": secs, "bytes": size, "note": note,
+             "seconds": secs, "bytes": size, "sent": sent, "note": note,
              **({"extractedWhole": True} if whole else {})}
-        if size > LIMIT:
+        if sent > LIMIT or size > LIMIT_RAW:
             dest = os.environ.get("VLEAN_SCRATCH")
             if dest:
                 os.replace(out, os.path.join(dest, f"{slug}.json"))
-            e["omitted"] = f"over {LIMIT // 1_000_000} MB, not kept in the gallery folder"
+            e["omitted"] = (f"over {LIMIT // 1_000_000} MB compressed or {LIMIT_RAW // 1_000_000} MB raw,"
+                            " not kept in the gallery folder")
         index[slug] = e
         order = [g[0] for g in GALLERY]
         json.dump(sorted(index.values(), key=lambda e: order.index(e["slug"])),
@@ -302,7 +317,7 @@ def main_mil():
                 "lines": len(d["source"].splitlines()), "seqItems": s["seqItems"],
                 "tacticNodes": s["tacticNodes"], "termSteps": s["termSteps"],
                 "maxHyps": s["maxHyps"], "errors": s["errors"], "seconds": secs,
-                "bytes": os.path.getsize(out)}
+                "bytes": os.path.getsize(out), "sent": gzip_size(out)}
         if "text" in parts and "solutions" in parts:
             e["exerciseSolutions"] = match_solutions(parts["text"], parts["solutions"])
         entries.append(e)
