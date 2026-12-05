@@ -209,7 +209,25 @@ function printed(r: ReadBlock): string {
 }
 
 /** The logic's own words, and `rfl`: their library descriptions add nothing ("Exists: Existential quantification."); the reading says what `rfl` does. */
-const LOGIC = new Set(['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq', 'True', 'False', 'rfl', 'Eq.refl']);
+const LOGIC = new Set([
+	'Exists',
+	'And',
+	'Or',
+	'Iff',
+	'Not',
+	'Eq',
+	'True',
+	'False',
+	'rfl',
+	'Eq.refl'
+]);
+
+/** An equation of a definition by cases, as Lean records it: its patterns and its right side. */
+interface EquationInfo {
+	range: number[];
+	patterns: number[][];
+	rhs?: number[];
+}
 
 /** The lead the reading gave each row ("First case."), for a picture to name it the same way. */
 const leads = new WeakMap<Row, Say>();
@@ -420,6 +438,15 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		return false;
 	};
 	const subNoted = new Set<string>();
+	const sourceLines = data.source.split('\n');
+	/** The source written in a range on one line, as Lean's positions count it (characters). */
+	const sourceAt = (g: number[]): string | null =>
+		g[0] === g[3]
+			? Array.from(sourceLines[g[0] - 1] ?? '')
+					.slice(g[1], g[4])
+					.join('')
+					.trim()
+			: null;
 	const metCommands = new Set<string>();
 	/** The namespaces and sections open at this point, innermost last. */
 	const scopes: { kind: string; name: string; line: number }[] = [];
@@ -747,6 +774,36 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				why: w,
 				changed
 			});
+		}
+		// an arm of a definition by cases (`| n + 1 => …`), as Lean records its equations:
+		// "For n + 1, the value is sumTo n + (n + 1)."
+		const eqs = (decl?.info as { equations?: EquationInfo[] } | undefined)?.equations;
+		if (b.kind === 'step' && b.rows.length && eqs) {
+			const eq = eqs.find((e) => e.range[0] >= b.from && e.range[0] <= b.to);
+			const pat = eq?.patterns.length === 1 ? sourceAt(eq.patterns[0]) : null;
+			const rhs = eq?.rhs ? sourceAt(eq.rhs) : null;
+			if (pat && rhs) {
+				const r = b.rows[0];
+				const lead: Say = [
+					{ t: 'text', s: 'For ' },
+					{ t: 'math', f: { text: pat } }
+				];
+				leads.set(r, lead);
+				out.steps = [
+					{
+						row: r,
+						kind: 'define',
+						lead,
+						say: [
+							{ t: 'text', s: ', the value is ' },
+							{ t: 'math', f: { text: rhs } },
+							{ t: 'text', s: '.' }
+						],
+						why: out.steps.flatMap((x) => x.why),
+						changed: []
+					}
+				];
+			}
 		}
 		out.unread = b.kind === 'other' || (b.kind === 'step' && !out.steps.length);
 

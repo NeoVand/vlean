@@ -153,7 +153,8 @@ export const S = {
 	authorsDescription: 'The author’s description',
 	/** After a library name and its docstring's first sentence. */
 	natSubNote: 'On the natural numbers, a − b is 0 when b is larger than a.',
-	libraryMark: (lib: string) => (lib === 'Lean’s library' ? '(from Lean’s own library)' : `(from ${lib})`),
+	libraryMark: (lib: string) =>
+		lib === 'Lean’s library' ? '(from Lean’s own library)' : `(from ${lib})`,
 	guideNote: 'Guide’s note',
 	statementOpen: (name: string) => `Show what ${name} says`,
 	statementClose: (name: string) => `Hide what ${name} says`,
@@ -570,12 +571,27 @@ export function statementSay(d: {
 		const say = d.skeleton ? end(capital(propWords(d.skeleton, d.type))) : end(prop(d.type));
 		return { kind, lead, say };
 	}
-	if (kind === 'definition')
+	if (kind === 'definition') {
+		// a function between types a reader knows by a name: "takes a natural number and gives a natural number"
+		const ts = splitTop(d.type, ' → ').map((x) => x.trim());
+		const one = (t: string) => `${article(t)}${TYPE_WORDS[t][0]}`;
+		if (ts.length >= 2 && ts.every((t) => TYPE_WORDS[t] && t !== 'Prop'))
+			return {
+				kind,
+				lead: [text(`${KIND_WORDS[kind]}.`)],
+				say: [
+					code(short),
+					text(
+						` takes ${ts.slice(0, -1).map(one).join(' and ')} and gives ${one(ts[ts.length - 1])}.`
+					)
+				]
+			};
 		return {
 			kind,
 			lead: [text(`${KIND_WORDS[kind]}.`)],
 			say: [code(short), text(' is defined here. Its type is '), math(d.type), text('.')]
 		};
+	}
 	if (kind === 'type')
 		return {
 			kind,

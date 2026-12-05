@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { inline, parseMarkdown } from './markdown';
 
 describe('the authors’ Markdown', () => {
+	it('bold or emphasis may hold code: **`zero`** is bold code', () => {
+		expect(inline('The case **`zero`** comes first.')).toEqual([
+			{ t: 'text', s: 'The case ' },
+			{ t: 'strong', kids: [{ t: 'code', s: 'zero' }] },
+			{ t: 'text', s: ' comes first.' }
+		]);
+		expect(inline('*a `b` c* and `**d**`')).toEqual([
+			{ t: 'em', kids: [{ t: 'text', s: 'a ' }, { t: 'code', s: 'b' }, { t: 'text', s: ' c' }] },
+			{ t: 'text', s: ' and ' },
+			{ t: 'code', s: '**d**' }
+		]);
+	});
 	it('a citation shows its text alone, the key kept', () => {
 		expect(inline('As in the [Metamath implementation][carneiro2015arithmetic], we')).toEqual([
 			{ t: 'text', s: 'As in the ' },

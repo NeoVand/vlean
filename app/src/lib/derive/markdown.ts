@@ -198,19 +198,36 @@ function restore(xs: Inline[]): Inline[] {
 	);
 }
 
-/** Inline syntax: escapes, code spans (nothing inside them is read), then links, strong and emphasis. */
+/** The marks a code span stands as while the rest of a line is read (private-use characters, never shown). */
+const OPEN_MARK = String.fromCharCode(0xe100);
+const CLOSE_MARK = String.fromCharCode(0xe101);
+
+/**
+ * Inline syntax: escapes, code spans (nothing inside them is read), then links,
+ * strong and emphasis. A code span stands in the text as a mark while the rest is
+ * read, so emphasis may hold code (`**`zero`**` is bold code).
+ */
 export function inline(written: string): Inline[] {
 	const text = escapes(written);
-	const out: Inline[] = [];
-	const re = /(`+)([\s\S]*?[^`])\1(?!`)/g;
-	let last = 0;
-	for (let m = re.exec(text); m; m = re.exec(text)) {
-		if (m.index > last) out.push(...links(text.slice(last, m.index)));
-		out.push({ t: 'code', s: m[2].replace(/^ (.*) $/s, '$1') });
-		last = m.index + m[0].length;
-	}
-	if (last < text.length) out.push(...links(text.slice(last)));
-	return restore(out);
+	const codes: string[] = [];
+	const marked = text.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, _run: string, body: string) => {
+		codes.push(body.replace(/^ (.*) $/s, '$1'));
+		return `${OPEN_MARK}${codes.length - 1}${CLOSE_MARK}`;
+	});
+	const back = (xs: Inline[]): Inline[] =>
+		xs.flatMap((x): Inline[] => {
+			if (x.t === 'text') {
+				const parts = x.s.split(new RegExp(`${OPEN_MARK}(\\d+)${CLOSE_MARK}`, 'u'));
+				return parts.flatMap((p, i): Inline[] =>
+					i % 2 ? [{ t: 'code', s: codes[Number(p)] }] : p ? [{ t: 'text', s: p }] : []
+				);
+			}
+			if (x.t === 'link') return [{ ...x, kids: back(x.kids) }];
+			if (x.t === 'cite') return [{ ...x, kids: back(x.kids) }];
+			if (x.t === 'em' || x.t === 'strong') return [{ ...x, kids: back(x.kids) }];
+			return [x];
+		});
+	return restore(back(links(marked)));
 }
 
 /**
