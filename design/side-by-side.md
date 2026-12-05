@@ -267,7 +267,7 @@ for. To be shown to the owner on one proof before any more are written.
   drew a `calc` as the same claim three times. A chapter whose reading
   contradicts its prose is written, checked by Lean and kept off the
   contents until the reading is right.
-- **All ten chapters are written (2026-12-05); 1 to 6 are listed.**
+- **All ten chapters are written (2026-12-05); 1 to 7 are listed.**
   Chapters 6 to 10 found more. Sentences that say something false, which
   alone keep a chapter off the contents: a theorem's condition is lost
   when it is a "not" or a ≠ (chapters 6 and 9); a definition's formula is
@@ -282,7 +282,12 @@ for. To be shown to the owner on one proof before any more are written.
   name, and a `variable` line does not say what it declares (9); `obtain`
   from a theorem reads "from what we know", and `.2` after an "if and only
   if" has no direction (10). The contents says of a held chapter that it
-  is written and opens once its reading has been checked.
+  is written and opens once its reading has been checked. Chapter 7 was
+  listed the same day, once its reading named the cases of an induction
+  with their hypothesis. Chapter 8 waits for data: a proof written as
+  one application has no record of what each of its parts proves, so
+  its reading is true and says less than its prose promises. Chapters 9
+  and 10 read right and wait behind it, since they build on it.
 - **A function is printed the way the file writes it** (decided
   2026-12-05; the data round that builds it is running). Lean prints
   `(2 * n).sqrt` where Bertrand's file writes `sqrt (2 * n)`, and the
