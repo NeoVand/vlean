@@ -427,20 +427,28 @@ function declKind(kind: string): ReadKind {
 	return 'declaration';
 }
 
-/** A binder of a statement: "every n : ℕ", "every type α", "an instance of `Preorder α`". */
-function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[] } {
-	const objects: Say[] = [];
+/**
+ * A binder of a statement: "every n : ℕ", "every type α with Preorder α". An
+ * instance that speaks of one type named before is said with it; one that
+ * speaks of no single type is a given: "given Fact (Nat.Prime p)".
+ */
+function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[]; givens: Say[] } {
+	const objects: { say: Say; withs: Say[]; types: string[] }[] = [];
 	const ifs: Say[] = [];
+	const givens: Say[] = [];
 	let i = 0;
 	while (i < bs.length) {
 		const b = bs[i];
-		if (b.prop) {
-			ifs.push(b.nameShown === false || b.inaccessible ? prop(b.type) : prop(b.type));
+		if (b.binder === 'instImplicit') {
+			const words = new Set(b.type.split(/[\s()]+/u).filter(Boolean));
+			const of = objects.filter((o) => o.types.some((t) => words.has(t)));
+			if (of.length === 1 && of[0].types.length === 1) of[0].withs.push([math(b.type)]);
+			else givens.push([math(b.type)]);
 			i++;
 			continue;
 		}
-		if (b.binder === 'instImplicit') {
-			objects.push([text('every instance of '), math(b.type)]);
+		if (b.prop) {
+			ifs.push(prop(b.type));
 			i++;
 			continue;
 		}
@@ -457,11 +465,28 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[] } {
 		// a bounded binder (`∀ a < 3,`, `∀ x ∈ s,`) stands alone: its bound is a condition
 		if (b.bound) j = i + 1;
 		const group = bs.slice(i, j).map((x) => x.name);
-		objects.push([text(group.length > 1 ? 'all ' : 'every '), ...objectsOf(group, b.type)]);
+		objects.push({
+			say: [text(group.length > 1 ? 'all ' : 'every '), ...objectsOf(group, b.type)],
+			withs: [],
+			types: /^(?:Type|Sort)\b/u.test(b.type) ? group : []
+		});
 		if (b.bound) ifs.push(prop(b.bound));
 		i = j;
 	}
-	return { objects, ifs };
+	return {
+		objects: objects.map((o, k) =>
+			o.withs.length
+				? [
+						...o.say,
+						text(' with '),
+						...list(o.withs),
+						...(k === objects.length - 2 ? [text(',')] : [])
+					]
+				: o.say
+		),
+		ifs,
+		givens
+	};
 }
 
 /** A proposition in words, from its shape; the leaves as Lean prints them. */
@@ -487,9 +512,10 @@ function propWords(sk: Skeleton, src = ''): Say {
 		case 'implies':
 			return [text('if '), ...list(sk.premises.map(sub)), text(', then '), ...sub(sk.body)];
 		case 'forall': {
-			const { objects, ifs } = binderWords(sk.binders);
+			const { objects, ifs, givens } = binderWords(sk.binders);
 			const out: Say = [];
 			if (objects.length) out.push(text('for '), ...list(objects), text(', '));
+			if (givens.length) out.push(text('given '), ...list(givens), text(', '));
 			if (ifs.length) out.push(text('if '), ...list(ifs), text(', then '));
 			return [...out, ...sub(sk.body)];
 		}
@@ -691,6 +717,8 @@ export interface StepContext {
 	known?: Map<string, Formula>;
 	/** The calculation step a header begins (`_ = x := by` with lines under it). */
 	calcStep?: { k: number; of: number };
+	/** What Lean records of the row's term: its statement and its arguments' (the anatomy). */
+	anatomy?: { prop?: string; text?: string; args: { text?: string; prop?: string }[] };
 	/** Whether a name is one of the proof's own (a hypothesis, a fact proved above). */
 	local?: (name: string) => boolean;
 }
@@ -763,6 +791,87 @@ export function goalLine(f: Formula, decl?: StepContext['decl']): Say {
  * The closing `⟨p, np, pp⟩` of a "there is … such that": "Take p. Then n ≤ p,
  * which is np, and p is prime, which is pp. This is what was to be proved."
  */
+/** How a part of `⟨…⟩` is proved, after its statement: ", which is h", ", by F", "…, which Lean checks …". */
+function partReason(t: string, ctx: StepContext): Say {
+	const x = t.trim();
+	if (ctx.local?.(x)) return [text(', which is '), code(x)];
+	const pm = /^(.+)\.(1|2|left|right)$/u.exec(x);
+	if (
+		pm &&
+		ctx.local?.(pm[1]) &&
+		ctx.facts?.get(pm[1]) &&
+		splitTop(ctx.facts.get(pm[1])!.text, ' ∧ ').length >= 2
+	)
+		return [
+			text(`, which is the ${pm[2] === '1' || pm[2] === 'left' ? 'first' : 'second'} part of `),
+			code(pm[1])
+		];
+	const by = /^by\s+([\s\S]+)$/u.exec(x);
+	if (by) {
+		const tac = by[1].trim();
+		const word = /^[\w?!]+/u.exec(tac)?.[0] ?? tac;
+		const how = SIMPLIFIERS.test(tac)
+			? 'by simplifying'
+			: CALCULATORS.test(tac)
+				? 'by calculation'
+				: SEARCHERS.test(tac)
+					? 'by searching for a proof'
+					: null;
+		return how
+			? [text(`, which Lean checks ${how} (`), code(word), text(')')]
+			: [text(', by '), code(x)];
+	}
+	const app = splitApp(x);
+	if (app && !/[()⟨⟩]/u.test(app.head)) return [text(', by '), code(app.head)];
+	return [text(', by '), code(x)];
+}
+
+/**
+ * A proof put together from its parts, `⟨…⟩`: each part's statement (from Lean's
+ * record of the term, or the "and" it proves), then how the part is proved. For
+ * a "there is", the first part is the object taken. Null when the record does not
+ * say what each part proves.
+ */
+function ctorSay(lean: string, ctx: StepContext): StepSay | null {
+	const t = lean.replace(/^exact\s+/u, '').trim();
+	if (!t.startsWith('⟨') || !t.endsWith('⟩')) return null;
+	const parts = splitTop(t.slice(1, -1), ',').map((x) => x.trim());
+	if (parts.length < 2) return null;
+	const a = ctx.anatomy;
+	const and = (s: string, n: number) => {
+		const xs = splitTop(s, ' ∧ ').map((x) => x.trim());
+		return xs.length >= n ? [...xs.slice(0, n - 1), xs.slice(n - 1).join(' ∧ ')] : null;
+	};
+	if (a?.text?.startsWith('Exists.intro')) {
+		const proof = a.args[a.args.length - 1]?.prop;
+		const states = proof ? and(proof, parts.length - 1) : null;
+		if (!states) return null;
+		const say: Say = [text(' Take '), math(parts[0]), text('. Then ')];
+		states.forEach((s, i) => {
+			if (i) say.push(text(i === states.length - 1 ? ', and ' : ', '));
+			say.push(...prop(s), ...partReason(parts[i + 1], ctx));
+		});
+		say.push(text('. This is what was to be proved.'));
+		return {
+			kind: 'conclusion',
+			lead: [text('Conclusion.')],
+			say,
+			saidGoal: true,
+			saidUsing: true
+		};
+	}
+	const goal = a?.prop ?? ctx.before?.text;
+	const states = goal ? and(goal, parts.length) : null;
+	if (!states) return null;
+	const say: Say = [text(parts.length === 2 ? ' Both parts: ' : ' Each part: ')];
+	states.forEach((s, i) => {
+		if (i) say.push(text(i === states.length - 1 ? ', and ' : ', '));
+		say.push(...prop(s), ...partReason(parts[i], ctx));
+	});
+	say.push(text('.'));
+	return { kind: 'conclusion', lead: [text('Conclusion.')], say, saidGoal: true, saidUsing: true };
+}
+
 function takeSay(witnesses: string[], parts: { name: string; type: Formula }[]): Say {
 	const out: Say = [text(' Take '), ...list(witnesses.map((w) => [math(w)])), text('. Then ')];
 	parts.forEach((p, i) => {
@@ -969,6 +1078,11 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			say,
 			saidGoal: true
 		};
+	}
+
+	if (r.closes && /^(?:exact\s+)?⟨/u.test(lean)) {
+		const c = ctorSay(lean, ctx);
+		if (c) return c;
 	}
 
 	switch (r.move) {
@@ -1329,36 +1443,101 @@ function splitApp(t: string): { head: string; proj: string | null; args: string[
 	return { head, proj, args: args.filter((x) => x !== '<|').map(bare) };
 }
 
+/** How a term's names are looked up: a dotted fact through a local (`h₁.trans`) by its full name. */
+export interface TermNames {
+	/** Whether a name is a fact Lean resolved. */
+	isFact: (name: string) => boolean;
+	/** The full name of `x.f` when `x` is the proof's own and Lean resolved `f` through it. */
+	dotted?: (name: string) => { full: string; recv: string } | null;
+}
+
+/** One link of a term read from the outside in: a fact, its plain arguments, its blanks. */
+interface Link {
+	head: string;
+	proj: string | null;
+	args: string[];
+	blanks: number;
+}
+
+/**
+ * A term as a chain of facts, outermost first: `f x (g y z)` and `f x <| g y z`
+ * are f, used for x and what g proves; g, used for y and z. Null when a link
+ * has more than one argument that is itself a fact applied.
+ */
+function links(t: string, names?: TermNames): Link[] | null {
+	const out: Link[] = [];
+	let cur: string | null = t.trim();
+	while (cur) {
+		const app = splitApp(cur);
+		if (!app) return null;
+		let { head } = app;
+		let args = app.args;
+		const d = names?.dotted?.(head);
+		if (d) {
+			head = d.full;
+			args = [d.recv, ...args];
+		}
+		if (names && !d && !names.isFact(head)) return null;
+		const inner = args.filter((x) => /\s/u.test(x.trim()) && !/^[⟨(]/u.test(x.trim()));
+		if (inner.length > 1) return null;
+		out.push({
+			head,
+			proj: app.proj,
+			args: args.filter((x) => !inner.includes(x) && x !== '_'),
+			blanks: args.filter((x) => x === '_').length
+		});
+		cur = inner[0] ?? null;
+	}
+	return out.length ? out : null;
+}
+
+/** "Nat.le_trans, used for h₁ and h₂" and the direction it is read in. */
+function linkSay(l: Link, next: Link | undefined, inner: boolean): Say {
+	const used: Say[] = l.args.map((a) => [code(a)]);
+	if (next) used.push([text('what '), code(next.head), text(' proves')]);
+	return [
+		code(l.head),
+		...(l.proj === 'mpr' || l.proj === '2'
+			? [text(', read from right to left')]
+			: l.proj
+				? [text(', read from left to right')]
+				: []),
+		...(used.length ? [text(inner ? ' is used for ' : ', used for '), ...list(used)] : [])
+	];
+}
+
 /**
  * A term that proves what is left at once: "This is `Nat.zero_add`, used for
  * n." when it is a name applied to arguments; through `.mpr` or `.2` "read from
- * right to left". Else the term itself.
+ * right to left". A fact applied to a fact applied is read one link at a time,
+ * outermost first; past four links, the first two and "and so on, inward". A
+ * blank `_` is one Lean filled in. Else the term itself.
  */
-function conclusion(lean: string): StepSay {
+function conclusion(lean: string, names?: TermNames): StepSay {
 	const t = lean.replace(/^exact\s+/u, '').trim();
-	const app = splitApp(t);
-	const say: Say = app
-		? [
-				text(' This is '),
-				code(app.head),
-				...(app.proj === 'mpr' || app.proj === '2'
-					? [text(', read from right to left')]
-					: app.proj
-						? [text(', read from left to right')]
-						: []),
-				...(app.args.length ? [text(', used for '), ...list(app.args.map((a) => [code(a)]))] : []),
-				text('.')
-			]
-		: [text(' This is '), code(t), text('.')];
+	const ls = links(t, names);
+	const say: Say = [];
+	if (!ls) say.push(text(' This is '), code(t), text('.'));
+	else {
+		const shown = ls.length > 4 ? ls.slice(0, 2) : ls;
+		shown.forEach((l, i) => {
+			say.push(text(i ? ' ' : ' This is '));
+			say.push(...linkSay(l, ls[i + 1], i > 0), text('.'));
+		});
+		if (shown.length < ls.length) say.push(text(' And so on, inward.'));
+		const blanks = ls.reduce((n, l) => n + l.blanks, 0);
+		if (blanks)
+			say.push(text(blanks === 1 ? ' Lean filled in the blank.' : ' Lean filled in the blanks.'));
+	}
 	return { kind: 'conclusion', lead: [text('Conclusion.')], say, saidGoal: true };
 }
 
 /**
  * A proof written as one term that the data records no steps for, read from
  * its text and the names Lean resolved in it: `rfl`, or a fact applied to
- * plain arguments. Null when it is anything else.
+ * plain arguments (or to a fact applied). Null when it is anything else.
  */
-export function termSay(body: string, isFact: (name: string) => boolean): StepSay | null {
+export function termSay(body: string, names: TermNames): StepSay | null {
 	const t = body.trim();
 	if (t === 'rfl')
 		return {
@@ -1367,9 +1546,8 @@ export function termSay(body: string, isFact: (name: string) => boolean): StepSa
 			say: [text(' this by working out both sides: they are the same ('), code('rfl'), text(').')],
 			saidGoal: true
 		};
-	const app = splitApp(t);
-	if (!app || !isFact(app.head)) return null;
-	return conclusion(t);
+	if (!links(t, names)) return null;
+	return conclusion(t, names);
 }
 
 /** "This is exactly what `h` says." for a proof that is one fact we know. */
@@ -1410,6 +1588,64 @@ export function changedSay(r: Row, s: StepSay, decl?: StepContext['decl']): Say[
 }
 
 // ---------------------------------------------------------------- lines that are not declarations
+
+/**
+ * A `variable` line in words: "Said once for the theorems below: α is a type
+ * with Preorder α, and a, b and c are of type α. …". Null when its binders
+ * cannot be read.
+ */
+export function variableSay(src: string): Say | null {
+	const t = src.replace(/--.*$/gmu, '').replace(/^\s*variable\b/u, '');
+	const groups = [...t.matchAll(/([({[])([^(){}[\]]*(?:\([^()]*\)[^(){}[\]]*)*)[)}\]]/gu)];
+	if (!groups.length) return null;
+	const items: { names: string[]; type: string; withs: Say[] }[] = [];
+	const givens: Say[] = [];
+	for (const g of groups) {
+		const inner = g[2].trim();
+		const nt = nameAndType(inner);
+		if (g[1] === '[' && !nt) {
+			const words = new Set(inner.split(/[\s()]+/u).filter(Boolean));
+			const of = items.filter(
+				(x) => /^(?:Type|Sort)\b/u.test(x.type) && x.names.some((n) => words.has(n))
+			);
+			if (of.length === 1 && of[0].names.length === 1) of[0].withs.push([math(inner)]);
+			else givens.push([math(inner)]);
+			continue;
+		}
+		if (!nt) return null;
+		items.push({ names: nt[0].split(/\s+/u).filter(Boolean), type: nt[1].trim(), withs: [] });
+	}
+	const said: Say[] = items.map((x, k) => {
+		const many = x.names.length > 1;
+		const w = TYPE_WORDS[x.type];
+		const what: Say = /^(?:Type|Sort)\b/u.test(x.type)
+			? [text(many ? ' are types' : ' is a type')]
+			: w
+				? [text(many ? ` are ${w[1]}` : ` is ${article(x.type)}${w[0]}`)]
+				: [text(many ? ' are of type ' : ' is of type '), math(x.type)];
+		return [
+			...list(x.names.map((n) => [math(n)])),
+			...what,
+			...(x.withs.length ? [text(' with '), ...list(x.withs)] : []),
+			...(x.withs.length && k === items.length - 2 ? [text(',')] : [])
+		];
+	});
+	if (givens.length)
+		said.push([...list(givens), text(givens.length > 1 ? ' are assumed' : ' is assumed')]);
+	return [
+		text('Said once for the theorems below: '),
+		...list(said),
+		text('. A theorem below that mentions them takes them as its own.')
+	];
+}
+
+/** An `end`: "The namespace Learn ends here.", or for a section with no name, where it began. */
+export function endSay(scope: { kind: string; name: string; line: number } | undefined): Say {
+	if (!scope) return [text('This closes the namespace or section of that name.')];
+	return scope.name
+		? [text(`The ${scope.kind} `), code(scope.name), text(' ends here.')]
+		: [text(`The ${scope.kind} that began on line ${scope.line} ends here.`)];
+}
 
 /** The reading of a command line, the first time its kind appears; null after that. */
 export function commandSay(line: string): { key: string; say: Say } | null {

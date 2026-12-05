@@ -17,6 +17,8 @@ import {
 	enoughSay,
 	liftNote,
 	commandSay,
+	endSay,
+	variableSay,
 	factSay,
 	firstSentence,
 	givenSay,
@@ -30,6 +32,7 @@ import {
 	stepSay,
 	localConclusion,
 	termSay,
+	type TermNames,
 	type ReadKind,
 	type Say
 } from './sentences';
@@ -387,6 +390,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		return lifts.get(t);
 	};
 	const metCommands = new Set<string>();
+	/** The namespaces and sections open at this point, innermost last. */
+	const scopes: { kind: string; name: string; line: number }[] = [];
 
 	const isRead = (b: Block) => b.kind === 'statement' || b.kind === 'step';
 	const declName = (b: Block) => DECL_NAME.exec(b.text)?.[1];
@@ -470,8 +475,16 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			model
 		};
 		if (b.kind === 'command') {
-			const c = commandSay(b.text.split('\n')[0]);
-			if (c && !metCommands.has(c.key)) {
+			const first = b.text.split('\n')[0];
+			const c = commandSay(first);
+			const w = first.trim().split(/\s+/u);
+			const at = b.text.search(/\S/u);
+			const from = at < 0 ? b.from : b.from + (b.text.slice(0, at).match(/\n/gu)?.length ?? 0);
+			if (w[0] === 'namespace' || w[0] === 'section')
+				scopes.push({ kind: w[0], name: w[1] ?? '', line: from });
+			if (w[0] === 'end') out.command = endSay(scopes.pop());
+			else if (w[0] === 'variable' && variableSay(b.text)) out.command = variableSay(b.text)!;
+			else if (c && !metCommands.has(c.key)) {
 				metCommands.add(c.key);
 				out.command = c.say;
 			}
@@ -503,12 +516,12 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				const named = (decl.namedConstants as string[] | undefined) ?? [];
 				const all = pieces.every(
 					(x) =>
-						x.paint !== 'name' &&
+						(x.paint !== 'name' || x.text === '_') &&
 						(x.paint !== 'library' || (x.full && (named.includes(x.full) || x.full === 'rfl')))
 				);
 				const p =
 					all && body.trim() && !/^by\b/u.test(body.trim())
-						? termSay(body, (w) => !!painter.resolve(w, decl) || /\./u.test(w))
+						? termSay(body, termNames(decl, binders))
 						: null;
 				if (p) {
 					out.statement.proof = {
@@ -589,6 +602,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							orCases,
 							calcStep,
 							nat,
+							anatomy: anatomyOf(r),
 							known: model ? factsAfter(model, r) : undefined,
 							local: (n) => painter.isLocal(n) && !painter.resolve(n, decl),
 							...(model ? goalsAround(model, r) : {})
@@ -805,6 +819,38 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const orCases = new Map<string, { at: number; said: boolean }>();
 	/** The calculation being read: its row, its number of steps and the last step met. */
 	let calc: { id: string; of: number; k: number } | null = null;
+	/** How the names in a term are looked up, for reading it as a chain of facts. */
+	const termNames = (decl: Declaration, own?: Set<string>): TermNames => {
+		const named = (decl.namedConstants as string[] | undefined) ?? [];
+		return {
+			isFact: (w) => !!painter.resolve(w, decl) || /\./u.test(w),
+			dotted: (w) => {
+				const dot = w.indexOf('.');
+				if (
+					dot <= 0 ||
+					painter.resolve(w, decl) ||
+					!(painter.isLocal(w.slice(0, dot)) || own?.has(w.slice(0, dot)))
+				)
+					return null;
+				const rest = w.slice(dot + 1);
+				if (/^(?:1|2|mp|mpr|left|right)$/u.test(rest)) return null;
+				const full = named.filter((n) => n.endsWith(`.${rest}`));
+				return full.length === 1 ? { full: full[0], recv: w.slice(0, dot) } : null;
+			}
+		};
+	};
+	/** Lean's record of a row's term: its statement and its arguments'. */
+	const anatomyOf = (r: Row) => {
+		const t = r.stepId != null ? data.termSteps.find((x) => x.id === r.stepId) : undefined;
+		const a = t ? data.anatomies[t.anatomy] : undefined;
+		return a
+			? {
+					prop: a.prop,
+					text: a.text,
+					args: a.args.map((x) => ({ text: x.text, prop: x.prop }))
+				}
+			: undefined;
+	};
 	/** The case tags met in the declaration being read. */
 	const casesMet = new Set<string>();
 	const readOne = (b: Block) => {
