@@ -267,7 +267,7 @@ for. To be shown to the owner on one proof before any more are written.
   drew a `calc` as the same claim three times. A chapter whose reading
   contradicts its prose is written, checked by Lean and kept off the
   contents until the reading is right.
-- **All ten chapters are written (2026-12-05); 1 to 4 are listed.**
+- **All ten chapters are written (2026-12-05); 1 to 6 are listed.**
   Chapters 6 to 10 found more. Sentences that say something false, which
   alone keep a chapter off the contents: a theorem's condition is lost
   when it is a "not" or a ≠ (chapters 6 and 9); a definition's formula is
@@ -283,6 +283,25 @@ for. To be shown to the owner on one proof before any more are written.
   from a theorem reads "from what we know", and `.2` after an "if and only
   if" has no direction (10). The contents says of a held chapter that it
   is written and opens once its reading has been checked.
+- **A function is printed the way the file writes it** (decided
+  2026-12-05; the data round that builds it is running). Lean prints
+  `(2 * n).sqrt` where Bertrand's file writes `sqrt (2 * n)`, and the
+  reader has both in front of them. Two rules were tried and measured
+  against the sources. Function form everywhere put a long name in 2,330
+  of 4,421 changed strings (`SimpleGraph.degree graph v`). Function form
+  wherever the name prints short matched the source for half the
+  functions it changed and left it for the other half: four-squares
+  writes `.natAbs` thirteen times and never `natAbs x`. So the file is
+  asked: per file and per function, the form its author uses more often
+  is the form of every goal, fact and library statement on that page; a
+  function the file never writes keeps Lean's default. Every string is
+  still Lean's own printing, with one printing option set at chosen
+  positions; nothing is rewritten.
+- **A library fact's statement is printed in the file's scope**, with the
+  file's own opens and notation and nothing more. Opening the fact's own
+  namespace as well was tried: it shortens `Finset.Icc` to `Icc` in the
+  statement while the goal above it still says `Finset.Icc`, and the
+  reader matches the one against the other.
 
 ## Pictures: none yet, and one under trial
 
