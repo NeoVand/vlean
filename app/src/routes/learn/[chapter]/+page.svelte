@@ -108,6 +108,8 @@
 				</p>
 			{:else if unwritten}
 				<p>{S.nextUnwritten(unwritten.number, unwritten.title)}</p>
+			{:else}
+				<p>{S.afterLast} <a href="{resolve('/')}#proofs">{S.afterLastLink}</a>.</p>
 			{/if}
 			<p><a href={resolve('/learn')}>{S.contentsLink}</a></p>
 		</footer>

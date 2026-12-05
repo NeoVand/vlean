@@ -235,6 +235,9 @@ export const S = {
 	next: 'Next chapter:',
 	nextUnwritten: (n: number, title: string) =>
 		`Chapter ${n}, ${title}, is written. It opens here once its reading has been checked.`,
+	/** After the last chapter: the way on, to the proofs the tutorial was written for. */
+	afterLast: 'You have read every chapter. Next:',
+	afterLastLink: 'read a famous proof',
 	contentsLink: 'All chapters',
 	showReading: 'Show the reading',
 	hideReading: 'Hide the reading',
