@@ -177,6 +177,8 @@ test('Typeset: the Bertrand inequality has a fraction and a radical, and copies 
 	});
 	expect(copied).toContain(lean);
 	expect(copied).not.toContain('·');
+	// a typeset formula's break is two zero-width spaces: never copied
+	expect(copied).not.toContain('\u200B');
 });
 
 test("pointing at '' in Schröder–Bernstein opens the Set.image card", async ({ page }) => {

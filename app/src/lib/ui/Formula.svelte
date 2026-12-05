@@ -384,7 +384,7 @@
 	const fallbackHtml = $derived(
 		fallback
 			? plainMath
-				? tsHtml(fallback, rootAt ?? rootHang(false), true)
+				? typesetBreaks(tsHtml(fallback, rootAt ?? rootHang(false), true))
 				: oneMark(bhtml(fallback, false, rootAt ?? rootHang(false), true))
 			: plainMath
 				? clipMath
@@ -406,6 +406,25 @@
 	const MARKS = new RegExp(`[${RUN}${BRK}]`, 'gu');
 	const RUNS = new RegExp(RUN, 'gu');
 	const CLOSES = new RegExp(`^(?:</span>|${BRK})*${RUN}`, 'u');
+	/**
+	 * A break in a typeset formula. The runs are `nowrap`, and WebKit does not
+	 * break at a `<wbr>` under `nowrap` (Blink and Gecko do); a soft wrap
+	 * opportunity between two characters is governed by their nearest common
+	 * ancestor's `white-space`, so the break is a span of its own whose
+	 * `white-space` is `normal`, holding two zero-width spaces: the break between
+	 * them is honoured by every engine, at the very place the `<wbr>` stood. The
+	 * two characters are the span's generated content (`::before`), so they are
+	 * in no text of the page: not in what is copied, read or matched.
+	 *
+	 * A break with nothing after it but closing tags (before the sentence's full
+	 * stop, `tail`) is no break: Blink never broke there, and the stop must stay
+	 * on its formula's line.
+	 */
+	const WB = '<span class="wb"></span>';
+	const typesetBreaks = (html: string) =>
+		html
+			.replace(/(?:<\/[a-z]+>|<wbr>)*$/u, (end) => end.replaceAll('<wbr>', ''))
+			.replaceAll('<wbr>', WB);
 	function tsHtml(list: BItem[], at: Hang, start: boolean): string {
 		let out = '';
 		let buf: M[] = [];
@@ -610,7 +629,9 @@
 			(it) => it.k === 'unit' || it.k === 'glue' || (it.k === 'node' && hasUnit(it.kids))
 		);
 	}
-	const typesetHtml = $derived(math && btree ? tsHtml(btree, rootAt ?? rootHang(false), true) : '');
+	const typesetHtml = $derived(
+		math && btree ? typesetBreaks(tsHtml(btree, rootAt ?? rootHang(false), true)) : ''
+	);
 	const treeHtml = $derived(
 		btree && !math ? oneMark(bhtml(btree, true, rootAt ?? rootHang(false), true)) : typesetHtml
 	);
@@ -1129,11 +1150,17 @@
 		column-gap: 0.25em;
 		max-width: 100%;
 	}
-	/* typeset, the lines break only where the break structure says (a <wbr>): each run is
-	   one MathML formula, an atomic box an engine would otherwise break beside */
+	/* typeset, the lines break only where the break structure says (a break span, `WB`): each
+	   run is one MathML formula, an atomic box an engine would otherwise break beside */
 	.formula.typeset,
 	.formula.typeset :global(:is(.u, .gl, .pc, .gl > .pc)) {
 		white-space: nowrap;
+	}
+	.formula.typeset :global(.wb) {
+		white-space: normal;
+	}
+	.formula.typeset :global(.wb)::before {
+		content: '\200B\200B';
 	}
 	/* typeset, the colon's own medium space is the gap */
 	.headed.typeset {
