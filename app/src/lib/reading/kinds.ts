@@ -43,6 +43,8 @@ export interface DeclReading {
 	say: Say;
 	/** Lines under the head (the arms of a definition by cases on its own lines, how it ends). */
 	start?: Say[];
+	/** Notes on the Lean words of its line, said once a page where first met (`local`, `:50`). */
+	words?: { word: string; plain: string }[];
 }
 
 const short = (n: string) => n.split('.').pop() ?? n;
@@ -117,7 +119,12 @@ export function givensSay(gs: GivenThing[]): Say {
 		return [
 			text(run.length > 1 ? 'all ' : 'every '),
 			...what,
-			...(quals ? [text(' that has '), ...list(quals.map((q) => [text(`a ${q}`)]))] : [])
+			...(quals
+				? [
+						text(' that has '),
+						...list(quals.map((q) => [text(`${/^[AEIOU]/u.test(q) ? 'an' : 'a'} ${q}`)]))
+					]
+				: [])
 		];
 	});
 	return [text('For '), ...list(items), text(', ')];
@@ -188,7 +195,7 @@ export function declReading(data: LeanFile, d: Declaration): DeclReading | null 
 		if (owner && field) {
 			if (field.law)
 				return {
-					kind: 'type',
+					kind: 'law',
 					lead: [text('Law '), code(name), text(':')],
 					say: [
 						text(' '),
@@ -197,7 +204,7 @@ export function declReading(data: LeanFile, d: Declaration): DeclReading | null 
 					]
 				};
 			return {
-				kind: 'type',
+				kind: 'field',
 				lead: [text('Field '), code(name), text(':')],
 				say: [
 					text(' '),
@@ -590,7 +597,7 @@ export function armsSay(data: LeanFile, d: Declaration, from: number, to: number
 	});
 	const out: ArmLine[] = [];
 	for (const [line, arms] of [...byLine].sort((a, b) => a[0] - b[0])) {
-		const pat = (a: { cells: Formula[] }) => list(a.cells.map((c) => [math(c)]));
+		const pat = (a: { cells: Formula[] }) => list(a.cells.map(cellSay));
 		if (arms.length === 1) {
 			out.push({
 				line,
@@ -625,6 +632,22 @@ export function armsSay(data: LeanFile, d: Declaration, from: number, to: number
 		});
 	}
 	return out;
+}
+
+/**
+ * A pattern of an arm in words where Lean's spelling is no mathematics: a blank `_` is
+ * "anything"; `Nat.succ _`, "any number other than 0"; `Nat.succ n` and `n.succ`, n + 1.
+ */
+function cellSay(c: Formula): Say {
+	const t = c.text.trim();
+	if (t === '_') return [text('anything')];
+	if (/^(?:Nat\.succ\s+_|_\s*\+\s*1|\(?_\)?\.succ)$/u.test(t))
+		return [text('any number other than 0')];
+	const m =
+		/^Nat\.succ\s+([\p{L}_][\p{L}\p{N}_'₀-₉]*)$/u.exec(t) ??
+		/^([\p{L}_][\p{L}\p{N}_'₀-₉]*)\.succ$/u.exec(t);
+	if (m) return [math(`${m[1]} + 1`)];
+	return [math(c)];
 }
 
 /** The head of a helper defined under `where`, with how it is known to end. */
@@ -672,16 +695,57 @@ function valueWords(v: Formula): Say {
 
 /** What a law asks, its variables said: "for all a and b of type V, if …, then …." */
 function lawSay(statement: string): Say {
-	const m = /^∀\s*\(?([^,:()]+?)\s*:\s*([^,()]+?)\)?,\s*([\s\S]*)$/u.exec(statement.trim());
+	const m = forallHead(statement.trim());
 	if (!m) return factSay(statement, 'theorem');
-	const names = m[1].trim().split(/\s+/u);
-	const rest = factSay(m[3], 'theorem');
+	const rest = factSay(m.rest, 'theorem');
 	return [
-		text(names.length > 1 ? 'for all ' : 'for every '),
-		...objectsOf(names, m[2]),
+		text(m.names.length > 1 ? 'for all ' : 'for every '),
+		...objectsOf(m.names, m.type),
 		text(', '),
 		...rest
 	];
+}
+
+/** Whether a text is one bracketed group: `(Q 0)`, not `(A) × (B)`. */
+function wrapped(t: string): boolean {
+	if (!t.startsWith('(') || !t.endsWith(')')) return false;
+	let depth = 0;
+	for (let i = 0; i < t.length; i++) {
+		if (t[i] === '(') depth++;
+		else if (t[i] === ')' && --depth === 0 && i < t.length - 1) return false;
+	}
+	return true;
+}
+
+/** `∀ (a b : T), P` or `∀ a : T, P`, its type in brackets of its own (`(Q 0)`) or not. */
+function forallHead(t: string): { names: string[]; type: string; rest: string } | null {
+	if (!t.startsWith('∀')) return null;
+	let i = 1;
+	while (t[i] === ' ') i++;
+	let binder: string;
+	if (t[i] === '(') {
+		let depth = 0;
+		let j = i;
+		for (; j < t.length; j++) {
+			if ('([{⟨'.includes(t[j])) depth++;
+			else if (')]}⟩'.includes(t[j]) && --depth === 0) break;
+		}
+		binder = t.slice(i + 1, j);
+		i = j + 1;
+		if (t[i] !== ',') return null;
+	} else {
+		const comma = t.indexOf(',', i);
+		if (comma < 0) return null;
+		binder = t.slice(i, comma);
+		i = comma;
+	}
+	const colon = binder.indexOf(' : ');
+	if (colon < 0) return null;
+	const names = binder.slice(0, colon).trim().split(/\s+/u);
+	let type = binder.slice(colon + 3).trim();
+	while (wrapped(type)) type = type.slice(1, -1);
+	if (names.some((n) => !/^[\p{L}_][\p{L}\p{N}_'₀-₉]*$/u.test(n))) return null;
+	return { names, type, rest: t.slice(i + 1).trim() };
 }
 
 /** The fields of an instance, from Lean's record; of a value built field by field, from its lines. */
@@ -696,14 +760,14 @@ export function fieldSay(data: LeanFile, d: Declaration): FieldLine[] {
 			param && target
 				? t.replace(
 						new RegExp(`(?<![\\p{L}\\p{N}_])${param}(?![\\p{L}\\p{N}_'])`, 'gu'),
-						/\s/u.test(target) ? `(${target})` : target
+						/\s/u.test(target) && !wrapped(target) ? `(${target})` : target
 					)
 				: t;
 		return (inst?.fields ?? []).map((f) => ({
 			name: f.name,
 			reading: f.proof
 				? {
-						kind: 'claim',
+						kind: 'law',
 						lead: [text('Law '), code(f.name), text(':')],
 						say: [
 							text(' '),
@@ -711,7 +775,7 @@ export function fieldSay(data: LeanFile, d: Declaration): FieldLine[] {
 						]
 					}
 				: {
-						kind: 'define',
+						kind: 'field',
 						lead: [text('Field '), code(f.name), text(':')],
 						say: [text(' '), ...valueWords(f.value)]
 					}
@@ -740,7 +804,7 @@ export function fieldSay(data: LeanFile, d: Declaration): FieldLine[] {
 				name,
 				line,
 				reading: {
-					kind: 'claim',
+					kind: 'law',
 					lead: [text('Law '), code(name), text(':')],
 					say: [
 						text(' '),
@@ -755,7 +819,7 @@ export function fieldSay(data: LeanFile, d: Declaration): FieldLine[] {
 			name,
 			line,
 			reading: {
-				kind: 'define',
+				kind: 'field',
 				lead: [text('Field '), code(name), text(':')],
 				say: [
 					text(' '),
@@ -778,19 +842,22 @@ function notationReading(data: LeanFile, d: Declaration): DeclReading | null {
 	const prec =
 		/^(?:@\[[^\]]*\]\s*)?(?:scoped\s+|local\s+)?\w+:(\d+)/u.test(src) ||
 		/[\p{L}_]:\d+[\s=]/u.test(src.split('=>')[0]);
-	const notes: Say = [
+	const words = [
 		...(local
 			? [
-					text(
-						' The word local means: what this line sets up ends with the section or file it stands in.'
-					)
+					{
+						word: 'local',
+						plain: 'local: what this line sets up ends with the section or file it stands in.'
+					}
 				]
 			: []),
 		...(prec
 			? [
-					text(
-						' The number says how tightly the notation holds its neighbours; a reader can pass over it.'
-					)
+					{
+						word: ':50',
+						plain:
+							'A number after a colon in a notation (`:50`) says how tightly it holds its neighbours; a reader can pass over it.'
+					}
 				]
 			: [])
 	];
@@ -811,9 +878,9 @@ function notationReading(data: LeanFile, d: Declaration): DeclReading | null {
 					code(macro[1]),
 					text(' in a proof stands for '),
 					code(macro[2].replace(/\s+/gu, ' ').trim()),
-					text('.'),
-					...notes
-				]
+					text('.')
+				],
+				words
 			};
 		return {
 			kind: 'definition',
@@ -871,9 +938,9 @@ function notationReading(data: LeanFile, d: Declaration): DeclReading | null {
 			code(written),
 			text(' is written for '),
 			math(stands),
-			text('.'),
-			...notes
-		]
+			text('.')
+		],
+		words
 	};
 }
 
@@ -977,6 +1044,23 @@ function writtenHead(src: string): { name: string } | null {
  */
 export function sharedNamespace(data: LeanFile, names: string[]): string {
 	const opened = [...data.source.matchAll(/^\s*namespace\s+(\S+)/gmu)].map((m) => `${m[1]}.`);
-	const fits = opened.filter((p) => names.length > 0 && names.every((n) => n.startsWith(p)));
+	// (an `example` has no name of its own)
+	const own = names.filter((n) => !n.includes('@'));
+	const fits = opened.filter((p) => own.length > 0 && own.every((n) => n.startsWith(p)));
 	return fits.sort((x, y) => x.length - y.length)[0] ?? '';
+}
+
+/** A tactic word the file makes (`macro "triv" : tactic => `(tactic| first | rfl | simp)`). */
+export function madeWord(
+	data: LeanFile,
+	d: Declaration
+): { word: string; means: string; line: number } | null {
+	if (!infoOf(d).syntaxCommand) return null;
+	const m =
+		/^(?:local\s+|scoped\s+)?macro\s+"([^"]+)"\s*:\s*tactic\s*=>\s*`\(tactic\|\s*([\s\S]+)\)\s*$/u.exec(
+			notationText(data, d) ?? ''
+		);
+	return m
+		? { word: m[1].trim(), means: m[2].replace(/\s+/gu, ' ').trim(), line: d.range[0] }
+		: null;
 }

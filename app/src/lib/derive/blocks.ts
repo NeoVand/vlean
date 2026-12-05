@@ -169,8 +169,25 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 			all[0].origin === 'term' &&
 			!all[0].children.length &&
 			/^(?:Lean\.Parser\.Term\.(?:app|proj|explicit)|ident|«term_<\|_»)$/u.test(all[0].kind);
-		const steps = sole ? [] : all;
+		// a definition whose value is one term, on its own line or after `:=`: the value has no
+		// steps of its own to read, so the definition and its value are one block
+		const value =
+			!d.isProof &&
+			all.length > 0 &&
+			all.every(
+				(r) =>
+					r.origin === 'term' &&
+					!r.children.length &&
+					(r.range![0] === start ||
+						(r.range![0] === start + 1 &&
+							/(?::=|↦|=>)\s*$/u.test(lines[start - 1].replace(/--.*$/u, ''))))
+			);
+		const steps = sole || value ? [] : all;
 		cut({ line: start, kind: 'statement', decl: d.name, depth: 0, bodyUnread: !steps.length });
+		// a body with no steps is read whole: a comment inside it (`-- apply? suggests …` above the
+		// term) stays in the statement's block, so the term after it is not taken for comment
+		if (!steps.length)
+			for (let l = start + 1; l <= l1; l++) if (cuts.get(l)?.kind === 'comment') cuts.delete(l);
 		for (const r of steps) {
 			if (placed.has(r.id)) continue;
 			placed.add(r.id);
@@ -180,7 +197,9 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 			// an `open … in` or `set_option … in` on the line above belongs to the step
 			let at = rl;
 			while (at - 1 > start && /^\s*(?:open|set_option)\b.*\bin\s*$/u.test(lines[at - 2])) at--;
-			if (/^\s*(?:·\s*|\|[^=|]*=>\s*)?$/u.test(pre) && rl > start && !cuts.has(at))
+			// a definition's value on the line after its `=>` or `:=` stays with the line it ends
+			const continues = !d.isProof && /(?:=>|:=)\s*$/u.test(lines[rl - 2] ?? '');
+			if (!continues && /^\s*(?:·\s*|\|[^=|]*=>\s*)?$/u.test(pre) && rl > start && !cuts.has(at))
 				cut({ line: at, kind: 'step', decl: d.name, row: r, depth: r.depth + 1 });
 			else extra.push({ line: rl, row: r });
 		}
@@ -201,7 +220,11 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 			continue;
 		}
 		const word = /^\S+/u.exec(t)![0];
-		const kind: BlockKind = DECL_WORD.test(t) ? 'other' : 'command';
+		// (`noncomputable section` and `attribute [simp] f` start with a declaration's word but are commands)
+		const kind: BlockKind =
+			DECL_WORD.test(t) && !/^(?:noncomputable\s+section\b|attribute\s*\[)/u.test(t)
+				? 'other'
+				: 'command';
 		// lines of the same command in a row (`import`s, `open`s) are one block,
 		// blank lines between them included
 		if (kind === 'command' && open?.word === word) continue;

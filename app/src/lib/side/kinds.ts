@@ -35,10 +35,14 @@ import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 import FileText from '@lucide/svelte/icons/file-text';
 import Layers from '@lucide/svelte/icons/layers';
+import Braces from '@lucide/svelte/icons/braces';
+import Scale from '@lucide/svelte/icons/scale';
 import type { ReadKind } from '#lib/reading/sentences.js';
 
 export const KIND_ICONS: Record<ReadKind, Component> = {
 	theorem: BadgeCheck,
+	field: Braces,
+	law: Scale,
 	definition: BookOpen,
 	example: FlaskConical,
 	instance: Puzzle,

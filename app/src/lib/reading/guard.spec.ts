@@ -6,9 +6,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { asLeanFile, buildFile } from '#lib/derive/index.js';
-import { readFile, type ReadBlock } from './read';
-import type { Say } from './sentences';
+import { asLeanFile, boardAfter, buildFile } from '#lib/derive/index.js';
+import { attributesIn, codeOnly, readFile, type ReadBlock } from './read';
+import { contentsName, madeWord, sharedNamespace } from './kinds';
+import WORDS from './lean-words.json';
+import ATTRS from './lean-attributes.json';
+import { knownFact, knownLine, text, type Say } from './sentences';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 function files(): string[] {
@@ -28,6 +31,12 @@ const join = (a: string, b: string) => (!a || /^[\s,.:;]/u.test(b) ? a + b : `${
 
 interface Said {
 	where: string;
+	/** The step's kind, the declaration it stands in, the file's namespace and own names. */
+	kind?: string;
+	decl?: string;
+	own?: Set<string>;
+	ns?: string;
+	made?: Set<string>;
 	/** The row's Lean, for a step's sentence. */
 	lean?: string;
 	/** The sentences of one row, in order. */
@@ -35,36 +44,113 @@ interface Said {
 }
 
 let rows: Said[] = [];
+/** Every piece of reading as it is set, by where it stands, for measuring its sentences. */
+let says: { where: string; say: Say }[] = [];
 /** Blocks of Lean code that have no reading, by file and line, with their first line. */
 let silent: { where: string; first: string }[] = [];
+/** Each file: the attributes its Lean holds, and the notes on words its reading gives. */
+let files10: { file: string; attrs: string[]; words: Set<string> }[] = [];
+/** Each block: its text and the notes on words its reading gives there. */
+let blockWords: { where: string; text: string; words: string[] }[] = [];
+/** Every line of every "Known here" list, at every step, by where it stands. */
+let knownLines: { where: string; line: string }[] = [];
+/** Blocks whose Lean, or whose proof, the page marks as not read yet. */
+let notRead: string[] = [];
+/** Blocks of a proof's Lean that start a step and have no reading at all. */
+let emptySteps: string[] = [];
 
 beforeAll(() => {
 	rows = [];
+	says = [];
 	silent = [];
+	files10 = [];
+	knownLines = [];
+	notRead = [];
+	emptySteps = [];
+	blockWords = [];
 	for (const path of files()) {
 		const raw = JSON.parse(readFileSync(path, 'utf8')) as { declarations?: unknown } | null;
 		if (!raw || !Array.isArray(raw.declarations)) continue;
 		const data = asLeanFile(raw);
 		const file = path.slice(DATA.length + 1);
 		const items = readFile(data, buildFile(data), { file: 'x', foldHeader: true });
+		const own = new Set(data.declarations.map((d) => d.name));
+		const ns = sharedNamespace(
+			data,
+			data.declarations.flatMap((d) => (contentsName(data, d) === d.name ? [d.name] : []))
+		);
+		const made = new Set(data.declarations.flatMap((d) => madeWord(data, d)?.word ?? []));
+		const words = new Set<string>();
+		// (the attributes of the Lean the page shows: a page may show part of its file)
+		const attrs: string[] = [];
+		files10.push({ file, attrs, words });
 		const read = (b: ReadBlock) => {
 			const at = `${file}:${b.block.from}`;
 			if (b.command) rows.push({ where: at, row: [flat(b.command)] });
 			if (b.statement) {
 				rows.push({
 					where: at,
+					kind: b.statement.kind,
 					row: [join(flat(b.statement.lead), flat(b.statement.say))]
 				});
 				for (const s of b.statement.start ?? []) rows.push({ where: at, row: [flat(s)] });
 				if (b.statement.proof)
 					rows.push({
 						where: at,
+						kind: b.statement.proof.kind,
+						decl: b.block.decl,
+						own,
+						ns,
 						row: [join(flat(b.statement.proof.lead), flat(b.statement.proof.say))]
 					});
 			}
+			for (const w of b.words) words.add(w.word);
+			attrs.push(...attributesIn(b.block.text).flatMap((a) => a.names));
+			blockWords.push({ where: at, text: b.block.text, words: b.words.map((w) => w.word) });
+			const one = (where: string, ...xs: Say[]) => says.push({ where, say: xs.flat() });
+			if (b.command) one(at, b.command);
+			if (b.statement) {
+				one(at, b.statement.lead, [text(' ')], b.statement.say);
+				for (const x of b.statement.start ?? []) one(at, x);
+				if (b.statement.proof) one(at, b.statement.proof.lead, [text(' ')], b.statement.proof.say);
+			}
+			for (const s of b.steps) {
+				const w = `${file}:${s.row.range?.[0] ?? b.block.from}`;
+				one(w, s.lead, [text(' ')], s.say);
+				for (const c of s.changed) one(w, c);
+			}
+			if (b.unread || b.block.bodyUnread) notRead.push(at);
+			if (b.block.kind === 'step' && !b.steps.length && !b.statement && !b.command)
+				emptySteps.push(`${at} ${b.block.text.trim().split('\n')[0]}`);
+			// the "Known here" list after each step, as the page sets it
+			if (b.model)
+				for (const s of b.steps) {
+					if (s.part) continue;
+					try {
+						for (const g of boardAfter(b.model, s.row).goals) {
+							for (const o of g.objects)
+								knownLines.push({
+									where: `${file}:${s.row.range?.[0]}`,
+									line: flat(knownLine(o.name, o.type, o.inst))
+								});
+							for (const o of g.facts)
+								knownLines.push({
+									where: `${file}:${s.row.range?.[0]}`,
+									line: flat(o.inst ? knownLine(o.name, o.type, true) : knownFact(o.name, o.type))
+								});
+						}
+					} catch {
+						// no record of the state there: the list says so
+					}
+				}
 			for (const s of b.steps)
 				rows.push({
 					where: `${file}:${s.row.range?.[0] ?? b.block.from}`,
+					kind: s.kind,
+					decl: b.block.decl,
+					own,
+					ns,
+					made,
 					lean: s.row.lean,
 					row: [join(flat(s.lead), flat(s.say)), ...s.changed.map(flat)]
 				});
@@ -124,16 +210,197 @@ describe('every page, as text', () => {
 	});
 
 	it('says no sentence longer than 400 characters', () => {
-		const bad = rows.flatMap((r) => r.row.filter((s) => s.length > 400).map(() => r.where));
-		// not closed yet, each for a reason of its own: a theorem whose statement nests its conditions
-		// (imo, vitali), a library statement that is long itself (bertrand), one formula longer than
-		// the limit (sensitivity). The list may only shrink.
-		expect(bad).toEqual([
-			'gallery/bertrand.json:177',
-			'gallery/imo-1988-q6.json:65',
-			'gallery/sensitivity.json:288',
-			'gallery/sensitivity.json:444',
-			'gallery/vitali.json:240'
-		]);
+		// a sentence ends at a stop in the words, never inside a formula; one that is a formula and a
+		// few words (60 characters or less) has nothing to cut and is not counted: it is one formula
+		const bad: string[] = [];
+		for (const x of says) {
+			let len = 0;
+			let words = 0;
+			const close = () => {
+				if (len > 400 && words > 60) bad.push(x.where);
+				len = 0;
+				words = 0;
+			};
+			for (const p of x.say) {
+				if (p.t === 'math') {
+					len += p.f.text.length;
+					continue;
+				}
+				const t = p.t === 'code' ? `\`${p.s}\`` : p.s;
+				const parts = p.t === 'code' ? [t] : t.split(/(?<=[.:;])(?=\s)/u);
+				parts.forEach((q, i) => {
+					len += q.length;
+					words += q.length;
+					if (i < parts.length - 1) close();
+				});
+				// a stop that ends a piece ends its sentence too
+				if (p.t === 'text' && /[.:;]$/u.test(t)) close();
+			}
+			close();
+		}
+		expect([...new Set(bad)]).toEqual([]);
+	});
+
+	it('says a step that does not finish as what it does, not as a check of a part', () => {
+		const bad = rows.flatMap((r) =>
+			r.row
+				.filter((s) => /checks part of this|finds this in the library by itself/u.test(s))
+				.map((s) => `${r.where} ${s}`)
+		);
+		expect(bad).toEqual([]);
+	});
+
+	it('says a blank in a pattern, and a number after another, in words', () => {
+		const bad = rows.flatMap((r) =>
+			r.row
+				.filter((s) =>
+					/^(?:For|The value is) .*(?:(?:^|[ ,])_(?:,| and| or|$)|Nat\.succ _)/u.test(s)
+				)
+				.map((s) => `${r.where} ${s}`)
+		);
+		expect(bad).toEqual([]);
+	});
+
+	it('says a theorem that uses itself as the theorem itself, and the file’s own names as it writes them', () => {
+		const bad: string[] = [];
+		for (const r of rows) {
+			if (!r.decl || !r.own) continue;
+			const short = r.decl.split('.').pop()!;
+			for (const s of r.row) {
+				// the name it is said by: the declaration's own, whole or as written inside its namespace
+				const said = /^Conclusion\. This is `([^`]+)`/u.exec(s)?.[1];
+				if (
+					r.kind === 'conclusion' &&
+					said &&
+					(said === r.decl || said === short || r.decl.endsWith(`.${said}`))
+				)
+					bad.push(`${r.where} ${s}`);
+				if (r.ns)
+					for (const m of s.matchAll(/`([^`]+)`/gu))
+						if (m[1].startsWith(r.ns) && r.own.has(m[1])) bad.push(`${r.where} ${s}`);
+			}
+		}
+		expect(bad).toEqual([]);
+	});
+
+	it('says a word the file made by what it stands for', () => {
+		const bad = rows.filter(
+			(r) => r.made?.has((r.lean ?? '').trim()) && !r.row[0].includes('the word defined on line')
+		);
+		expect(bad.map((r) => `${r.where} ${r.row[0]}`)).toEqual([]);
+	});
+
+	it('gives a note on a Lean word once, as a note, not in every sentence', () => {
+		const bad = rows.flatMap((r) =>
+			r.row
+				.filter((s) => /The word local means|how tightly the notation/u.test(s))
+				.map((s) => `${r.where} ${s}`)
+		);
+		expect(bad).toEqual([]);
+	});
+
+	it('gives a field and a law one kind each, wherever they stand', () => {
+		const bad = rows.filter(
+			(r) =>
+				(/^Field `/u.test(r.row[0]) && r.kind !== 'field') ||
+				(/^Law `/u.test(r.row[0]) && r.kind !== 'law')
+		);
+		expect(bad.map((r) => `${r.where} ${r.kind} ${r.row[0]}`)).toEqual([]);
+	});
+
+	it('gives every attribute in the Lean its note, or the note on attributes', () => {
+		const bad: string[] = [];
+		for (const f of files10)
+			for (const a of f.attrs) {
+				const key = (ATTRS as Record<string, string>)[a] ? `@[${a}]` : '@[…]';
+				if (!f.words.has(key)) bad.push(`${f.file} ${a}`);
+			}
+		expect(bad).toEqual([]);
+	});
+
+	it('shows no tactic’s note for an attribute of the same name', () => {
+		const bad: string[] = [];
+		for (const b of blockWords) {
+			const spans = attributesIn(b.text);
+			if (!spans.length) continue;
+			let code = codeOnly(b.text);
+			for (const a of spans)
+				code = code.slice(0, a.from) + ' '.repeat(a.to - a.from) + code.slice(a.to);
+			for (const w of b.words) {
+				if (!(w in WORDS) || !/^[\p{L}_][\p{L}\p{N}_!?]*$/u.test(w)) continue;
+				if (
+					!new RegExp(
+						`(?<![\\p{L}\\p{N}_.])${w.replace('?', '\\?').replace('!', '\\!')}(?![\\p{L}\\p{N}_])`,
+						'u'
+					).test(code)
+				)
+					bad.push(`${b.where} ${w}`);
+			}
+		}
+		expect(bad).toEqual([]);
+	});
+
+	it('names no fact or object in a "Known here" list by a name Lean made up', () => {
+		const bad = knownLines.filter((k) => /`[^`]*[✝†][^`]*`/u.test(k.line));
+		expect(bad.slice(0, 20).map((k) => `${k.where} ${k.line}`)).toEqual([]);
+	});
+
+	it('ends every line of a numbered list with a stop', () => {
+		const bad = says
+			.map((x) => ({ where: x.where, s: flat(x.say).trim() }))
+			.filter((x) => /^\d+\. /u.test(x.s) && !/[.!?:]$/u.test(x.s));
+		expect(bad.slice(0, 20).map((x) => `${x.where} ${x.s.slice(0, 120)}`)).toEqual([]);
+	});
+
+	it('reads a definition and its value on the next line as one row', () => {
+		expect(emptySteps.slice(0, 20)).toEqual([]);
+	});
+
+	it('says what an object Lean named is before or where a sentence first uses it', () => {
+		const met = new Map<string, Set<string>>();
+		const bad: string[] = [];
+		for (const r of rows) {
+			const key = `${r.where.split(':')[0]}|${r.decl ?? ''}`;
+			const seen = met.get(key) ?? new Set<string>();
+			met.set(key, seen);
+			for (const s of r.row) {
+				const names = s.match(/[\p{L}_][\p{L}\p{N}_']*[✝†][⁰¹²³⁴⁵⁶⁷⁸⁹]*/gu) ?? [];
+				const fresh = names.filter((n) => !seen.has(n));
+				names.forEach((n) => seen.add(n));
+				if (fresh.length && !/gives no names?|with no name/u.test(s))
+					bad.push(`${r.where} ${s.slice(0, 120)}`);
+			}
+		}
+		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
+	it('says "not read yet" only where the data has no record', () => {
+		const bad = [
+			...rows.flatMap((r) =>
+				r.row.filter((s) => /not read yet/u.test(s)).map((s) => `${r.where} ${s}`)
+			),
+			...notRead
+		];
+		const per: Record<string, number> = {};
+		for (const x of bad) {
+			const f = x.split(':')[0];
+			per[f] = (per[f] ?? 0) + 1;
+		}
+		if (process.env.GUARD) console.log(bad.join('\n'));
+		// pinned, by file: each count may only go down
+		expect(per).toEqual(NOT_READ);
 	});
 });
+
+/**
+ * The places still marked as not read, by file (round 10): declarations the data holds no record
+ * of (most of them in the folds of what a page does not read). The counts may only go down.
+ */
+const NOT_READ: Record<string, number> = {
+	'gallery/cantor.json': 86,
+	'gallery/fermat-little.json': 8,
+	'gallery/four-squares.json': 6,
+	'gallery/gauss-sum.json': 19,
+	'gallery/sqrt-two-irrational.json': 10,
+	'gallery/vitali.json': 3
+};

@@ -38,9 +38,9 @@ describe('the reading', () => {
 		const pp = bs.find((b) => b.block.text.includes('have pp'))!.steps[0];
 		expect(flat(pp.lead)).toBe('Fact pp.');
 		expect(pp.why.map((f) => f.full)).toEqual(['Nat.minFac_prime']);
-		expect(flat(pp.why[0].say) + flat(pp.why[0].more)).toBe(
-			'if n ≠ 1, then minFac n is prime. Given f1.'
-		);
+		// the sentence names the facts that prove it; the Why says what each states
+		expect(flat(pp.say)).toBe(' p is prime, by minFac_prime from f1.');
+		expect(flat(pp.why[0].say) + flat(pp.why[0].more)).toBe('if n ≠ 1, then minFac n is prime.');
 	});
 
 	it('names every library fact a step writes, in the order written', () => {
@@ -51,7 +51,8 @@ describe('the reading', () => {
 		expect(names('h₁')).toEqual(['Nat.dvd_factorial', 'Nat.minFac_pos']);
 		expect(names('h₂')).toEqual(['Nat.dvd_add_iff_right', 'Nat.minFac_dvd']);
 		expect(flat(step('f1').why[1].lead ?? [])).toBe('1 < n ! + 1, by ');
-		expect(flat(step('h₁').why[0].more)).toContain('Given h.');
+		expect(flat(step('h₁').say)).toBe(' p ∣ n !, by dvd_factorial from h, and minFac_pos.');
+		expect(flat(step('h₂').say)).toBe(' p ∣ 1, by Nat.dvd_add_iff_right from h₁, and minFac_dvd.');
 	});
 
 	it('says common predicates in words', () => {
@@ -315,20 +316,26 @@ describe('the reading', () => {
 
 	it('reads a term after have as a derivation, one name for each fact, and what Lean put in a blank', () => {
 		const bs = ch('euclid-line-by-line');
-		expect(said(at(bs, 93).steps[0])).toBe('Fact f1. n ! + 1 ≠ 1.');
+		expect(said(at(bs, 93).steps[0])).toBe(
+			'Fact f1. n ! + 1 ≠ 1, by ne_of_gt, succ_lt_succ and factorial_pos.'
+		);
 		expect(derivation(at(bs, 93).steps[0].why)).toEqual([
 			'ne_of_gt: if b < a, then a ≠ b.',
 			'  1 < n ! + 1, by succ_lt_succ: if n < m, then n.succ < m.succ.',
 			'    0 < n !, by factorial_pos. Lean filled in the blank with n.'
 		]);
-		expect(said(at(bs, 97).steps[0])).toBe('Fact h₁. p ∣ n !.');
+		expect(said(at(bs, 97).steps[0])).toBe(
+			'Fact h₁. p ∣ n !, by dvd_factorial from h, and minFac_pos.'
+		);
 		expect(derivation(at(bs, 97).steps[0].why)).toEqual([
-			'dvd_factorial: if 0 < m and m ≤ n, then m ∣ n !. Given h.',
+			'dvd_factorial: if 0 < m and m ≤ n, then m ∣ n !.',
 			'  0 < p, by minFac_pos. Lean filled in the blank with n ! + 1.'
 		]);
-		expect(said(at(bs, 98).steps[0])).toBe('Fact h₂. p ∣ 1.');
+		expect(said(at(bs, 98).steps[0])).toBe(
+			'Fact h₂. p ∣ 1, by Nat.dvd_add_iff_right from h₁, and minFac_dvd.'
+		);
 		expect(derivation(at(bs, 98).steps[0].why)).toEqual([
-			'Nat.dvd_add_iff_right: if k ∣ m, then k ∣ n exactly when k ∣ m + n. Given h₁. Read from right to left: from p ∣ n ! + 1 to p ∣ 1.',
+			'Nat.dvd_add_iff_right: if k ∣ m, then k ∣ n exactly when k ∣ m + n. Read from right to left: from p ∣ n ! + 1 to p ∣ 1.',
 			'  p ∣ n ! + 1, by minFac_dvd. Lean filled in the blank with n ! + 1.'
 		]);
 	});

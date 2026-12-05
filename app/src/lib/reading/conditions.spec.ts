@@ -71,7 +71,8 @@ export function lostConditions(): { file: string; decl: string; hyp: string; sai
 			const params = (decl?.info as { parameters?: { parameters?: string[] } } | undefined)
 				?.parameters?.parameters;
 			if (!params) continue;
-			const said = flat(st.say);
+			// (a statement set as lines says its conditions one under another)
+			const said = [st.say, ...(st.start ?? [])].map(flat).join('');
 			for (const id of params) {
 				const h = data.hyps[id];
 				if (!h || !h.isProp || h.inaccessible || h.isInstImplicit) continue;

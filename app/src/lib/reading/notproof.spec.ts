@@ -108,7 +108,7 @@ const KINDS = `5: The file builds on the library files named here: what they def
 31: New statement. \`Le3\` is a new statement about two natural numbers. It holds exactly when the rules below make it hold.
 32: Rule \`refl\`. For every natural number n, Le3 n n.
 33: Rule \`step\`. For all natural numbers n and m, if Le3 n m, then Le3 n (m + 1).
-35: Notation. From here on, \`a ≼ b\` is written for Le3 a b. The number says how tightly the notation holds its neighbours; a reader can pass over it.
+35: Notation. From here on, \`a ≼ b\` is written for Le3 a b.
 37: New type. A \`Point\` is a record with the fields below.
 38: Field \`x\`: an integer.
 39: Field \`y\`: an integer; 0 unless another is given.
@@ -119,7 +119,7 @@ const KINDS = `5: The file builds on the library files named here: what they def
 48: Instance. This gives Size ℕ. Lean finds it on its own wherever it is needed.
 49: Field \`size\`: for every natural number n, the value is n.
 51: Instance. For every type α that has a Size, this gives Size (List α). Lean finds it on its own wherever it is needed.
-52: Field \`size\`: for every l of type List α, the value is (List.map Size.size l).sum.
+51: Field \`size\`: for every l of type List α, the value is (List.map Size.size l).sum.
 54: New type. \`Colour\` is a new type with 2 forms, listed below. Every value of it is exactly one of them.
 55: Forms. \`red\` and \`green\`.
 56: Made by Lean. Lean writes two instances for \`Colour\` by itself: DecidableEq Colour and Repr Colour.
@@ -137,7 +137,6 @@ const KINDS = `5: The file builds on the library files named here: what they def
 69: For 0 and acc, the value is acc.
 71: For k + 1 and acc, the value is go k (acc + (k + 1) ^ 2).
 73: Theorem. For every natural number n, 2 * sumTo n = n * (n + 1).
-73: At the start we know n. Left to prove: 2 * sumTo n = n * (n + 1).
 74: Induction on \`n\`. Two cases: 0, and the step from a number to the next.
 75: Case 0. Left to prove: 2 * sumTo 0 = 0 * (0 + 1). Lean checks this by working out both sides: they are the same (\`rfl\`).
 76: Step from k to k + 1. We know k and \`ih\`: 2 * sumTo k = k * (k + 1) (the induction hypothesis). Left to prove: 2 * sumTo (k + 1) = (k + 1) * (k + 1 + 1).
@@ -158,13 +157,13 @@ const KINDS = `5: The file builds on the library files named here: what they def
 85: 1. The equation 2 * (n + 1) = 2 * n + 1 + 1, which Lean checks (\`ring\`). Left side: isEven (2 * n + 1 + 1).
 85: 2. \`isEven\`: its definition, written out. Left side: isOdd (2 * n + 1).
 85: 3. \`isOdd\`: its definition, written out. Left side: isEven (2 * n).
-86: Conclusion. This is \`isEven_two_mul\`, used for \`n\`.
+86: Conclusion. This is the theorem itself, for \`n\`, a smaller case: what an induction hypothesis says.
 88: Example. 1 ≼ 3.
-88: Conclusion. This is \`Kinds.Le3.step\`, used for 1 ≼ 2.
+88: Conclusion. This is \`Le3.step\`, used for 1 ≼ 2.
 90: Notation. From here on, \`‖t‖ₜ\` is written for Tree.node Tree.leaf t Tree.leaf.
 92: New word. From here on, \`triv\` in a proof stands for \`first | rfl | simp\`.
 94: Example. double 2 = 4.
-94: Lean sees this at once.
+94: Lean checks this with \`triv\`, the word defined on line 92 (\`first | rfl | simp\`).
 96: Lean is asked to work out sumTo 4. Its answer: 10.
 97: Lean is asked for the type of @Tree.node. Its answer: {α : Type} → Tree α → α → Tree α → Tree α.
 98: Lean is asked to work out halve 9. Its answer: 4.

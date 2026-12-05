@@ -14,9 +14,20 @@ import type { AnatomyArg, TermStep } from '#lib/derive/schema.js';
 import { tokenize } from './lean-tokens';
 import { blanksSay, recordSentence, recordSteps, type Blank } from './record';
 import { Painter } from './colours';
-import { armsSay, askSay, declReading, fieldSay, helperHead, type DeclReading } from './kinds';
+import {
+	armsSay,
+	askSay,
+	contentsName,
+	declReading,
+	fieldSay,
+	helperHead,
+	madeWord,
+	sharedNamespace,
+	type DeclReading
+} from './kinds';
 import { isProofPage, recursionOf, signOf } from '#lib/derive/defn.js';
 import WORDS from './lean-words.json';
+import ATTRS from './lean-attributes.json';
 import {
 	S,
 	changedSay,
@@ -34,12 +45,14 @@ import {
 	goalWords,
 	libraryOf,
 	startSay,
+	statementLines,
 	statementSay,
 	orSplit,
 	orCaseLead,
 	type OrCase,
 	stepSay,
 	localConclusion,
+	madeIntro,
 	termSay,
 	type TermNames,
 	type TermRecord,
@@ -68,6 +81,8 @@ export interface WhyFact {
 	say: Say;
 	/** "Given f1." and "Here: …", on the fact's own line. */
 	more: Say;
+	/** The proof's own facts it is handed (`f1`), for the step's short reason. */
+	given?: string[];
 	/** In a derivation: how deep the part is (0 the outermost fact), and what it proves ("1 < n ! + 1, by"). */
 	depth?: number;
 	lead?: Say;
@@ -184,11 +199,89 @@ const WORD_KEYS = Object.keys(WORDS);
 const DECL_NAME =
 	/(?:^|\s)(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|alias|opaque|axiom|irreducible_def)\s+([^\s:({[]+)/u;
 
+/** A text with its comments, doc comments and strings blanked out, its offsets kept. */
+export function codeOnly(text: string): string {
+	let out = '';
+	for (const t of tokenize(text))
+		out +=
+			t.kind === 'comment' || t.kind === 'doc' || t.kind === 'string'
+				? t.text.replace(/[^\n]/gu, ' ')
+				: t.text;
+	return out;
+}
+
+/**
+ * The attribute lists of a piece of code (`@[simp, norm_cast]`, `attribute [local simp] sq`):
+ * where each stands, and the attributes in it, taken apart (`(attr := simp)` inside
+ * `to_additive` is one more), in order.
+ */
+export function attributesIn(text: string): { from: number; to: number; names: string[] }[] {
+	const code = codeOnly(text);
+	const out: { from: number; to: number; names: string[] }[] = [];
+	for (const m of code.matchAll(/@\[|(?<![\p{L}\p{N}_.])attribute\s*\[/gu)) {
+		const open = m.index + m[0].length - 1;
+		let depth = 0;
+		let close = -1;
+		for (let i = open; i < code.length; i++) {
+			if ('([{⟨'.includes(code[i])) depth++;
+			else if (')]}⟩'.includes(code[i]) && --depth === 0) {
+				close = i;
+				break;
+			}
+		}
+		if (close < 0) continue;
+		out.push({ from: m.index, to: close + 1, names: attrNames(code.slice(open + 1, close)) });
+	}
+	return out;
+}
+
+/** The attributes of a block that is attribute lists and nothing else (`public section` may follow). */
+function labelsOnly(text: string): string[] | null {
+	const spans = attributesIn(text);
+	if (!spans.length) return null;
+	let code = codeOnly(text);
+	for (const a of spans)
+		code = code.slice(0, a.from) + ' '.repeat(a.to - a.from) + code.slice(a.to);
+	return /^\s*(?:(?:public\s+)?(?:noncomputable\s+)?section\b[^\n]*)?\s*$/u.test(code)
+		? spans.flatMap((a) => a.names)
+		: null;
+}
+
+function attrNames(inside: string): string[] {
+	const names: string[] = [];
+	for (const item of splitTopLevel(inside, ',')) {
+		const t = item.trim().replace(/^(?:local|scoped)\s+/u, '');
+		const n = /^[\p{L}_][\p{L}\p{N}_.']*!?/u.exec(t)?.[0];
+		if (n) names.push(n);
+		for (const a of t.matchAll(/\(\s*attr\s*:=\s*([^)]*)\)/gu)) names.push(...attrNames(a[1]));
+	}
+	return names;
+}
+
+function splitTopLevel(s: string, sep: string): string[] {
+	const out: string[] = [];
+	let depth = 0;
+	let from = 0;
+	for (let i = 0; i < s.length; i++) {
+		if ('([{⟨'.includes(s[i])) depth++;
+		else if (')]}⟩'.includes(s[i])) depth--;
+		else if (depth === 0 && s[i] === sep) {
+			out.push(s.slice(from, i));
+			from = i + 1;
+		}
+	}
+	out.push(s.slice(from));
+	return out;
+}
+
 /** The Lean words of the list that a piece of code holds, in order of appearance. */
 function wordsIn(text: string): string[] {
 	const found: { k: string; at: number }[] = [];
+	// (a word inside an attribute list is the attribute's, not the tactic's: noted on its own)
+	const attrs = attributesIn(text);
+	const inAttr = (at: number) => attrs.some((a) => at >= a.from && at < a.to);
 	const toks = tokenize(text).filter(
-		(t) => t.kind !== 'comment' && t.kind !== 'doc' && t.kind !== 'string'
+		(t) => t.kind !== 'comment' && t.kind !== 'doc' && t.kind !== 'string' && !inAttr(t.start)
 	);
 	const bare = toks.map((t) => t.text).join('');
 	// `rfl` in a pattern (`rintro ⟨q, rfl⟩`) substitutes; it is not the proof `rfl`
@@ -236,6 +329,9 @@ function printed(r: ReadBlock): string {
 		.flatMap((p) => (p.t === 'math' ? [p.f.text] : []))
 		.join('\n');
 }
+
+/** A name Lean made up, as Lean prints it: `n✝`, `x✝¹`. */
+const MADE_NAME = /[\p{L}_][\p{L}\p{N}_']*[✝†][⁰¹²³⁴⁵⁶⁷⁸⁹]*/gu;
 
 /** The logic's own words, and `rfl`: their library descriptions add nothing ("Exists: Existential quantification."); the reading says what `rfl` does. */
 const LOGIC = new Set([
@@ -331,6 +427,173 @@ function goalsAround(
 			.filter((f) => !was.has(f.name))
 			.map((f) => ({ name: f.name, type: f.type }))
 	};
+}
+
+/** A sentence's words, with its Lean pieces as written. */
+const flatText = (s: Say): string =>
+	s.map((p) => (p.t === 'math' ? p.f.text : p.t === 'code' ? p.s : p.s)).join('');
+
+/**
+ * A conclusion that uses the theorem it stands in (`exact isEven_two_mul n` in its own proof):
+ * the theorem itself, for a smaller case, which is what an induction hypothesis says.
+ */
+function selfUse(x: StepReading, decl: Declaration): void {
+	if (x.kind !== 'conclusion') return;
+	const short = decl.name.split('.').pop()!;
+	const k = x.say.findIndex(
+		(p) => p.t === 'code' && (p.s === decl.name || p.s === short || decl.name.endsWith(`.${p.s}`))
+	);
+	if (k < 0 || flatText(x.say.slice(0, k)).trim() !== 'This is') return;
+	const rest = x.say.slice(k + 1);
+	const u = rest.findIndex((p) => p.t === 'text' && p.s.startsWith(', used for '));
+	const end = rest.findIndex((p, i) => i > u && p.t === 'text' && p.s.startsWith('.'));
+	const args = u >= 0 && end > u ? rest.slice(u + 1, end) : [];
+	x.say = [
+		text(' This is the theorem itself'),
+		...(args.length ? [text(', for '), ...args] : []),
+		text(', a smaller case: what an induction hypothesis says.')
+	];
+	x.why = x.why.filter((w) => w.full !== decl.name);
+}
+
+/**
+ * An induction or a split whose every part is closed by the same steps (`induction n <;> · dsimp
+ * only [V]; infer_instance`), read as one thought: "By induction on `n`; in each of the two
+ * cases Lean simplifies … and finds …". Only when the steps after it are the copies the row
+ * says once ("In each of the N parts:") and the last of them finishes.
+ */
+function oneThought(steps: StepReading[]): void {
+	for (let i = 0; i < steps.length; i++) {
+		const head = steps[i];
+		if (head.kind !== 'induction') continue;
+		const first = steps[i + 1];
+		const lead = first ? flatText(first.lead) : '';
+		const m = /^In each of the (\S+) parts:/u.exec(lead);
+		if (!first || !m || first.row.range?.[0] !== head.row.range?.[0]) continue;
+		let j = i + 1;
+		while (j + 1 < steps.length && steps[j + 1].row.range?.[0] === head.row.range?.[0]) j++;
+		const tail = steps.slice(i + 1, j + 1);
+		if (!tail.every((t) => t.kind === 'checks' && !t.changed.length) || !tail.at(-1)!.row.closes)
+			continue;
+		// each "Lean simplifies …" as "simplifies …", joined with "and"
+		const verbs = tail.map((t, k) => {
+			// the whole sentence, lead and words, without the "In each of the N parts:" said once
+			const all: Say = [...t.lead, ...t.say].map((p) => ({ ...p }));
+			if (k === 0) {
+				const p0 = all[0] as { t: 'text'; s: string };
+				p0.s = p0.s.slice(m[0].length);
+			}
+			const words = all.filter((p) => !(p.t === 'text' && !p.s.trim()));
+			const f = words[0];
+			if (f?.t !== 'text' || !/^\s*Lean /u.test(f.s)) return null;
+			words[0] = text(f.s.replace(/^\s*Lean /u, ''));
+			const last = words.at(-1);
+			if (last?.t === 'text' && last.s.endsWith('.'))
+				words[words.length - 1] = text(last.s.slice(0, -1));
+			// a lead and its words meet at a space
+			return words.flatMap((p, i) =>
+				i &&
+				p.t === 'text' &&
+				!/^[\s,.;:]/u.test(p.s) &&
+				words[i - 1].t === 'text' &&
+				!/\s$/u.test((words[i - 1] as { s: string }).s)
+					? [text(' '), p]
+					: [p]
+			);
+		});
+		if (verbs.some((v) => !v)) continue;
+		const comma = verbs.some((x) => flatText(x!).includes(', '));
+		const v = /^(?:induction|cases|rcases|match)\s+([^\s,]+)/u.exec(
+			(head.row.lean ?? '').trim()
+		)?.[1];
+		if (!v) continue;
+		head.lead = [text('By')];
+		head.say = [
+			text(' induction on '),
+			code(v),
+			text(`; in each of the ${m[1]} cases Lean `),
+			...verbs.flatMap((x, k) => [
+				...(k ? [text(k < verbs.length - 1 ? ', ' : comma ? ', and ' : ' and ')] : []),
+				...x!
+			]),
+			text('.')
+		];
+		head.why = [...head.why, ...tail.flatMap((t) => t.why)];
+		steps.splice(i + 1, tail.length);
+	}
+}
+
+/** A Why line's words without its "Given f1 and f2." */
+function withoutGiven(more: Say): Say {
+	const i = more.findIndex((p) => p.t === 'text' && p.s === ' Given ');
+	if (i < 0) return more;
+	const j = more.findIndex((p, k) => k > i && p.t === 'text' && p.s.startsWith('.'));
+	if (j < 0) return more;
+	const rest = (more[j] as { s: string }).s.slice(1);
+	return [...more.slice(0, i), ...(rest ? [text(rest)] : []), ...more.slice(j + 1)];
+}
+
+/** Past this many characters a statement is set as lines (the guard's limit). */
+const LONG_SENTENCE = 400;
+
+/** The kinds of step whose sentence states something proved, and so takes its reason. */
+const REASONED = new Set<ReadKind>(['fact', 'claim', 'conclusion', 'contradiction']);
+
+/**
+ * A step's short reason, in its first sentence: the facts of its Why, by name, outermost first,
+ * each with the proof's own facts it is handed ("p is prime, by `minFac_prime` from `f1`").
+ * More than three: the first two "and N more". A sentence that names one of them already
+ * keeps its words. The Why then drops a line that only names a fact the sentence has named.
+ */
+function withReason(x: StepReading): void {
+	if (!REASONED.has(x.kind) || !x.why.length) return;
+	const named = new Set([...x.lead, ...x.say].flatMap((p) => (p.t === 'code' ? [p.s] : [])));
+	const facts = x.why.filter((w) => w.name);
+	if (!facts.length || facts.some((w) => named.has(w.name) || named.has(w.full))) return;
+	// the end of the first sentence: a stop in the words (not inside a formula or a name)
+	const at = x.say.findIndex((p) => p.t === 'text' && /[.:](?:\s|$)/u.test(p.s));
+	if (at < 0) return;
+	const piece = x.say[at] as { t: 'text'; s: string };
+	const cut = /[.:](?:\s|$)/u.exec(piece.s)!.index;
+	if (piece.s[cut] === ':') return;
+	const shown = facts.length > 3 ? facts.slice(0, 2) : facts;
+	const items: Say[] = shown.map((w) => {
+		const from = (w.given ?? []).filter((g) => g && !named.has(g));
+		return [
+			code(w.name),
+			...(from.length ? [text(' from '), ...list(from.map((g) => [code(g)]))] : [])
+		];
+	});
+	if (facts.length > 3) items.push([text(`${COUNTS[facts.length - 2] ?? facts.length - 2} more`)]);
+	// with a "from" in it, the last item stands after ", and", so that it is not read as handed
+	const fromIn = items.some((it) => it.some((p) => p.t === 'text' && p.s === ' from '));
+	const joined: Say =
+		fromIn && items.length > 1
+			? [
+					...items.slice(0, -1).flatMap((it, i) => (i ? [text(', '), ...it] : it)),
+					text(', and '),
+					...items[items.length - 1]
+				]
+			: list(items);
+	const before = piece.s.slice(0, cut);
+	const after = piece.s.slice(cut);
+	x.say = [
+		...x.say.slice(0, at),
+		...(before ? [text(before)] : []),
+		text(', by '),
+		...joined,
+		text(after),
+		...x.say.slice(at + 1)
+	];
+	// the Why does not say again what the sentence now says: "Given `f1`." on a fact named in it
+	for (const w of shown) w.more = withoutGiven(w.more);
+	x.why = x.why.filter(
+		(w) =>
+			!shown.includes(w) ||
+			flatText(w.say).trim() ||
+			flatText(w.lead ?? []).trim() ||
+			flatText(w.more).trim()
+	);
 }
 
 /**
@@ -472,6 +735,40 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	);
 	const metNames = new Set<string>();
 	const metWords = new Set<string>();
+	/** The namespace every listed name of the file stands in, left off as the file does. */
+	const ns = sharedNamespace(
+		data,
+		data.declarations.flatMap((d) => {
+			const n = contentsName(data, d);
+			return n === d.name ? [d.name] : [];
+		})
+	);
+	/** The file's own names, which the namespace it stands in is left off (not a library's). */
+	const ownNames = new Set(data.declarations.map((d) => d.name));
+	/** The tactic words the file makes (`macro "triv" : tactic => …`), with their line and meaning. */
+	const madeWords = new Map(
+		data.declarations.flatMap((d) => {
+			const w = madeWord(data, d);
+			return w ? [[w.word, w] as const] : [];
+		})
+	);
+	/** A step that is a word the file made: what it stands for, and where it was made. */
+	/** The objects Lean named that a declaration's reading has said so far. */
+	const madeMet = new Map<string, Set<string>>();
+	const madeWordStep = (x: StepReading) => {
+		const lean = (x.row.lean ?? '').trim();
+		const w = madeWords.get(lean);
+		if (!w) return;
+		x.kind = 'checks';
+		x.lead = [text('Lean checks')];
+		x.say = [
+			text(' this with '),
+			code(w.word),
+			text(`, the word defined on line ${w.line} (`),
+			code(w.means),
+			text(').')
+		];
+	};
 	/** What a lifted `↑x` lands in, from the pieces Lean tagged (read once, when the reading first prints `↑`). */
 	let lifts: Map<string, string> | null = null;
 	const liftType = (t: string): string | undefined => {
@@ -881,6 +1178,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					]);
 					lastLeft = g?.target.text ?? null;
 				}
+				for (const w of kinds.reading?.words ?? [])
+					if (!metWords.has(w.word)) {
+						metWords.add(w.word);
+						out.words.push(w);
+					}
 				out.statement = kinds.reading
 					? {
 							kind: kinds.reading.kind,
@@ -913,13 +1215,25 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			};
 			out.block = { ...b, bodyUnread: false };
 		} else if (b.kind === 'statement' && decl) {
-			const st = statementSay(decl);
+			// an instance that is a proof: its head as every other instance's ("For every natural number n, this gives …")
+			const instHead =
+				decl.kind === 'instance' ? declReading(data, { ...decl, isProof: false }) : null;
+			const st = instHead
+				? { kind: instHead.kind, lead: instHead.lead, say: trimLead(instHead.say) }
+				: statementSay(decl);
 			out.statement = { ...st };
+			// a statement too long for one sentence: its conditions one under another
+			const long =
+				flatText(st.say).length > LONG_SENTENCE && decl.skeleton
+					? statementLines(decl.skeleton, decl.type)
+					: null;
+			if (long) out.statement.say = [text(' '), ...long.say];
 			if (model?.mode === 'tactic') {
 				const start = boardAtStart(model);
 				out.statement.start = startSay(start, decl, decl.type);
 				lastLeft = start.goals[0]?.target.text ?? null;
 			}
+			if (long) out.statement.start = [...long.lines, ...(out.statement.start ?? [])];
 			if (b.bodyUnread) {
 				const at = b.text.indexOf(':=');
 				const body = at >= 0 ? b.text.slice(at + 2).replace(/--.*$/gmu, '') : '';
@@ -948,11 +1262,15 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					: all && body.trim() && !/^by\b/u.test(body.trim())
 						? termSay(body, termNames(decl, binders))
 						: null;
-				if (p) {
+				const proj = p ? null : projSay(b.from, b.to, body.trim());
+				// a proof that is one of the statement's own facts (`:= h`, `:= @h`)
+				const lone = /^@?([^\s()@]+)$/u.exec(body.trim())?.[1];
+				const q = p ?? proj ?? (lone && binders.has(lone) ? localConclusion(lone) : null);
+				if (q) {
 					out.statement.proof = {
-						kind: p.kind,
-						lead: p.lead,
-						say: unlong(p.say, b.from, decl),
+						kind: q.kind,
+						lead: q.lead,
+						say: unlong(q.say, b.from, decl),
 						why: rec
 							? rec.why
 							: whyIn(
@@ -1442,10 +1760,37 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				];
 			}
 		}
-		out.unread = b.kind === 'other' || (b.kind === 'step' && !out.steps.length && !valueLine);
+		// a line of attributes alone (`@[simp]`, `@[expose] public section`): labels for what follows
+		const labels = b.kind === 'other' ? labelsOnly(b.text) : null;
+		if (labels) {
+			const names = labels.map((n) => [code(`@[${n}]`)]);
+			out.command = [
+				text(names.length > 1 ? 'Labels for what follows: ' : 'A label for what follows: '),
+				...list(names),
+				text('.')
+			];
+		}
+		out.unread =
+			(b.kind === 'other' && !labels) || (b.kind === 'step' && !out.steps.length && !valueLine);
 
+		// an attribute, in any block of code (one not read yet too)
+		if (b.kind !== 'comment' && b.kind !== 'doc' && b.kind !== 'moduleDoc') {
+			// an attribute, where first met: its own note, or the note on attributes once a page
+			for (const a of attributesIn(b.text).flatMap((x) => x.names)) {
+				const note = (ATTRS as Record<string, string>)[a];
+				const key = note ? `@[${a}]` : '@[…]';
+				if (metWords.has(key)) continue;
+				metWords.add(key);
+				out.words.push({ word: key, plain: note ?? ATTRS.fallback });
+			}
+		}
 		// what is met here for the first time: library descriptions, Lean words
-		if (b.kind !== 'comment' && b.kind !== 'doc' && b.kind !== 'moduleDoc' && b.kind !== 'other') {
+		if (
+			b.kind !== 'comment' &&
+			b.kind !== 'doc' &&
+			b.kind !== 'moduleDoc' &&
+			(b.kind !== 'other' || labels)
+		) {
 			// a description of a name that is not a fact (a definition, a type), where it is first met in a declaration
 			const fulls =
 				b.kind === 'command'
@@ -1487,6 +1832,63 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 			for (const t of tokenize(b.text))
 				if (t.kind === 'comment' || t.kind === 'doc') out.comments.push(t.text);
+		}
+		// a step's short reason: the facts that prove it, by name, in its own sentence
+		for (const x of out.steps) withReason(x);
+		if (decl) for (const x of out.steps) selfUse(x, decl);
+		for (const x of out.steps) madeWordStep(x);
+		oneThought(out.steps);
+		// an object Lean named (`n✝`) used before the reading said what it is: said where first used
+		if (b.decl && model) {
+			const met = madeMet.get(b.decl) ?? new Set<string>();
+			madeMet.set(b.decl, met);
+			for (const x of out.steps) {
+				const said = [x.lead, x.say, ...x.changed].flat();
+				const names = new Set(
+					said.flatMap((p) =>
+						p.t === 'math' ? [...p.f.text.matchAll(MADE_NAME)].map((m) => m[0]) : []
+					)
+				);
+				if (!names.size) continue;
+				const board = boardBefore(model, x.row);
+				const before = board.closed ? [] : board.goals.flatMap((g) => g.objects);
+				// new to the reader: not said yet, or made by this very step (a second `cases` makes a new `n✝`)
+				const fresh = [...names].filter(
+					(n) =>
+						!met.has(n) ||
+						(x.row.role === 'step' && before.length > 0 && !before.some((l) => l.name === n))
+				);
+				names.forEach((n) => met.add(n));
+				// a sentence that says them itself ("Take any natural number the proof gives no name")
+				if (!fresh.length || said.some((p) => p.t === 'text' && p.s.includes('gives no name')))
+					continue;
+				const objects = [...boardAfter(model, x.row).goals.flatMap((g) => g.objects), ...before];
+				const made = fresh.flatMap((n) => {
+					const o = objects.find((l) => l.name === n);
+					return o ? [{ name: n, type: o.type }] : [];
+				});
+				if (made.length) x.say.push(...madeIntro(made));
+			}
+		}
+		// a name in the file's namespace, as the file writes it (`Le3.step` for `Kinds.Le3.step`)
+		if (ns) {
+			const strip = (say: Say) => {
+				for (const p of say)
+					if (p.t === 'code' && p.s.startsWith(ns) && p.s.length > ns.length && ownNames.has(p.s))
+						p.s = p.s.slice(ns.length);
+			};
+			for (const x of out.steps) {
+				strip(x.lead);
+				strip(x.say);
+				x.changed.forEach(strip);
+				for (const w of x.why)
+					if (w.name.startsWith(ns) && ownNames.has(w.name)) w.name = w.name.slice(ns.length);
+			}
+			if (out.statement?.proof) {
+				strip(out.statement.proof.say);
+				for (const w of out.statement.proof.why)
+					if (w.name.startsWith(ns) && ownNames.has(w.name)) w.name = w.name.slice(ns.length);
+			}
 		}
 		// the same sentence again on the same line (`(by norm_num1)` three times): said once, with the count
 		{
@@ -1641,7 +2043,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				say: ownDecl.get(o.full)
 					? ownFactSay(ownDecl.get(o.full)!)
 					: factSay(c.type, c.kind, c.typeTerms),
-				more: [...givenSay(given), ...way, ...(h ? hereSay(h) : [])]
+				more: [...givenSay(given), ...way, ...(h ? hereSay(h) : [])],
+				given
 			});
 		});
 		// (the facts of a row's term, when the term goes on in rows of its own below, are theirs)
@@ -1870,6 +2273,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				name,
 				full,
 				depth: st.depth,
+				given: st.given.map(flatText),
 				...(st.statement ? { lead: [math(st.statement), text(', by ')] } : {}),
 				say: plain ? [] : general,
 				more: [
@@ -1958,6 +2362,32 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		// `rfl` is said as Lean checks it
 		if (!t || /^(?:rfl|Eq\.refl\b)/u.test(written)) return null;
 		return recordOf(t, written.replace(/\s+/gu, ' '), (n) => locals.has(n));
+	};
+	/**
+	 * A proof that is one fact reached through dots (`(dualBases_e_ε _).basis.finiteDimensional_of_finite`),
+	 * which Lean records as the fact (`Module.Basis.finiteDimensional_of_finite`) applied to what
+	 * stands before its dot: "This is X, used for Y", the receiver as written.
+	 */
+	const projSay = (from: number, to: number, written: string) => {
+		const t = data.termSteps.find(
+			(x) =>
+				x.parentId == null &&
+				x.parentTacticId == null &&
+				x.isProof &&
+				x.kind === 'Lean.Parser.Term.proj' &&
+				x.range &&
+				x.range[0] >= from &&
+				x.range[0] <= to
+		);
+		const head = t?.headConst as string | undefined;
+		const w = written.replace(/\s+/gu, ' ');
+		const m = /^([\s\S]+)\.([\p{L}_][\p{L}\p{N}_'!?₀-₉]*)$/u.exec(w);
+		if (!t || !head || !m || !head.endsWith(`.${m[2]}`)) return null;
+		return {
+			kind: 'conclusion' as const,
+			lead: [text('Conclusion.')],
+			say: [text(' This is '), code(head), text(', used for '), code(m[1]), text('.')]
+		};
 	};
 	/** Lean's record of a term-proof row's own term. */
 	const anatomyOf = (r: Row) =>
