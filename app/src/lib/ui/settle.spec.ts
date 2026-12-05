@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAST, ROOM, sameDrawing, trimFor, WOBBLE } from './settle';
+import { PAST, ROOM, sameDrawing, together, trimFor, WOBBLE } from './settle';
 
 describe('two drawings are the same when no number moved by a reader’s pixel', () => {
 	it('takes a number that moved by a hair, on a rounding edge, as the same', () => {
@@ -71,5 +71,50 @@ describe('the trim at a unit’s end', () => {
 		expect(trimFor(2, 5.6)).toBe(5.6);
 		// a small trim left from a wobble is not made into one under 2 px
 		expect(trimFor(0.4, 1.95)).toBe(0.4);
+	});
+});
+
+describe('looks run together, turn by turn', () => {
+	it('runs every look’s reads, then every look’s writes', () => {
+		const log: string[] = [];
+		const look = (name: string) =>
+			(function* () {
+				log.push(`${name} reads`);
+				yield;
+				log.push(`${name} writes`);
+				yield;
+				log.push(`${name} reads again`);
+			})();
+		together([look('a'), undefined, look('b')]);
+		expect(log).toEqual([
+			'a reads',
+			'b reads',
+			'a writes',
+			'b writes',
+			'a reads again',
+			'b reads again'
+		]);
+	});
+	it('ends the other looks when one throws, so that each ends its wait, and tells the error', () => {
+		const ended: string[] = [];
+		const throws = (function* () {
+			try {
+				yield;
+				throw new Error('a look that fails');
+			} finally {
+				ended.push('first');
+			}
+		})();
+		const waits = (function* () {
+			try {
+				yield;
+				yield;
+				yield;
+			} finally {
+				ended.push('second');
+			}
+		})();
+		expect(() => together([throws, waits])).toThrow('a look that fails');
+		expect(ended).toEqual(['first', 'second']);
 	});
 });

@@ -51,8 +51,26 @@ export type Look = () => Generator<void, void, void> | void;
 
 /** Looks begun (each the generator a look returned), run together turn by turn to their ends. */
 export function together(runs: (Generator<void, void, void> | void)[]): void {
-	let live = runs.filter((r): r is Generator<void, void, void> => !!r);
-	while (live.length) live = live.filter((g) => !g.next().done);
+	/** The looks not ended yet, in their order. */
+	const live = new Set(runs.filter((r): r is Generator<void, void, void> => !!r));
+	try {
+		while (live.size)
+			for (const g of [...live]) {
+				// (out of those live before it runs: one that throws has ended)
+				live.delete(g);
+				if (!g.next().done) live.add(g);
+			}
+	} catch (err) {
+		// one look that throws ends the others it was run with, so that each ends its wait
+		// (a generator left unfinished never runs its `finally`, and the page would never settle)
+		for (const g of live)
+			try {
+				g.return();
+			} catch {
+				// its own fault: the error that came first is the one told
+			}
+		throw err;
+	}
 }
 
 /** Looks asked for, run together in the next frame, and the waits they end. */
