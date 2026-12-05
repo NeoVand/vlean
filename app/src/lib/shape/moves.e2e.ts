@@ -64,3 +64,90 @@ test('a long statement is cut with the mark, and pressed shows the whole', async
 	await expect(box).toHaveAttribute('aria-expanded', 'true');
 	await expect(box).not.toHaveClass(/\bcut\b/u);
 });
+
+/**
+ * The picture never reaches past its own box, nor a lane past the picture, in
+ * any engine: the property is held here in the engine this machine has.
+ */
+const PICTURES = [
+	'/',
+	'/side/infinitely-many-primes',
+	'/side/sqrt-two-irrational',
+	'/side/cantor',
+	'/learn/why-lean',
+	'/learn/known-and-left-to-prove',
+	'/shape/infinitely-many-primes',
+	'/shape/sqrt-two-irrational',
+	'/shape/learn-known-and-left-to-prove'
+];
+
+async function within(page: Page) {
+	return page.locator('section.moves').evaluateAll((list) =>
+		list.flatMap((s) => {
+			const out: string[] = [];
+			const box = s.getBoundingClientRect();
+			const holder = s.parentElement!.getBoundingClientRect();
+			const name = (e: Element) =>
+				`${e.className.toString().split(' ')[0]} "${(e.textContent ?? '').replace(/​/gu, '').trim().slice(0, 30)}"`;
+			if (box.right > holder.right + 0.5)
+				out.push(
+					`the picture ${Math.round(box.right)} > its container ${Math.round(holder.right)}`
+				);
+			for (const e of s.querySelectorAll('.grid > .head, .known, .step, .lane, .box')) {
+				const r = e.getBoundingClientRect().right;
+				if (r > box.right + 0.5) out.push(`${name(e)} ${Math.round(r)} > ${Math.round(box.right)}`);
+			}
+			return out;
+		})
+	);
+}
+
+for (const url of PICTURES)
+	test(`at 390 px the picture keeps inside its box: ${url}`, async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(url);
+		await expect(page.locator('section.moves').first()).toBeVisible();
+		await page.waitForTimeout(600);
+		expect(await within(page)).toEqual([]);
+	});
+
+test('squeezed past a phone, at 320 px, a box too narrow for its statement cuts it, and the picture still keeps inside', async ({
+	page
+}) => {
+	const { list } = await boxes(page, '/side/sqrt-two-irrational', 320);
+	expect(await within(page)).toEqual([]);
+	const i = list.findIndex((b) => b.marked);
+	expect(i, 'a box is cut short').toBeGreaterThanOrEqual(0);
+	for (const b of list)
+		if (!b.whole) {
+			expect(b.marked, b.id).toBe(true);
+			expect(b.mark, b.id).toBe('"…"');
+			expect(b.said, b.id).toBe(true);
+		}
+	const box = page.locator('.moves .box[data-id]').nth(i);
+	await box.click();
+	await expect(box).toHaveAttribute('aria-expanded', 'true');
+	await expect(box).not.toHaveClass(/\bcut\b/u);
+});
+
+test('copying a page of typeset formulas yields Lean’s text, with no zero-width space from their breaks', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/side/infinitely-many-primes');
+	await expect(page.locator('section.moves').first()).toBeVisible();
+	// the breaks are there to be copied past: typeset formulas hold them
+	expect(await page.locator('.formula.typeset .wb').count()).toBeGreaterThan(0);
+	const copied = await page.evaluate(() => {
+		const range = document.createRange();
+		range.selectNodeContents(document.querySelector('main')!);
+		const sel = window.getSelection()!;
+		sel.removeAllRanges();
+		sel.addRange(range);
+		const dt = new DataTransfer();
+		document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true }));
+		return dt.getData('text/plain');
+	});
+	expect(copied).toContain('n ≤ p');
+	expect(copied).not.toContain('​');
+});

@@ -72,8 +72,26 @@
 	/** Use lines' tracks: this far apart. */
 	const TRACK = 10;
 
+	/**
+	 * Whether the picture, laid out with each lane as wide as its longest
+	 * unbreakable piece, reaches past its own box. An engine may find a piece
+	 * wider than another does (a formula it will not break, a wider font), so
+	 * this is read from the layout itself, never assumed.
+	 */
+	function overflows(el: HTMLElement): boolean {
+		const right = el.getBoundingClientRect().right;
+		for (const c of el.querySelectorAll<HTMLElement>('.head, .known, .step, .lane, .box'))
+			if (c.getBoundingClientRect().right > right + 1) return true;
+		return false;
+	}
+
 	function measure() {
 		if (!grid) return;
+		// the lanes as wide as their pieces wherever that fits; where it does not, the lanes keep
+		// to their shares (`tight`) and a box too narrow for its statement cuts it with the mark.
+		// The markup starts tight, so that before this runs nothing can reach past the page.
+		grid.classList.remove('tight');
+		if (overflows(grid)) grid.classList.add('tight');
 		const g = grid.getBoundingClientRect();
 		const at = (id: string) => {
 			const el = grid!.querySelector<HTMLElement>(`[data-id="${id}"]`);
@@ -185,7 +203,7 @@
 		// a box cut short, as drawn: taller or wider than it shows
 		// (a glyph that reaches below its line, as typeset mathematics does, is not a cut: only a
 		// box held at its four lines with more than that below, or a formula wider than its box)
-		const now = [...grid.querySelectorAll<HTMLElement>('.box[data-id] .text')]
+		const now = [...grid.querySelectorAll<HTMLElement>('.box[data-id]:not(.whole) .text')]
 			.filter((t) => {
 				const cap = parseFloat(getComputedStyle(t).maxHeight);
 				const held = Number.isFinite(cap) && t.clientHeight >= cap - 1;
@@ -226,7 +244,7 @@
 	<p class="caption">
 		{[again ? SHAPE.again : SHAPE.caption, crosses ? SHAPE.crossing : ''].join(' ').trim()}
 	</p>
-	<div class="grid" bind:this={grid} style:--cols={moves.cols}>
+	<div class="grid tight" bind:this={grid} style:--cols={moves.cols}>
 		<div class="head known-head">{SHAPE.known}</div>
 		<div class="head step-head">{SHAPE.step}</div>
 		<div class="head">{SHAPE.left}</div>
@@ -350,13 +368,15 @@
 	.grid {
 		position: relative;
 		display: grid;
-		/* a lane is never narrower than its longest unbreakable piece of formula */
+		/* a lane is never narrower than its longest unbreakable piece of formula, where that fits;
+		   where it does not (`tight`, read from the layout), the lanes keep to their shares */
 		grid-template-columns: minmax(min-content, 1fr) 14rem minmax(min-content, 1.25fr);
 		column-gap: 1.5rem;
 		row-gap: 0.75rem;
 		align-items: start;
 	}
 	.head {
+		overflow-wrap: anywhere;
 		font-family: var(--sans);
 		font-size: 0.8rem;
 		font-weight: 600;
@@ -377,6 +397,9 @@
 		gap: 0.5rem;
 		min-width: 0;
 	}
+	.grid:global(.tight) {
+		grid-template-columns: minmax(0, 1fr) 14rem minmax(0, 1.25fr);
+	}
 	.lane {
 		display: grid;
 		grid-template-columns: repeat(var(--cols), minmax(min-content, 1fr));
@@ -385,6 +408,9 @@
 		align-items: start;
 		justify-items: start;
 		min-width: 0;
+	}
+	.grid:global(.tight) .lane {
+		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
 	}
 
 	/* the step: its icon and the reading's words, level with the first line of a box */
@@ -467,6 +493,10 @@
 		   which line-clamp does not count, so the height is what holds them */
 		max-height: 5.6em;
 		overflow: hidden;
+		/* a typeset glyph's overhang (an italic letter, a root's bar) is drawn into the box's
+		   padding, not clipped and not taken for a cut */
+		padding-inline-end: 4px;
+		margin-inline-end: -4px;
 	}
 	/* cut short: a real mark as the last thing in the box, over the end of its last line */
 	.box.cut .text::after {
@@ -489,8 +519,11 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
+	/* pressed, the whole statement: all its lines, and a run of formula wider than the lane
+	   scrolls inside the box rather than being cut */
 	.box.whole .text {
 		max-height: none;
+		overflow-x: auto;
 	}
 	.box.object {
 		border-style: dashed;
@@ -513,6 +546,7 @@
 	.note {
 		display: flex;
 		flex-wrap: wrap;
+		overflow-wrap: anywhere;
 		align-items: center;
 		gap: 0.3rem;
 		margin-bottom: 0.2rem;
@@ -567,6 +601,9 @@
 			grid-template-columns:
 				minmax(min-content, 0.85fr) minmax(3.75rem, 5.25rem)
 				minmax(min-content, 1.15fr);
+		}
+		.grid:global(.tight) {
+			grid-template-columns: minmax(0, 0.85fr) minmax(3.75rem, 5.25rem) minmax(0, 1.15fr);
 			column-gap: 0.4rem;
 		}
 		.step-head {
