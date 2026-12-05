@@ -33,6 +33,7 @@
 	import PicKey from '#lib/shape/PicKey.svelte';
 	import { SHAPE, type Say } from '#lib/reading/sentences.js';
 	import type { StepReading } from '#lib/reading/read.js';
+	import type { Row } from '#lib/derive/index.js';
 	import type { ProofModel, Span } from '#lib/derive/index.js';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import GuideNote from './GuideNote.svelte';
@@ -105,6 +106,8 @@
 			if (it.model.decl.isProof !== true) continue;
 			try {
 				const moves = movesOf(it.model);
+				// a declaration with no step (an `alias`): a start and nothing under it shows nothing
+				if (!moves.rows.some((r) => r.at >= 0)) continue;
 				out.set(it.block.decl, {
 					decl: it.block.decl,
 					moves,
@@ -136,6 +139,32 @@
 			: prefs.level === 'reasons'
 				? (s.reason ?? null)
 				: [...s.lead, ...s.say];
+	/**
+	 * Under the word of a proof written as one term: at "Steps and reasons" its sentence
+	 * without its word ("This is …, used for …"), at "Everything" the whole of it.
+	 */
+	const termAt = (p: NonNullable<NonNullable<ReadBlock['statement']>['proof']>): Say | null =>
+		prefs.level === 'steps' ? null : prefs.level === 'reasons' ? p.say : [...p.lead, ...p.say];
+	/**
+	 * The rows of a proof's picture that no block of the page reads: a proof written as one term
+	 * on the statement's lines (`:= irrational_sqrt_natCast_iff.mpr hp.not_isSquare`), whose
+	 * block is the statement's. They are drawn under the statement's start.
+	 */
+	const looseRows = (it: ReadBlock): Row[] => {
+		const pic = it.block.decl ? pictures.get(it.block.decl) : undefined;
+		if (!pic || it.block.kind !== 'statement') return [];
+		return pic.moves.rows
+			.filter((m) => m.at >= 0 && m.row && !blockOfRow.has(m.row.id))
+			.map((m) => m.row!);
+	};
+	/** A statement whose one-term proof the picture draws: the reading says the statement alone. */
+	const unproved = (it: ReadBlock): ReadBlock =>
+		it.statement?.proof &&
+		[...it.block.rows, ...looseRows(it)].some((r) =>
+			pictures.get(it.block.decl!)?.column.byRow.has(r.id)
+		)
+			? { ...it, statement: { ...it.statement, proof: undefined } }
+			: it;
 	/** Some proof on the page has a part that waits: the caption says what the dotted line is. */
 	const someWait = $derived([...pictures.values()].some((p) => p.column.rails.length > 0));
 
@@ -322,10 +351,12 @@
 		moves: MovesT;
 		column: Column;
 		marks: Map<string, Span[]>;
-	}
+	},
+	rows: Row[] = it.block.rows
 )}
 	{@const said = new Map(it.steps.map((s) => [s.row.id, s]))}
-	{#each it.block.rows as r (r.id)}
+	{@const term = it.statement?.proof}
+	{#each rows as r (r.id)}
 		{@const mr = pic.column.byRow.get(r.id)}
 		{@const s = said.get(r.id)}
 		{#if mr}
@@ -335,7 +366,7 @@
 				left={pic.column.place.get(mr.at) ?? []}
 				waiting={pic.column.waiting.get(mr.at) ?? 0}
 				marks={pic.marks}
-				sentence={s ? sentenceAt(s) : null}
+				sentence={s ? sentenceAt(s) : term ? termAt(term) : null}
 			/>
 		{:else if s && !s.part && s.kind !== 'part'}
 			<!-- a step the picture has no row for: its word alone -->
@@ -379,7 +410,7 @@
 				{#if pic && b.kind !== 'statement'}
 					{@render picRows(it, pic)}
 				{:else if reading}{@render reading(it)}{:else}<Reading
-						r={it}
+						r={pic ? unproved(it) : it}
 						docs={!learn}
 						words={!embedded}
 						level={embedded ? SHELF_LEVEL : undefined}
@@ -407,6 +438,8 @@
 						left={pic.column.place.get(-1) ?? []}
 						marks={pic.marks}
 					/>
+					<!-- a proof written as one term on the statement's lines: its step in the picture -->
+					{@render picRows(it, pic, [...it.block.rows, ...looseRows(it)])}
 				{/if}
 			</div>
 		</section>

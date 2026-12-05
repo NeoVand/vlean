@@ -183,3 +183,54 @@ test('at "Steps and reasons" a row of the picture shows the step\'s reason, not 
 	expect(said.wide).toBeGreaterThan(0);
 	expect(said.hit).toEqual([]);
 });
+
+test('a proof written as one term has its step in the picture: √2, line 136', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/side/sqrt-two-irrational?view=picture&detail=reasons');
+	await settled(page, 30_000);
+	const pair = page.locator('#decl-Nat\\.Prime\\.irrational_sqrt');
+	const rows = pair.locator('.prow');
+	await expect(rows).toHaveCount(2);
+	const step = rows.nth(1);
+	await expect(step.locator('.words')).toHaveText('Conclusion');
+	await expect(step.locator('.pl')).toContainText('Nothing left');
+	await expect(step.locator('.sentence')).toContainText('irrational_sqrt_natCast_iff');
+	// the fact it uses, `hp`, has its line to the step: a line that turns off at the step's icon
+	const reached = await page.evaluate(() => {
+		const icon = document
+			.querySelector('[data-pstep="Nat.Prime.irrational_sqrt|0"]')!
+			.getBoundingClientRect();
+		const y = (icon.top + icon.bottom) / 2;
+		return [...document.querySelectorAll<SVGPathElement>('.pic-lines path.use')].some((p) => {
+			const svg = p.ownerSVGElement!.getBoundingClientRect();
+			const b = p.getBBox();
+			const bottom = svg.top + b.y + b.height;
+			const right = svg.left + b.x + b.width;
+			return Math.abs(bottom - y) < 8 && Math.abs(right - icon.left) < 30;
+		});
+	});
+	expect(reached, 'a line from hp to the step').toBe(true);
+	// and the sentence is not said again above the lanes
+	await expect(pair.locator('.read-cell > .reading .head', { hasText: 'Conclusion.' })).toHaveCount(
+		0
+	);
+});
+
+for (const f of ['infinitely-many-primes', 'sqrt-two-irrational', 'bertrand', 'konigsberg'])
+	test(`/side/${f} in "Lean and picture": no picture is a start with no step under it`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(`/side/${f}?view=picture`);
+		await settled(page, 30_000);
+		const empty = await page.evaluate(() =>
+			[
+				...document.querySelectorAll<HTMLElement>(
+					'section.pair[data-kind="statement"]:has(.pic-cell)'
+				)
+			]
+				.map((s) => s.id.replace(/^decl-/u, ''))
+				.filter((d) => !document.querySelector(`[data-pstep^="${CSS.escape(d)}|"]`))
+		);
+		expect(empty).toEqual([]);
+	});
