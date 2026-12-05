@@ -77,6 +77,8 @@ export interface KnownBox {
 	 * a line of the lane to itself, so that its line leaves it clear of the others.
 	 */
 	quiet?: boolean;
+	/** A later box replaces it (a fact rewritten in place): the line between them leaves its left side. */
+	replaced?: boolean;
 }
 
 /** A box of the right lane: what is left to prove, a part of a split, or "nothing left". */
@@ -812,7 +814,12 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 			if (k.proved || k.from) touched.add(k.id);
 			if (k.from) touched.add(k.from);
 		}
-	for (const m of out) for (const k of m.known) k.quiet = !touched.has(k.id);
+	const replaced = new Set(out.flatMap((m) => m.known.flatMap((k) => (k.from ? [k.from] : []))));
+	for (const m of out)
+		for (const k of m.known) {
+			k.quiet = !touched.has(k.id);
+			if (replaced.has(k.id)) k.replaced = true;
+		}
 	return { rows: out, cols: Math.max(1, taken.length), gaps, folded: new Set(folded.keys()) };
 }
 

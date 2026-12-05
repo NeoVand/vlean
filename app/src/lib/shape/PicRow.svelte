@@ -92,6 +92,30 @@
 		}
 		return out;
 	});
+	/**
+	 * The facts one step makes known, in one card, a line each, objects first and those of one
+	 * type together; each line carries its fact's id, so that its track leaves from that
+	 * line's right end. A fact with a line on its left or a note of its own (proved here,
+	 * supposed, an induction hypothesis, rewritten in place) keeps its own box.
+	 */
+	const card = $derived.by(() => {
+		const plain = (row?.known ?? []).filter(
+			(b) => !b.proved && !b.supposed && !b.hypothesis && !b.from && !b.replaced
+		);
+		if (plain.length < 2) return null;
+		const lines: { b: KnownBox; names: string[] }[] = [];
+		const key = (b: KnownBox) => JSON.stringify(b.say);
+		for (const b of [...plain].sort((x, y) => +(x.kind !== 'object') - +(y.kind !== 'object'))) {
+			const same =
+				b.kind === 'object' && b.quiet && b.name
+					? lines.find((c) => c.b.kind === 'object' && c.b.quiet && c.b.name && key(c.b) === key(b))
+					: undefined;
+			if (same) same.names.push(b.name);
+			else lines.push({ b, names: [b.name] });
+		}
+		const ids = new Set(plain.map((b) => b.id));
+		return { lines, rest: (row?.known ?? []).filter((b) => !ids.has(b.id)) };
+	});
 	/** A row with no box at all (its words, and "Nothing left" at most): as tall as its Lean line. */
 	const slim = $derived(
 		!(row?.known.length ?? 0) &&
@@ -119,22 +143,46 @@
 	style:--depth={row?.depth ?? 0}
 >
 	<div class="pk">
-		{#each runs as run, i (i)}
-			<div class={['run', run.quiet && 'together']}>
-				{#each run.chips as { b, names } (b.id)}
-					<div class={['pbox', b.kind]} data-pid="{decl}|{b.id}">
-						{#if b.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
-						{#if b.supposed}<span class="note">{SHAPE.supposedHere}</span>{/if}
-						{#if b.hypothesis}<span class="note">{SHAPE.hypothesis}</span>{/if}
-						<span class="text">
-							{#if b.name}<code class="name">{names.join(' ')}</code>{/if}<Say
-								say={withMarks(b.say, marks?.get(b.id))}
-							/>
-						</span>
+		{#if card}
+			<div class="pbox card">
+				{#each card.lines as { b, names } (b.id)}
+					<div class={['fline', b.kind]} data-pid="{decl}|{b.id}">
+						{#if b.name}<code class="name">{names.join(' ')}</code>{/if}<Say
+							say={withMarks(b.say, marks?.get(b.id))}
+						/>
 					</div>
 				{/each}
 			</div>
-		{/each}
+			{#each card.rest as b (b.id)}
+				<div class={['pbox', b.kind]} data-pid="{decl}|{b.id}">
+					{#if b.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
+					{#if b.supposed}<span class="note">{SHAPE.supposedHere}</span>{/if}
+					{#if b.hypothesis}<span class="note">{SHAPE.hypothesis}</span>{/if}
+					<span class="text">
+						{#if b.name}<code class="name">{b.name}</code>{/if}<Say
+							say={withMarks(b.say, marks?.get(b.id))}
+						/>
+					</span>
+				</div>
+			{/each}
+		{:else}
+			{#each runs as run, i (i)}
+				<div class={['run', run.quiet && 'together']}>
+					{#each run.chips as { b, names } (b.id)}
+						<div class={['pbox', b.kind]} data-pid="{decl}|{b.id}">
+							{#if b.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
+							{#if b.supposed}<span class="note">{SHAPE.supposedHere}</span>{/if}
+							{#if b.hypothesis}<span class="note">{SHAPE.hypothesis}</span>{/if}
+							<span class="text">
+								{#if b.name}<code class="name">{names.join(' ')}</code>{/if}<Say
+									say={withMarks(b.say, marks?.get(b.id))}
+								/>
+							</span>
+						</div>
+					{/each}
+				</div>
+			{/each}
+		{/if}
 	</div>
 	<div class="ps">
 		{#if at === -1}
@@ -301,6 +349,19 @@
 		font-size: 0.92rem;
 		line-height: 1.4;
 		overflow-wrap: anywhere;
+	}
+	/* one card, a line each; a line reaches the card's right edge, where its track leaves */
+	.card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+	.fline {
+		margin-right: -0.6rem;
+		padding-right: 0.6rem;
+	}
+	.fline.object {
+		color: var(--ink-2);
 	}
 	.pbox .text {
 		display: block;

@@ -575,3 +575,28 @@ describe('what a step supposes, and what a link of a calculation proves', () => 
 		expect(m.rows.flatMap((r) => r.known).some((b) => b.lean?.name === 'hst')).toBe(false);
 	});
 });
+
+describe('a fact rewritten in place is replaced', () => {
+	const files = (dir: string): string[] =>
+		readdirSync(resolve(DATA, dir), { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory()
+				? files(`${dir}${e.name}/`)
+				: e.name.endsWith('.json') && e.name !== 'index.json'
+					? [`${dir}${e.name.slice(0, -5)}`]
+					: []
+		);
+	it('every box another replaces says so, and no other', () => {
+		let seen = 0;
+		for (const file of files('gallery/')) {
+			const data = asLeanFile(JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')));
+			for (const m of buildFile(data)) {
+				if (m.decl.isProof !== true) continue;
+				const known = movesOf(m).rows.flatMap((r) => r.known);
+				const from = new Set(known.flatMap((k) => (k.from ? [k.from] : [])));
+				for (const k of known) expect(!!k.replaced, k.id).toBe(from.has(k.id));
+				seen += from.size;
+			}
+		}
+		expect(seen).toBeGreaterThan(0);
+	});
+});
