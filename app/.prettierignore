@@ -11,3 +11,6 @@ bun.lockb
 # Installer-provided agent skills and docs: not ours to format
 /.claude/
 /AGENTS.md
+
+# The table of symbols, kept exactly as its author wrote it (its checks compare it byte for byte)
+/src/lib/reading/lean-symbols.json
