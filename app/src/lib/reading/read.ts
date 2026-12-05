@@ -2160,7 +2160,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						// (a proof's own `:= by` is no check inside a term)
 						if (t.parentId == null) return undefined;
 						const g = goal ? data.goals[goal] : undefined;
-						return g ? { text: g.type as string, terms: g.targetTerms } : undefined;
+						return g ? { text: g.type, terms: g.targetTerms } : undefined;
 					}
 				}
 				return undefined;
@@ -2614,7 +2614,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		const between = say.slice(k + 1, j);
 		const prev = say[k - 1] as { t: 'text'; s: string };
 		const lead = prev.s.replace(/This is $/u, '');
-		let words: Say | null = null;
+		let words: Say;
 		const list1 = between.find((p) => p.t === 'code' && /^\[[\s\S]*\]$/u.test(p.s)) as
 			{ s: string } | undefined;
 		if (c.s === 'exacts' && list1) {
@@ -2624,7 +2624,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				text(
 					`${lead}${n === 1 ? 'The part left is closed by one fact: ' : `The ${COUNTS[n] ?? n} parts left are each closed by one fact, in order: `}`
 				),
-				...items.flatMap((it, i) => (i ? [text(i === n - 1 ? '; and ' : '; '), ...it] : it))
+				...items.flatMap((it, i) =>
+					i ? [text(i < n - 1 ? '; ' : n === 2 ? ' and ' : '; and '), ...it] : it
+				)
 			];
 		} else {
 			const part = /^\(?([\s\S]+?)\)?\.(1|2)$/u.exec(c.s);
