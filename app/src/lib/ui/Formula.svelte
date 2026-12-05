@@ -556,8 +556,11 @@
 				// a room under 2 px is no room: no reader sees it, and Firefox measures one of a
 				// pixel after a set-builder's closing part on one pass and none on the next
 				const after = room >= ROOM ? room : 0;
-				// (within the wobble of what was set: what was set stands)
-				if (Math.abs(after - before) <= WOBBLE) {
+				// A trim that is set stands while the room measured is within the wobble of it,
+				// and none is set for a room under 2 px. (The measure itself is compared, not
+				// what would be set: a room that wobbles about 2 px would else be set on one
+				// pass and taken off on the next.)
+				if (before > 0 ? Math.abs(room - before) <= WOBBLE : after === 0) {
 					u.style.marginInlineEnd = before ? `${(-before).toFixed(2)}px` : '';
 					continue;
 				}
