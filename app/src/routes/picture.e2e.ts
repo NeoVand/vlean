@@ -159,6 +159,30 @@ test('at "Steps" a small check inside a term is no row of the picture, and the r
 	await expect(line).toContainText('by calculation (norm_num1)');
 });
 
+test('a `suffices` supposes inside its claim what it leaves to prove, and proves nothing at the claim’s end: Bertrand, lines 100 to 103', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/side/bertrand?view=picture&detail=steps');
+	await settled(page, 30_000);
+	const line = (n: number) => page.locator(`section.pair[data-from="${n}"]`);
+	const exists = /∃\s*x1\s*x2/u;
+	// line 100: the ∃ is what is left; beside it the claim f x ≤ 0, under no name
+	const suff = line(100);
+	await expect(suff.locator('.pl .pbox.goal')).toContainText(exists);
+	await expect(suff.locator('.pl .pbox.claim')).toHaveCount(1);
+	await expect(suff.locator('.pl .pbox.claim')).not.toContainText('this');
+	// the ∃ is known there, supposed, not proved
+	const known = suff.locator('.pk .pbox', { hasText: exists });
+	await expect(known).toHaveCount(1);
+	await expect(known.locator('.note')).toHaveText('Supposed here, to prove the claim beside it.');
+	// line 102 closes the claim and makes nothing known; nothing on the page says the ∃ is proved
+	await expect(line(102).locator('.pk .pbox')).toHaveCount(0);
+	await expect(
+		page.locator('.pk .pbox', { hasText: exists }).filter({ hasText: 'Proved here' })
+	).toHaveCount(0);
+});
+
 test('in "Lean and picture" a definition is not drawn as a proof', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/side/learn-induction?view=picture');

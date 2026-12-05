@@ -530,3 +530,48 @@ describe('a box no line touches is quiet', () => {
 		expect(bad).toEqual([]);
 	}, 60_000);
 });
+
+describe('what a step supposes, and what a link of a calculation proves', () => {
+	it('Bertrand 100 to 103: `suffices` leaves the ∃ to prove, supposes it inside the claim, and proves nothing at the claim’s end', () => {
+		const m = moves('gallery/bertrand', 'Bertrand.real_main_inequality');
+		const line = (n: number) => m.rows.filter((r) => r.row?.range?.[0] === n);
+		const exists = '∃ x1 x2, 0.5 < x1 ∧ x1 < x2 ∧ x2 ≤ x ∧ 0 ≤ f x1 ∧ f x2 ≤ 0';
+		const [suff] = line(100);
+		// what is left after it: the ∃; beside it, the claim it opens, with no name
+		expect(suff.left.map((b) => [b.kind, text(b.say)])).toEqual([
+			['goal', exists],
+			['claim', 'f x ≤ 0']
+		]);
+		// inside the claim the ∃ is known, supposed: not proved
+		const k = suff.known.find((b) => b.lean?.type === exists)!;
+		expect(k.supposed).toBe(true);
+		expect(k.proved).toBeNull();
+		// at the claim's end nothing becomes known
+		expect(line(102).flatMap((r) => r.known)).toEqual([]);
+		expect(m.rows.flatMap((r) => r.known).filter((b) => b.lean?.type === exists)).toEqual([k]);
+		// from line 103 the ∃ is what is worked on
+		const goal = suff.left[0];
+		expect(line(103)[0].left.every((b) => b.from === goal.id)).toBe(true);
+	});
+
+	it('MIL’s my_lemma4: each link of the `calc` is a claim of its own relation, not of the whole chain', () => {
+		const m = moves('books/mil/logic-implication-and-universal-quantifier', 'C03S01.my_lemma4');
+		const calc = m.rows.find((r) => r.row?.lean.startsWith('calc'))!;
+		expect(calc.left.filter((b) => b.kind === 'claim').map((b) => text(b.say))).toEqual([
+			'|x * y| = |x| * |y|',
+			'|x| * |y| ≤ |x| * ε',
+			'|x| * ε < 1 * ε',
+			'1 * ε = ε'
+		]);
+	});
+
+	it('Schröder–Bernstein: the variable of `fun s t hst ↦ by …`, folded into its step, is not drawn', () => {
+		const m = movesOf(
+			model('gallery/schroeder-bernstein', 'Function.Embedding.schroeder_bernstein_of_rel'),
+			{
+				checks: false
+			}
+		);
+		expect(m.rows.flatMap((r) => r.known).some((b) => b.lean?.name === 'hst')).toBe(false);
+	});
+});

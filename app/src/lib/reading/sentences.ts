@@ -4066,6 +4066,8 @@ export const SHAPE = {
 	checks: (n: number) =>
 		n === 1 ? 'with one small check by Lean' : `with ${COUNTS[n] ?? n} small checks by Lean`,
 	provedHere: 'Proved here, so now known.',
+	/** Over a fact a `suffices` supposes: known inside the claim beside it, proved nowhere yet. */
+	supposedHere: 'Supposed here, to prove the claim beside it.',
 	/** Over the fact a case of an induction may use: the statement for a smaller value. */
 	hypothesis: 'Induction hypothesis',
 	showWhole: 'Show the whole statement',

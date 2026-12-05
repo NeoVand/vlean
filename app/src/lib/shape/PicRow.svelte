@@ -124,6 +124,7 @@
 				{#each run.chips as { b, names } (b.id)}
 					<div class={['pbox', b.kind]} data-pid="{decl}|{b.id}">
 						{#if b.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
+						{#if b.supposed}<span class="note">{SHAPE.supposedHere}</span>{/if}
 						{#if b.hypothesis}<span class="note">{SHAPE.hypothesis}</span>{/if}
 						<span class="text">
 							{#if b.name}<code class="name">{names.join(' ')}</code>{/if}<Say

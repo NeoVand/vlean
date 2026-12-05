@@ -319,6 +319,7 @@
 							{...point(k.id)}
 						>
 							{#if k.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
+							{#if k.supposed}<span class="note">{SHAPE.supposedHere}</span>{/if}
 							{#if k.hypothesis}<span class="note">{SHAPE.hypothesis}</span>{/if}
 							<span class="text">
 								{#if k.name}<code class="name">{k.name}</code>{/if}<Say say={k.say} />

@@ -67,6 +67,10 @@ export interface KnownBox {
 	proved: string | null;
 	/** The induction hypothesis of a case of an induction (`isHypothesis`): labelled so. */
 	hypothesis?: boolean;
+	/** Supposed inside a claim, to prove it (`suffices h : P by …`): known there, proved nowhere. */
+	supposed?: boolean;
+	/** Lean's own local it draws: its name and its type as Lean prints them (none for a sentence). */
+	lean?: { name: string; type: string; fvar?: string };
 	/**
 	 * No line of the picture touches it: no step uses it, it was not proved inside, and it
 	 * is not rewritten in place. Such boxes may stand side by side; a box with a line keeps
@@ -92,6 +96,12 @@ export interface LeftBox {
 	from: string | null;
 	/** The goal it shows (Lean's metavariable), where it is one: the rows that work on it name it too. */
 	goal?: string;
+	/**
+	 * A claim inside a term (a `have` written as a term, a link of a `calc`), which has no
+	 * goal: its statement, and the row whose record it is (the term's expected type, the
+	 * link's relation).
+	 */
+	stated?: { text: string; row: string };
 }
 
 export interface MoveRow {
@@ -167,6 +177,9 @@ export function stepWords(r: Row): Say {
 		out = [...out, { t: 'text', s: ' (' }, { t: 'code', s: tactic }, { t: 'text', s: ')' }];
 	return sayLength(out) > STEP_MAX ? word : out;
 }
+
+/** A statement without its spaces: two printings of one statement compare equal. */
+const flat = (t: string) => t.replace(/\s+/gu, '');
 
 const formulaOfGoal = (g: {
 	type: string;
@@ -311,7 +324,8 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 			kind: 'fact',
 			...named(vr.name, { text: vr.type }, 'fact'),
 			from: v > 0 ? (factBox.get(t.vars[v - 1].fvarId) ?? null) : null,
-			proved
+			proved,
+			lean: { name: vr.name, type: vr.type, fvar: vr.fvarId }
 		});
 		factBox.set(vr.fvarId, id);
 	};
@@ -344,6 +358,7 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 	const steps = all.filter((r) => r.role === 'step' && !folded.has(r.id));
 	// a fact proved inside a claim appears where the claim closes
 	const deferred = new Map<string, string>(); // claim row id -> its thread key
+	const claimGoal = new Map<string, string>(); // claim row id -> the goal Lean opens for the claim
 	const headerOf = new Map<string, Row>(); // goal mvar -> the header that takes it up
 	for (const r of all) if (r.role === 'header' && r.goalMvar) headerOf.set(r.goalMvar, r);
 	// a part with no header: the first row that works on it and names its case (`caseTag`)
@@ -357,7 +372,11 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 
 	/** A claim's box: its name, if it has one, and its statement ("np: n ≤ p"). */
 	const claimSay = (parent: Row | undefined, statement: Formula): Say => {
-		const name = parent ? threads.list.find((t) => t.made === parent.id)?.vars[0]?.name : undefined;
+		// the name of the fact the claim's row makes, where that fact is what the claim proves
+		// (`have h : P := by`); not where the row makes it of another statement (a `suffices`
+		// supposes it inside, an `obtain … : P := by` takes it apart)
+		const v = parent ? threads.list.find((t) => t.made === parent.id)?.vars[0] : undefined;
+		const name = v && flat(v.type) === flat(statement.text) ? v.name : undefined;
 		return name && !MADE.test(name)
 			? [{ t: 'code', s: name }, { t: 'text', s: ': ' }, ...prop(statement)]
 			: prop(statement);
@@ -458,6 +477,7 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 					});
 					th = { col, last: id, text: f1.text, claim: parent ?? null };
 					open.set(g, th);
+					if (parent) claimGoal.set(parent.id, g);
 				} else gaps.push({ row: r.id, what: `goal ${g} not in the data` });
 			}
 			if (!g) gaps.push({ row: r.id, what: 'a tactic step without the goal it worked on' });
@@ -535,7 +555,14 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 				const parent = model.byId.get(key)!;
 				const host = rowOf.get(parent.id) ?? mr;
 				const outer = open.get(termKey(parent));
-				if (parent.label) {
+				// a link of a `calc` proves its own relation, not the block's statement: the
+				// row that carries the link (this one, or the block of its rows above it)
+				let link: Row | undefined;
+				for (let p: Row | undefined = r; p && p !== parent && !link;)
+					if (p.link) link = p;
+					else p = p.parentId ? model.byId.get(p.parentId) : undefined;
+				const statement = link?.link?.relation ?? parent.label;
+				if (statement) {
 					const id = box('c');
 					const col = take((outer?.col ?? 0) + 1);
 					host.left.push({
@@ -545,10 +572,11 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 						label: SHAPE.claim,
 						code: '',
 						title: [],
-						say: claimSay(parent, parent.label),
-						from: null
+						say: claimSay(parent, statement),
+						from: null,
+						stated: { text: statement.text, row: (link ?? parent).id }
 					});
-					th = { col, last: id, text: parent.label.text, claim: parent };
+					th = { col, last: id, text: statement.text, claim: parent };
 					open.set(key, th);
 				} else gaps.push({ row: parent.id, what: 'a claim without its statement' });
 			}
@@ -600,7 +628,8 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 							kind: 'object',
 							...named(o.name, o.type, 'object'),
 							from: null,
-							proved: null
+							proved: null,
+							lean: { name: o.name, type: o.type.text }
 						});
 		}
 		// objects the step introduced or defined
@@ -619,7 +648,8 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 							}
 						: named(l.name, l.type, 'object')),
 					from: null,
-					proved: null
+					proved: null,
+					lean: { name: l.name, type: l.type.text }
 				});
 		// a definition the lines do not carry (a `let`, a `set`): the reading's own sentence
 		if (s.kind === 'define' && !mr.known.some((k) => k.kind === 'object'))
@@ -648,7 +678,33 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 	// facts: made at a row, or where the claim that proves them closes
 	for (const t of threads.list) {
 		if (t.made === null) continue;
+		// a fact made inside a small check the picture folds lives only inside that check (the
+		// variable of a `fun h ↦ by …`): the steps after it never have it, so it is not drawn,
+		// as when the check is drawn and the row that makes it is not one of the picture's
+		if (folded.has(t.made)) {
+			gaps.push({ row: t.made, what: `fact ${t.vars[0].name} made inside a folded check` });
+			continue;
+		}
 		const made = model.byId.get(t.made);
+		// a fact the claim's row makes that Lean's context already has inside the claim is not
+		// proved by it: it is supposed there, to prove the claim (`suffices h : P by …`)
+		const inner = made ? claimGoal.get(made.id) : undefined;
+		const innerGoal = inner ? f.goal(inner) : undefined;
+		const v0 = t.vars[0];
+		const supposed =
+			!!innerGoal &&
+			f.goalLocals(innerGoal).some((l) => l.name === v0.name && flat(l.type) === flat(v0.type));
+		if (supposed) {
+			const host = rowOf.get(t.made);
+			if (!host) {
+				gaps.push({ row: t.made, what: `fact ${v0.name} made at a row the picture does not have` });
+				continue;
+			}
+			known(t, 0, host, null);
+			const k = host.known.find((b) => b.id === factBox.get(v0.fvarId));
+			if (k) k.supposed = true;
+			continue;
+		}
 		const closedAt = made && made.children.length ? deferred.get(made.id) : undefined;
 		const host = closedAt
 			? out.find((m) => m.left.some((b) => b.id === closedAt))
@@ -670,7 +726,7 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 	// order: page order of the rows; successors after their first box
 	for (const t of threads.list)
 		t.vars.forEach((v, i) => {
-			if (i === 0 || !v.from) return;
+			if (i === 0 || !v.from || (t.made !== null && folded.has(t.made))) return;
 			const host = rowOf.get(v.from);
 			if (host) known(t, i, host, null);
 			else
