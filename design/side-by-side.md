@@ -495,11 +495,27 @@ flipped it"):
 
 Still open:
 
-- **A sentence at "Steps" can say less than its Lean.** `have pp : Prime
-  p := minFac_prime f1` reads "Fact pp. p is prime." and the name of the
-  fact that proves it is only in the Lean. A short reason in the sentence
-  ("by minFac_prime, from f1"), with the fact's statement left to
-  "Explain", would make the level stand by itself. Not built.
+- **A sentence at "Steps" said less than its Lean. Built (f8ffdc4).**
+  `have pp : Prime p := minFac_prime f1` read "Fact pp. p is prime." and
+  the name of the fact that proves it was only in the Lean. The step's
+  sentence now carries a short reason, names without statements: "Fact
+  pp. p is prime, by `minFac_prime` from f1." The fact's statement stays
+  under "Explain". Read on all 47 pages afterwards; what that reading
+  found is with the builder: glue such as `Iff.mpr` named as if it were a
+  theorem, "(Lean calls it this.)" said 106 times, a `by` inside a term
+  that says "Lean checks this" with nothing for "this" to point at, a
+  note on the tactic `ext` shown for a theorem that is named `ext`.
+- **The tests had come to see less.** With the shelf opening at "Steps",
+  the width and line-break tests opened pages that showed only the step
+  sentences, and two Firefox failures at 280 px went quiet without being
+  fixed. They now open each page at "Everything", and the width test at
+  390 px also as the page opens (c86c8d8). A default that hides content
+  is a change to every test that opens the page: check what each one
+  still sees.
+- **A control alone on a line.** On the live site "Explain" or "Known
+  here" begins a line by itself 228 times at 1440 px and 687 times at
+  390 px (of 2,053 controls on 47 pages), after words as well as after
+  formulas. With the builder; the measure is that count at zero.
 - **It is not the second scale** of item 3. A proof of 140 steps at
   "Steps" is still 140 sentences. The scale above (a proof's moves, a
   file's declarations) is still to come, and still waits for the owner.
