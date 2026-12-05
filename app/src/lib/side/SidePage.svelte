@@ -157,6 +157,7 @@
 	this={embedded ? 'div' : 'main'}
 	class={['page', learn && 'learn', embedded && 'embedded']}
 	data-view={embedded ? 'side' : prefs.view}
+	data-level={embedded ? 'all' : prefs.level}
 >
 	{#if head}<div class="edge">{@render head()}</div>{/if}
 	<!-- a press on a line's link is handled here, for the links of every note below -->
@@ -253,6 +254,7 @@
 						r={it}
 						docs={!learn}
 						words={!embedded}
+						level={embedded ? 'all' : undefined}
 					/>{/if}
 			</div>
 		</section>
@@ -315,6 +317,11 @@
 	.pair[data-kind='statement'] {
 		margin-top: 0.6rem;
 	}
+	/* at "Steps" the rows close up, so that the Lean reads nearly as the file does */
+	[data-level='steps'] .pair {
+		padding-top: 1px;
+		padding-bottom: 1px;
+	}
 	[data-view='reading'] .pair {
 		grid-template-columns: minmax(0, 1fr);
 		max-width: 46rem;
@@ -375,6 +382,11 @@
 			grid-template-columns: minmax(0, 1fr);
 			row-gap: 0.5rem;
 			padding: 0.6rem 0.25rem;
+		}
+		/* one column: a little more room, so that each reading stays with the Lean above it */
+		[data-level='steps'] .pair {
+			padding-top: 0.3rem;
+			padding-bottom: 0.3rem;
 		}
 		.page {
 			padding: 1rem 0.75rem 3rem;

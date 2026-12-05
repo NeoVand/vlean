@@ -1,7 +1,8 @@
 /**
- * The side-by-side page's choices, remembered between visits: the view, the
- * notes on Lean words (on for the shelf, off in the tutorial, each remembered
- * apart), symbols (typeset unless the reader chose otherwise), the theme.
+ * The side-by-side page's choices, remembered between visits: the view, how
+ * much the reading says (everything on the shelf, steps and reasons in the
+ * tutorial, each remembered apart), symbols (typeset unless the reader chose
+ * otherwise), the theme.
  */
 import { lens } from '#lib/ui/lens.svelte.js';
 
@@ -10,9 +11,21 @@ const THEME_KEY = 'vlean.theme';
 
 export type View = 'side' | 'reading' | 'lean';
 export type Theme = 'system' | 'light' | 'dark';
+/**
+ * How much the reading says: each step's sentence; and its reasons and what
+ * changed; and the notes on Lean words, library descriptions and the guide's
+ * notes beside single steps.
+ */
+export type Level = 'steps' | 'reasons' | 'all';
+const isLevel = (x: unknown): x is Level => x === 'steps' || x === 'reasons' || x === 'all';
+/** The old setting "Explain Lean words": on is everything, off is steps and reasons. */
+const fromExplain = (on: boolean): Level => (on ? 'all' : 'reasons');
 
 interface Saved {
 	view?: View;
+	level?: Level;
+	levelLearn?: Level;
+	/** Saved before the levels: read once, then replaced by `level`. */
 	explain?: boolean;
 	explainLearn?: boolean;
 	typeset?: boolean;
@@ -20,20 +33,20 @@ interface Saved {
 
 class Prefs {
 	view = $state<View>('side');
-	explainShelf = $state(true);
-	explainLearn = $state(false);
+	levelShelf = $state<Level>('all');
+	levelLearn = $state<Level>('reasons');
 	/** The page is a chapter of the tutorial. */
 	learn = $state(false);
 	typeset = $state(true);
 	theme = $state<Theme>('system');
 	loaded = false;
 
-	get explain() {
-		return this.learn ? this.explainLearn : this.explainShelf;
+	get level(): Level {
+		return this.learn ? this.levelLearn : this.levelShelf;
 	}
-	set explain(on: boolean) {
-		if (this.learn) this.explainLearn = on;
-		else this.explainShelf = on;
+	set level(l: Level) {
+		if (this.learn) this.levelLearn = l;
+		else this.levelShelf = l;
 	}
 
 	load() {
@@ -43,8 +56,10 @@ class Prefs {
 			try {
 				const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved;
 				if (s.view === 'side' || s.view === 'reading' || s.view === 'lean') this.view = s.view;
-				if (typeof s.explain === 'boolean') this.explainShelf = s.explain;
-				if (typeof s.explainLearn === 'boolean') this.explainLearn = s.explainLearn;
+				if (isLevel(s.level)) this.levelShelf = s.level;
+				else if (typeof s.explain === 'boolean') this.levelShelf = fromExplain(s.explain);
+				if (isLevel(s.levelLearn)) this.levelLearn = s.levelLearn;
+				else if (typeof s.explainLearn === 'boolean') this.levelLearn = fromExplain(s.explainLearn);
 				if (typeof s.typeset === 'boolean') this.typeset = s.typeset;
 			} catch {
 				// a damaged entry is the same as none
@@ -60,8 +75,8 @@ class Prefs {
 		try {
 			const s: Saved = {
 				view: this.view,
-				explain: this.explainShelf,
-				explainLearn: this.explainLearn,
+				level: this.levelShelf,
+				levelLearn: this.levelLearn,
 				typeset: this.typeset
 			};
 			localStorage.setItem(KEY, JSON.stringify(s));

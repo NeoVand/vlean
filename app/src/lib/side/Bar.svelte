@@ -11,12 +11,17 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import { S } from '#lib/reading/sentences.js';
-	import { prefs, type Theme, type View } from './prefs.svelte.js';
+	import { prefs, type Level, type Theme, type View } from './prefs.svelte.js';
 
 	const views: { v: View; word: string; icon: typeof Code }[] = [
 		{ v: 'side', word: S.viewSide, icon: Columns2 },
 		{ v: 'reading', word: S.viewReading, icon: BookOpenText },
 		{ v: 'lean', word: S.viewLean, icon: Code }
+	];
+	const levels: { l: Level; word: string }[] = [
+		{ l: 'steps', word: S.levelSteps },
+		{ l: 'reasons', word: S.levelReasons },
+		{ l: 'all', word: S.levelAll }
 	];
 	const themes: { t: Theme; word: string }[] = [
 		{ t: 'system', word: S.themeSystem },
@@ -90,18 +95,18 @@
 				</button>
 			{/each}
 		</div>
-		<div class="group" role="group" aria-label={S.explain}>
-			<span class="label">{S.explain}</span>
-			{#each [true, false] as on (on)}
+		<div class="group" role="group" aria-label={S.detail}>
+			<span class="label">{S.detail}</span>
+			{#each levels as x (x.l)}
 				<button
 					type="button"
-					aria-pressed={prefs.explain === on}
+					aria-pressed={prefs.level === x.l}
 					onclick={() => {
-						prefs.explain = on;
+						prefs.level = x.l;
 						prefs.save();
 					}}
 				>
-					{on ? S.on : S.off}
+					{x.word}
 				</button>
 			{/each}
 		</div>

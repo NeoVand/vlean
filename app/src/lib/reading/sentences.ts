@@ -111,9 +111,14 @@ export const S = {
 	viewSide: 'Side by side',
 	viewReading: 'Reading only',
 	viewLean: 'Lean only',
-	explain: 'Explain Lean words',
-	on: 'On',
-	off: 'Off',
+	detail: 'Detail',
+	levelSteps: 'Steps',
+	levelReasons: 'Steps and reasons',
+	levelAll: 'Everything',
+	/** At "Steps", a row's control that opens its reasons, what changed and its notes. */
+	rowWhy: 'Why',
+	/** The same, on a row that has notes or what changed but no reasons. */
+	rowMore: 'More',
 	symbols: 'Symbols',
 	typeset: 'Typeset',
 	asTyped: 'As typed',

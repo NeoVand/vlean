@@ -3,6 +3,9 @@
 	sentence, and "Known here" at its end), its facts under "Why", one line on
 	each, and at most a line of what changed. Notes are one line each. A
 	guide's note stands below the reading, so the reading is level with its Lean.
+	How much of it is shown is the page's level (prefs.level): at "Steps" only
+	the sentences, and a row with more to say has a "Why" at its first sentence
+	that opens the rest of that row in place.
 -->
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
@@ -16,7 +19,7 @@
 	import { KIND_WORDS, S, type ReadKind } from '#lib/reading/sentences.js';
 	import { commentWords, type ReadBlock, type WhyFact } from '#lib/reading/read.js';
 	import { KIND_ICONS } from './kinds.js';
-	import { prefs } from './prefs.svelte.js';
+	import { prefs, type Level } from './prefs.svelte.js';
 	import Say from './Say.svelte';
 	import type { Say as SayT } from '#lib/reading/sentences.js';
 	import Prose from './Prose.svelte';
@@ -30,9 +33,36 @@
 		docs?: boolean;
 		/** Lean-word notes, where the page's setting has them on (off on the welcome page's example). */
 		words?: boolean;
+		/** How much the reading says, when not the page's setting (the welcome page's example: everything). */
+		level?: Level;
 	}
-	let { r, docs = true, words = true }: Props = $props();
+	let { r, docs = true, words = true, level: given }: Props = $props();
 	const b = $derived(r.block);
+	const level = $derived(given ?? prefs.level);
+	/** At "Steps": this row's own detail, opened by its control. */
+	let opened = $state(false);
+	/** The reasons and what changed are shown; the notes are shown. */
+	const reasons = $derived(level !== 'steps' || opened);
+	const notes = $derived(level === 'all' || opened);
+	/** A guide's note at a theorem's head (what the statement says, the idea of the proof) is part of every level. */
+	const headNotes = $derived(b.kind === 'statement');
+	const hasWhy = $derived(
+		!!r.statement?.proof?.why.length || r.steps.some((s) => s.why.length > 0)
+	);
+	/** The row says more than its sentences: at "Steps" it has a control that opens the rest. */
+	const more = $derived(
+		hasWhy ||
+			!!r.statement?.start?.length ||
+			r.steps.some((s) => s.changed.length > 0) ||
+			(docs && r.docs.length > 0) ||
+			(words && r.words.length > 0) ||
+			(!headNotes && r.guide.length > 0)
+	);
+	const control = $derived(level === 'steps' && more);
+	/** Where the control stands: the row's first sentence, or a line of its own when it has none. */
+	const anchor = $derived(
+		r.statement ? 'statement' : r.steps.length ? 'step' : r.command ? 'command' : 'alone'
+	);
 	const shown = new SvelteSet<string>();
 	function flip(k: string) {
 		if (shown.has(k)) shown.delete(k);
@@ -85,7 +115,7 @@
 {/snippet}
 
 {#snippet why(list: WhyFact[], key: string)}
-	{#if list.length}
+	{#if list.length && reasons}
 		<div class="why">
 			<span class="label">{S.why}</span>
 			<ul>
@@ -106,7 +136,23 @@
 	{/if}
 {/snippet}
 
+{#snippet moreToggle()}<span class="gap"></span><button
+		type="button"
+		class="quiet more-toggle"
+		data-more
+		aria-expanded={opened}
+		onclick={() => (opened = !opened)}
+	>
+		{#if opened}<ChevronDown size={13} aria-hidden="true" />{:else}<ChevronRight
+				size={13}
+				aria-hidden="true"
+			/>{/if}{hasWhy ? S.rowWhy : S.rowMore}
+	</button>{/snippet}
+
 <div class="reading">
+	{#if control && anchor === 'alone'}
+		<p class="head">{@render moreToggle()}</p>
+	{/if}
 	{#if b.kind === 'doc' && b.comment}
 		<div class="author">
 			<p class="who">
@@ -126,7 +172,9 @@
 	{/if}
 
 	{#if r.command}
-		<p class="plain"><Say say={r.command} /></p>
+		<p class="plain">
+			<Say say={r.command} tail={control && anchor === 'command' ? moreToggle : undefined} />
+		</p>
 	{/if}
 
 	{#if r.statement}
@@ -134,10 +182,13 @@
 			<span class="sentence">
 				{@render icon(r.statement.kind)}<strong class:tight={tight(r.statement.say)}>
 					<Say say={r.statement.lead} />
-				</strong>{#if !tight(r.statement.say)}{SPACE}{/if}<Say say={r.statement.say} />
+				</strong>{#if !tight(r.statement.say)}{SPACE}{/if}<Say
+					say={r.statement.say}
+					tail={control ? moreToggle : undefined}
+				/>
 			</span>
 		</p>
-		{#each r.statement.start ?? [] as s, i (i)}
+		{#each reasons ? (r.statement.start ?? []) : [] as s, i (i)}
 			<p class="changed"><Say say={s} /></p>
 		{/each}
 		{#if r.statement.proof}
@@ -159,19 +210,21 @@
 		{/if}
 	{/if}
 
-	{#each r.steps as s (s.row.id)}
+	{#each r.steps as s, si (s.row.id)}
 		{@const [said, last] = lastWord(s.say)}
-		{#snippet toggle()}<span class="gap"></span><button
-				type="button"
-				class="quiet known-toggle"
-				aria-expanded={shown.has(`known:${s.row.id}`)}
-				onclick={() => flip(`known:${s.row.id}`)}
-			>
-				{#if shown.has(`known:${s.row.id}`)}<ChevronDown
-						size={13}
-						aria-hidden="true"
-					/>{:else}<ChevronRight size={13} aria-hidden="true" />{/if}{S.known}
-			</button>{/snippet}
+		{@const here = control && anchor === 'step' && si === 0}
+		{#snippet toggle()}{#if here}{@render moreToggle()}{/if}{#if r.model}<span class="gap"
+				></span><button
+					type="button"
+					class="quiet known-toggle"
+					aria-expanded={shown.has(`known:${s.row.id}`)}
+					onclick={() => flip(`known:${s.row.id}`)}
+				>
+					{#if shown.has(`known:${s.row.id}`)}<ChevronDown
+							size={13}
+							aria-hidden="true"
+						/>{:else}<ChevronRight size={13} aria-hidden="true" />{/if}{S.known}
+				</button>{/if}{/snippet}
 		<div class="step">
 			<p class="head step-head">
 				<span class="sentence">
@@ -179,11 +232,13 @@
 						say={said}
 					/>
 				</span><span class="keep">
-					<span class="sentence"><Say say={last} tail={r.model ? toggle : undefined} /></span>
+					<span class="sentence">
+						<Say say={last} tail={r.model || here ? toggle : undefined} />
+					</span>
 				</span>
 			</p>
 			{@render why(s.why, `why:${s.row.id}`)}
-			{#each s.changed as c, i (i)}
+			{#each reasons ? s.changed : [] as c, i (i)}
 				<p class="changed"><Say say={c} /></p>
 			{/each}
 			{#if r.model && shown.has(`known:${s.row.id}`)}
@@ -202,7 +257,7 @@
 		</div>
 	{/each}
 
-	{#if docs}
+	{#if docs && notes}
 		{#each r.docs as d (d.full)}
 			<p class="note">
 				<span class="nicon"><Library size={14} strokeWidth={1.75} aria-hidden="true" /></span>
@@ -214,7 +269,7 @@
 		{/each}
 	{/if}
 
-	{#if prefs.explain && words}
+	{#if notes && words}
 		{#each r.words as w (w.word)}
 			<p class="note">
 				<span class="nicon"><GraduationCap size={14} strokeWidth={1.75} aria-hidden="true" /></span>
@@ -230,7 +285,7 @@
 		</p>
 	{/if}
 
-	{#each r.guide as g, i (i)}
+	{#each headNotes || notes ? r.guide : [] as g, i (i)}
 		<div class="guide" data-guide>
 			<p>
 				<span class="gwho">
@@ -314,7 +369,8 @@
 	.keep {
 		white-space: normal;
 	}
-	.known-toggle {
+	.known-toggle,
+	.more-toggle {
 		vertical-align: baseline;
 	}
 	/*

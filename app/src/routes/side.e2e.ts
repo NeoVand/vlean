@@ -506,7 +506,7 @@ test('at 390 px the bar is one row; its settings open under it and change the pa
 		'aria-expanded',
 		'true'
 	);
-	for (const g of ['View', 'Explain Lean words', 'Symbols', 'Theme'])
+	for (const g of ['View', 'Detail', 'Symbols', 'Theme'])
 		await expect(page.getByRole('group', { name: g })).toBeVisible();
 	// a setting changed in it changes the page
 	await page.getByRole('button', { name: 'Lean only', exact: true }).click();
