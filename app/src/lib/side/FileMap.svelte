@@ -3,11 +3,15 @@
 	one row for each declaration the page reads, in the file's order, its kind's icon,
 	its name (a link to it) and a bar as long as its proof's steps; to the left, a
 	track from each result down to the later rows whose proof uses it (filemap.ts).
-	Two sentences over it say what it shows. `?map=rows` draws every definition on a
-	row of its own, `?map=compact` the rows half as high (tries, to compare).
+	Sentences over it say what it shows, and only what this page's map has. A map of
+	more than sixteen rows is drawn with its rows lower, where the window has the room
+	(a phone keeps rows a finger can press). A file in which no result is used by a
+	later declaration has no lines to show: there the page's list stands instead
+	(`list`). `?map=rows` draws every definition on a row of its own, `?map=compact`
+	the lower rows on any file (tries, to compare).
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import type { LeanFile } from '#lib/derive/schema.js';
 	import { KIND_WORDS, S, type ReadKind } from '#lib/reading/sentences.js';
 	import { KIND_ICONS } from './kinds.js';
@@ -18,24 +22,40 @@
 		data,
 		decls,
 		steps,
-		go
+		go,
+		list
 	}: {
 		data: LeanFile;
 		decls: { name: string; shown: string; kind: ReadKind }[];
 		steps: ReadonlyMap<string, number>;
 		go: (e: MouseEvent, name: string) => void;
+		/** The page's list of the file's names: what stands here when the map has no lines. */
+		list: Snippet;
 	} = $props();
+
+	/** A map of more rows than this is drawn with lower rows. */
+	const LONG = 16;
 
 	/** The try shown: runs of definitions as one row (the default), every one on its row, or rows half as high. */
 	let form = $state<'runs' | 'rows' | 'compact'>('runs');
+	/** The window is wide enough for rows that are not pressed with a finger. */
+	let roomy = $state(false);
 	onMount(() => {
 		const f = new URLSearchParams(location.search).get('map');
 		if (f === 'rows' || f === 'compact') form = f;
+		const wide = window.matchMedia('(min-width: 900px)');
+		const see = () => (roomy = wide.matches);
+		see();
+		wide.addEventListener('change', see);
+		return () => wide.removeEventListener('change', see);
 	});
 
 	const map = $derived(fileMap(data, decls, steps, form !== 'rows'));
+	const low = $derived(form === 'compact' || (form === 'runs' && roomy && map.rows.length > LONG));
+	const hasBars = $derived(map.most > 0);
+	const hasEnds = $derived(map.rows.some((r) => r.decls.some((d) => d.end)));
 	/** A row's height and a lane's width, in px. */
-	const ROW = $derived(form === 'compact' ? 16 : 26);
+	const ROW = $derived(low ? 16 : 26);
 	const LANE = 9;
 	const R = 4;
 	const gutter = $derived(map.lanes ? map.lanes * LANE + 8 : 0);
@@ -68,60 +88,69 @@
 	};
 </script>
 
-<nav
-	class={['map', form]}
-	aria-label={S.mapLabel}
-	style:--row="{ROW}px"
-	style:--gutter="{gutter}px"
->
-	<p class="says">{S.mapSays} {S.mapEnds}</p>
-	<div class={['sheet', gutter > 48 && 'wide']}>
-		{#if gutter}
-			<svg class="tracks" width={gutter} height={map.rows.length * ROW} aria-hidden="true">
-				{#each paths as p, i (i)}
-					<path d={p.d} />
-					{#each p.dots as o, k (k)}
-						<circle cx={o.x} cy={o.y} r="2.25" />
+{#if !map.tracks.length}
+	{@render list()}
+{:else}
+	<nav
+		class={['map', form, low && 'compact']}
+		aria-label={S.mapLabel}
+		style:--row="{ROW}px"
+		style:--gutter="{gutter}px"
+	>
+		<p class="says">
+			{S.mapRows}
+			{S.mapLines}
+			{#if hasBars}{S.mapBars}{/if}
+			{#if hasEnds}{S.mapEnds}{/if}
+		</p>
+		<div class={['sheet', gutter > 48 && 'wide']}>
+			{#if gutter}
+				<svg class="tracks" width={gutter} height={map.rows.length * ROW} aria-hidden="true">
+					{#each paths as p, i (i)}
+						<path d={p.d} />
+						{#each p.dots as o, k (k)}
+							<circle cx={o.x} cy={o.y} r="2.25" />
+						{/each}
 					{/each}
-				{/each}
-			</svg>
-		{/if}
-		<ol>
-			{#each map.rows as r, i (i)}
-				<li class:run={r.run} data-map-row>
-					{#if r.run}
-						<span class="runsay">{runSay(r.decls)}:</span>
-						{#each r.decls as d, k (d.name)}
+				</svg>
+			{/if}
+			<ol>
+				{#each map.rows as r, i (i)}
+					<li class:run={r.run} data-map-row>
+						{#if r.run}
+							<span class="runsay">{runSay(r.decls)}:</span>
+							{#each r.decls as d, k (d.name)}
+								{@const I = KIND_ICONS[d.kind]}
+								<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)} data-map-decl={d.name}>
+									<I size={12} strokeWidth={1.75} aria-label={KIND_WORDS[d.kind]} /><code>
+										{declLabel(d.shown)}
+									</code>
+								</a>{#if k < r.decls.length - 1}<span class="sep">,</span>{/if}
+							{/each}
+						{:else}
+							{@const d = r.decls[0]}
 							{@const I = KIND_ICONS[d.kind]}
-							<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)} data-map-decl={d.name}>
-								<I size={12} strokeWidth={1.75} aria-label={KIND_WORDS[d.kind]} /><code>
+							<a
+								href="#decl-{d.name}"
+								onclick={(e) => go(e, d.name)}
+								class:end={d.end}
+								data-map-decl={d.name}
+							>
+								<I size={14} strokeWidth={1.75} aria-label={KIND_WORDS[d.kind]} /><code>
 									{declLabel(d.shown)}
 								</code>
-							</a>{#if k < r.decls.length - 1}<span class="sep">,</span>{/if}
-						{/each}
-					{:else}
-						{@const d = r.decls[0]}
-						{@const I = KIND_ICONS[d.kind]}
-						<a
-							href="#decl-{d.name}"
-							onclick={(e) => go(e, d.name)}
-							class:end={d.end}
-							data-map-decl={d.name}
-						>
-							<I size={14} strokeWidth={1.75} aria-label={KIND_WORDS[d.kind]} /><code>
-								{declLabel(d.shown)}
-							</code>
-						</a>
-						{#if d.steps}
-							<span class="bar" style:--len={d.steps / Math.max(map.most, 1)}></span>
-							<span class="count">{S.mapSteps(d.steps)}</span>
+							</a>
+							{#if d.steps}
+								<span class="bar" style:--len={d.steps / Math.max(map.most, 1)}></span>
+								<span class="count">{S.mapSteps(d.steps)}</span>
+							{/if}
 						{/if}
-					{/if}
-				</li>
-			{/each}
-		</ol>
-	</div>
-</nav>
+					</li>
+				{/each}
+			</ol>
+		</div>
+	</nav>
+{/if}
 
 <style>
 	.map {

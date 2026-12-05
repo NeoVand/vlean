@@ -5,13 +5,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-const PAGES = [
-	'infinitely-many-primes',
-	'sqrt-two-irrational',
-	'bertrand',
-	'sensitivity',
-	'mil-sets-and-functions-sets'
-];
+const PAGES = ['infinitely-many-primes', 'sqrt-two-irrational', 'bertrand', 'sensitivity'];
 
 async function open(page: Page, url: string) {
 	await page.goto(url);
@@ -45,3 +39,35 @@ for (const f of PAGES)
 		const sw = await page.evaluate(() => document.documentElement.scrollWidth);
 		expect(sw).toBeLessThanOrEqual(1440);
 	});
+
+test('a name in bold is where the lines end, and a definition has no bar: sensitivity', async ({
+	page
+}) => {
+	test.slow();
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/sensitivity?view=picture');
+	const map = page.locator('nav.map');
+	await expect(map).toBeVisible();
+	// four small lemmas of this file are used by nothing later and use nothing earlier: not ends
+	const bold = await map.locator('a.end').evaluateAll((as) => as.map((a) => a.textContent.trim()));
+	expect(bold).toEqual(['finrank_V', 'huang_degree_theorem']);
+	await expect(map.locator('.says')).toContainText('A name in bold is where the lines end');
+	// `def V` has two arms, which are not steps of a proof
+	const v = map.locator('li', { has: page.locator('[data-map-decl="Sensitivity.V"]') });
+	await expect(v).toHaveCount(1);
+	await expect(v.locator('.bar')).toHaveCount(0);
+	// 35 rows stand above the first line of Lean on one screen
+	const bottom = await map.evaluate((m) => m.getBoundingClientRect().bottom + scrollY);
+	expect(bottom).toBeLessThan(900);
+});
+
+test('a file in which no result is used later keeps its list: there are no lines to show', async ({
+	page
+}) => {
+	test.slow();
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/mil-sets-and-functions-sets?view=picture');
+	await expect(page.locator('[data-pic-head]').first()).toBeVisible();
+	await expect(page.locator('nav.contents')).toBeVisible();
+	await expect(page.locator('nav.map')).toHaveCount(0);
+});

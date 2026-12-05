@@ -42,7 +42,13 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built anew each time, never changed after
 		const out = new Map<string, number>();
 		for (const it of items)
-			if (!('fold' in it) && it.block.kind === 'step' && it.block.decl)
+			if (
+				!('fold' in it) &&
+				it.block.kind === 'step' &&
+				it.block.decl &&
+				// a definition's arms are not steps of a proof
+				it.model?.decl.isProof === true
+			)
 				out.set(it.block.decl, (out.get(it.block.decl) ?? 0) + it.steps.length);
 		return out;
 	});
@@ -67,46 +73,51 @@
 
 <svelte:head><title>{S.pageTitle(title)}</title></svelte:head>
 
+<!-- the list of the file's names: at the page's head, or in the map's place where a map has no lines -->
+{#snippet list()}
+	<nav class="contents" aria-label={S.contents}>
+		<p class="head">
+			<span class="label">{S.contents}</span>
+			<span class="key" role="note" aria-label={S.contentsKey}>
+				{#each kinds as k (k)}
+					{@const I = KIND_ICONS[k]}
+					<span>
+						<I size={13} strokeWidth={1.75} aria-hidden="true" />{KIND_WORDS[k].toLowerCase()}
+					</span>
+				{/each}
+			</span>
+		</p>
+		{#if main && !decls.includes(main)}
+			{@const I = KIND_ICONS[main.kind]}
+			<p class="about">
+				{S.contentsAbout}:
+				<a href="#decl-{main.name}" onclick={(e) => go(e, main.name)}>
+					<I size={14} strokeWidth={1.75} aria-hidden="true" /><code>{main.shown}</code>
+				</a>
+			</p>
+		{/if}
+		<ul>
+			{#each decls as d (d.name)}
+				{@const I = KIND_ICONS[d.kind]}
+				<li class:main={d === main}>
+					<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)}>
+						<I size={14} strokeWidth={1.75} aria-label={KIND_WORDS[d.kind]} /><code>
+							{declLabel(d.shown)}
+						</code>{#if d === main}<span class="sr">{S.contentsMain}</span>{/if}
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</nav>
+{/snippet}
+
 <SidePage data={data.data} {items}>
 	{#snippet head()}
 		<h1>{title}</h1>
 		{#if prefs.view === 'picture' && decls.length > 1}
-			<FileMap data={data.data} {decls} {steps} {go} />
+			<FileMap data={data.data} {decls} {steps} {go} {list} />
 		{:else if decls.length > 1}
-			<nav class="contents" aria-label={S.contents}>
-				<p class="head">
-					<span class="label">{S.contents}</span>
-					<span class="key" role="note" aria-label={S.contentsKey}>
-						{#each kinds as k (k)}
-							{@const I = KIND_ICONS[k]}
-							<span>
-								<I size={13} strokeWidth={1.75} aria-hidden="true" />{KIND_WORDS[k].toLowerCase()}
-							</span>
-						{/each}
-					</span>
-				</p>
-				{#if main && !decls.includes(main)}
-					{@const I = KIND_ICONS[main.kind]}
-					<p class="about">
-						{S.contentsAbout}:
-						<a href="#decl-{main.name}" onclick={(e) => go(e, main.name)}>
-							<I size={14} strokeWidth={1.75} aria-hidden="true" /><code>{main.shown}</code>
-						</a>
-					</p>
-				{/if}
-				<ul>
-					{#each decls as d (d.name)}
-						{@const I = KIND_ICONS[d.kind]}
-						<li class:main={d === main}>
-							<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)}>
-								<I size={14} strokeWidth={1.75} aria-label={KIND_WORDS[d.kind]} /><code>
-									{declLabel(d.shown)}
-								</code>{#if d === main}<span class="sr">{S.contentsMain}</span>{/if}
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</nav>
+			{@render list()}
 		{:else if !decls.length}
 			<p class="notice">{S.contentsNone}</p>
 		{/if}

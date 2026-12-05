@@ -7,7 +7,9 @@
  * - A result (a theorem or lemma) has a track down to each later declaration on
  *   the map whose term uses it, ending at its last use. A result nothing later
  *   on the map uses has none.
- * - A theorem nothing later in the whole file uses is what the file is for.
+ * - A theorem that a line reaches and that nothing later in the whole file uses is an
+ *   end of the file: where the lines lead. (A theorem nothing uses and that uses no
+ *   earlier result is not one: Sensitivity has four such small lemmas.)
  * - Definitions, structures and instances are in almost every later statement:
  *   they get no tracks. A run of three or more of them, with no result between,
  *   may be drawn as one row that names them.
@@ -26,7 +28,7 @@ export interface MapDecl {
 	steps: number;
 	/** A result: it can be used by a later declaration. */
 	result: boolean;
-	/** A theorem nothing later in the file uses: what the file is for. */
+	/** A theorem that rests on an earlier result of the map and that nothing later in the file uses. */
 	end: boolean;
 }
 
@@ -126,6 +128,11 @@ export function fileMap(
 		ends[k] = t.uses[t.uses.length - 1];
 		t.lane = k;
 	}
+	// an end is reached by a line: it rests on something the map shows
+	const reached = new Set(tracks.flatMap((t) => t.uses));
+	rows.forEach((r, ri) => {
+		for (const d of r.decls) d.end &&= !r.run && reached.has(ri);
+	});
 	return {
 		rows,
 		tracks,
