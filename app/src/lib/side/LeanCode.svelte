@@ -41,7 +41,7 @@
 	{#each lines as ps, i (i)}
 		{@const n = from + i}
 		{@const indent = lead(ps)}
-		<div class="line" hidden={blank(ps)}>
+		<div class="line" id={numbers ? `L${n}` : undefined} hidden={blank(ps)}>
 			{#if numbers}<span class="no" aria-hidden="true">{n}</span>{/if}
 			<span class="text" style:--lead="{indent}ch">
 				{#each indent ? ps.slice(1) : ps as p, k (k)}{#if p.paint === 'library' && p.full}<button
@@ -84,6 +84,12 @@
 		display: grid;
 		grid-template-columns: 3.2ch minmax(0, 1fr);
 		column-gap: 1.2ch;
+		/* a line reached from a guide's note stands below the page's bar */
+		scroll-margin-top: 6rem;
+	}
+	.line:target {
+		background: var(--gold-bg);
+		border-radius: 2px;
 	}
 	.bare .line {
 		grid-template-columns: minmax(0, 1fr);

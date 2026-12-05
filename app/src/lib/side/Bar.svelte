@@ -167,7 +167,7 @@
 		gap: 0.25rem;
 	}
 	.label {
-		color: var(--ink-3);
+		color: var(--note-ink);
 		margin-right: 0.25rem;
 	}
 	button {

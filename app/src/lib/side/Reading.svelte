@@ -56,6 +56,18 @@
 		}
 		return [[], say];
 	}
+	/** A guide's note cut at each "line 135" it names: the line becomes a link to that line of the Lean. */
+	function lineLinks(t: string): (string | { n: number; text: string })[] {
+		const out: (string | { n: number; text: string })[] = [];
+		let last = 0;
+		for (const m of t.matchAll(/\b[Ll]ine (\d+)\b/gu)) {
+			if (m.index > last) out.push(t.slice(last, m.index));
+			out.push({ n: Number(m[1]), text: m[0] });
+			last = m.index + m[0].length;
+		}
+		if (last < t.length) out.push(t.slice(last));
+		return out;
+	}
 	/** How many facts a Why list shows before its button: up to six, all of them. */
 	const WHY_SHOWN = 6;
 </script>
@@ -216,13 +228,21 @@
 					{S.guideNote}
 				</span>
 				<strong>{g.title}.</strong>
-				<Inline text={g.text} />
+				{#each lineLinks(g.text) as part, k (k)}{#if typeof part === 'string'}<Inline
+							text={part}
+						/>{:else}<a class="line-link" href="#L{part.n}">{part.text}</a>{/if}{/each}
 			</p>
 		</div>
 	{/each}
 </div>
 
 <style>
+	.line-link {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: var(--hairline-strong);
+		text-underline-offset: 2px;
+	}
 	.reading {
 		display: flex;
 		flex-direction: column;

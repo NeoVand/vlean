@@ -30,7 +30,7 @@ export function sentences(): { file: string; line: number; lead: Say; say: Say }
 		const file = path.slice(DATA.length + 1);
 		for (const it of readFile(data, buildFile(data), { file: 'x' })) {
 			if ('fold' in it) continue;
-			const b = it as ReadBlock;
+			const b = it;
 			if (b.statement?.proof)
 				out.push({
 					file,

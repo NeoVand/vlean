@@ -135,8 +135,9 @@ export function bookShelf(id: BookId, ix: BookIndex): BookShelf {
 		textLicense: ix.textLicense,
 		checkedWith: ix.extractedWith?.replace(/\s*\(.*\)\s*$/, '') ?? null,
 		toolchain: ix.leanToolchain ?? null,
-		notice: `${bookDir(id)}/NOTICE`,
-		licence: `${bookDir(id)}/LICENSE`,
+		// asset paths, given to `asset()`: without the leading slash
+		notice: `${bookDir(id).replace(/^\//u, '')}/NOTICE`,
+		licence: `${bookDir(id).replace(/^\//u, '')}/LICENSE`,
 		sections
 	};
 }

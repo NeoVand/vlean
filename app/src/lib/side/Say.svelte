@@ -36,6 +36,11 @@
 		}
 		return -1;
 	});
+	/**
+	 * A formula this short is not broken inside: the line ends before it, after the
+	 * word that leads to it ("then"), rather than before one of its operators.
+	 */
+	const SHORT = 24;
 	/** Lean's marks for a changed part mean nothing in a reading: the formula is drawn without them. */
 	const plain = (f: FormulaT): FormulaT =>
 		f.spans || f.was ? { text: f.text, terms: f.terms } : f;
@@ -49,9 +54,9 @@
 			class="code"
 		>
 			{p.s}
-		</code>{:else if i === holder}<span class="math">
+		</code>{:else if i === holder}<span class="math" class:short={p.f.text.length <= SHORT}>
 			<Formula f={plain(p.f)} tail={after} />
-		</span>{:else}<span class="math">
+		</span>{:else}<span class="math" class:short={p.f.text.length <= SHORT}>
 			<Formula f={plain(p.f)} />
 		</span>{/if}{/each}{#if holder < 0}{@render tail?.()}{/if}
 
@@ -64,6 +69,11 @@
 	}
 	.math {
 		overflow-wrap: anywhere;
+	}
+	/* one box, so no line ends inside it (a line may still end at a <wbr> under nowrap) */
+	.math.short :global(.formula) {
+		display: inline-block;
+		white-space: nowrap;
 	}
 	/* the browser draws a root a little wider than its bar: in running text that reads as a doubled space */
 	.math :global(msqrt) {

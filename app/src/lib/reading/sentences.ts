@@ -1256,10 +1256,6 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				(x) =>
 					from < 0 || r.phrase.indexOf(r.phrase.find((s) => s.k === 'expr' && s.f === x)!) < from
 			);
-			const got: Say[] = [
-				...objects.map((o) => object(o.text)),
-				...r.lines.map((l) => fact(`${l.name} : ${l.type.text}`))
-			];
 			if (from >= 0 || tag === 'obtain' || tag === 'rcases' || r.opens) {
 				let source: Say | null = null;
 				const written = codes(r)[0] ?? names(r)[0] ?? r.using[0];

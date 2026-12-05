@@ -59,7 +59,7 @@ describe('the book’s shelf', () => {
 		const nums = shelf.sections.map((s) => s.section);
 		expect(nums).toEqual([...nums].sort(compareSections));
 		expect(shelf.repositoryAt).toBe(`${index.repository}/tree/${index.commit}`);
-		expect(shelf.notice).toBe('/data/books/mil/NOTICE');
+		expect(shelf.notice).toBe('data/books/mil/NOTICE');
 	});
 });
 
