@@ -68,6 +68,13 @@ and their plain meaning:
   proper tutorial." The site teaches: a proper tutorial on Lean and on
   reading it, and explanation where the reader meets a Lean word.
 
+**The owner's second look (user, 2026-12-05).** "It looks like all the
+visual stuff are gone." The reader that answered the first look is Lean
+beside sentences, with one picture under each proof's last step. In its
+plain meaning: the pictures are part of the reader and are seen with the
+code, not after it. Lean beside sentences alone is not the visual lens of
+the goal.
+
 **2. A place to work.** Hosted. People "use it as their own Lean system and
 keep their files". Free: reading proofs, learning, and having Lean run for
 you. Saving files or using AI needs a sign-in and may cost money. We prepare

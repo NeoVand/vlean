@@ -694,6 +694,50 @@ The control that begins a line, the relation's two sides and the first
 frame all wait on the same signal in those engines, so what they would
 say there is still unknown.
 
+## The owner's second look: the pictures are gone (2026-12-05)
+
+Their words: "it looks like all the visual stuff are gone". They are right
+in what matters. Counted on the build: 144 pictures of one kind ("How this
+proof moves") on 31 of the 47 pages, each of them under its proof's last
+step, so the first screen of nearly every page is Lean and sentences. The
+skyline of the file, the staged state, the cards: none of it is in the new
+reader.
+
+How it came to this. The first look asked "What is that visualization, and
+what does it show?" The answer built here was rule 4 (nothing is drawn that
+does not say what it is) and, with it, a reading in sentences. Rule 4 is
+right. What followed from it was not: the sentences took every round, the
+one picture was set under the proof as an afterthought, and about 200
+commits polished words. A translation beside the code is a teaching aid;
+the goal is a visual lens. The mistake is the first day's again, in another
+form: one side polished at length while the other, the one the project is
+named for, stood still.
+
+The direction, ours, written before anything else is consulted:
+
+1. **The picture is the column, not a figure under the proof.** "How this
+   proof moves" already has one row for each step. Set beside the Lean, row
+   for row, it is the reading: at each Lean line, what the proof comes to
+   know (left), the step in its icon and word (middle), what is left to
+   prove when it changes (right), and a line from a fact to the step that
+   uses it. The sentence of the row stays with it, small, or one choice
+   away in "View". Then the code and its picture are seen together, which
+   is the first thing the owner asked for and the thing the name promises.
+   What made the picture fail on long proofs was width (twelve columns of
+   cases on the IMO lemma), not length: beside the Lean it scrolls with the
+   Lean. So a part that is waiting is a thin rail with its count, and only
+   the part being worked on has boxes.
+2. **A step is drawn on the formula.** Where a step rewrites, the part it
+   replaced is marked in what was left to prove and in what is left now.
+   The change is seen, not described ("Left to prove: …" said again in
+   full is the sentence form of the same thing).
+3. **The file is a map.** At the top of a page, which theorem rests on
+   which, in place of the list of names; the place to zoom out to.
+
+Each is put on the site rough, on Euclid, √2 and Bertrand, and shown to the
+owner before it is polished. The sentence rounds go on at a lower weight:
+they are what the picture's rows say when asked.
+
 ## Pictures: none yet, and one under trial
 
 The first version has no picture. That is a gap against the goal (a
