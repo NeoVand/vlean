@@ -602,3 +602,44 @@ test('“Known here” and the full stop come after the whole formula, never ins
 		.first();
 	await expect(ten).toContainText(/\.minFac\.\s*Known here/u);
 });
+
+test('round 6, part B: a guide’s “line 135” goes to the line; Why shows up to six; one typesetter', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/sqrt-two-irrational');
+	const link = page.locator('[data-guide] a.line-link', { hasText: 'Line 135' }).first();
+	await expect(link).toHaveAttribute('href', '#L135');
+	await link.click();
+	await expect(page.locator('#L135')).toBeInViewport();
+	// a Why list of up to six facts shows them all
+	const why = page.locator('section.pair', {
+		has: page.locator('.lean-cell .no', { hasText: /^128$/u })
+	});
+	await expect(why.locator('.why button.more')).toHaveCount(0);
+	// a product is drawn as · and a difference with − in the Why line as in the Theorem line
+	await open(page, '/side/learn-the-library');
+	const mul = page.locator('section.pair', {
+		has: page.locator('.lean-cell', { hasText: 'guess_three' })
+	});
+	await expect(mul.locator('.why mo', { hasText: '·' })).toHaveCount(1);
+	await expect(mul.locator('.why mo', { hasText: '*' })).toHaveCount(0);
+	const sub = page.locator('section.pair', {
+		has: page.locator('.lean-cell', { hasText: 'sub_self_use' })
+	});
+	await expect(sub.locator('mo', { hasText: '−' })).not.toHaveCount(0);
+	await expect(sub).toContainText('On the natural numbers, a − b is 0 when b is larger than a.');
+});
+
+test('the picture names an “or”’s cases as the reading does, their facts in the cases’ order', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/learn-the-words-of-logic');
+	const pic = page.locator('[data-moves$="le_of_lt_or_eq"]');
+	await expect(pic).toContainText('First case');
+	await expect(pic).toContainText('Second case');
+	await expect(pic).not.toContainText('inl');
+	const text = (await pic.innerText()).replace(/\s+/gu, '');
+	expect(text.indexOf('h₁')).toBeLessThan(text.indexOf('h₂'));
+});
