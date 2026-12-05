@@ -105,6 +105,28 @@ A comment the author wrote inside a proof is the author explaining the
 proof. It is shown in the reading column, as the author's words, at its
 place.
 
+**Three things the whole files showed, 2026-12-05.** With the data that
+prints whole files (Wilson, Schröder–Bernstein), three readings failed
+"compress":
+
+- *A sentence quoted fifteen lines of Lean.* `let ⟨i, e⟩ := show … from
+  Classical.by_contradiction fun h => …` was read as "From" followed by
+  the whole term. Lean quoted in a sentence is short or it is not quoted.
+  Until the sentences say what a long term is built from, a quotation
+  over 60 characters is cut to its beginning and ends in "…"
+  (`reading/long.ts`, a stopgap that goes with that work).
+- *A proof written as a term has steps too.* `fun h => have h : … := …;
+  let ⟨f, hf⟩ := …; have : f ∈ s := …` is the same proof as `intro h`,
+  `have`, `obtain`, `have`, written without `by`. Today it is read as one
+  row with one Why line for ten lines of Lean. It must be read step by
+  step, from Lean's record of each `have`, `let`, `fun`, `show` and nested
+  `by`. This is the same work as chapter 8 (a proof as one expression),
+  at full size.
+- *A rewrite with seven rules is a wall.* One paragraph, the unchanged
+  side of the equation printed seven times. A rewrite with three or more
+  rules is a list, a line a rule; a side that no rule touches is said
+  once.
+
 ### Euclid's theorem, as the page should read
 
 Illustration of the voice and the amount. The statements of the lemmas
@@ -390,6 +412,21 @@ nothing to show the cut. A box shows its whole statement up to four
 lines, the lanes give way before a formula does, and a statement that is
 still cut ends with "…" and says so. A second picture on a page carries
 one sentence in place of the caption.
+
+**Induction, 2026-12-05: no picture until it has a form.** The rule that
+draws a line for every fact a self-checking step used gave chapter 7's
+first proof a picture. It was wrong three ways: "Induction → Nothing
+left" at the induction's own row, the two cases drawn as claims of the
+author, and the induction hypothesis on the left as "Proved here, so now
+known". A newcomer would learn induction wrong from it. I had accepted
+"two proofs gain a picture" without looking; a picture that appears on a
+page is looked at before it is published, as a rule. No proof with an
+induction gets a picture (`hasInduction`, sixteen proofs across the data)
+until the picture splits what is left to prove into the cases side by
+side, titles each case in the reading's words ("First case: n is 0.",
+"Second case: from k to k + 1."), shows what a case brings as what it is
+("Induction hypothesis"), and says "Nothing left" only where a case
+closes.
 
 What we expect to be hard: a proof of eighty steps. The folds we would
 try: a run of steps that only pass the goal on becomes one row; a claim's

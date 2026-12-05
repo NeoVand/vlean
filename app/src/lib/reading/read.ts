@@ -10,6 +10,7 @@ import type { Declaration, LeanFile } from '#lib/derive/index.js';
 import type { Formula, ProofModel, Row, Skeleton } from '#lib/derive/index.js';
 import { tokenize } from './lean-tokens';
 import { Painter } from './colours';
+import { cutQuotes } from './long';
 import WORDS from './lean-words.json';
 import {
 	S,
@@ -618,7 +619,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					out.statement.proof = {
 						kind: p.kind,
 						lead: p.lead,
-						say: p.say,
+						say: cutQuotes(p.say),
 						why: whyIn(
 							body,
 							b.from,
@@ -895,10 +896,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			out.steps.push({
 				row: r,
 				kind: s.kind,
-				lead: s.lead,
-				say: s.say,
+				lead: cutQuotes(s.lead),
+				say: cutQuotes(s.say),
 				why: w,
-				changed
+				changed: changed.map(cutQuotes)
 			});
 		}
 		// an arm of a definition by cases (`| n + 1 => …`), as Lean records its equations:
