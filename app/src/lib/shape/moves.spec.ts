@@ -496,3 +496,37 @@ describe('a small check inside a term is no row of its own (`checks: false`)', (
 		expect([folded, held, steps]).toEqual([39, 36, 25]);
 	}, 60_000);
 });
+
+describe('a box no line touches is quiet', () => {
+	it('Bertrand, line 101: x1 and x2 are quiet, h1 … h4 are used', () => {
+		const m = moves('gallery/bertrand', 'Bertrand.real_main_inequality');
+		const r = m.rows.find((x) => x.row?.range?.[0] === 101)!;
+		expect(r.known.map((k) => [k.name, !!k.quiet])).toEqual([
+			['x1', true],
+			['x2', true],
+			['h1', false],
+			['h2', false],
+			['h0', false],
+			['h3', false],
+			['h4', false]
+		]);
+	});
+	it('no box with a line is quiet, on the whole site', () => {
+		const bad: string[] = [];
+		for (const f of readdirSync(resolve(DATA, 'gallery')).filter(
+			(x) => x.endsWith('.json') && x !== 'index.json'
+		)) {
+			const data = asLeanFile(JSON.parse(readFileSync(resolve(DATA, 'gallery', f), 'utf8')));
+			for (const md of buildFile(data)) {
+				if (md.decl.isProof !== true) continue;
+				const p = movesOf(md);
+				const used = new Set(p.rows.flatMap((r) => r.uses));
+				for (const r of p.rows)
+					for (const k of r.known)
+						if (k.quiet && (used.has(k.id) || k.proved || k.from))
+							bad.push(`${md.decl.name}: ${k.name}`);
+			}
+		}
+		expect(bad).toEqual([]);
+	}, 60_000);
+});

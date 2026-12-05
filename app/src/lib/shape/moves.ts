@@ -67,6 +67,12 @@ export interface KnownBox {
 	proved: string | null;
 	/** The induction hypothesis of a case of an induction (`isHypothesis`): labelled so. */
 	hypothesis?: boolean;
+	/**
+	 * No line of the picture touches it: no step uses it, it was not proved inside, and it
+	 * is not rewritten in place. Such boxes may stand side by side; a box with a line keeps
+	 * a line of the lane to itself, so that its line leaves it clear of the others.
+	 */
+	quiet?: boolean;
 }
 
 /** A box of the right lane: what is left to prove, a part of a split, or "nothing left". */
@@ -744,6 +750,13 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 		};
 		m.known.sort((a, b) => rank(a) - rank(b));
 	}
+	const touched = new Set(out.flatMap((m) => m.uses));
+	for (const m of out)
+		for (const k of m.known) {
+			if (k.proved || k.from) touched.add(k.id);
+			if (k.from) touched.add(k.from);
+		}
+	for (const m of out) for (const k of m.known) k.quiet = !touched.has(k.id);
 	return { rows: out, cols: Math.max(1, taken.length), gaps, folded: new Set(folded.keys()) };
 }
 

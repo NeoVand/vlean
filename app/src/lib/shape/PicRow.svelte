@@ -11,7 +11,7 @@
 	import { KIND_WORDS, SHAPE, type ReadKind, type Say as SayT } from '#lib/reading/sentences.js';
 	import Say from '#lib/side/Say.svelte';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
-	import type { LeftBox, MoveRow } from './moves';
+	import type { KnownBox, LeftBox, MoveRow } from './moves';
 	import { withMarks } from './marks';
 	import type { Span } from '#lib/derive/index.js';
 
@@ -70,6 +70,28 @@
 		)
 	);
 	const closed = $derived(new Set(closes.values()));
+	/**
+	 * The known lane in runs: a run of boxes no line touches stands together, side by side
+	 * and wrapping, and objects of one type in it share a chip (`x1 x2 : ℝ`, as Lean writes
+	 * binders); a box with a line has a line of the lane to itself.
+	 */
+	const runs = $derived.by(() => {
+		const out: { quiet: boolean; chips: { b: KnownBox; names: string[] }[] }[] = [];
+		const key = (b: KnownBox) => JSON.stringify(b.say);
+		for (const b of row?.known ?? []) {
+			const quiet = !!b.quiet;
+			const last = out.at(-1);
+			if (quiet && last?.quiet) {
+				const same =
+					b.kind === 'object' && b.name
+						? last.chips.find((c) => c.b.kind === 'object' && c.b.name && key(c.b) === key(b))
+						: undefined;
+				if (same) same.names.push(b.name);
+				else last.chips.push({ b, names: [b.name] });
+			} else out.push({ quiet, chips: [{ b, names: [b.name] }] });
+		}
+		return out;
+	});
 	/** A row with no box at all (its words, and "Nothing left" at most): as tall as its Lean line. */
 	const slim = $derived(
 		!(row?.known.length ?? 0) &&
@@ -97,15 +119,19 @@
 	style:--depth={row?.depth ?? 0}
 >
 	<div class="pk">
-		{#each row?.known ?? [] as b (b.id)}
-			<div class={['pbox', b.kind]} data-pid="{decl}|{b.id}">
-				{#if b.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
-				{#if b.hypothesis}<span class="note">{SHAPE.hypothesis}</span>{/if}
-				<span class="text">
-					{#if b.name}<code class="name">{b.name}</code>{/if}<Say
-						say={withMarks(b.say, marks?.get(b.id))}
-					/>
-				</span>
+		{#each runs as run, i (i)}
+			<div class={['run', run.quiet && 'together']}>
+				{#each run.chips as { b, names } (b.id)}
+					<div class={['pbox', b.kind]} data-pid="{decl}|{b.id}">
+						{#if b.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
+						{#if b.hypothesis}<span class="note">{SHAPE.hypothesis}</span>{/if}
+						<span class="text">
+							{#if b.name}<code class="name">{names.join(' ')}</code>{/if}<Say
+								say={withMarks(b.say, marks?.get(b.id))}
+							/>
+						</span>
+					</div>
+				{/each}
 			</div>
 		{/each}
 	</div>
@@ -186,6 +212,18 @@
 		align-items: flex-end;
 		gap: 0.35rem;
 		min-width: 0;
+	}
+	/* boxes no line touches, side by side and wrapping, toward the step */
+	.run {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.35rem;
+		max-width: 100%;
+	}
+	.run.together {
+		flex-flow: row wrap;
+		justify-content: flex-end;
 	}
 	.pl {
 		display: flex;
@@ -341,8 +379,12 @@
 			order: -1;
 			padding-left: calc(min(var(--depth), 4) * 0.6rem);
 		}
-		.pk {
+		.pk,
+		.run {
 			align-items: flex-start;
+		}
+		.run.together {
+			justify-content: flex-start;
 		}
 		.pk:empty,
 		.pl:empty {

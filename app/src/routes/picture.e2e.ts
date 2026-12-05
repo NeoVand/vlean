@@ -336,3 +336,36 @@ test('the lanes’ headings stand over their lanes, and the lane of what is left
 		}
 	}
 });
+
+test('facts no line touches stand together, objects of one type share a chip, and a fact with a line keeps its line of the lane: Bertrand, line 101', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/side/bertrand?view=picture&detail=steps');
+	await settled(page, 30_000);
+	// `obtain ⟨x1, x2, h1, h2, h0, h3, h4⟩ := this`: x1 and x2 are reals no step names
+	const known = page.locator('section.pair[data-from="101"] .pk');
+	await expect(known.locator('.pbox.object')).toHaveCount(1);
+	await expect(known.locator('.pbox.object .name')).toHaveText('x1 x2');
+	await expect(known.locator('.pbox.fact')).toHaveCount(5);
+	// on the whole page: nothing stands to the right of a box a line touches, at its middle
+	const blocked = await page.evaluate(() => {
+		const out: string[] = [];
+		for (const run of document.querySelectorAll('.pk > .run')) {
+			const boxes = [...run.parentElement!.querySelectorAll('.pbox')].map((b) => ({
+				el: b,
+				r: b.getBoundingClientRect()
+			}));
+			for (const { el, r } of boxes) {
+				if (el.closest('.together')) continue;
+				const y = (r.top + r.bottom) / 2;
+				if (
+					boxes.some((o) => o.el !== el && o.r.left >= r.right - 1 && o.r.top < y && o.r.bottom > y)
+				)
+					out.push(el.getAttribute('data-pid') ?? '');
+			}
+		}
+		return out;
+	});
+	expect(blocked).toEqual([]);
+});
