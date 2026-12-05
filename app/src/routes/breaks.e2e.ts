@@ -9,7 +9,9 @@
  * - no piece of a formula passes its column;
  * - no unwanted break: two runs of a formula with no break mark between them,
  *   in the same block (the formula, a unit), never end on different lines (a
- *   line that begins with `)` or `,`, a sign parted from its word).
+ *   line that begins with `)` or `,`, a sign parted from its word);
+ * - no gap between two runs side by side on a line wider than a word space
+ *   (`WORD_SPACE`): a box that keeps room it does not fill shows as one.
  *
  * When one fails, the formulas are named, with their widths and the runs parted.
  */
@@ -23,6 +25,13 @@ const PAGES = [
 	'/side/learn-rewriting-and-calculating',
 	'/learn/why-lean'
 ];
+
+/**
+ * The widest gap the typesetter sets between two runs of a formula side by side on a
+ * line, in em of the formula's size: a word space (Lean's space between words, 0.25 em
+ * in the formula's face), with a little to spare.
+ */
+const WORD_SPACE = 0.3;
 
 /** Typeset, at three widths; as Lean prints it (Typeset off), on a phone. */
 const FACES = [
@@ -45,7 +54,7 @@ for (const { width, typeset } of FACES)
 			await expect(page.locator('main .formula').first()).toBeVisible({ timeout: 20_000 });
 			await page.evaluate(() => document.fonts.ready);
 			await page.waitForTimeout(800);
-			const found = await page.evaluate(() => {
+			const found = await page.evaluate((WORD_SPACE) => {
 				/** The nearest box around an element that is not inline: the column it is laid out in. */
 				const columnOf = (el: Element) => {
 					let c = el.parentElement!;
@@ -99,6 +108,7 @@ for (const { width, typeset } of FACES)
 				const wide: string[] = [];
 				const past: string[] = [];
 				const unwanted: string[] = [];
+				const gaps: string[] = [];
 				for (const f of document.querySelectorAll<HTMLElement>('main .formula[data-lean]')) {
 					if (f.parentElement!.closest('.formula') || f.closest('.moves, .clip')) continue;
 					const lean = f.dataset.lean!;
@@ -131,6 +141,20 @@ for (const { width, typeset } of FACES)
 						wide.push(
 							`${lean}: ${Math.round(one)} px on one line, ${Math.round(col.right - col.left)} px of room, one line`
 						);
+					// no gap between two runs side by side on a line wider than a word space: the
+					// widest the typesetter sets between runs (an operator's own spaces are inside its run)
+					const shownRuns = maths.filter(shown);
+					const size = parseFloat(getComputedStyle(f).fontSize);
+					for (let i = 1; i < shownRuns.length; i++) {
+						const a = shownRuns[i - 1].getBoundingClientRect();
+						const b = shownRuns[i].getBoundingClientRect();
+						if (apart(a, b)) continue;
+						const gap = b.left - a.right;
+						if (gap > WORD_SPACE * size + 0.5)
+							gaps.push(
+								`${lean}: ${gap.toFixed(1)} px between "${shownRuns[i - 1].textContent}" and "${shownRuns[i].textContent}"`
+							);
+					}
 					// unwanted breaks: adjacent runs in one block with no mark between them, on different lines
 					let prev: Element | null = null;
 					let marked = false;
@@ -152,12 +176,13 @@ for (const { width, typeset } of FACES)
 						}
 					}
 				}
-				return { wide, past, unwanted };
-			});
+				return { wide, past, unwanted, gaps };
+			}, WORD_SPACE);
 			expect(
 				found.wide,
 				'a formula on one line that does not fit it, or on more that fits one'
 			).toEqual([]);
 			expect(found.past, 'a formula past its column').toEqual([]);
 			expect(found.unwanted, 'a break where no mark stands').toEqual([]);
+			expect(found.gaps, 'a gap between two runs wider than a word space').toEqual([]);
 		});

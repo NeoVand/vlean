@@ -98,7 +98,7 @@
 	import { onMount } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import { mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
-	import { stretches } from './stretches';
+	import { opensWithUnit, stretches } from './stretches';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
@@ -238,6 +238,10 @@
 		const walk = (list: BItem[]) => {
 			for (const it of list) {
 				if (it.k === 'unit') units.push(itemsText(it.items));
+				else if (glued && it.k === 'node' && isShape(it.n))
+					// typeset, a shape (a power, a fraction, a root, a big operator) is one run,
+					// never broken: one part, however many words Lean prints it in
+					units.push(itemsText([it]));
 				else if (it.k !== 'text') {
 					// typeset, a sign glued to the unit it leads is set inside it (stretches.ts),
 					// and goes onto a line with it, whole (`• LinearMap.id)`)
@@ -1002,7 +1006,7 @@
 			'pieces',
 			math && 'typeset',
 			headed(btree) && 'headed',
-			btree && leadsWithUnit(btree) && 'ld'
+			btree && leadsWithUnit(btree) && (!math || opensWithUnit(typesetHtml)) && 'ld'
 		]}
 		style:--hr={rootAt?.base[1]}
 		role="group"
@@ -1030,7 +1034,7 @@
 			clip && 'clip',
 			plainMath && 'typeset',
 			fallback && headed(fallback) && 'headed',
-			fallback && leadsWithUnit(fallback) && 'ld'
+			fallback && leadsWithUnit(fallback) && (!plainMath || opensWithUnit(fallbackHtml)) && 'ld'
 		]}
 		style:--hr={rootAt?.base[1]}
 		title={clip ? f.text : undefined}

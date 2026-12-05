@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stretches } from './stretches';
+import { opensWithUnit, stretches } from './stretches';
 
 const m = (s: string) => `<math><mi>${s}</mi></math>`;
 
@@ -93,5 +93,19 @@ describe('a typeset formula in stretches', () => {
 		);
 		// with no hang to give back, nothing changes
 		expect(stretches(html.replace('--h0:2;--h1:1', '--h0:0;--h1:0'))).not.toContain('op ');
+	});
+
+	it('indents a unit’s first line back when what was to open it is drawn whole, not a box', () => {
+		// `− log 4 / 3`: led by the fraction's unit in the plain formula; typeset, the fraction is
+		// one run, and nothing takes back the unit's indent, which would stand as a gap
+		const html = `<span class="u ld" style="--h0:1;--h1:1">${m('−')}${m('log4/3')}<wbr>${m('·x')}</span>`;
+		expect(stretches(html)).not.toContain('ld');
+		// led by a unit that opens it, it stays as it was
+		const led = `<span class="u ld" style="--h0:1;--h1:1"><span class="u op" style="--h0:0;--h1:0;--p0:1;--p1:1">${m('a')}</span><wbr>${m('+b')}</span>`;
+		expect(stretches(led)).toContain('class="blk u ld"');
+		expect(opensWithUnit(stretches(led))).toBe(false);
+		expect(opensWithUnit(stretches(`<span class="u op">${m('a')}</span><wbr>${m('+b')}`))).toBe(
+			true
+		);
 	});
 });

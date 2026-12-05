@@ -110,7 +110,14 @@ function block(
 	const html = kept
 		.map((s, i) => {
 			const r = stretch(s, i === kept.length - 1 ? stop : '', i === 0 ? hang : null);
-			if (i === 0) led = r.opens;
+			if (i === 0) {
+				const first = s[0];
+				led =
+					r.opens ||
+					(first.k === 'thing' &&
+						classes(first.node).includes('u') &&
+						classes(first.node).includes('op'));
+			}
 			return r.html;
 		})
 		.join('<wbr>');
@@ -178,6 +185,21 @@ const asLed = (open: string) =>
 		? open
 		: open.replace(/\bclass="/u, 'class="ld ');
 
+/**
+ * A unit's opening tag, its first line indented back after all: what was to open it
+ * is not a box here (a fraction, a power: one run, drawn whole), and no margin takes
+ * that room, which would stand as a gap at the line's start.
+ */
+const notLed = (open: string) =>
+	open.replace(
+		/\bclass="([^"]*)"/u,
+		(_, c: string) =>
+			`class="${c
+				.split(/\s+/u)
+				.filter((x) => x !== 'ld')
+				.join(' ')}"`
+	);
+
 function stretchOf(
 	items: Item[],
 	stop: string,
@@ -208,7 +230,7 @@ function stretchOf(
 			const inside = block(n.kids, false, it === last ? inner : '', before, after, hangOf(n));
 			let open = asBlock(n.open);
 			if (opener) open = asOpener(open, opener);
-			if (inside.led) open = asLed(open);
+			open = inside.led ? asLed(open) : notLed(open);
 			out += open + inside.html + closeTag(n);
 		}
 	}
@@ -234,4 +256,14 @@ export function stretches(html: string, flex = false, stop = ''): string {
 			return n.k === 'leaf' ? n.html + stopHtml(end) : '';
 		})
 		.join('');
+}
+
+/**
+ * Whether a typeset formula's markup begins with a unit that opens it (`.op`), the
+ * one thing that takes back the room of the formula's first-line indent (`.ld`): a
+ * shape drawn whole where the plain formula has a unit does not.
+ */
+export function opensWithUnit(html: string): boolean {
+	const first = itemsOf(parse(html), [], false, []).find((it) => it.k === 'thing');
+	return !!first && first.k === 'thing' && classes(first.node).includes('op');
 }
