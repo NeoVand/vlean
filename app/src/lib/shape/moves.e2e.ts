@@ -201,8 +201,16 @@ for (const url of ['/learn/why-lean', '/side/bertrand'])
 		await page.goto(url);
 		await expect(page.locator('main .formula.typeset').first()).toBeVisible();
 		await page.waitForTimeout(600);
-		const found = await page.evaluate((lines) => {
-			const count = new Function(`return ${lines}`)() as (e: Element) => number;
+		const found = await page.evaluate(() => {
+			// as `linesOf` above, written out here: the page cannot see this file's functions
+			const count = (root: Element) => {
+				const tops: number[] = [];
+				for (const m of root.querySelectorAll('math')) {
+					const t = m.getBoundingClientRect().top;
+					if (!tops.some((x) => Math.abs(x - t) < 6)) tops.push(t);
+				}
+				return tops.length;
+			};
 			const out: { lean: string; one: number; room: number; lines: number }[] = [];
 			for (const f of document.querySelectorAll<HTMLElement>('main .formula.typeset[data-lean]')) {
 				if (f.closest('.moves')) continue;
@@ -228,7 +236,7 @@ for (const url of ['/learn/why-lean', '/side/bertrand'])
 					});
 			}
 			return out;
-		}, linesOf.toString());
+		});
 		expect(found.length, 'a formula wider than its column').toBeGreaterThan(0);
 		for (const x of found)
 			expect(x.lines, `${x.lean}: ${x.one} px on one line, ${x.room} px of room`).toBeGreaterThan(
