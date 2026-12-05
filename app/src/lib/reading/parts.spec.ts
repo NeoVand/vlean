@@ -6,7 +6,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile, type Row } from '#lib/derive/index.js';
-import { ANNOUNCED, nameOfSplit, partRoles, readFile, splitsOf, type StepReading } from './read';
+import {
+	ANNOUNCED,
+	enclosingPart,
+	nameOfSplit,
+	partRoles,
+	readFile,
+	splitsOf,
+	type StepReading
+} from './read';
 import type { Say } from './sentences';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
@@ -32,10 +40,11 @@ describe('a part counts the parts of its split', () => {
 	it('Bertrand 84: `apply ConcaveOn.sub` leaves 2 goals; the second is written without a bullet', () => {
 		expect(bertrand.get(85)).toEqual(['Part 1 of 2.']);
 		// `apply ConcaveOn.add` at 85 leaves 2 as well; its second part, at 88, has no bullet
-		expect(bertrand.get(86)).toEqual(['Part 1 of 2.']);
+		// (numbered under the part it is inside: round 19)
+		expect(bertrand.get(86)).toEqual(['Part 1.1.']);
 		// the parts of `apply ConvexOn.smul` at 97, not more parts of line 84
-		expect(bertrand.get(98)).toEqual(['Part 1 of 2.']);
-		expect(bertrand.get(99)).toEqual(['Part 2 of 2.']);
+		expect(bertrand.get(98)).toEqual(['Part 2.1.']);
+		expect(bertrand.get(99)).toEqual(['Part 2.2.']);
 	});
 
 	it('MIL: `apply le_trans` leaves the middle term to fill in, which is no part', () => {
@@ -71,6 +80,16 @@ const lines = (file: string) => {
 };
 
 describe('a part is what its split makes it', () => {
+	it('Bertrand 84 to 99: the parts of a part are numbered under it, and its step says it splits it', () => {
+		const b = lines('gallery/bertrand');
+		expect(b.get(84)?.[0]).toMatch(/it is enough to prove/u);
+		expect(b.get(85)?.join(' ')).toMatch(/^Part 1 of 2\..*This splits part 1 in two\.$/u);
+		expect(b.get(86)?.[0]).toMatch(/^Part 1\.1\./u);
+		expect(b.get(88)?.[0]).toMatch(/^Part 1\.2\./u);
+		expect(b.get(97)?.join(' ')).toMatch(/^Part 2 of 2\..*This splits part 2 in two\.$/u);
+		expect(b.get(98)?.[0]).toMatch(/^Part 2\.1\./u);
+		expect(b.get(99)?.[0]).toMatch(/^Part 2\.2\./u);
+	});
 	const imo = lines('gallery/imo-1988-q6');
 	it('IMO 1988, 136: the bullet after `rsuffices` is why that is enough, not the `by_cases`’s case', () => {
 		expect(imo.get(135)?.[0]).toMatch(/Why that is enough is proved first/u);
@@ -130,6 +149,7 @@ describe('every part of a split is announced, over the shelf and the tutorial', 
 	const wrong: string[] = [];
 	const unannounced: string[] = [];
 	const borrowed: string[] = [];
+	const inside: string[] = [];
 	for (const path of files()) {
 		const raw = JSON.parse(readFileSync(path, 'utf8')) as { declarations?: unknown } | null;
 		if (!raw || !Array.isArray(raw.declarations)) continue;
@@ -173,11 +193,19 @@ describe('every part of a split is announced, over the shelf and the tutorial', 
 					const x = p.row && by.get(p.row);
 					const lead = x ? flat(x.lead).trim() : '';
 					const at = `${file}:${p.row?.range?.[0]} part ${p.k} of ${sp.n}: "${lead}"`;
-					const count = /^Part (\d+) of (\d+)\.$/u.exec(lead);
+					// (a part inside a counted part is numbered under it: "Part 2.1.")
+					const count =
+						/^Part (\d+) of (\d+)\.$/u.exec(lead) ??
+						/^Part \d+(?:\.\d+)*\.(\d+)\.$/u.exec(lead)?.concat(String(sp.n));
 					// no count stands where the step that made the parts does not say there are parts
 					if (count && !ANNOUNCED.test(says(sp.by))) unannounced.push(at);
 					// (a split whose parts are done at once, or inside one line, says so once)
 					if (sp.parts.some((q) => !q.row || q.together)) continue;
+					// a count of n inside a counted part would read as the parent's own
+					const up = /^Part \d+ of/u.test(lead) ? enclosingPart(m, sp.by) : undefined;
+					const upRow = up && splitsOf(m).find((x) => x.by === up.by)?.parts[up.k - 1]?.row;
+					const upLead = upRow && by.get(upRow) ? flat(by.get(upRow)!.lead).trim() : '';
+					if (/^Part \d/u.test(upLead)) inside.push(`${at} inside "${upLead}"`);
 					if (count && (+count[1] !== p.k || +count[2] !== sp.n)) wrong.push(at);
 					// (the main line of a rewrite, of `have h : P`, … is the proof going on: no lead)
 					else if (!count && !NAMED.test(lead) && roles?.[p.k - 1]?.role !== 'main')
@@ -203,6 +231,9 @@ describe('every part of a split is announced, over the shelf and the tutorial', 
 	});
 	it('no “Part k of n.” whose split’s own step does not say there are parts', () => {
 		expect(unannounced).toEqual([]);
+	});
+	it('a counted part inside a counted part is numbered under it, not “Part k of n.” again', () => {
+		expect(inside).toEqual([]);
 	});
 	it('no case or direction is named by a name its split did not give', () => {
 		expect(borrowed).toEqual([]);

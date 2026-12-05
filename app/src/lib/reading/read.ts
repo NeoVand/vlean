@@ -830,9 +830,15 @@ export function partRoles(model: ProofModel, by: number): (PartRole | undefined)
 
 /** Words that say a step leaves several things to prove (the guard over every data file reads them too). */
 export const ANNOUNCED =
-	/(?:two|three|four|five|six|seven|eight|nine|ten|\d+) (?:parts|cases|things|side conditions)|side condition|each of these|each of the|Two cases|One case for each|One part for each|splits into|In each of the|Why that is enough is proved first|so there are|In two steps|then the proof goes on|in parts:/u;
+	/(?:two|three|four|five|six|seven|eight|nine|ten|\d+) (?:parts|cases|things|side conditions)|side condition|each of these|each of the|Two cases|One case for each|One part for each|splits into|In each of the|Why that is enough is proved first|so there are|In two steps|then the proof goes on|in parts:|This splits part/u;
 
 const splitIds = new WeakMap<ProofModel, Set<number>>();
+const splitsCache = new WeakMap<ProofModel, ReturnType<typeof splitsOf>>();
+function splitsCached(model: ProofModel): ReturnType<typeof splitsOf> {
+	let out = splitsCache.get(model);
+	if (!out) splitsCache.set(model, (out = splitsOf(model)));
+	return out;
+}
 /** The parts a step row makes, by Lean's record, and their roles where it tells. */
 function partsMade(
 	model: ProofModel,
@@ -844,7 +850,7 @@ function partsMade(
 	const made = madeBy(model, step);
 	// (a split is one whose parts the reading finds as parts of it)
 	let ids = splitIds.get(model);
-	if (!ids) splitIds.set(model, (ids = new Set(splitsOf(model).map((x) => x.by))));
+	if (!ids) splitIds.set(model, (ids = new Set(splitsCached(model).map((x) => x.by))));
 	if (made.length < 2 || !ids.has(step.id)) return undefined;
 	return { n: made.length, roles: partRoles(model, step.id) };
 }
@@ -868,6 +874,28 @@ function roleLead(role: PartRole): Say | null {
 		case 'enough':
 			return [text('Now the proof of '), math({ text: role.goal }), text('.')];
 	}
+}
+
+/**
+ * The part of an earlier split a step works inside, from Lean's record: the goal it works on, followed
+ * back through the steps that made it until a step that made several parts. A part that is the main
+ * line of its split (the proof going on) is no part of its own: the search goes on above it.
+ */
+export function enclosingPart(
+	model: ProofModel,
+	by: number
+): { by: number; k: number; n: number } | undefined {
+	const data = model.data;
+	let step = data.tacticSteps.find((t) => t.id === by);
+	for (let guard = 0; step?.range && guard < 500; guard++) {
+		const mv = data.goals[step.goalsBefore[0]]?.mvarId;
+		if (!mv) return undefined;
+		const sp = splitOf(model, mv, step.range[2]);
+		if (!sp) return undefined;
+		if (sp.n >= 2 && roleOf(model, sp)?.role !== 'main') return sp;
+		step = data.tacticSteps.find((t) => t.id === sp.by);
+	}
+	return undefined;
 }
 
 /** The goals a step made that a later step works on (its parts), by Lean's names, in its order. */
@@ -1954,6 +1982,17 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	 * `openerOf` finds it), and the goals that step made. Without a record, among its parent's
 	 * parts as written.
 	 */
+	/** The number a counted part is led with ("2" for "Part 2 of 2.", "2.1" for "Part 2.1."), if any. */
+	const countedLabel = (
+		model: ProofModel,
+		at: { by: number; k: number } | undefined
+	): string | undefined => {
+		if (!at) return undefined;
+		const row = splitsCached(model).find((x) => x.by === at.by)?.parts[at.k - 1]?.row;
+		const lead = row ? leads.get(row) : undefined;
+		const m = lead ? /^Part (\d+(?:\.\d+)*)(?: of \d+)?\.$/u.exec(flatText(lead).trim()) : null;
+		return m?.[1];
+	};
 	const partOf = (r: Row): { k: number; n: number; by?: number } | undefined => {
 		if (r.role !== 'header' || !currentModel) return undefined;
 		const counted = partsByRecord(currentModel, r);
@@ -2835,6 +2874,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			// the step that makes parts says so: a rewrite's or an `apply`'s side conditions by name,
 			// as Lean has them; otherwise how many things it leaves
 			const made = model && r.role === 'step' && !inEach.has(r) ? partsMade(model, r) : undefined;
+			let generic: Say[number] | undefined;
 			if (made && !ANNOUNCED.test(flatText([...s.lead, ...s.say, ...changed.flat()]))) {
 				const sides = made.roles?.filter((x) => x?.role === 'side') ?? [];
 				const n = COUNTS[made.n] ?? String(made.n);
@@ -2853,7 +2893,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						: // (a pattern with `|` splits on an "or" it takes apart)
 							/^(?:rintro|obtain|rcases)\b[^|]*\|/u.test(r.lean.trim())
 							? [text(` The “or” gives ${n} cases, each proved below.`)]
-							: [text(` This leaves ${n} things to prove, each proved below.`)])
+							: [(generic = text(` This leaves ${n} things to prove, each proved below.`))])
 				];
 			}
 			// a claim proved by one fact given a proof of a negation: say what is now enough, from Lean's record
@@ -2940,7 +2980,25 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				s.say = [text(' '), ...s.lead, ...s.say];
 				s.lead = ulead ?? untitledLead(r, untitled, ctx);
 			}
+			// a counted part inside a counted part is numbered under it ("Part 2.1."): Lean says so
+			// by indentation, the sentences by the number
+			const counted = /^Part (\d+) of \d+\.$/u.exec(flatText(s.lead).trim());
+			const mySplit = po?.by != null && po.k > 0 ? po : untitled?.by != null ? untitled : undefined;
+			if (model && counted && mySplit?.by != null) {
+				const above = countedLabel(model, enclosingPart(model, mySplit.by));
+				if (above) s.lead = [text(`Part ${above}.${counted[1]}.`)];
+			}
 			leads.set(r, s.lead);
+			// and the step that splits a counted part says which
+			if (made && !made.roles && r.stepId != null) {
+				const above = countedLabel(model!, enclosingPart(model!, r.stepId));
+				const into = made.n === 2 ? 'in two' : `into ${COUNTS[made.n] ?? made.n} parts`;
+				if (above)
+					s.say = [
+						...s.say.filter((p) => p !== generic),
+						text(` This splits part ${above} ${into}${generic ? ', each proved below' : ''}.`)
+					];
+			}
 			// (the part's first step stands for the part, in the picture too)
 			leadKinds.set(r, one?.lead ? 'in each' : untitled ? 'part' : s.kind);
 			const at = r.range![0];
