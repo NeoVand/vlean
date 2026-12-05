@@ -5,15 +5,15 @@ describe('where quoted Lean may end a line', () => {
 	it('a name alone: after each dot and underscore', () => {
 		expect(codeBreaks('Nat.Prime.two_le')).toEqual(['Nat.', 'Prime.', 'two_', 'le']);
 	});
-	it('a term: after an opening bracket, before a dot after a closing one', () => {
-		expect(codeBreaks('f (h1.trans h2).trans_le h')).toEqual([
-			'f (',
-			'h1.trans h2)',
-			'.trans_le h'
+	it('a term: before a dot after a closing bracket, never after an opening one', () => {
+		expect(codeBreaks('f (h1.trans h2).trans_le h')).toEqual(['f (h1.trans h2)', '.trans_le h']);
+		expect(codeBreaks('g ⟨_, f⟩')).toEqual(['g ⟨_, f⟩']);
+		expect(codeBreaks("(mul_le_mul' le_rfl (x : ZMod m).natAbs_valMinAbs_le)")).toEqual([
+			"(mul_le_mul' le_rfl (x : ZMod m)",
+			'.natAbs_valMinAbs_le)'
 		]);
-		expect(codeBreaks('g ⟨_, f⟩')).toEqual(['g ⟨', '_, f⟩']);
 	});
-	it('not after the brackets a term opens with', () => {
+	it('a term that opens with brackets', () => {
 		expect(codeBreaks('((h1.trans h2).le)')).toEqual(['((h1.trans h2)', '.le)']);
 	});
 	it('nothing to cut stays whole', () => {

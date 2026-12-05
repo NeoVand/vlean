@@ -4,11 +4,10 @@
  * piece too wide for its line breaks anywhere (`overflow-wrap: anywhere`).
  *
  * - A name alone (`Nat.Prime.two_le`) breaks after a `.` or a `_`.
- * - A term breaks after an opening bracket (not one it starts with), and before
- *   a `.` that follows a closing bracket (`(h1.trans h2)` / `.trans_le`); its
- *   spaces are breaks already.
+ * - A term breaks before a `.` that follows a closing bracket (`(h1.trans h2)` /
+ *   `.trans_le`); its spaces are breaks already. Never after an opening bracket:
+ *   a line does not end in a lone `(`.
  */
-const OPEN = '([{⟨';
 const CLOSE = ')]}⟩';
 
 export function codeBreaks(s: string): string[] {
@@ -26,9 +25,7 @@ export function codeBreaks(s: string): string[] {
 		cur += c;
 		const next = cps[i + 1];
 		if (next === undefined || /\s/u.test(next)) return;
-		// (not after the brackets that open the term: a line never ends in a lone `(`)
-		const lead = !name && /^[([{⟨]+$/u.test(cps.slice(0, i + 1).join(''));
-		if (name ? c === '.' || c === '_' : OPEN.includes(c) && !lead) {
+		if (name && (c === '.' || c === '_')) {
 			out.push(cur);
 			cur = '';
 		}
