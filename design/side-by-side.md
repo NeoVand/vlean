@@ -871,6 +871,39 @@ leaves: "By `minFac_prime` from `f1`.", "p, with `np` and `pp`.", nothing
 at all for a take or a suppose. It is built where the sentence is built,
 not cut out of its text. The picture's rows take it next.
 
+**The third pass (cc3008b, 502c935, 231ee2d, c2744b7).**
+
+- **The caption is a key.** One sentence ("Beside each step: what is
+  known on the left, what is left to prove on the right.") and then each
+  mark drawn as the picture draws it, with two or three words beside it:
+  a fact's line with its dot, the claim's crossing, the waiting rail, the
+  part that goes, the part that came. Only the marks the page has.
+- **The reason stands under the step word.** At "Steps and reasons" a row
+  shows the step's reason and not its sentence: under "Fact" stands "By
+  `minFac_prime` from `f1`.", under "Choose" stands "p, with `np` and
+  `pp`.", under "Define" and "Suppose" nothing. A reason longer than two
+  lines of the lane runs on under the right lane. Euclid reads there as a
+  picture with its reasons, which the squeezed sentence never did.
+- **The marks see a wrapper.** A cast, a `¬`, a function put round a
+  part, and `↔` kept as `→` are marked as what came or went, on whole
+  characters; no mark begins inside a word. √2's 105 to 106 is still
+  refused: nearly every character changes.
+- Faults that stand: beside a tall row of the picture the Lean column is
+  white, most of all between a theorem's line and its first step, where
+  the key, the lanes' headings and "At the start" stand; a proof of one
+  term has a start and no step in its lanes; a part's title is Lean's raw
+  case tag; the samples in the key are faint at their size.
+
+**A test that fails in the engine that is right.** Firefox fails five
+relations on Sensitivity (`↥W = …`): the space before the sign measures
+6.3 px and the space after 3.8. Firefox, like TeX, adds an italic
+letter's correction after it; Chromium and WebKit do not, so there the
+W's ink leans to within a hair of the sign while the boxes measure even.
+The test measures boxes. It is not loosened, and nothing is built for it
+now: giving an italic letter that ends a unit its overhang in two
+engines, and measuring ink in the test, is typesetting polish that waits
+for the owner's look.
+
 **The first trial of 3: the file as a map (d77cc16, 70c5b02, live,
 rough).** In the view "Lean and picture" the list "In this file" gives
 way to a map: one row for each declaration in the file's order, its
