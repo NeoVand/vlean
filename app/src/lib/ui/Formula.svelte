@@ -105,6 +105,7 @@
 	import { getNames, getPieces, getRowFocus } from './context';
 	import { inaccHeld, inaccParts, inaccShown, nameRuns, runs } from './format';
 	import { unroot } from './rootname';
+	import { termsOf } from './termsof';
 	import Inacc from './Inacc.svelte';
 	import { lens } from './lens.svelte.js';
 
@@ -212,18 +213,7 @@
 	 * value was (the name then a variable piece known by its name).
 	 */
 	function lookup(text: string) {
-		if (!host) return undefined;
-		const whole = host.terms(text);
-		if (whole) return whole;
-		const m = /^([^\s:()]+) (:|:=) ([\s\S]+)$/u.exec(text);
-		if (!m) return undefined;
-		const rest = host.terms(m[3]);
-		if (!rest) return undefined;
-		const k = Array.from(m[1]).length + m[2].length + 2;
-		return [
-			{ s: 0, e: k - m[2].length - 2, k: 'fvar' },
-			...rest.map((t) => ({ ...t, s: t.s + k, e: t.e + k }))
-		];
+		return host ? termsOf(text, (t) => host.terms(t)) : undefined;
 	}
 	const tree = $derived(terms?.length ? pieceTree(drawn.f.text, terms, drawn.f.spans) : null);
 	const math = $derived(tree && typeset ? layout(tree) : null);

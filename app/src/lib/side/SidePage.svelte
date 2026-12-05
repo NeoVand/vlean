@@ -27,6 +27,7 @@
 	import Moves from '#lib/shape/Moves.svelte';
 	import { movesOf, movesWorth, type Moves as MovesT } from '#lib/shape/moves.js';
 	import { columnOf, type Column } from '#lib/shape/column.js';
+	import { changesOf, marksStyle } from '#lib/shape/marks.js';
 	import PicRow from '#lib/shape/PicRow.svelte';
 	import PicLines from '#lib/shape/PicLines.svelte';
 	import { SHAPE } from '#lib/reading/sentences.js';
@@ -109,6 +110,19 @@
 	let sheet: HTMLElement | undefined = $state();
 	/** The first proof drawn on the page: there the picture says what it shows. */
 	const firstPictured = $derived(pictures.keys().next().value);
+	/**
+	 * A step drawn on the formula: the pieces that went and came between a box and the
+	 * one above it, as a style over the page's boxes (shape/marks.ts).
+	 */
+	const marks = $derived.by(() => {
+		let style = '';
+		for (const p of pictures.values())
+			style += marksStyle(
+				p.decl,
+				changesOf(p.moves, (t) => pieceIndex.get(t))
+			);
+		return style;
+	});
 	/** Some proof on the page has a part that waits: the caption says what the dotted line is. */
 	const someWait = $derived([...pictures.values()].some((p) => p.column.rails.length > 0));
 
@@ -222,6 +236,8 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="sheet" onclick={toLine} bind:this={sheet}>
 		{#if picturing && sheet}<PicLines {sheet} pictures={[...pictures.values()]} />{/if}
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -- a style made from the data's piece indices and the page's box ids, escaped -->
+		{#if marks}{@html `<style>${marks}</style>`}{/if}
 		<!-- the sheet's width, read from a box of no height: a change of the page's height
 		     (a formula set in the form that fits, at once, before it is drawn) is no change
 		     of this box, so the observer behind the binding has nothing it cannot report -->
@@ -360,6 +376,7 @@
 							<span class="beside">{SHAPE.columnCaption}</span>
 							<span class="stacked">{SHAPE.columnCaptionStacked}</span>
 							{#if someWait}<span class="beside">{SHAPE.columnWaiting}</span>{/if}
+							{#if marks}<span>{SHAPE.columnMarks}</span>{/if}
 						</p>
 					{/if}
 					<div class="pic-head" data-pic-head>

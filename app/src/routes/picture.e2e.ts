@@ -76,3 +76,30 @@ test('in "Lean and picture" a definition is not drawn as a proof', async ({ page
 	// the page's theorems are drawn
 	expect(await page.locator('[data-pic-head]').count()).toBeGreaterThan(0);
 });
+
+test('in "Lean and picture" a step that changes part of a formula is drawn on it, and the caption says so only there', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	// √2: `rintro ⟨q', rfl⟩` turns `hq : 0 ≤ q` into `hq : 0 ≤ q' * q'`
+	await page.goto('/side/sqrt-two-irrational?view=picture');
+	await settled(page, 30_000);
+	const found = await page.evaluate(() => {
+		const marked = [...document.querySelectorAll<HTMLElement>('.pbox .text [data-p]')].filter(
+			(e) => getComputedStyle(e).backgroundImage !== 'none'
+		);
+		// a mark takes no room: the marked piece is as wide as it is unmarked
+		const widths = marked.map((e) => e.getBoundingClientRect().width);
+		for (const s of document.querySelectorAll('style'))
+			if (s.textContent?.includes('data-p=')) s.remove();
+		const after = marked.map((e) => e.getBoundingClientRect().width);
+		return { texts: marked.map((e) => e.textContent), widths, after };
+	});
+	expect(found.texts).toContain('q');
+	expect(found.after).toEqual(found.widths);
+	await expect(page.locator('[data-pic-caption]')).toContainText('the part that goes');
+	// Euclid: no change is marked, and nothing is said of marks
+	await page.goto('/side/infinitely-many-primes?view=picture');
+	await settled(page, 30_000);
+	await expect(page.locator('[data-pic-caption]')).not.toContainText('the part that goes');
+});

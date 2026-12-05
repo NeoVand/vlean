@@ -3702,6 +3702,9 @@ export const SHAPE = {
 	/** The same, where the screen is narrow and the picture's rows stand under their Lean. */
 	columnCaptionStacked:
 		'The picture stands under each piece of Lean: the step in a word, then what the proof comes to know there, then what is left to prove when the step changes it. The proof is finished when nothing is left to prove.',
+	/** Said only on a page where a change is marked (shape/marks.ts). */
+	columnMarks:
+		'Where a step changes only part of a formula, the part that goes has short slanted ticks under it in the box above, and the part that comes is shaded, with a line under it, in the box below.',
 	columnWaiting:
 		'Where a step splits what is left to prove into parts, one part is worked on and the others wait: a dotted line down the right edge leads to each part when its turn comes.',
 
