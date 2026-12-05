@@ -20,7 +20,9 @@ export type Level = 'steps' | 'reasons' | 'all';
 const isLevel = (x: unknown): x is Level => x === 'steps' || x === 'reasons' || x === 'all';
 /** The words of the address's `?detail=`, to a level. */
 const ADDRESS: Record<string, Level> = { steps: 'steps', reasons: 'reasons', everything: 'all' };
-const SHELF: Level = 'steps';
+/** The level a page of the shelf opens at (and the welcome page's example is drawn at). */
+export const SHELF_LEVEL: Level = 'steps';
+const SHELF = SHELF_LEVEL;
 /**
  * An old saved level, or else an old "Explain Lean words" (on: everything, off: steps
  * and reasons), counted only where it differs from what was then the default.

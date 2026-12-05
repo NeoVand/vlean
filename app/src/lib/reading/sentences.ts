@@ -216,10 +216,10 @@ export const S = {
 	homeHow:
 		'vlean puts a reading beside every line: what the line does, what the facts it names say, and what is left to prove.',
 	homeExample:
-		'A small proof, as this site shows it. On the left, Lean. On the right, its reading.',
+		'A small proof, as this site shows it. On the left, Lean. On the right, its reading. Where a line has more to say, Explain beside it opens the rest.',
 	homeExampleNarrow:
-		'A small proof, as this site shows it: each line of Lean, and under it, its reading.',
-	homeExamplePicture: 'Under it, a picture of how the proof moves.',
+		'A small proof, as this site shows it: each line of Lean, and under it, its reading. Where a line has more to say, Explain under it opens the rest.',
+	homeExamplePicture: 'Under the proof, a picture of how it moves.',
 	homeLearn: 'Learn to read Lean',
 	homeLearnSay: 'A short tutorial in plain words. Nothing to install, and no programming needed.',
 	homeRead: 'Read a famous proof',

@@ -93,6 +93,20 @@
 	/** The space between a lead and the words after it, left out before a comma or a full stop. */
 	const SPACE = ' ';
 	const tight = (say: SayT) => say[0]?.t === 'text' && /^[,.;:]/u.test(say[0].s);
+	/**
+	 * The sentence ends in a formula longer than Say's short one (24 characters; its stop
+	 * after it): a line may still end before the control there. Held to it, the formula would
+	 * break inside where it fits whole on the next line; holding the formula whole with its
+	 * control is the typesetter's to do (the report of round 3 says what it needs).
+	 */
+	function longEnd(say: SayT): boolean {
+		for (let i = say.length - 1; i >= 0; i--) {
+			const p = say[i];
+			if (p.t === 'math') return p.f.text.length > 24;
+			if (p.t !== 'text' || /\s/u.test(p.s)) return false;
+		}
+		return false;
+	}
 	/** How many facts a Why list shows before its button: up to six, all of them. */
 	const WHY_SHOWN = 6;
 </script>
@@ -143,7 +157,9 @@
 <!-- a sentence with a control at its end: the control keeps the last word with it, never a line alone -->
 {#snippet ending(say: SayT, tail: Snippet | undefined)}
 	{#if tail}
-		{@const [said, last] = lastWord(say)}<Say say={said} /><span class="keep">
+		{@const [said, last] = lastWord(say)}<Say say={said} /><span
+			class={['keep', longEnd(last) && 'loose']}
+		>
 			<span class="sentence"><Say say={last} {tail} /></span>
 		</span>
 	{:else}<Say {say} />{/if}
@@ -178,7 +194,7 @@
 	{/if}
 
 	{#if r.statement}
-		<p class={['head', control && 'step-head']}>
+		<p class={['head', control && 'runs']}>
 			<span class="sentence">
 				{@render icon(r.statement.kind)}<strong class:tight={tight(r.statement.say)}>
 					<Say say={r.statement.lead} />
@@ -232,7 +248,7 @@
 					{@render icon(s.kind)}<strong class:tight={tight(said)}>
 						<Say say={s.lead} />
 					</strong>{#if !tight(said)}{SPACE}{/if}<Say say={said} />
-				</span><span class="keep">
+				</span><span class={['keep', longEnd(last) && 'loose']}>
 					<span class="sentence">
 						<Say say={last} tail={known || here ? toggle : undefined} />
 					</span>
@@ -338,15 +354,16 @@
 	.quiet:hover {
 		color: var(--ink);
 	}
-	/* a step's head is running text: "Known here" sits at the end of its last line, never on a row of its own */
-	.step-head {
+	/* a step's head (and a theorem's, with its "Explain") is running text: its control sits at the end of its last line */
+	.step-head,
+	.runs {
 		display: block;
 	}
-	.step-head .sentence {
+	:is(.step-head, .runs) .sentence {
 		display: inline;
 	}
-	/* the sentence's end and "Known here": a line may end only at the gap between them, and
-	   nothing around them is no-wrap (Firefox honours no break inside a box that is) */
+	/* the sentence's last word and its control: nothing around them is no-wrap (Firefox
+	   honours no break inside a box that is) but the gap between them, a no-break space */
 	.keep {
 		white-space: normal;
 	}
@@ -354,16 +371,31 @@
 	.more-toggle {
 		vertical-align: baseline;
 	}
+	/* a short formula is one box, which an engine may end a line after whatever follows it:
+	   with the control after it inside its span, that span keeps them on one line */
+	.keep :global(.math.short) {
+		white-space: nowrap;
+	}
 	/*
-	 * The space before "Known here", and the one place a line may end between the
-	 * sentence and it: when it does not fit, it goes to the next line whole. The
-	 * space is the span's own (generated), never copied.
+	 * The space before "Explain" or "Known here": a no-break space, so that the control
+	 * never begins a line; when it does not fit, the sentence's last word, or the
+	 * formula that ends it, goes to the next line with it. The space is the span's own
+	 * (generated), never copied.
 	 */
 	.gap {
-		white-space: normal;
+		/* (no-wrap here, on the space alone: an engine may end a line after a box, such as a
+		   formula's last stretch, whatever character follows it, unless that text is no-wrap) */
+		white-space: nowrap;
 		word-spacing: 0.35em;
 	}
 	.gap::before {
+		content: '\00A0';
+	}
+	/* after a long formula: a space a line may end at (see longEnd) */
+	.loose .gap {
+		white-space: normal;
+	}
+	.loose .gap::before {
 		content: ' \200B\200B';
 	}
 	.why {

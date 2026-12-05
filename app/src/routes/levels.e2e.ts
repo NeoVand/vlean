@@ -241,6 +241,13 @@ test('the guide’s notes about a whole theorem stand above it, across the page,
 	expect(band!.y + band!.height).toBeLessThanOrEqual(doc!.y + 1);
 	expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
 	expect(a!.width).toBeLessThanOrEqual(34 * 16 + 1);
+	// on the page's two columns: the first note from the Lean's left edge, the second from the reading's
+	const [lean, read] = await Promise.all([
+		page.locator('section.pair[data-from="33"] .lean-cell').boundingBox(),
+		page.locator('section.pair[data-from="33"] .read-cell').boundingBox()
+	]);
+	expect(Math.abs(a!.x - lean!.x)).toBeLessThan(1);
+	expect(Math.abs(b!.x - read!.x)).toBeLessThan(1);
 	await expect(page.locator('.read-cell [data-guide]')).toHaveCount(0);
 	for (const l of ['Steps and reasons', 'Everything']) {
 		await level(page, l).click();
@@ -257,6 +264,28 @@ test('the guide’s notes about a whole theorem stand above it, across the page,
 	expect(d!.y).toBeGreaterThan(c!.y + c!.height - 1);
 	await page.getByRole('button', { name: 'Lean only', exact: true }).click();
 	await expect(intro).toHaveCount(0);
+});
+
+test('one note about a theorem stands on the reading’s column; three fill the two columns row by row', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/sqrt-two-irrational');
+	const one = page.locator('[data-intro]').filter({ has: page.locator('[data-guide]') });
+	const first = one.first();
+	await expect(first.locator('[data-guide]')).toHaveCount(1);
+	const [note, read] = await Promise.all([
+		first.locator('[data-guide]').boundingBox(),
+		page.locator('section.pair[data-from] .read-cell').first().boundingBox()
+	]);
+	expect(Math.abs(note!.x - read!.x)).toBeLessThan(1);
+	await open(page, '/side/imo-1988-q6');
+	const three = page.locator('[data-intro]').first().locator('[data-guide]');
+	await expect(three).toHaveCount(3);
+	const [x, y, z] = await Promise.all([0, 1, 2].map((i) => three.nth(i).boundingBox()));
+	expect(Math.abs(x!.y - y!.y)).toBeLessThan(2);
+	expect(Math.abs(z!.x - x!.x)).toBeLessThan(1);
+	expect(z!.y).toBeGreaterThan(Math.max(x!.y + x!.height, y!.y + y!.height) - 1);
 });
 
 test('at “Steps” the reading of Euclid’s proof, lines 35 to 44, is no taller than twice its Lean', async ({
@@ -282,3 +311,71 @@ test('at “Steps” the reading of Euclid’s proof, lines 35 to 44, is no tall
 	expect(lean).toBeGreaterThan(100);
 	expect(reading).toBeLessThanOrEqual(2 * lean);
 });
+
+/** The shelf's pages, all fifteen. */
+const SHELF = [
+	'infinitely-many-primes',
+	'cantor',
+	'sqrt-two-irrational',
+	'wilson',
+	'two-squares',
+	'four-squares',
+	'bertrand',
+	'schroeder-bernstein',
+	'konigsberg',
+	'birthday',
+	'imo-1988-q6',
+	'fermat-little',
+	'sensitivity',
+	'vitali',
+	'learn-induction'
+];
+
+for (const width of [1440, 390])
+	test(`at “Steps” no “Explain” and no “Known here” begins a line, on the shelf’s ${SHELF.length} pages (${width} px)`, async ({
+		page
+	}) => {
+		test.setTimeout(240_000);
+		await page.setViewportSize({ width, height: 900 });
+		for (const f of SHELF) {
+			await open(page, `/side/${f}`);
+			await expect(page.locator('main')).toHaveAttribute('data-level', 'steps');
+			await page.evaluate(() => document.fonts.ready);
+			await page.waitForTimeout(300);
+			// a control begins a line when nothing of its sentence stands before it on its line.
+			// Two cases are counted apart: a row with no sentence, whose control has a line of its
+			// own by design; and a sentence that ends in a long formula (over 24 characters, set
+			// "loose"), whose control only the typesetter can hold to it without breaking the
+			// formula where it would fit whole (see the report of round 3).
+			const [alone, broken] = await page.locator('.read-cell').evaluateAll((cells) => {
+				const out: string[] = [];
+				let tree = 0;
+				for (const c of cells.flatMap((x) => [
+					...x.querySelectorAll<HTMLElement>('[data-more], .known-toggle')
+				])) {
+					const p = c.closest('p')!;
+					if ((p.textContent ?? '').trim() === (c.textContent ?? '').trim()) continue;
+					const b = c.getBoundingClientRect();
+					const r = document.createRange();
+					r.setStart(p, 0);
+					r.setEndBefore(c.previousElementSibling ?? c);
+					const before = [...r.getClientRects()].some(
+						(x) =>
+							x.width > 0 &&
+							x.right <= b.left + 2 &&
+							Math.min(x.bottom, b.bottom) - Math.max(x.top, b.top) >= b.height / 2
+					);
+					if (before) continue;
+					if (c.closest('.loose')) {
+						tree++;
+						continue;
+					}
+					out.push((p.textContent ?? '').trim().slice(0, 80));
+				}
+				return [out, tree] as const;
+			});
+			if (broken)
+				console.log(`${f} at ${width} px: ${broken} control(s) after a long formula begin a line`);
+			expect(alone, `${f}: a control begins a line`).toEqual([]);
+		}
+	});

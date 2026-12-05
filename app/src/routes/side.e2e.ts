@@ -325,19 +325,24 @@ test('the welcome page: what this is, a small proof side by side, two ways in, t
 	const example = page.locator('.example');
 	await expect(example.locator('.lean-cell', { hasText: 'theorem even_add_even' })).toBeVisible();
 	await expect(example.locator('.reading .step-head')).toHaveCount(5);
-	await expect(example.locator('.reading .note')).toHaveCount(1); // Even's description; no Lean-word notes
 	await expect(example.locator('[data-moves]')).toHaveCount(1);
 	// an example, not a file: no line numbers
 	await expect(example.locator('.lean-cell .no')).toHaveCount(0);
+	// drawn as a page opens, at "Steps": the theorem's row says more when its "Explain" is pressed
+	await expect(example.locator('[data-level]')).toHaveAttribute('data-level', 'steps');
+	await expect(example.locator('.reading .note')).toHaveCount(0);
+	const theorem = example.locator('.reading').nth(1);
+	await expect(theorem).not.toContainText('Left to prove');
+	await page.waitForLoadState('networkidle');
+	await theorem.getByRole('button', { name: 'Explain this step' }).click();
+	await expect(example.locator('.reading .note')).toHaveCount(1); // Even's description; no Lean-word notes
 	// what is left to prove, in the theorem's words
-	await expect(example.locator('.reading').nth(1)).toContainText(
-		/Left to prove: a ?\+ ?b is even\./u
-	);
+	await expect(theorem).toContainText(/Left to prove: a ?\+ ?b is even\./u);
 	// the caption says the picture is there, and the Lean is beside the reading
 	expect(
 		await page.locator('.example > .caption').evaluate((n) => (n as HTMLElement).innerText)
 	).toBe(
-		'A small proof, as this site shows it. On the left, Lean. On the right, its reading. Under it, a picture of how the proof moves.'
+		'A small proof, as this site shows it. On the left, Lean. On the right, its reading. Where a line has more to say, Explain beside it opens the rest. Under the proof, a picture of how it moves.'
 	);
 	await expect(page.getByRole('link', { name: /^Learn to read Lean/u })).toHaveAttribute(
 		'href',
@@ -377,7 +382,7 @@ test('the welcome example is drawn when the site is built, and works once the pa
 	const example = page.locator('.example');
 	// at 390 the reading is under each line, and the caption says so
 	expect(await example.locator('> .caption').evaluate((n) => (n as HTMLElement).innerText)).toBe(
-		'A small proof, as this site shows it: each line of Lean, and under it, its reading. Under it, a picture of how the proof moves.'
+		'A small proof, as this site shows it: each line of Lean, and under it, its reading. Where a line has more to say, Explain under it opens the rest. Under the proof, a picture of how it moves.'
 	);
 	const pair = example.locator('section.pair', {
 		has: page.locator('.lean-cell', { hasText: 'use k + m' })

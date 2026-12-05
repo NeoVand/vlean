@@ -23,7 +23,7 @@
 	import LeanCode from './LeanCode.svelte';
 	import Reading from './Reading.svelte';
 	import Prose from './Prose.svelte';
-	import { prefs } from './prefs.svelte.js';
+	import { prefs, SHELF_LEVEL } from './prefs.svelte.js';
 	import Moves from '#lib/shape/Moves.svelte';
 	import { movesWorth } from '#lib/shape/moves.js';
 	import type { ProofModel } from '#lib/derive/index.js';
@@ -183,7 +183,7 @@
 	this={embedded ? 'div' : 'main'}
 	class={['page', learn && 'learn', embedded && 'embedded']}
 	data-view={embedded ? 'side' : prefs.view}
-	data-level={embedded ? 'all' : prefs.level}
+	data-level={embedded ? SHELF_LEVEL : prefs.level}
 >
 	{#if head}<div class="edge">{@render head()}</div>{/if}
 	<!-- a press on a line's link is handled here, for the links of every note below -->
@@ -234,7 +234,7 @@
 			{:else}
 				{@const intro = intros.get(i)}
 				{#if intro && prefs.view !== 'lean' && !embedded}
-					<section class="intro-row" data-intro>
+					<section class={['intro-row', intro.length === 1 && 'one']} data-intro>
 						{#each intro as g, k (k)}<GuideNote {g} />{/each}
 					</section>
 				{/if}
@@ -286,7 +286,7 @@
 						r={it}
 						docs={!learn}
 						words={!embedded}
-						level={embedded ? 'all' : undefined}
+						level={embedded ? SHELF_LEVEL : undefined}
 					/>{/if}
 			</div>
 		</section>
@@ -312,15 +312,29 @@
 		max-width: 76rem;
 		padding: 1.25rem 0.5rem;
 	}
-	/* the guide's notes about a whole theorem: an introduction above it, across the page, side by side */
+	/*
+	 * the guide's notes about a whole theorem: an introduction above it, across the page,
+	 * on the page's two columns (the first on the Lean's, the second on the reading's, row
+	 * by row); one note alone stands on the reading's column: it is reading
+	 */
 	.intro-row {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 34rem));
+		grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
 		gap: 0.75rem 2rem;
 		padding: 1rem 0.5rem 0.75rem;
 	}
+	.intro-row > :global(.guide) {
+		max-width: 34rem;
+	}
+	.intro-row.one > :global(.guide) {
+		grid-column: 2;
+	}
 	[data-view='reading'] .intro-row {
-		grid-template-columns: minmax(0, 34rem);
+		grid-template-columns: minmax(0, 1fr);
+		max-width: 34rem;
+	}
+	[data-view='reading'] .intro-row.one > :global(.guide) {
+		grid-column: auto;
 	}
 	/* the title, notices and foot keep the left edge of the code and the prose */
 	.edge {
@@ -440,8 +454,12 @@
 			padding: 0 0.25rem;
 		}
 		.intro-row {
+			grid-template-columns: minmax(0, 1fr);
 			padding-left: 0.25rem;
 			padding-right: 0.25rem;
+		}
+		.intro-row.one > :global(.guide) {
+			grid-column: auto;
 		}
 		/* on a phone, half a step per level, six levels at most: the reading keeps its width */
 		.read-cell {
