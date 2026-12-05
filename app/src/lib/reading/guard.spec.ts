@@ -345,6 +345,21 @@ describe('every page, as text', () => {
 		expect(bad.slice(0, 20).map((k) => `${k.where} ${k.line}`)).toEqual([]);
 	});
 
+	it('says why a fact without a name is called `this` at most once a page', () => {
+		const per: Record<string, number> = {};
+		const bad: string[] = [];
+		for (const r of rows)
+			for (const s of r.row) {
+				if (/Lean calls it/u.test(s)) bad.push(`${r.where} ${s.slice(0, 100)}`);
+				if (/is called `this` by Lean/u.test(s)) {
+					const f = r.where.split(':')[0];
+					per[f] = (per[f] ?? 0) + 1;
+					if (per[f] > 1) bad.push(`${r.where} said again`);
+				}
+			}
+		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
 	it('ends every line of a numbered list with a stop', () => {
 		const bad = says
 			.map((x) => ({ where: x.where, s: flat(x.say).trim() }))

@@ -1734,12 +1734,8 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 					lead: [text(`${KIND_WORDS[kind]}.`)],
 					say: f ? end([text(' '), math(f)]) : []
 				};
-			if (nt[0] === 'this')
-				return {
-					kind,
-					lead: [text(`${KIND_WORDS[kind]}.`)],
-					say: [text(' '), ...prop(nt[1]), text('. (Lean calls it '), code('this'), text('.)')]
-				};
+			// a fact stated without a name is `this` to Lean: named so, as every other fact
+			// (the page says once why, where the first one stands)
 			return {
 				kind,
 				lead: [text(`${KIND_WORDS[kind]} `), code(nt[0]), text('.')],

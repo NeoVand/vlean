@@ -755,6 +755,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	/** A step that is a word the file made: what it stands for, and where it was made. */
 	/** The objects Lean named that a declaration's reading has said so far. */
 	const madeMet = new Map<string, Set<string>>();
+	/** Whether the page has said why a fact without a name is called `this`. */
+	let thisSaid = false;
 	const madeWordStep = (x: StepReading) => {
 		const lean = (x.row.lean ?? '').trim();
 		const w = madeWords.get(lean);
@@ -1835,6 +1837,20 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		}
 		// a step's short reason: the facts that prove it, by name, in its own sentence
 		for (const x of out.steps) withReason(x);
+		// the first fact stated without a name: why it is called `this`, once a page
+		for (const x of out.steps)
+			if (
+				!thisSaid &&
+				(x.kind === 'fact' || x.kind === 'claim') &&
+				x.lead.some((p) => p.t === 'code' && p.s === 'this')
+			) {
+				thisSaid = true;
+				x.say.push(
+					text(' A fact stated without a name is called '),
+					code('this'),
+					text(' by Lean, and the steps after it use it by that name.')
+				);
+			}
 		if (decl) for (const x of out.steps) selfUse(x, decl);
 		for (const x of out.steps) madeWordStep(x);
 		oneThought(out.steps);
