@@ -864,7 +864,9 @@ function togetherRows(model: ProofModel): Set<Row> {
 	const together = new Set<Row>();
 	const walk = (rs: Row[], inside: boolean) => {
 		for (const r of rs) {
+			// (a lane's bar above it, which Lean's record places on the line of `t`, with it)
 			if (inside) together.add(r);
+			if (inside && r.armHead) together.add(r.armHead);
 			const each =
 				r.role === 'header' && (r.tag === '<;>' || /^(?:all_goals|any_goals)$/u.test(r.tag));
 			r.children.forEach((c, i) => walk([c], inside || (each && !(r.tag === '<;>' && i === 0))));
@@ -1098,12 +1100,16 @@ function selfUse(x: StepReading, decl: Declaration): void {
 	const k = x.say.findIndex(
 		(p) => p.t === 'code' && (p.s === decl.name || p.s === short || decl.name.endsWith(`.${p.s}`))
 	);
-	if (k < 0 || flatText(x.say.slice(0, k)).trim() !== 'This is') return;
+	// (a step done in every part carries its own lead first: "Conclusion. This is …")
+	const pre = flatText(x.say.slice(0, k)).trim();
+	if (k < 0 || (pre !== 'This is' && pre !== 'Conclusion. This is')) return;
+	const head = pre === 'This is' ? [] : [text(' Conclusion.')];
 	const rest = x.say.slice(k + 1);
 	const u = rest.findIndex((p) => p.t === 'text' && p.s.startsWith(', used for '));
 	const end = rest.findIndex((p, i) => i > u && p.t === 'text' && p.s.startsWith('.'));
 	const args = u >= 0 && end > u ? rest.slice(u + 1, end) : [];
 	x.say = [
+		...head,
 		text(' This is the theorem itself'),
 		...(args.length ? [text(', for '), ...args] : []),
 		text(', a smaller case: what an induction hypothesis says.')
@@ -1128,7 +1134,12 @@ function oneThought(steps: StepReading[]): void {
 		let j = i + 1;
 		while (j + 1 < steps.length && steps[j + 1].row.range?.[0] === head.row.range?.[0]) j++;
 		const tail = steps.slice(i + 1, j + 1);
-		if (!tail.every((t) => t.kind === 'checks' && !t.changed.length) || !tail.at(-1)!.row.closes)
+		// (the last may say it proves every part: the thought says it of each case)
+		const proves = (c: Say) => /^This proves (?:both|all) /u.test(flatText(c));
+		if (
+			!tail.every((t) => t.kind === 'checks' && t.changed.every(proves)) ||
+			!tail.at(-1)!.row.closes
+		)
 			continue;
 		// each "Lean simplifies …" as "simplifies …", joined with "and"
 		const verbs = tail.map((t, k) => {
@@ -1174,6 +1185,7 @@ function oneThought(steps: StepReading[]): void {
 			text('.')
 		];
 		head.why = [...head.why, ...tail.flatMap((t) => t.why)];
+		head.changed = head.changed.filter((c) => !proves(c));
 		steps.splice(i + 1, tail.length);
 	}
 }
@@ -1889,7 +1901,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	 * once for all of them; the others are said by it. To the first copy: how many parts, and the
 	 * copies (to tell whether what is left after it is the same in each).
 	 */
-	const inEach = new Map<Row, { n: number; copies: Row[]; lead: boolean }>();
+	const inEach = new Map<
+		Row,
+		{ n: number; copies: Row[]; lead: boolean; join?: Row; joinDone?: boolean; done?: boolean }
+	>();
 	/** A library fact's statement in words, as its Why line would say it. */
 	const statementOf = (name: string): Say | undefined => {
 		const full = data.constants[name] ? name : (painter.resolve(name, currentDecl) ?? name);
@@ -2378,6 +2393,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						...(x.side ?? []).flatMap(all)
 					];
 					const [first, ...rest] = each;
+					// (a part's bar on a line above it, as Lean's record places a lane of `t <;> u`, is no
+					// case written in the Lean: the parts are named where they are taken up, below)
+					for (const x of each) if (x.armHead) saidInside.add(x.armHead);
 					// a part's header (`·`, a tag) says nothing: its first step carries the count
 					const mine = first.role === 'header' ? first.children.flatMap(all) : [first];
 					if (first.role === 'header') saidInside.add(first);
@@ -2390,12 +2408,26 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							if (k) copies.set(k, [...(copies.get(k) ?? []), x]);
 						}
 					// `all_goals` on a line of its own: the count stands there
-					const apart = r.range?.[0] !== mine[0]?.range?.[0];
+					// (`t <;> u` says it on u's line, unless Lean's record starts it on a line of its own,
+					// as a calculation's `_ ≤ … := by` above `gcongr <;> simp`)
+					const apart =
+						r.range?.[0] !== mine[0]?.range?.[0] &&
+						(r.tag !== '<;>' || r.range?.[0] !== r.children[0]?.range?.[0]);
+					// `t <;> u` on one line: u is said in t's sentence, one sentence beside the line; and
+					// where the line proves every part, as Lean's record of it shows, it says so
+					const t0 = r.tag === '<;>' ? r.children[0] : undefined;
+					const join = t0 && t0.range?.[0] === mine[0]?.range?.[0] ? t0 : undefined;
+					const rec =
+						r.stepId != null ? data.tacticSteps.find((x) => x.id === r.stepId) : undefined;
+					const mvs = (ks: string[]) => ks.map((k) => data.goals[k]?.mvarId);
+					const done = !!rec && mvs(rec.goalsAfter).every((m) => mvs(rec.goalsBefore).includes(m));
 					mine.forEach((m, i) =>
 						inEach.set(m, {
 							n: each.length,
 							copies: copies.get(m) ?? [],
-							lead: i === 0 && !apart
+							lead: i === 0 && !apart,
+							...(join && m.range?.[0] === join.range?.[0] ? { join, joinDone: done } : {}),
+							...(i === mine.length - 1 && done ? { done: true } : {})
 						})
 					);
 					if (apart) {
@@ -2520,6 +2552,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				r.role === 'step' &&
 				!!r.caseTag &&
 				ocFits &&
+				!inEach.has(r) &&
 				!casesMet.has(r.caseTag) &&
 				!flatRows(model).some((x) => x.role === 'header' && x.caseTag === r.caseTag);
 			if (r.caseTag) casesMet.add(r.caseTag);
@@ -2758,6 +2791,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					);
 					s.lead = [text(`In each of the ${n} parts:`)];
 				}
+				if (one.done)
+					changed.push([
+						text(
+							one.n === 2
+								? 'This proves both parts.'
+								: `This proves all ${COUNTS[one.n] ?? one.n} parts.`
+						)
+					]);
 			}
 			// the first step of a part that has no header of its own carries the part's count
 			// (a case of an "or" or of an induction said so above is led already)
@@ -2780,6 +2821,26 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			};
 			if (s.reason === 'say') reasonIsSay.add(st);
 			else if (s.reason !== undefined) st.reason = s.reason && unlong(s.reason, at, decl);
+			// u of `t <;> u` on t's line: one sentence with t's
+			// (an induction so done is one thought of its own, below)
+			const host = one?.join ? out.steps.findLast((x) => x.row === one.join) : undefined;
+			if (host && host.kind !== 'induction') {
+				host.say = [
+					// (parts the line proves are not "proved below")
+					...(one!.joinDone
+						? host.say.map((p) =>
+								p.t === 'text' ? text(p.s.replace(/, each proved below(?=[:.])/u, '')) : p
+							)
+						: host.say),
+					...host.changed.flatMap((c) => [text(' '), ...c]),
+					text(' '),
+					...st.lead,
+					...st.say
+				];
+				host.changed = st.changed;
+				host.why = [...host.why, ...st.why.filter((f) => !host.why.some((g) => g.name === f.name))];
+				continue;
+			}
 			out.steps.push(st);
 		}
 		if (decl && kinds) out.steps = notProofSteps(b, decl, out.steps);
