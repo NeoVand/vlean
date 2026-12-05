@@ -149,8 +149,9 @@ refer to it by id. One table entry or array element per line.
                           doc?, module? } }
                 -- typeSpans / typeTerms (round 11): the pieces of `type`, as a goal's
                 --   targetSpans / targetTerms are of its `type` (the same printer, the same
-                --   text). The constants they name are not added to this table (that would
-                --   be a closure over the library); the binders' types stay text
+                --   text), when the statement qualifies (see "Statement pieces" below). The
+                --   constants they name are not added to this table (that would be a
+                --   closure over the library); the binders' types stay text
                 -- every constant an anatomy uses (its `constants`, not only its heads), every
                 -- constant named in a typed span, and every `impl`
                 -- doc: a `module` file's exported view of its imports carries no docstrings,
@@ -470,7 +471,8 @@ Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfte
                  `(a ∈ f a) = (a ∉ f a)`. Implicit arguments are already unified with what was
                  expected, so an application's own prop is in the expected form (Iff.of_eq
                  proves `a ∈ f a ↔ a ∉ f a`)
-  propAt?, expectedAt?  (round 11) wherever prop / expected is: an index into `props`, the
+  propAt?, expectedAt?  (round 11) wherever prop / expected is and the statement qualifies
+                 (see "Statement pieces"): an index into `props`, the
                  same statement as a Relation (text byte-identical to prop / expected, with
                  typed spans), printed in the same local context; the root of the anatomy
                  for these spans is the step's context (a lambda's binders are `bound`)
@@ -690,6 +692,18 @@ statement (`type`), taken in order.
 Ids: `mvarId` and `fvarId` are Lean's internal unique names (`_uniq.N`). They are
 deterministic for a given file and toolchain (two runs give byte-identical JSON), not stable
 across edits or Lean versions.
+
+## Statement pieces (round 11)
+
+A library statement (a constant's `type`, an anatomy's `prop` / `expected`, a placeholder's
+`type`) gets Lean's pieces exactly when its expression holds an application the reader's
+typesetter lays out by structure or marks (`laidOutHeads` in Extract.lean, which mirrors
+`app/src/lib/derive/pieces.ts`): `HPow.hPow`, `Real.sqrt`, `NNReal.sqrt`, `HDiv.hDiv`,
+`Nat.div`, `Int.div`, `Int.ediv`, `Int.emod`, `HSub.hSub` at ℕ, `Nat.sub`, `Finset.sum`,
+`Finset.prod`, `abs`, `Int.floor`, `Int.ceil`, `Nat.floor`, `Nat.ceil`, `Nat.choose`,
+`Nat.factorial`. A statement that qualifies gets all its pieces, as a goal does; every other
+one stays text. `VLEAN_ALL_PIECES=1` gives every statement its pieces (the full form: +54% on
+the corpus, against the operator rule's smaller cost; see the measurements).
 
 ## Declarations that are not proofs (round 8)
 

@@ -1545,11 +1545,40 @@ def propOf? (e : Expr) : MetaM (Option (String × Expr)) := do
     if ← isProp ty then return some (← ppCached ty, ty) else return none
   catch _ => return none
 
+/-- (round 11) The applications the reader's typesetter lays out by structure or marks.
+THIS LIST MIRRORS THE TYPESETTER (`app/src/lib/derive/pieces.ts` and what it lays out next):
+change it when the typesetter learns a new shape. A power; a root; a division (a fraction on a
+field, a mark on ℕ and ℤ) and the integer division and remainder functions; a sum or product
+over a finset; absolute value; floor and ceiling; binomial; factorial. `HSub.hSub` counts only at
+type ℕ (a subtraction that stops at 0), see `laidOutApp`. -/
+def laidOutHeads : List Name :=
+  [``HPow.hPow, `Real.sqrt, `NNReal.sqrt, ``HDiv.hDiv, ``Nat.div, `Int.div, ``Int.ediv, ``Int.emod,
+   ``Nat.sub, `Finset.sum, `Finset.prod, `abs, `Int.floor, `Int.ceil, `Nat.floor, `Nat.ceil,
+   `Nat.choose, `Nat.factorial]
+
+/-- Whether `e` is an application the typesetter lays out (`laidOutHeads`, or `HSub.hSub` at ℕ). -/
+def laidOutApp (e : Expr) : Bool :=
+  match e.getAppFn with
+  | .const n _ =>
+    laidOutHeads.contains n ||
+      (n == ``HSub.hSub && e.getAppNumArgs ≥ 1 && (e.getArg! 0).consumeMData.isConstOf ``Nat)
+  | _ => false
+
+/-- (round 11) A statement gets Lean's pieces exactly when it holds an application the typesetter
+lays out (anywhere in it; then all its pieces, as a goal has). `VLEAN_ALL_PIECES=1`: every
+statement (the full form, measured at +54%). -/
+initialize allPiecesRef : IO.Ref Bool ← IO.mkRef false
+def wantsPieces (e : Expr) : MetaM Bool := do
+  if ← allPiecesRef.get then return true
+  let e ← instantiateMVars e
+  return (e.find? laidOutApp).isSome
+
 /-- (round 11) A statement already printed as `txt` (by `ppCached`), as a Relation with its
 pieces: the same text (a different one is counted in `stats.termsMismatched`). Absent when typed
 spans are off. -/
 def statementRel (root : LocalContext) (txt : String) (ty : Expr) : MetaM (Option Json) := do
   unless (← configRef.get).tagged do return none
+  unless ← wantsPieces ty do return none
   let (j, _) ← timed "statementRel" <| relationJson root ty
   if (j.getObjValAs? String "text").toOption != some txt then mismatchRef.modify (· + 1)
   return some j
@@ -2504,7 +2533,7 @@ def constInfoOf (n : Name) : MetaM ConstInfo := do
   let ty := ci.type
   let tyStr ← ppE ty
   -- (round 11) the same text with its pieces
-  let pieces ← if (← configRef.get).tagged then do
+  let pieces ← if (← configRef.get).tagged && (← wantsPieces ty) then do
       let (t, pos, terms, _) ← timed "constPieces" <| termsOf {} ty
       if t != tyStr then mismatchRef.modify (· + 1)
       pure (some pos, some terms)
@@ -3543,11 +3572,13 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                   -- (round 11) its type's pieces, as a goal's: the same text
                   let typeP ← match tyE, ty, (← configRef.get).tagged with
                     | some t, some txt, true => do
-                      try
-                        let (t', pos, terms, _) ← termsOf san t
-                        if t' != txt then mismatchRef.modify (· + 1)
-                        pure [("typeSpans", toJson pos), ("typeTerms", toJson terms)]
-                      catch _ => pure []
+                      if !(← wantsPieces t) then pure []
+                      else
+                        try
+                          let (t', pos, terms, _) ← termsOf san t
+                          if t' != txt then mismatchRef.modify (· + 1)
+                          pure [("typeSpans", toJson pos), ("typeTerms", toJson terms)]
+                        catch _ => pure []
                     | _, _, _ => pure []
                   return some (pj, cs, ty, e.hasExprMVar, ip, typeP)
                 catch _ => return none
@@ -5145,6 +5176,7 @@ unsafe def main (args : List String) : IO UInt32 := do
       pos := pos.push a; rest := r
     | [] => rest := []
   if (← IO.getEnv "VLEAN_NOCACHE").isSome then cfg := { cfg with cache := false }
+  if (← IO.getEnv "VLEAN_ALL_PIECES").isSome then VLean.allPiecesRef.set true
   if (← IO.getEnv "VLEAN_FUNCTION_FORM").isSome then cfg := { cfg with form := "function" }
   -- the infoview check compares with Lean's own printing, which has no per-position rule
   if (← IO.getEnv "VLEAN_DOT_FORM").isSome || (← IO.getEnv "VLEAN_INFOVIEW_CHECK").isSome then
