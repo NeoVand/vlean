@@ -781,6 +781,25 @@ all, which only drawing a screen at a time takes away. Also found: every
 formula on a long page was set twice, because any face coming in (the
 sans, an italic) was taken for the formula's face.
 
+Measured by me before and after on the same machine under the same load,
+two runs each: Sensitivity's longest task 17.2 s and 14.4 s before, 12.9
+s and 12.6 s after. A real gain and a small one.
+
+GitHub on it: WebKit is back to its fourteen. Firefox has one new
+failure, and it is this step's own: Euclid's page at 390 px does not
+come to rest, the lines of the picture under the proof creeping a pixel
+a pass. Before, a look was atomic: the one that trims a unit's end took
+every trim off, measured and set them again in one call, and no other
+look ever saw a formula untrimmed. Spread over turns, its half-written
+state is what the other looks measure. In Chromium a trim is mostly
+nothing, so nothing showed here; in the other two engines trims are
+real. The rule that was missing: a look never sees another look's
+half-written state. The looks of a pass run in ranks, those that change
+a formula's own drawing first and to their ends, those that measure the
+page after. And the lesson repeated: a change to the looks is known to
+work only when the other two engines have run it, which today means only
+after it is live.
+
 ## The owner's second look: the pictures are gone (2026-12-05)
 
 Their words: "it looks like all the visual stuff are gone". They are right
@@ -1025,6 +1044,43 @@ picture's builder counts first where the height goes, then takes the
 largest part. First aim: on no page is the picture longer than the
 sentences. The next aim is chosen from what the height that is left is
 spent on.
+
+The builder's count found what my two screens had not. In the rows that
+are taller than their Lean, the lane of what is left to prove decides
+the height (Bertrand 7,094 px, Sensitivity 16,874 px), and most of that
+is the statement redrawn whole after a step that changed a piece of it,
+in a lane 250 px wide; on Sensitivity 5,269 px are boxes of six lines or
+more. The four things I had listed are together a fifth of that page. So
+the order: the small checks inside one line of a term are not rows at
+"Steps" (their step says "with two small checks by Lean"); "Nothing
+left" is a mark on the step word's line, no box, and a tick in the box
+where the same row drew it; the lanes are split 2 : 3 for what is left
+to prove, chosen against five other splits by the pages' heights. After
+those three: Bertrand 13,787 → 11,569 px, Sensitivity 30,500 → 27,939
+px, against 10,339 and 24,471 for the sentences. Not yet the aim. What
+decides it is the next one: where only a piece of a long statement
+changed, the row shows the piece that went and the piece that came, with
+"⋯" for the rest, and the statement whole only at its first box, after
+a large change, when it is short, and always at "Everything". That is
+what "a step is drawn on the formula" should have meant from the start.
+It changes what a box shows, so it is looked at as pictures before it
+goes on the site.
+
+**The sentences: a part that is announced is found (8d57de1,
+d0e4678).** Counted on the shelf: 57 "Part 1 of 2." and 28 "Part 2 of
+2.", and 25 leads that were the bare word "Part.". Now the first step
+that works on a part's goal carries the part's lead whether or not the
+part has a header of its own, from Lean's record of the split's goals
+(two parts: 73 firsts, 73 seconds), and a bare "Part." is either counted
+or, where it was no part at all (`repeat`, `first`), read as the step it
+is. Of Lean's 528 parts in 218 splits: 196 counted, 183 named (a
+direction, a case, an induction step), 136 done together by one step and
+said once, 13 with no row of their own. Left, in the builder's own
+words: one false "Second case" in IMO 1988 (a case named by Lean's tag
+alone); a step done for six parts at once announced six times and then
+again by the bullets; "Part 1 of 2." in front of an ordinary step after
+a rewrite whose rule has a condition, where nothing said there were two
+things to prove.
 
 **The first trial of 3: the file as a map (d77cc16, 70c5b02, live,
 rough).** In the view "Lean and picture" the list "In this file" gives
