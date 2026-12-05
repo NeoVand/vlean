@@ -3436,14 +3436,11 @@ function valueSay(v: string): Say {
 }
 
 /** After a claim proved by turning it around (`le_of_not_ge fun h => …`): what is now enough. */
-export function enoughSay(expected: string): Say {
+export function enoughSay(expected: string, by?: string): Say {
 	const t = expected.trim();
-	if (t === 'False') return [text('So it is enough to show that this leads to something false.')];
-	return [
-		text('So it is enough to show that '),
-		...prop(bare(t.slice(1).trim())),
-		text(' cannot be.')
-	];
+	const so: Say = by ? [text('By '), code(by), text(', it is enough')] : [text('So it is enough')];
+	if (t === 'False') return [...so, text(' to show that this leads to something false.')];
+	return [...so, text(' to show that '), ...prop(bare(t.slice(1).trim())), text(' cannot be.')];
 }
 
 /** A known fact on its line: "pp: p is prime", or Lean's statement where there are no words for it. */

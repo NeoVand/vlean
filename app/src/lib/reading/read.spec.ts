@@ -107,7 +107,11 @@ describe('the reading', () => {
 			'Conclusion. Take p. Then n ≤ p, which is np, and p is prime, which is pp. This is what was to be proved.'
 		);
 		const np = bs.find((b) => b.block.text.includes('have np'))!.steps[0];
-		expect(np.changed.map(flat)).toContain('So it is enough to show that p ≤ n cannot be.');
+		// the claim's proof begins by a move: said in the claim's own row, so that it shows at "Steps"
+		expect(flat(np.lead) + flat(np.say)).toBe(
+			'Claim np. n ≤ p. By le_of_not_ge, it is enough to show that p ≤ n cannot be.'
+		);
+		expect(np.changed.map(flat)).not.toContain('So it is enough to show that p ≤ n cannot be.');
 	});
 
 	it('says “Left to prove” only when it changed, and gives the logic’s words no description', () => {
@@ -122,9 +126,22 @@ describe('the reading', () => {
 	it('explains the up-arrow once, the first time the page meets it, by the meaning its piece has', () => {
 		const bs = blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational');
 		const notes = bs.flatMap((b) => b.words.filter((w) => w.symbol?.startsWith('↑')));
-		// met first in the Lean, where it may have any of its meanings: the note true for all of them
-		expect(notes.map((n) => n.symbol)).toEqual(['↑']);
-		expect(notes[0].plain).toMatch(/^`↑x` is x read as something of another type/u);
+		// met first in a statement whose printed piece says what is cast: the precise note wins over the general one
+		expect(notes.map((n) => n.symbol)).toEqual(['↑ (number)']);
+	});
+
+	it('gives a sign one note per row: the precise one, or the general one when two precise ones meet', () => {
+		for (const [path, name] of [
+			['gallery/imo-1988-q6', 'imo-1988-q6'],
+			['Runs', 'Runs']
+		]) {
+			const bs = blocks(path, name);
+			for (const [i, b] of bs.entries())
+				for (const sign of ['→', '↑']) {
+					const ks = b.words.filter((w) => w.symbol?.split(' ')[0] === sign);
+					expect(ks.length, `${name} block ${i} ${sign}`).toBeLessThanOrEqual(1);
+				}
+		}
 	});
 
 	it('says the facts a term is given, the expansion of `have` included; a check `conv` says once', () => {

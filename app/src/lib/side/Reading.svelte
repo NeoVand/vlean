@@ -52,7 +52,7 @@
 		!!r.statement?.proof?.why.length ||
 			r.steps.some((s) => s.why.length > 0) ||
 			!!r.statement?.start?.length ||
-			r.steps.some((s) => s.changed.length > 0) ||
+			r.steps.some((s) => s.changed.some((_, i) => !s.names?.[i])) ||
 			(docs && r.docs.length > 0) ||
 			(words && r.words.length > 0) ||
 			stepNotes.length > 0
@@ -215,8 +215,9 @@
 				</span>
 			</p>
 			{@render why(s.why, `why:${s.row.id}`)}
-			{#each reasons ? s.changed : [] as c, i (i)}
-				<p class="changed"><Say say={c} /></p>
+			{#each s.changed as c, i (i)}
+				<!-- a line that gives a name its meaning is part of the step at every level -->
+				{#if reasons || s.names?.[i]}<p class="changed"><Say say={c} /></p>{/if}
 			{/each}
 			{#if r.model && known && shown.has(`known:${s.row.id}`)}
 				<Known model={r.model} row={s.row} />

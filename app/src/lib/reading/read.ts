@@ -5,7 +5,7 @@
  * word is first met, which lines fold away).
  */
 import { blocksOf, type Block } from '#lib/derive/blocks.js';
-import { boardAfter, boardAtStart, boardAtStep, termIndex } from '#lib/derive/index.js';
+import { boardAfter, boardAtStart, boardAtStep, pieceOf, termIndex } from '#lib/derive/index.js';
 import type { ChainReason } from '#lib/derive/chain.js';
 import { goalTerms } from '#lib/derive/file.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
@@ -27,7 +27,7 @@ import {
 } from './kinds';
 import { isProofPage, recursionOf, signOf } from '#lib/derive/defn.js';
 import WORDS from './lean-words.json';
-import { SYMBOL_BY_KEY, symbolsInSource, symbolsPrinted, type Unshown } from './symbols';
+import { SYMBOLS, SYMBOL_BY_KEY, symbolsInSource, symbolsPrinted, type Unshown } from './symbols';
 import ATTRS from './lean-attributes.json';
 import GLUE from './lean-glue.json';
 import {
@@ -105,6 +105,11 @@ export interface StepReading {
 	say: Say;
 	why: WhyFact[];
 	changed: Say[];
+	/**
+	 * Which lines of `changed` give a name its meaning (`Now we also know h: x ≤ n`, `Now h says …`):
+	 * part of the step at every level, since the sentences after it use the name.
+	 */
+	names?: boolean[];
 }
 
 export interface LibDoc {
@@ -490,6 +495,39 @@ function goalsAround(
 			.map((f) => ({ name: f.name, type: f.type }))
 	};
 }
+
+/**
+ * A line of what a step changed that gives a name its meaning: a fact it adds (`Now we also know
+ * h: x ≤ n`), one it changes (`Now h says p = 1`), a fact restated on its own line (`hx: x ≤ 2 * n`).
+ */
+function namesLine(c: Say): boolean {
+	const [a, b] = c;
+	if (a?.t === 'text' && /^\s*Now (?:we also know|the fact without a name says)\b/u.test(a.s))
+		return true;
+	if (a?.t === 'text' && /^\s*Now $/u.test(a.s) && b?.t === 'code') return true;
+	return a?.t === 'code' && b?.t === 'text' && /^: /u.test(b.s);
+}
+
+/**
+ * The symbols a row meets, one entry a sign where the sign has a note true for all its meanings:
+ * the precise one when the row's pieces give one meaning (it wins over the general note met in
+ * the source), the general one when they give two. A sign without such a note keeps each meaning.
+ */
+function inRow(keys: string[]): string[] {
+	const signs = new Map<string, string[]>();
+	for (const k of new Set(keys)) {
+		const t = SYMBOL_BY_KEY.get(k)!.token;
+		signs.set(t, [...(signs.get(t) ?? []), k]);
+	}
+	return [...signs].flatMap(([t, ks]) => {
+		const general = FALLBACK.get(t);
+		if (!general) return ks;
+		const precise = ks.filter((k) => k !== general);
+		return precise.length === 1 ? precise : [general];
+	});
+}
+/** The note true for every meaning of a sign, by the sign. */
+const FALLBACK = new Map(SYMBOLS.filter((e) => e.fallback).map((e) => [e.token, e.key]));
 
 /** A sentence's words, with its Lean pieces as written. */
 const flatText = (s: Say): string =>
@@ -978,13 +1016,17 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const fallbackSaid = new Set<string>();
 	/** The pieces Lean tagged for a printed text, where the file prints that text with one set of pieces. */
 	let pieceIndex: Map<string, Term[]> | null = null;
-	const piecesOf = (t: string): Term[] | undefined => {
+	const piecesOf = (t: string, decl?: Declaration): Term[] | undefined => {
 		if (!pieceIndex) {
 			pieceIndex = termIndex(data);
 			for (const d of data.declarations)
 				if (d.typeTerms?.length && !pieceIndex.has(d.type)) pieceIndex.set(d.type, d.typeTerms);
 		}
-		return pieceIndex.get(t);
+		// else a part of the declaration's statement, where the statement holds that text once
+		return (
+			pieceIndex.get(t) ??
+			(decl?.typeTerms ? pieceOf({ text: decl.type, terms: decl.typeTerms }, t).terms : undefined)
+		);
 	};
 	/** The namespace every listed name of the file stands in, left off as the file does. */
 	const ns = sharedNamespace(
@@ -1840,7 +1882,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 								(t.expectedType.startsWith('¬') || t.expectedType === 'False')
 						)
 					: undefined;
-				if (arg?.expectedType) changed.push(enoughSay(arg.expectedType));
+				// the proof's first move: for a claim, a sentence of its own row, where the claim is
+				if (arg?.expectedType && s.kind === 'claim')
+					s.say = [...s.say, text(' '), ...enoughSay(arg.expectedType, r.facts[0].name)];
+				else if (arg?.expectedType) changed.push(enoughSay(arg.expectedType));
 			}
 			// a tactic step that leaves one goal: say what is left, from Lean's record of the state after it
 			// (only when it changed: the reader has what was last said in mind)
@@ -2030,12 +2075,12 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			// a symbol, where it is first met: in the block's Lean or in a formula its reading prints
 			const sym = [
 				...printedFormulas(out).map((f) =>
-					symbolsPrinted(f.terms?.length ? f : { text: f.text, terms: piecesOf(f.text) })
+					symbolsPrinted(f.terms?.length ? f : { text: f.text, terms: piecesOf(f.text, decl) })
 				),
 				symbolsInSource(codeOnly(b.text), data.source)
 			];
 			out.symbolsUnshown = sym.flatMap((m) => m.unshown);
-			for (const key of sym.flatMap((m) => m.keys)) {
+			for (const key of inRow(sym.flatMap((m) => m.keys))) {
 				const e = SYMBOL_BY_KEY.get(key)!;
 				// one note, not two: the word's note already explains it
 				if (e.alsoWord) {
@@ -2256,6 +2301,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				unnamedNoted.add(b.decl);
 				break;
 			}
+		}
+		for (const x of out.steps) {
+			const names = x.changed.map(namesLine);
+			if (names.some(Boolean)) x.names = names;
 		}
 		return out;
 	};

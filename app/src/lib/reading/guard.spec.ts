@@ -5,7 +5,7 @@
  */
 import { tokenize } from './lean-tokens';
 import GLUE from './lean-glue.json';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { asLeanFile, boardAfter, buildFile, termIndex, type Term } from '#lib/derive/index.js';
@@ -58,6 +58,20 @@ let files10: { file: string; attrs: string[]; words: Set<string> }[] = [];
 /** Each block: its text and the notes on words its reading gives there. */
 let blockWords: { where: string; text: string; words: string[] }[] = [];
 /** Each page: the symbol notes it gives, the words it notes, the symbols it meets, and the pieces it prints. */
+/**
+ * Each page's sentences in order, by declaration, each marked as shown at "Steps" or not, with the
+ * facts of each declaration (from Lean's record of what is in scope at its steps) and the facts its
+ * own signature binds.
+ */
+let stepsPages: {
+	file: string;
+	decls: {
+		name: string;
+		facts: Set<string>;
+		bound: Set<string>;
+		says: { say: Say; shown: boolean; where: string }[];
+	}[];
+}[] = [];
 let symbolPages: {
 	file: string;
 	notes: string[];
@@ -84,6 +98,7 @@ beforeAll(() => {
 	emptySteps = [];
 	blockWords = [];
 	symbolPages = [];
+	stepsPages = [];
 	for (const path of files()) {
 		const raw = JSON.parse(readFileSync(path, 'utf8')) as { declarations?: unknown } | null;
 		if (!raw || !Array.isArray(raw.declarations)) continue;
@@ -103,6 +118,24 @@ beforeAll(() => {
 			pieces: [] as { text: string; terms: Term[] }[]
 		};
 		symbolPages.push(page);
+		const steps: (typeof stepsPages)[number] = { file, decls: [] };
+		stepsPages.push(steps);
+		const factsOf = (name: string) => {
+			const facts = new Set<string>();
+			const d = data.declarations.find((x) => x.name === name);
+			if (!d) return facts;
+			const within = (r?: number[] | null) => !!r && r[0] >= d.range[0] && r[0] <= d.range[3];
+			const add = (id: string) => {
+				const h = data.hyps[id];
+				if (h && h.isProp && !h.isAuxDecl && !h.isImplementationDetail) facts.add(h.userName);
+			};
+			for (const t of data.termSteps) if (within(t.range)) for (const id of t.ctx ?? []) add(id);
+			for (const t of data.tacticSteps)
+				if (within(t.range))
+					for (const g of [...t.goalsBefore, ...t.goalsAfter])
+						for (const id of data.goals[g]?.hyps ?? []) add(id);
+			return facts;
+		};
 		const own = new Set(data.declarations.map((d) => d.name));
 		const ns = sharedNamespace(
 			data,
@@ -115,6 +148,39 @@ beforeAll(() => {
 		files10.push({ file, attrs, words });
 		const read = (b: ReadBlock, header = false) => {
 			const at = `${file}:${b.block.from}`;
+			// what "Steps" shows: each row's first sentences and the lines that give a name its meaning
+			if (!header && b.block.decl) {
+				let d = steps.decls.at(-1);
+				if (d?.name !== b.block.decl) {
+					const facts = factsOf(b.block.decl);
+					const head = b.statement ? b.block.text.split(':=')[0] : '';
+					const bound = new Set(
+						[...facts].filter((n) =>
+							new RegExp(
+								`[({[⦃]\\s*(?:[^:()]*\\s)?${n.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?=[\\s:])`,
+								'u'
+							).test(head)
+						)
+					);
+					d = { name: b.block.decl, facts, bound, says: [] };
+					steps.decls.push(d);
+				}
+				const add = (say: Say, shown: boolean, where = at) => d.says.push({ say, shown, where });
+				if (b.statement) {
+					add([...b.statement.lead, ...b.statement.say], true);
+					for (const x of b.statement.start ?? []) add(x, false);
+					if (b.statement.proof) {
+						add([...b.statement.proof.lead, ...b.statement.proof.say], true);
+						for (const w of b.statement.proof.why) add([...w.say, ...w.more], false);
+					}
+				}
+				for (const x of b.steps) {
+					const w = `${file}:${x.row.range?.[0] ?? b.block.from}`;
+					add([...x.lead, ...x.say], true, w);
+					for (const y of x.why) add([...y.say, ...y.more], false, w);
+					x.changed.forEach((c, i) => add(c, !!x.names?.[i], w));
+				}
+			}
 			if (b.command) rows.push({ where: at, row: [flat(b.command)] });
 			if (b.statement) {
 				rows.push({
@@ -517,6 +583,43 @@ describe('every page, as text', () => {
 		expect(bad.slice(0, 20)).toEqual([]);
 	});
 
+	it('at "Steps", every fact a sentence uses was introduced, or last changed, by a sentence shown there', () => {
+		const bad: string[] = [];
+		for (const p of stepsPages)
+			for (const d of p.decls) {
+				// the theorem's own binders are there from the start
+				const state = new Map<string, 'shown' | 'hidden'>([...d.bound].map((n) => [n, 'shown']));
+				for (const { say, shown, where } of d.says) {
+					let taking = false;
+					say.forEach((x, i) => {
+						if (x.t === 'text') {
+							if (/\btake $/u.test(x.s)) taking = true;
+							else if (!/^(?:, | and |, and )$/u.test(x.s)) taking = false;
+						}
+						if (x.t !== 'code' || !d.facts.has(x.s)) return;
+						const prev = say[i - 1];
+						const next = say[i + 1];
+						const before = prev?.t === 'text' ? prev.s : '';
+						const after = next?.t === 'text' ? next.s : '';
+						// "Fact `h`.", "`h`: …", "Now `h` says …", "holds (`h`)", "take `x` and `h`"
+						const change = /(?:^|\s)Now $/u.test(before);
+						const intro =
+							/^:/u.test(after) ||
+							/(?:^|\s)(?:Fact|Claim|Now) $/u.test(before) ||
+							(/\($/u.test(before) && /^\)/u.test(after)) ||
+							taking;
+						if (intro && (shown || change || state.get(x.s) !== 'shown'))
+							state.set(x.s, shown ? 'shown' : 'hidden');
+						else if (!intro && shown && state.get(x.s) !== 'shown')
+							bad.push(`${where} ${x.s} (${state.get(x.s) ?? 'never said'})`);
+					});
+				}
+			}
+		if (process.env.GUARD) writeFileSync(process.env.GUARD, bad.join('\n'));
+		// pinned: may only go down (round 13: 140 before the lines that name were shown, then these)
+		expect(bad.length).toBeLessThanOrEqual(STEPS_UNINTRODUCED);
+	});
+
 	it('notes each symbol a page meets once, by the meaning its piece selects, or counts it as not shown', () => {
 		const bad: string[] = [];
 		let unshown = 0;
@@ -578,6 +681,13 @@ describe('every page, as text', () => {
 		expect(per).toEqual(NOT_READ);
 	});
 });
+
+/**
+ * Facts a sentence at "Steps" uses that no sentence shown there introduced (round 13): a name the
+ * proof binds in a pattern (`rintro x ⟨xs, xt⟩`, `fun ⟨x, hx⟩ ↦`), an induction hypothesis, a fact
+ * `wlog` or `contrapose!` adds. The count may only go down.
+ */
+const STEPS_UNINTRODUCED = 60;
 
 /**
  * The places still marked as not read, by file (round 10): declarations the data holds no record
