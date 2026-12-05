@@ -244,6 +244,10 @@ describe('the reading', () => {
 		expect(said(at(bs, 25).steps[0])).toBe(
 			'Step from k to k + 1. We know k and ih: k < 2 ^ k (the induction hypothesis). Left to prove: k + 1 < 2 ^ (k + 1).'
 		);
+		// a step case with no row of its own for its arm: its first row says it
+		expect(said(at(bs, 94).steps[0])).toMatch(
+			/^Step from k to k \+ 1\. We know k and ih: 2 \* sumTo k = k \* \(k \+ 1\) \(the induction hypothesis\)\. Left to prove: /u
+		);
 	});
 
 	it('reads a definition by cases arm by arm, from Lean’s equations', () => {

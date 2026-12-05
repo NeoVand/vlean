@@ -705,8 +705,53 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				s.lead = w.lead;
 				s.kind = 'part';
 			}
-			if (nat?.first && r.caseTag === 'zero') {
+			if (nat?.first && (r.caseTag === 'zero' || r.caseTag === 'succ')) {
 				// the case's goal: Lean's record of the state just before the row's own step
+				let g: Formula | undefined;
+				let known: { name: string; type: Formula }[] = [];
+				try {
+					const bd =
+						r.stepId != null
+							? boardAtStep(model!, r, { step: r.stepId, side: 'before' }).goals[0]
+							: undefined;
+					g = bd?.target;
+					known = bd?.facts ?? [];
+				} catch {
+					g = undefined;
+				}
+				// the step's arm, `| succ k ih =>`, written on a line above the row: its names
+				let arm: RegExpExecArray | null = null;
+				for (let l = r.range![0]; l > Math.max(0, r.range![0] - 4) && !arm; l--)
+					arm = /^\s*\|\s*succ\s+(\S+)\s+(\S+)\s*=>/u.exec(sourceLines[l - 1] ?? '');
+				const ihType = arm ? known.find((x) => x.name === arm[2])?.type : undefined;
+				if (r.caseTag === 'succ') {
+					if (!arm || !ihType) {
+						// no arm written: nothing more is said than the row's own sentence
+					} else {
+						s.say = [
+							{ t: 'text', s: ' We know ' },
+							{ t: 'math', f: { text: arm[1] } },
+							{ t: 'text', s: ' and ' },
+							{ t: 'code', s: arm[2] },
+							{ t: 'text', s: ': ' },
+							...goalWords(ihType, decl),
+							{ t: 'text', s: ` (${S.inductionHypothesis}).` },
+							...(g
+								? [
+										{ t: 'text' as const, s: ' Left to prove: ' },
+										...goalWords(g, decl),
+										{ t: 'text' as const, s: '. ' }
+									]
+								: [{ t: 'text' as const, s: ' ' }]),
+							...s.lead,
+							...s.say
+						];
+						s.lead = [{ t: 'text', s: `Step from ${arm[1]} to ${arm[1]} + 1.` }];
+						s.kind = 'part';
+					}
+				}
+			}
+			if (nat?.first && r.caseTag === 'zero') {
 				let g: Formula | undefined;
 				try {
 					g =
