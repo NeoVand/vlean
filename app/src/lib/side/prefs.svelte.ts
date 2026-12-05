@@ -2,7 +2,8 @@
  * The side-by-side page's choices, remembered between visits: the view, how
  * much the reading says (steps on the shelf, steps and reasons in the
  * tutorial, each remembered apart, and only once the reader chose it), symbols
- * (typeset unless the reader chose otherwise), the theme.
+ * (typeset unless the reader chose otherwise), the theme. A level asked for
+ * in the address (`?detail=`) is for that page while it is open: not saved.
  */
 import { lens } from '#lib/ui/lens.svelte.js';
 
@@ -59,7 +60,7 @@ class Prefs {
 	view = $state<View>('side');
 	levelShelf = $state<Level>(SHELF);
 	levelLearn = $state<Level>(LEARN);
-	/** The levels the reader chose (a press, or the address): only these are saved. */
+	/** The levels the reader chose with a press: only these are saved. */
 	chosenShelf: Level | undefined;
 	chosenLearn: Level | undefined;
 	/** The page is a chapter of the tutorial. */
@@ -87,8 +88,6 @@ class Prefs {
 				this.chosenLearn = isLevel(s.detailLearn)
 					? s.detailLearn
 					: oldChoice(s.levelLearn, s.explainLearn, 'reasons');
-				if (this.chosenShelf) this.levelShelf = this.chosenShelf;
-				if (this.chosenLearn) this.levelLearn = this.chosenLearn;
 				if (typeof s.typeset === 'boolean') this.typeset = s.typeset;
 			} catch {
 				// a damaged entry is the same as none
@@ -96,9 +95,12 @@ class Prefs {
 			const t = document.documentElement.dataset.theme;
 			this.theme = t === 'light' || t === 'dark' ? t : 'system';
 		}
-		// `?detail=` in the address sets the level, as a press on the control does
+		// each page opens at the reader's choice, or the default; `?detail=` in the address
+		// sets the level for this page while it is open, and is not saved (a press is)
+		this.levelShelf = this.chosenShelf ?? SHELF;
+		this.levelLearn = this.chosenLearn ?? LEARN;
 		const asked = ADDRESS[new URLSearchParams(location.search).get('detail') ?? ''];
-		if (asked) this.choose(asked);
+		if (asked) this.level = asked;
 		// these pages' own choice of symbols, laid over the reader's lens for as long as they are open
 		lens.typeset = this.typeset;
 	}

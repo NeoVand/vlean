@@ -4,7 +4,7 @@
  * and a row with more to say has one control, "Explain", that opens the rest
  * of that row, "Known here" with it. The shelf opens at "Steps", the tutorial
  * at "Steps and reasons"; a level is saved only when the reader chose it (a
- * press, or `?detail=` in the address), and an old saved value counts only
+ * press; `?detail=` in the address is for that page only), and an old saved value counts only
  * where it differs from what was then the default. The guide's notes about a
  * whole theorem stand above it, across the page.
  */
@@ -205,21 +205,41 @@ for (const [what, saved, shelf, chapter] of OLD)
 		await pressed(page, chapter);
 	});
 
-test('`?detail=` in the address sets the level and saves it; another value is ignored', async ({
+test('`?detail=` in the address sets the level for that page only, and is not saved; another value is ignored', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await open(page, `${EUCLID}?detail=everything`);
+	await expect(page.locator('main')).toHaveAttribute('data-level', 'all');
 	await pressed(page, 'Everything');
 	await expect(page.locator('.read-cell .note').first()).toBeVisible();
+	// another page of the shelf, without it, in the same window: at the default
 	await open(page, '/side/cantor');
-	await pressed(page, 'Everything');
+	await pressed(page, 'Steps');
+	expect(
+		await page.evaluate(
+			() => (JSON.parse(localStorage.getItem('vlean.side') ?? '{}') as { detail?: string }).detail
+		)
+	).toBeUndefined();
 	await open(page, `${EUCLID}?detail=reasons`);
+	await expect(page.locator('main')).toHaveAttribute('data-level', 'reasons');
 	await pressed(page, 'Steps and reasons');
 	await open(page, `${EUCLID}?detail=nonsense`);
-	await pressed(page, 'Steps and reasons');
-	await open(page, `${CHAPTER}?detail=steps`);
 	await pressed(page, 'Steps');
+	await open(page, `${CHAPTER}?detail=steps`);
+	await expect(page.locator('main')).toHaveAttribute('data-level', 'steps');
+	await pressed(page, 'Steps');
+	await open(page, CHAPTER);
+	await pressed(page, 'Steps and reasons');
+	// a press saves: on a page opened with the address's level too
+	await open(page, `${EUCLID}?detail=everything`);
+	await expect(page.locator('main')).toHaveAttribute('data-level', 'all');
+	await level(page, 'Steps and reasons').click();
+	await open(page, '/side/cantor');
+	await pressed(page, 'Steps and reasons');
+	// and the address still sets the level over a saved choice, for that page
+	await open(page, `${EUCLID}?detail=everything`);
+	await expect(page.locator('main')).toHaveAttribute('data-level', 'all');
 	await open(page, EUCLID);
 	await pressed(page, 'Steps and reasons');
 });

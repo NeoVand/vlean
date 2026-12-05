@@ -612,13 +612,14 @@ test('“Known here” and the full stop come after the whole formula, never ins
 		// begins with it (round 10), and the stop is the formula's end (above)
 		await expect(page.locator('.formula .known-toggle:not(.stop .known-toggle)')).toHaveCount(0);
 	}
-	await open(page, '/side/infinitely-many-primes');
+	// (the address's level is for its page only: each page here asks for it)
+	await open(page, '/side/infinitely-many-primes?detail=everything');
 	const define = page
 		.locator('section.pair', { has: page.locator('.lean-cell', { hasText: 'let p := minFac' }) })
 		.locator('.step-head')
 		.first();
 	await expect(define).toContainText(/minFac ?\(n ?! ?\+ ?1\)\.\s*Known here/u);
-	await open(page, '/side/learn-euclid-line-by-line');
+	await open(page, '/side/learn-euclid-line-by-line?detail=everything');
 	const ten = page
 		.locator('section.pair', { has: page.locator('.lean-cell .no', { hasText: /^92$/u }) })
 		.locator('.step-head')
@@ -641,7 +642,7 @@ test('round 6, part B: a guide’s “line 135” goes to the line; Why shows up
 	});
 	await expect(why.locator('.why button.more')).toHaveCount(0);
 	// a product is drawn as · and a difference with − in the Why line as in the Theorem line
-	await open(page, '/side/learn-the-library');
+	await open(page, '/side/learn-the-library?detail=everything');
 	const mul = page.locator('section.pair', {
 		has: page.locator('.lean-cell', { hasText: 'guess_three' })
 	});
