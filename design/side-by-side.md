@@ -503,10 +503,23 @@ Still open:
 - **It is not the second scale** of item 3. A proof of 140 steps at
   "Steps" is still 140 sentences. The scale above (a proof's moves, a
   file's declarations) is still to come, and still waits for the owner.
-- **Three pages stay at 3 at "Steps"**: Sensitivity (its definitions are
-  read as proofs; round 9 of the reader), the birthday problem (a number
-  of 59 digits printed whole, many times) and the IMO problem (the
-  author's long comments, said on both sides).
+- **Measured again with all three decisions live** (3148df6), at
+  "Everything", "Steps and reasons" and "Steps": Euclid 3.8, 2.3, 1.5;
+  Cantor 4.4, 1.9, 1.5; the square root of 2 3.9, 2.9, 1.6; Wilson 4.3,
+  3.4, 1.6; two squares 3.3, 2.1, 1.5; four squares 3.4, 2.9, 1.6;
+  Bertrand 3.4, 3.0, 1.5; Schröder–Bernstein 3.6, 2.8, 1.8; Königsberg
+  2.4, 1.6, 1.4; the birthday problem 4.7, 3.5, 1.8; the IMO problem 3.1,
+  2.9, 2.0; Fermat 3.4, 2.2, 1.5; Sensitivity 3.6, 3.2, 2.0; Vitali 2.5,
+  2.2, 1.2. At "Steps" every page of the shelf is between 1.2 and 2.0
+  times its Lean. The three pages that stood at 3 came down with the
+  reading of Lean that is not a proof and with the notes moved above
+  the theorem.
+- **Two things seen on the live page**, with the builder: "Explain"
+  begins a line by itself when its sentence ends in a formula; and the
+  two notes above a theorem keep a rhythm of their own (the second
+  begins at 840 px, the reading column at 1045 px) where they should
+  stand on the page's two columns. The welcome page's example still
+  shows the old look and is to be drawn as a page now opens.
 
 ## Every page scanned, not sampled (2026-12-05)
 
