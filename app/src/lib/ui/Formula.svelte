@@ -80,6 +80,15 @@
 		};
 	}
 
+	/**
+	 * For the browser tests (`trims.e2e.ts`): a room, in px, that every unit on one line is
+	 * said to have at its end, so that the hug sets trims in Chromium as Firefox and WebKit
+	 * find them. None unless a test sets it.
+	 */
+	function roomForTests(): number {
+		return (window as unknown as { __vleanRoomForTests?: number }).__vleanRoomForTests ?? 0;
+	}
+
 	/** Copying a selection that holds typeset formulas yields their Lean text. */
 	function onCopy(e: ClipboardEvent) {
 		const sel = window.getSelection();
@@ -135,7 +144,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import { digitGroups, GROUP, mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
-	import { lookLater, together, touched, trimFor, watch } from './settle';
+	import { lookLater, RANK, together, touched, trimFor, watch } from './settle';
 	import { opensWithUnit, stretches } from './stretches';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
@@ -435,10 +444,10 @@
 			yield;
 			move(beside);
 		};
-		const look = lookLater(check);
+		const look = lookLater(check, RANK.fit);
 		const later = look.ask;
 		// (looked at before the column is drawn at its new width)
-		const unwatch = watch(column, look.now);
+		const unwatch = watch(column, look.now, RANK.fit);
 		void document.fonts.ready.then(later);
 		const resized = () => {
 			limitMoves = 0;
@@ -523,11 +532,11 @@
 			set(give / 2);
 			later();
 		};
-		const look = lookLater(check);
+		const look = lookLater(check, RANK.fit);
 		const later = look.ask;
 		if (give < 1) node.style.setProperty('--give', String(give));
 		// (looked at before the column is drawn at its new width)
-		const unwatch = watch(column, look.now);
+		const unwatch = watch(column, look.now, RANK.fit);
 		void document.fonts.ready.then(later);
 		const resized = () => {
 			resizedSince = true;
@@ -610,6 +619,8 @@
 						const box = u.getBoundingClientRect();
 						const pad = parseFloat(getComputedStyle(u).paddingRight);
 						room = Math.max(0, box.right - pad - Math.max(...rs.map((r) => r.right)));
+						// (a browser test may say every such unit has some room: trims set in every engine)
+						room = Math.max(room, roomForTests());
 					}
 					return { u, room, lines };
 				});
@@ -631,10 +642,10 @@
 				yield;
 			}
 		};
-		const look = lookLater(check);
+		const look = lookLater(check, RANK.drawing);
 		// (with a column, its observer's first call looks at it before it is first drawn)
 		if (!col) together([check()]);
-		const unwatch = col ? watch(col, look.now) : () => {};
+		const unwatch = col ? watch(col, look.now, RANK.drawing) : () => {};
 		document.fonts.addEventListener('loadingdone', look.ask);
 		return () => {
 			unwatch();

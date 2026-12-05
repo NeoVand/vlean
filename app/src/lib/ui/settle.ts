@@ -49,6 +49,18 @@ export function busy(): () => void {
  */
 export type Look = () => Generator<void, void, void> | void;
 
+/**
+ * The ranks of the looks of a pass, run one after another: a rank begins once the one
+ * before it has ended, so that no look ever measures what another has half written.
+ * `drawing`: those that change a formula's own drawing over several turns (the hug takes
+ * every trim off, then sets them again, depth by depth), each measured from its drawing
+ * alone. `fit`: those that fit a formula to its column (its hang's step, a range beside
+ * its sign, a sentence's formula as Lean prints it), with the drawings whole. `page`:
+ * those that measure the page as it then stands (the pictures and their lines).
+ */
+export const RANK = { drawing: 0, fit: 1, page: 2 } as const;
+export type Rank = (typeof RANK)[keyof typeof RANK];
+
 /** Looks begun (each the generator a look returned), run together turn by turn to their ends. */
 export function together(runs: (Generator<void, void, void> | void)[]): void {
 	/** The looks not ended yet, in their order. */
@@ -73,17 +85,24 @@ export function together(runs: (Generator<void, void, void> | void)[]): void {
 	}
 }
 
+/** Looks begun rank by rank (`RANK`): each rank's looks together, turn by turn, to their ends. */
+export function inRanks(looks: Iterable<[Look, Rank]>): void {
+	const all = [...looks];
+	for (const rank of [RANK.drawing, RANK.fit, RANK.page])
+		together(all.filter(([, r]) => r === rank).map(([look]) => look()));
+}
+
 /** Looks asked for, run together in the next frame, and the waits they end. */
-const asked = new Map<Look, () => (() => void) | null>();
+const asked = new Map<Look, { rank: Rank; take: () => (() => void) | null }>();
 let askedFrame = 0;
 function runAsked() {
 	askedFrame = 0;
 	const list = [...asked];
 	asked.clear();
 	// each wait taken before the looks run: a look asked for again while they run waits anew
-	const ends = list.map(([, take]) => take());
+	const ends = list.map(([, a]) => a.take());
 	try {
-		together(list.map(([run]) => run()));
+		inRanks(list.map(([run, a]) => [run, a.rank]));
 	} finally {
 		for (const e of ends) e?.();
 	}
@@ -92,9 +111,12 @@ function runAsked() {
 /**
  * A look in the next frame, waited for until it has run: `run` once per frame at
  * most, however often it is asked for; or at once (`now`). `stop` cancels it (and
- * ends the wait). The looks asked for in one frame are run there together.
+ * ends the wait). The looks asked for in one frame are run there together, by `rank`.
  */
-export function lookLater(run: Look): {
+export function lookLater(
+	run: Look,
+	rank: Rank = RANK.fit
+): {
 	ask: () => void;
 	now: () => Generator<void, void, void> | void;
 	stop: () => void;
@@ -141,10 +163,13 @@ export function lookLater(run: Look): {
 		},
 		ask() {
 			end ??= busy();
-			asked.set(run, () => {
-				const e = end;
-				end = null;
-				return e;
+			asked.set(run, {
+				rank,
+				take: () => {
+					const e = end;
+					end = null;
+					return e;
+				}
 			});
 			askedFrame ||= requestAnimationFrame(runAsked);
 		},
@@ -178,7 +203,7 @@ export function settleStart() {
  * not a page that never rests.
  */
 const MAX_PASSES = 4;
-const watched = new Map<Element, Set<Look>>();
+const watched = new Map<Element, Map<Look, Rank>>();
 let observer: ResizeObserver | null = null;
 let changes: string[] = [];
 let paused = 0;
@@ -229,9 +254,9 @@ function wake() {
 
 function looks(entries: ResizeObserverEntry[]) {
 	changes = [];
-	const done = new Set<Look>();
-	for (const e of entries) for (const f of watched.get(e.target) ?? []) done.add(f);
-	together([...done].map((f) => f()));
+	const done = new Map<Look, Rank>();
+	for (const e of entries) for (const [f, rank] of watched.get(e.target) ?? []) done.set(f, rank);
+	inRanks(done);
 	if (!changes.length) {
 		if (!paused) streak = 0;
 		return;
@@ -264,8 +289,11 @@ function looks(entries: ResizeObserverEntry[]) {
 	});
 }
 
-/** Look at `column` whenever its size changes, and once now; the function returned stops it. */
-export function watch(column: Element, look: Look): () => void {
+/**
+ * Look at `column` whenever its size changes, and once now, in its `rank` of the pass (a
+ * look that measures the page as it stands, unless said); the function returned stops it.
+ */
+export function watch(column: Element, look: Look, rank: Rank = RANK.page): () => void {
 	if (!observer) {
 		observer = new ResizeObserver(looks);
 		addEventListener('resize', wake);
@@ -273,10 +301,10 @@ export function watch(column: Element, look: Look): () => void {
 		addEventListener('click', wake, true);
 		document.fonts?.addEventListener('loadingdone', wake);
 	}
-	const set = watched.get(column) ?? new Set();
+	const set = watched.get(column) ?? new Map<Look, Rank>();
 	const fresh = !watched.has(column);
 	watched.set(column, set);
-	set.add(look);
+	set.set(look, rank);
 	if (!paused) {
 		// (observed already: observed anew, so that the first look comes, as for a new one)
 		if (!fresh) observer.unobserve(column);

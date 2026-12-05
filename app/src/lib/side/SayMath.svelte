@@ -7,7 +7,7 @@
 <script lang="ts">
 	import Formula from '#lib/ui/Formula.svelte';
 	import { lens } from '#lib/ui/lens.svelte.js';
-	import { lookLater, together, touched, watch } from '#lib/ui/settle.js';
+	import { lookLater, RANK, together, touched, watch } from '#lib/ui/settle.js';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 	import type { Snippet } from 'svelte';
 
@@ -73,11 +73,11 @@
 			}
 		};
 		// (each look waited for: the page says when its formulas have settled, settle.ts)
-		const look = lookLater(check);
+		const look = lookLater(check, RANK.fit);
 		const again = look.ask;
 		// a column that changed width is looked at before it is drawn: the reader never sees
 		// the formula past it for a frame
-		const unwatch = watch(column, look.now);
+		const unwatch = watch(column, look.now, RANK.fit);
 		// and whenever the formula is drawn anew (typeset again, a range set beside its sign):
 		// its markup may come after the first look, and nothing else would say so. Looked at
 		// at once, before the page is drawn: a formula too wide is never shown past its column

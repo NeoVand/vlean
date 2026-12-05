@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAST, ROOM, sameDrawing, together, trimFor, WOBBLE } from './settle';
+import { inRanks, PAST, RANK, ROOM, sameDrawing, together, trimFor, WOBBLE } from './settle';
 
 describe('two drawings are the same when no number moved by a reader’s pixel', () => {
 	it('takes a number that moved by a hair, on a rounding edge, as the same', () => {
@@ -116,5 +116,32 @@ describe('looks run together, turn by turn', () => {
 		})();
 		expect(() => together([throws, waits])).toThrow('a look that fails');
 		expect(ended).toEqual(['first', 'second']);
+	});
+});
+
+describe('the looks of a pass run in ranks', () => {
+	it('begins no look of a rank before every look of the ranks before it has ended', () => {
+		const log: string[] = [];
+		const turns = (name: string, n: number) =>
+			function* () {
+				for (let i = 0; i < n; i++) {
+					log.push(`${name} ${i % 2 ? 'writes' : 'reads'}`);
+					yield;
+				}
+				log.push(`${name} ends`);
+			};
+		const page = () => void log.push('page reads');
+		inRanks([
+			[page, RANK.page],
+			[turns('fit', 2), RANK.fit],
+			[turns('hug A', 6), RANK.drawing],
+			[turns('hug B', 2), RANK.drawing]
+		]);
+		const at = (s: string) => log.indexOf(s);
+		expect(at('page reads')).toBeGreaterThan(at('fit ends'));
+		expect(at('fit reads')).toBeGreaterThan(at('hug A ends'));
+		expect(at('fit reads')).toBeGreaterThan(at('hug B ends'));
+		// within a rank, still turn by turn
+		expect(log.slice(0, 4)).toEqual(['hug A reads', 'hug B reads', 'hug A writes', 'hug B writes']);
 	});
 });
