@@ -933,9 +933,10 @@ export const isNotProof = (data: LeanFile, d: Declaration) =>
 export { factSay };
 
 /**
- * How a declaration is named in the page's list of contents: as written, a notation by its
- * symbols ("notation √"), a macro by its word ("new word triv"); null for a part of another (a
- * form, a field, an instance Lean wrote), which is read under it.
+ * How a declaration is named in the page's list of contents: by its name, a notation by its
+ * symbols ("notation √"), a macro by its word ("new word triv"), an instance the author gave no
+ * name by what it gives ("DecidableEq (V n)"); null for a part of another (a form, a field, an
+ * instance Lean wrote), which is read under it.
  */
 export function contentsName(data: LeanFile, d: Declaration): string | null {
 	if (typeof d.generatedBy === 'string' || d.kind === 'constructor' || d.kind === 'recursor')
@@ -947,5 +948,35 @@ export function contentsName(data: LeanFile, d: Declaration): string | null {
 		const word = /"([^"]+)"/u.exec(notationText(data, d) ?? '')?.[1]?.trim();
 		return word ? `new word ${word}` : 'notation';
 	}
+	if (info.instanceGiven === 'deriving') return null;
+	const head = writtenHead(sourceOf(data, d));
+	// an instance the author gave no name: by what it gives, not by the name Lean made up
+	if (info.instance && head && !head.name) return info.instance.for?.text ?? null;
 	return /[«»]/u.test(d.name) ? null : d.name;
+}
+
+const MODIFIERS =
+	/^(?:(?:private|protected|noncomputable|nonrec|partial|unsafe|scoped|local)\s+|@\[(?:[^\]"]|"[^"]*")*\]\s*|\/--[\s\S]*?-\/\s*|--[^\n]*\n\s*)*/u;
+const KEYWORD =
+	/^(?:theorem|lemma|def|abbrev|instance|structure|class(?:\s+inductive)?|inductive|example|opaque|axiom)\b\s*(?:\(priority\s*:=[^)]*\)\s*)?/u;
+
+/** A declaration's keyword and the name its author wrote after it (empty for `instance :`). */
+function writtenHead(src: string): { name: string } | null {
+	const rest = src.trimStart().replace(MODIFIERS, '');
+	const k = KEYWORD.exec(rest);
+	if (!k) return null;
+	const after = rest.slice(k[0].length);
+	const m = /^[^\s:({[⦃⟨]+/u.exec(after);
+	return { name: m && !/^(?:where|extends)$/u.test(m[0]) ? m[0] : '' };
+}
+
+/**
+ * The namespace the file's listed names all stand in (`Sensitivity.`), when the file opens it
+ * with `namespace`: the list leaves it off, as the file does inside it. A namespace opened
+ * inside that one (`namespace Q`) is kept, so that `Q.ext` and `V.ext` stay apart.
+ */
+export function sharedNamespace(data: LeanFile, names: string[]): string {
+	const opened = [...data.source.matchAll(/^\s*namespace\s+(\S+)/gmu)].map((m) => `${m[1]}.`);
+	const fits = opened.filter((p) => names.length > 0 && names.every((n) => n.startsWith(p)));
+	return fits.sort((x, y) => x.length - y.length)[0] ?? '';
 }

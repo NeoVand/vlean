@@ -438,8 +438,8 @@ test('a shelf link opens the page on the theorem it is about, below the bar', as
 	expect(top).toBeGreaterThanOrEqual(bar - 1);
 	await expect(main).toBeInViewport();
 	expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-	await expect(page.locator('.contents a', { hasText: 'irrational_sqrt_two' })).toContainText(
-		'the theorem this page is about'
+	await expect(page.locator('.contents .about')).toHaveText(
+		'This page is about: irrational_sqrt_two'
 	);
 });
 

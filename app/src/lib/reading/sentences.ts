@@ -106,7 +106,8 @@ export const S = {
 	contents: 'In this file',
 	elidedProofNote:
 		'⋯ stands for a proof inside the formula. Lean leaves proofs out when it prints, because which proof it is does not change what the formula says.',
-	contentsMain: 'the theorem this page is about',
+	contentsAbout: 'This page is about',
+	contentsKey: 'What the icons in this list mean',
 	contentsNone: 'This file has no declarations the page can read yet.',
 	// the bar
 	view: 'View',

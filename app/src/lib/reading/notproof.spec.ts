@@ -71,7 +71,8 @@ describe('Lean that is not a proof', () => {
 			}
 			for (const d of data.declarations) {
 				const n = contentsName(data, d);
-				if (n && /[«»]/u.test(n)) wrong.push(`${file}: contents ${n}`);
+				// nor a name Lean made up for an instance: it is listed by what it gives
+				if (n && /[«»]|(?:^|\.)inst[A-Z]/u.test(n)) wrong.push(`${file}: contents ${n}`);
 			}
 		}
 		expect(wrong).toEqual([]);

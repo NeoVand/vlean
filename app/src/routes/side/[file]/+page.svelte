@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { contentsName } from '#lib/reading/kinds.js';
+	import { contentsName, sharedNamespace } from '#lib/reading/kinds.js';
 	import { readFile } from '#lib/reading/read.js';
-	import { S, statementSay } from '#lib/reading/sentences.js';
+	import { KIND_WORDS, S, statementSay, type ReadKind } from '#lib/reading/sentences.js';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import SidePage from '#lib/side/SidePage.svelte';
 	import { tick } from 'svelte';
@@ -11,7 +11,7 @@
 	const items = $derived(readFile(data.data, data.models, { file: data.file, foldHeader: true }));
 	const title = $derived(data.title ?? data.file);
 	/** The declarations the page reads, with their kind. */
-	const decls = $derived(
+	const listed = $derived(
 		items.flatMap((it) => {
 			if ('fold' in it || it.block.kind !== 'statement' || !it.block.decl) return [];
 			const d = data.data.declarations.find((x) => x.name === it.block.decl);
@@ -21,6 +21,19 @@
 				: [];
 		})
 	);
+	/** Each named as inside the file's own namespace: `Q.ext` for `Sensitivity.Q.ext`. */
+	const decls = $derived.by(() => {
+		const ns = sharedNamespace(
+			data.data,
+			listed.filter((d) => d.shown === d.name).map((d) => d.name)
+		);
+		return listed.map((d) =>
+			ns && d.shown === d.name ? { ...d, shown: d.name.slice(ns.length) } : d
+		);
+	});
+	/** The kinds the list holds, in the order they are first met: the key gives their icons words. */
+	const kinds = $derived([...new Set(decls.map((d) => d.kind))] as ReadKind[]);
+	const main = $derived(decls.find((d) => d.name === data.main));
 	function go(e: MouseEvent, name: string) {
 		e.preventDefault();
 		history.replaceState(history.state, '', `#decl-${name}`);
@@ -47,14 +60,38 @@
 		<h1>{title}</h1>
 		{#if decls.length > 1}
 			<nav class="contents" aria-label={S.contents}>
-				<span class="label">{S.contents}:</span>
-				{#each decls as d (d.name)}
-					{@const I = KIND_ICONS[d.kind]}
-					<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)}>
-						<I size={14} strokeWidth={1.75} aria-hidden="true" /><code>{d.shown}</code>
-						{#if d.name === data.main}<span class="main">({S.contentsMain})</span>{/if}
-					</a>
-				{/each}
+				<p class="head">
+					<span class="label">{S.contents}</span>
+					<span class="key" role="note" aria-label={S.contentsKey}>
+						{#each kinds as k (k)}
+							{@const I = KIND_ICONS[k]}
+							<span>
+								<I size={13} strokeWidth={1.75} aria-hidden="true" />{KIND_WORDS[k].toLowerCase()}
+							</span>
+						{/each}
+					</span>
+				</p>
+				{#if main}
+					{@const I = KIND_ICONS[main.kind]}
+					<p class="about">
+						{S.contentsAbout}:
+						<a href="#decl-{main.name}" onclick={(e) => go(e, main.name)}>
+							<I size={14} strokeWidth={1.75} aria-hidden="true" /><code>{main.shown}</code>
+						</a>
+					</p>
+				{/if}
+				<ul>
+					{#each decls as d (d.name)}
+						{@const I = KIND_ICONS[d.kind]}
+						<li>
+							<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)}>
+								<I size={14} strokeWidth={1.75} aria-label={KIND_WORDS[d.kind]} /><code>
+									{d.shown}
+								</code>
+							</a>
+						</li>
+					{/each}
+				</ul>
 			</nav>
 		{:else if !decls.length}
 			<p class="notice">{S.contentsNone}</p>
@@ -74,24 +111,46 @@
 		margin: 0 0 0.8rem;
 	}
 	.contents {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.3rem 1rem;
 		margin: 0 0 1rem;
 		font-size: 0.9rem;
 	}
-	.contents .label {
+	.contents p {
+		margin: 0 0 0.35rem;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.2rem 1rem;
 		color: var(--ink-3);
+	}
+	.key {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.9rem;
+		font-size: 0.85em;
+	}
+	.key span {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+	}
+	.about {
+		color: var(--ink-2);
+	}
+	.contents ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem 1rem;
+		list-style: none;
+		margin: 0;
+		padding: 0;
 	}
 	.contents a {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.3em;
 		color: var(--ink);
-	}
-	.contents .main {
-		color: var(--ink-2);
 	}
 	.contents code {
 		font-family: var(--mono);
