@@ -162,7 +162,7 @@ describe('the reading', () => {
 		// the nested pattern with an object keeps its "From"
 		const e = blocks('Euclid', 'Euclid');
 		expect(said(at(e, 39).steps[0])).toMatch(
-			/^From .* we get natural number p, hi: .* and hp: p is prime\.$/u
+			/^From exists_infinite_primes, used for .*, we get a natural number p, with hi: .* and hp: p is prime\.$/u
 		);
 	});
 

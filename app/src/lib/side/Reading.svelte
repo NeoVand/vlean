@@ -56,6 +56,8 @@
 		}
 		return [[], say];
 	}
+	/** How many facts a Why list shows before its button: up to six, all of them. */
+	const WHY_SHOWN = 6;
 </script>
 
 {#snippet icon(kind: ReadKind)}
@@ -70,7 +72,7 @@
 		<div class="why">
 			<span class="label">{S.why}</span>
 			<ul>
-				{#each shown.has(key) ? list : list.slice(0, 3) as f (f.full)}
+				{#each shown.has(key) ? list : list.slice(0, WHY_SHOWN) as f (f.full)}
 					<li>
 						<code class="name" title={f.full}>{f.name}</code>: <Say say={f.say} /><Say
 							say={f.more}
@@ -78,9 +80,9 @@
 					</li>
 				{/each}
 			</ul>
-			{#if list.length > 3}
+			{#if list.length > WHY_SHOWN}
 				<button type="button" class="quiet more" onclick={() => flip(key)}>
-					{shown.has(key) ? S.whyLess : S.whyMore(list.length - 3)}
+					{shown.has(key) ? S.whyLess : S.whyMore(list.length - WHY_SHOWN)}
 				</button>
 			{/if}
 		</div>

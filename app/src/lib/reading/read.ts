@@ -20,6 +20,7 @@ import {
 	endSay,
 	variableSay,
 	factSay,
+	ownFactSay,
 	firstSentence,
 	givenSay,
 	hereSay,
@@ -207,8 +208,8 @@ function printed(r: ReadBlock): string {
 		.join('\n');
 }
 
-/** The logic's own words: their library descriptions add nothing ("Exists: Existential quantification."). */
-const LOGIC = new Set(['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq', 'True', 'False']);
+/** The logic's own words, and `rfl`: their library descriptions add nothing ("Exists: Existential quantification."); the reading says what `rfl` does. */
+const LOGIC = new Set(['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq', 'True', 'False', 'rfl', 'Eq.refl']);
 
 /** The lead the reading gave each row ("First case."), for a picture to name it the same way. */
 const leads = new WeakMap<Row, Say>();
@@ -779,7 +780,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	): WhyFact[] {
 		const decl = currentDecl;
 		const painted = painter.paint(t, line, decl, extra);
-		const occ: { name: string; full: string; at: number; local?: string }[] = [];
+		const occ: { name: string; said?: string; full: string; at: number; local?: string }[] = [];
 		let at = 0;
 		painted.forEach((row, r) => {
 			// the line break between two painted lines is in `t`, not in the pieces
@@ -789,6 +790,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				if ((p.paint === 'library' || p.paint === 'own') && p.full) {
 					occ.push({
 						name: p.text.replace(/^\./u, ''),
+						// a fact reached through a dot (`hp.two_le`) is said by its full name
+						...(p.text.startsWith('.') ? { said: p.full } : {}),
 						full: p.full,
 						at: at + p.text.length,
 						local: prev?.paint === 'local' && p.text.startsWith('.') ? prev.text : undefined
@@ -831,23 +834,61 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					: argsAfter(t, o.at).filter((a) => isFact(a)))
 			];
 			const h = here.get(i);
+			// an "if and only if" used in one direction (`.2`, `.mpr`): from which statement to which
+			const dir = r
+				? termsOf(r)
+						.map((x) => x.a)
+						.find(
+							(a) =>
+								(a.head === 'Iff.mpr' || a.head === 'Iff.mp') &&
+								a.args.length >= 3 &&
+								(a.args[2].text ?? '').replace(/^\(/u, '').startsWith(o.name)
+						)
+				: undefined;
+			const way: Say = dir
+				? [
+						{
+							t: 'text',
+							s: ` ${dir.head === 'Iff.mpr' ? 'Read from right to left' : 'Read from left to right'}: from `
+						},
+						{
+							t: 'math',
+							f: { text: (dir.head === 'Iff.mpr' ? dir.args[1] : dir.args[0]).text ?? '' }
+						},
+						{ t: 'text', s: ' to ' },
+						{
+							t: 'math',
+							f: { text: (dir.head === 'Iff.mpr' ? dir.args[0] : dir.args[1]).text ?? '' }
+						},
+						{ t: 'text', s: '.' }
+					]
+				: [];
 			out.push({
-				name: o.name,
+				name: o.said ?? o.name,
 				full: o.full,
-				say: factSay(c.type, c.kind),
-				more: [...givenSay(given), ...(h ? hereSay(h) : [])]
+				say: ownDecl.get(o.full) ? ownFactSay(ownDecl.get(o.full)!) : factSay(c.type, c.kind),
+				more: [...givenSay(given), ...way, ...(h ? hereSay(h) : [])]
 			});
 		});
 		for (const f of [...(r?.facts ?? []), ...(r?.hintRules ?? []).flatMap((x) => (x ? [x] : []))]) {
 			const c = data.constants[f.full];
 			if (!c || seen.has(f.full) || c.kind !== 'theorem' || f.full === decl?.name) continue;
 			seen.add(f.full);
-			out.push({ name: f.name, full: f.full, say: factSay(c.type, c.kind), more: [] });
+			out.push({
+				name: f.name,
+				full: f.full,
+				say: ownDecl.get(f.full) ? ownFactSay(ownDecl.get(f.full)!) : factSay(c.type, c.kind),
+				more: []
+			});
 		}
 		return out;
 	}
 
 	let currentDecl: Declaration | undefined;
+	/** The theorems of this file, by name, for saying them as their own Theorem lines do. */
+	const ownDecl = new Map(
+		data.declarations.filter((d) => d.skeleton && d.kind === 'theorem').map((d) => [d.name, d])
+	);
 	/** What is left to prove as the reading last said it (the goal's text), in the declaration being read. */
 	let lastLeft: string | null = null;
 	/** The cases of the known "or"s split in the declaration being read, by case tag. */
@@ -882,6 +923,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		return {
 			prop: a.prop,
 			text: a.text,
+			head: a.head,
 			args: a.args.map((x) => ({ text: x.text, prop: x.prop })),
 			...(lb ? { binders: lb } : {})
 		};

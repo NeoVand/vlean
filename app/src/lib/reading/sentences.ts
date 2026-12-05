@@ -152,7 +152,7 @@ export const S = {
 	authorsIntro: 'The author’s introduction to the file',
 	authorsDescription: 'The author’s description',
 	/** After a library name and its docstring's first sentence. */
-	libraryMark: (lib: string) => `(${lib}’s description)`,
+	libraryMark: (lib: string) => (lib === 'Lean’s library' ? '(from Lean’s own library)' : `(from ${lib})`),
 	guideNote: 'Guide’s note',
 	statementOpen: (name: string) => `Show what ${name} says`,
 	statementClose: (name: string) => `Hide what ${name} says`,
@@ -631,6 +631,11 @@ export function factSay(type: string, kind?: string): Say {
 	return end([text('if '), ...list(ifs.map((i) => prop(i))), text(', then '), ...prop(then)]);
 }
 
+/** A theorem of this file in a Why line: in words, as its own Theorem line says it. */
+export function ownFactSay(d: { type: string; skeleton?: Skeleton }): Say {
+	return d.skeleton ? end(propWords(d.skeleton, d.type)) : factSay(d.type);
+}
+
 /** "Given f1." after a fact: the proof's own facts it is handed. */
 export function givenSay(hyps: string[]): Say {
 	if (!hyps.length) return [];
@@ -825,6 +830,7 @@ export function orCaseLead(oc: OrCase): { lead: Say; knows: Say } {
 /** What Lean records of a term: its statement, its arguments', a `fun`'s binders. */
 export interface TermRecord {
 	prop?: string;
+	head?: string;
 	text?: string;
 	args: { text?: string; prop?: string }[];
 	binders?: { name: string; type: string; isProof: boolean }[];
@@ -1238,19 +1244,45 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				...r.lines.map((l) => fact(`${l.name} : ${l.type.text}`))
 			];
 			if (from >= 0 || tag === 'obtain' || tag === 'rcases' || r.opens) {
-				const source = codes(r)[0] ?? names(r)[0] ?? r.using[0];
+				let source: Say | null = null;
+				const written = codes(r)[0] ?? names(r)[0] ?? r.using[0];
+				if (written) source = [code(written)];
+				else {
+					// `obtain ⟨…⟩ := fact args`: the fact, and what it is used for
+					const term =
+						/:=\s*([\s\S]+)$/u.exec(lean.trim())?.[1] ??
+						/^rcases\s+(.+?)\s+with\b/u.exec(lean.trim())?.[1];
+					const app = term ? splitApp(term) : null;
+					if (app && /^[\p{L}_][\p{L}\p{N}_'!?.₀-₉]*$/u.test(app.head) && !KEYWORDS.has(app.head))
+						source = [
+							code(app.head),
+							...(app.args.length
+								? [text(', used for '), ...list(app.args.map((a) => [math(a)])), text(',')]
+								: [])
+						];
+				}
 				const proves = r.phrase.findIndex((s) => s.k === 'word' && /which proves/iu.test(s.s));
 				const what =
 					proves >= 0 ? r.phrase.slice(proves + 1).find((s) => s.k === 'expr') : undefined;
+				// "a natural number p", with its facts after "with"
+				const things = objects.map((o) => {
+					const nt = nameAndType(o.text);
+					return nt && !/\s/u.test(nt[0].trim()) && TYPE_WORDS[nt[1].trim()]
+						? [text(article(nt[1])), ...object(o.text)]
+						: object(o.text);
+				});
+				const facts = r.lines.map((l) => fact(`${l.name} : ${l.type.text}`));
 				return {
 					kind: 'from',
 					lead: [text('From')],
 					say: [
 						text(' '),
-						...(source ? [code(source)] : [text('what we know')]),
+						...(source ?? [text('what we know')]),
 						...(what && what.k === 'expr' ? [text(', which says '), math(what.f), text(',')] : []),
 						text(' we get '),
-						...list(got),
+						...(things.length && facts.length
+							? [...list(things), text(', with '), ...list(facts)]
+							: list([...things, ...facts])),
 						text('.')
 					],
 					saidAdded: true

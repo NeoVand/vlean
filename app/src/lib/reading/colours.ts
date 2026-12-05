@@ -140,6 +140,23 @@ export class Painter {
 				fullRest ? { text: rest, paint: 'library', full: fullRest } : { text: rest, paint: 'name' }
 			];
 		}
+		// `Nat.prime_two.irrational_sqrt`: a library fact, then a fact reached through it, which
+		// the declaration's elaboration names (`Nat.Prime.irrational_sqrt`)
+		if (decl)
+			for (let at = text.lastIndexOf('.'); at > 0; at = text.lastIndexOf('.', at - 1)) {
+				const head = this.resolve(text.slice(0, at), decl);
+				const rest = text.slice(at);
+				const fullRest = head ? this.resolve(rest, decl) : null;
+				if (head && fullRest)
+					return [
+						{
+							text: text.slice(0, at),
+							paint: this.ownNames.has(head) ? 'own' : 'library',
+							full: head
+						},
+						{ text: rest, paint: this.ownNames.has(fullRest) ? 'own' : 'library', full: fullRest }
+					];
+			}
 		return [{ text, paint: 'name' }];
 	}
 }
