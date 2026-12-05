@@ -24,6 +24,11 @@ const PAGES: [name: string, url: string, line: number | null][] = [
 	['bertrand-104-everything', '/side/bertrand?detail=everything', 104],
 	['wilson-52-everything', '/side/wilson?detail=everything', 52],
 	['sensitivity-top', '/side/sensitivity', null],
+	// the view "Lean and picture": the lines are laid over the sheet from measured places
+	['euclid-picture', '/side/infinitely-many-primes?view=picture', 35],
+	['sqrt-two-picture', '/side/sqrt-two-irrational?view=picture', 100],
+	['bertrand-picture', '/side/bertrand?view=picture', 57],
+	['bertrand-picture-parts', '/side/bertrand?view=picture', 135],
 	['learn', '/learn/a-first-theorem', null]
 ];
 
