@@ -95,6 +95,8 @@
 		if (!picturing) return out;
 		for (const it of items) {
 			if ('fold' in it || !it.model || !it.block.decl || out.has(it.block.decl)) continue;
+			// a definition or an instance is not a proof: nothing is "left to prove" in it
+			if (it.model.decl.isProof !== true) continue;
 			try {
 				const moves = movesOf(it.model);
 				out.set(it.block.decl, { decl: it.block.decl, moves, column: columnOf(moves) });
@@ -105,6 +107,10 @@
 		return out;
 	});
 	let sheet: HTMLElement | undefined = $state();
+	/** The first proof drawn on the page: there the picture says what it shows. */
+	const firstPictured = $derived(pictures.keys().next().value);
+	/** Some proof on the page has a part that waits: the caption says what the dotted line is. */
+	const someWait = $derived([...pictures.values()].some((p) => p.column.rails.length > 0));
 
 	/** The width of the sheet the picture stands in: the picture's rule depends on it. */
 	let sheetWidth = $state(0);
@@ -349,6 +355,13 @@
 						level={embedded ? SHELF_LEVEL : undefined}
 					/>{/if}
 				{#if pic && b.kind === 'statement'}
+					{#if pic.decl === firstPictured}
+						<p class="pic-caption" data-pic-caption>
+							<span class="beside">{SHAPE.columnCaption}</span>
+							<span class="stacked">{SHAPE.columnCaptionStacked}</span>
+							{#if someWait}<span class="beside">{SHAPE.columnWaiting}</span>{/if}
+						</p>
+					{/if}
 					<div class="pic-head" data-pic-head>
 						<span class="known-head">{SHAPE.known}</span>
 						<span>{SHAPE.step}</span>
@@ -490,6 +503,17 @@
 	.pic-head .known-head {
 		text-align: right;
 	}
+	.pic-caption {
+		margin: 0.75rem 0 0;
+		max-width: 46rem;
+		font-family: var(--serif);
+		font-size: 0.95rem;
+		line-height: 1.5;
+		color: var(--ink-2);
+	}
+	.pic-caption .stacked {
+		display: none;
+	}
 	.prose-row {
 		max-width: 46rem;
 		padding: 1rem 0.5rem 0.75rem;
@@ -560,6 +584,12 @@
 		}
 		.pic-head {
 			display: none;
+		}
+		.pic-caption .beside {
+			display: none;
+		}
+		.pic-caption .stacked {
+			display: inline;
 		}
 		/* on a phone, half a step per level, six levels at most: the reading keeps its width */
 		.read-cell {

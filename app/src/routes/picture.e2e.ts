@@ -50,3 +50,29 @@ for (const f of ['infinitely-many-primes', 'sqrt-two-irrational', 'bertrand'])
 		expect(found.wide).toBe(false);
 		expect(found.out, found.out.join('\n')).toEqual([]);
 	});
+
+test('in "Lean and picture" the first proof of a page says what the picture shows, once', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	for (const f of ['infinitely-many-primes', 'sqrt-two-irrational', 'bertrand']) {
+		await page.goto(`/side/${f}?view=picture`);
+		await settled(page, 30_000);
+		const caption = page.locator('[data-pic-caption]');
+		await expect(caption).toHaveCount(1);
+		await expect(caption).toContainText('A line runs from a fact to the step that uses it.');
+	}
+});
+
+test('in "Lean and picture" a definition is not drawn as a proof', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/side/learn-induction?view=picture');
+	await settled(page, 30_000);
+	// `def sumTo : ℕ → ℕ`: nothing is "left to prove" in it
+	const def = page.locator('[id="decl-Learn.sumTo"]');
+	await expect(def).toHaveCount(1);
+	await expect(def.locator('[data-pic-head]')).toHaveCount(0);
+	await expect(def).toContainText('Definition.');
+	// the page's theorems are drawn
+	expect(await page.locator('[data-pic-head]').count()).toBeGreaterThan(0);
+});

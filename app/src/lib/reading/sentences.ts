@@ -3473,7 +3473,15 @@ export const SHAPE = {
 	caseWord: 'Case',
 	/** A part of a split that neither the reading nor Lean names: its place. */
 	partOf: (k: number, n: number) => `Part ${k} of ${n}`,
-	/** At the top of a waiting part's rail, beside the Lean (the view "Lean and picture"). */
+	/** Over the first proof of a page in the view "Lean and picture": what the picture shows. */
+	columnCaption:
+		'The picture stands beside the Lean, one row for each step. On the left, each fact at the row where the proof comes to know it. On the right, what is left to prove, each time it changes. A line runs from a fact to the step that uses it. The proof is finished when nothing is left on the right.',
+	/** The same, where the screen is narrow and the picture's rows stand under their Lean. */
+	columnCaptionStacked:
+		'The picture stands under each piece of Lean: the step in a word, then what the proof comes to know there, then what is left to prove when the step changes it. The proof is finished when nothing is left to prove.',
+	columnWaiting:
+		'Where a step splits what is left to prove into parts, one part is worked on and the others wait: a dotted line down the right edge leads to each part when its turn comes.',
+
 	waiting: (n: number) => (n === 1 ? '1 part waits' : `${n} parts wait`),
 	provedHere: 'Proved here, so now known.',
 	/** Over the fact a case of an induction may use: the statement for a smaller value. */
