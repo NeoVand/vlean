@@ -178,12 +178,18 @@ export function inaccShown(mark: string): string {
  * Long names (a dot or an underscore in them, 12 characters or more) as one
  * piece, with their break points: before each dot, and nowhere else. A name
  * breaks only when it is wider than its line, then before a dot as often as it
- * must (`PseudoMetricSpace` / `.toUniformSpace`, defect 92).
+ * must (`PseudoMetricSpace` / `.toUniformSpace`, defect 92). A number of 13
+ * digits or more is such a piece too, breaking between any two digits.
  */
 export function nameRuns(s: string): { name: boolean; text: string; pieces: string[] }[] {
 	const out: { name: boolean; text: string; pieces: string[] }[] = [];
 	for (const part of s.split(/([^\s()[\]{},]{12,})/u)) {
 		if (!part) continue;
+		// a long number is one piece too, that breaks between any two digits
+		if (/^\d{13,}$/u.test(part)) {
+			out.push({ name: true, text: part, pieces: Array.from(part) });
+			continue;
+		}
 		const name = part.length >= 12 && /[._]/u.test(part) && !/\s/u.test(part);
 		out.push({ name, text: part, pieces: name ? part.split(/(?=\.)/u) : [part] });
 	}

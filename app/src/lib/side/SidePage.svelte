@@ -282,8 +282,9 @@
 	.pair.picked {
 		background: var(--paper-2);
 	}
+	/* a nested step steps in, but never by more than a quarter of the column */
 	.read-cell {
-		padding-left: calc(var(--depth, 0) * 1.25rem);
+		padding-left: min(calc(var(--depth, 0) * 1.25rem), 25%);
 		min-width: 0;
 	}
 	.lean-cell {
@@ -361,6 +362,10 @@
 		}
 		.edge {
 			padding: 0 0.25rem;
+		}
+		/* on a phone, half a step per level, six levels at most: the reading keeps its width */
+		.read-cell {
+			padding-left: calc(min(var(--depth, 0), 6) * 0.5rem);
 		}
 	}
 </style>

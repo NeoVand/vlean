@@ -70,6 +70,8 @@
 	ul,
 	ol {
 		margin: 0 0 0.7em;
+		/* an author's words may hold a long Lean term outside backticks: it breaks rather than leave the column */
+		overflow-wrap: break-word;
 	}
 	ul,
 	ol {

@@ -22,6 +22,7 @@
 	import Prose from './Prose.svelte';
 	import Inline from './Inline.svelte';
 	import Known from './Known.svelte';
+	import { codeBreaks } from './wrap';
 
 	interface Props {
 		r: ReadBlock;
@@ -86,7 +87,9 @@
 			<ul>
 				{#each shown.has(key) ? list : list.slice(0, WHY_SHOWN) as f (f.full)}
 					<li>
-						<code class="name" title={f.full}>{f.name}</code>: <Say say={f.say} /><Say
+						<code class="name" title={f.full}
+							>{#each codeBreaks(f.name) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}</code
+						>: <Say say={f.say} /><Say
 							say={f.more}
 						/>
 					</li>
@@ -153,7 +156,7 @@
 
 	{#each r.steps as s (s.row.id)}
 		{@const [said, last] = lastWord(s.say)}
-		{#snippet toggle()}<button
+		{#snippet toggle()}<span class="gap"></span><button
 				type="button"
 				class="quiet known-toggle"
 				aria-expanded={shown.has(`known:${s.row.id}`)}
@@ -300,9 +303,25 @@
 	.keep {
 		white-space: nowrap;
 	}
+	/* but a term or a formula there wraps inside, its end still holding the control */
+	.keep :global(:is(.code, .formula)) {
+		white-space: normal;
+	}
 	.known-toggle {
-		margin-left: 0.6em;
 		vertical-align: baseline;
+	}
+	/*
+	 * The space before "Known here", and the one place a line may end between the
+	 * sentence and it: when it does not fit, it goes to the next line whole. A soft
+	 * break under nowrap is honoured by every engine only between two characters
+	 * whose nearest common ancestor wraps: the span's own, never copied.
+	 */
+	.gap {
+		white-space: normal;
+		word-spacing: 0.35em;
+	}
+	.gap::before {
+		content: ' \200B\200B';
 	}
 	.why {
 		display: grid;
@@ -328,6 +347,7 @@
 	.name {
 		font-family: var(--mono);
 		font-size: 0.9em;
+		overflow-wrap: anywhere;
 	}
 	.plain,
 	.changed {

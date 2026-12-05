@@ -1,11 +1,12 @@
 <!-- A sentence of the reading: words, Lean's text in the code face, mathematics typeset. -->
 <script lang="ts">
-	import Formula from '#lib/ui/Formula.svelte';
+	import SayMath from './SayMath.svelte';
 	import { S, type Say } from '#lib/reading/sentences.js';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 
 	import type { Snippet } from 'svelte';
 	import { lens } from '#lib/ui/lens.svelte.js';
+	import { codeBreaks } from './wrap';
 
 	/**
 	 * `tail`: what must not part from the sentence's end (a control). When the
@@ -37,6 +38,17 @@
 		return -1;
 	});
 	/**
+	 * The stop right after a formula (`.`, `,`, `:`, a closing bracket): set inside the
+	 * formula's last piece, so that no line begins with it. (The holder's is in its tail.)
+	 */
+	const stops = $derived(
+		say.map((p, i) => {
+			const next = say[i + 1];
+			if (p.t !== 'math' || i === holder || next?.t !== 'text') return '';
+			return /^[.,;:!?)\]]+/u.exec(next.s)?.[0] ?? '';
+		})
+	);
+	/**
 	 * A formula this short is not broken inside: the line ends before it, after the
 	 * word that leads to it ("then"), rather than before one of its operators.
 	 */
@@ -50,15 +62,16 @@
 			? p.s
 			: ''}{/each}{@render tail?.()}{/snippet}
 
-{#each holder >= 0 ? say.slice(0, holder + 1) : say as p, i (i)}{#if p.t === 'text'}{p.s}{:else if p.t === 'code'}<code
-			class="code"
-		>
-			{p.s}
-		</code>{:else if i === holder}<span class="math" class:short={p.f.text.length <= SHORT}>
-			<Formula f={plain(p.f)} tail={after} />
-		</span>{:else}<span class="math" class:short={p.f.text.length <= SHORT}>
-			<Formula f={plain(p.f)} />
-		</span>{/if}{/each}{#if holder < 0}{@render tail?.()}{/if}
+{#each holder >= 0 ? say.slice(0, holder + 1) : say as p, i (i)}{#if p.t === 'text'}{p.s.slice(
+			stops[i - 1]?.length ?? 0
+		)}{:else if p.t === 'code'}<code class="code"
+			>{#each codeBreaks(p.s) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}</code
+		>{:else}<SayMath
+			f={plain(p.f)}
+			short={p.f.text.length <= SHORT}
+			tail={i === holder ? after : undefined}
+			stop={stops[i]}
+		/>{/if}{/each}{#if holder < 0}{@render tail?.()}{/if}
 
 <style>
 	.code {
@@ -66,21 +79,5 @@
 		font-size: 0.9em;
 		overflow-wrap: anywhere; /* a code face's space is as wide as a letter: in running text, `n ≠ 1` keeps the gaps of prose */
 		word-spacing: -0.3em;
-	}
-	.math {
-		overflow-wrap: anywhere;
-	}
-	/* one box, so no line ends inside it (a line may still end at a <wbr> under nowrap) */
-	.math.short :global(.formula) {
-		display: inline-block;
-		white-space: nowrap;
-	}
-	/* the browser draws a root a little wider than its bar: in running text that reads as a doubled space */
-	.math :global(msqrt) {
-		margin-inline-end: -0.2em;
-	}
-	/* a subtraction of natural numbers: the reading says once, in words, that it stops at 0 */
-	.math :global(.mk[data-mark='natSub']) {
-		text-decoration: none;
 	}
 </style>

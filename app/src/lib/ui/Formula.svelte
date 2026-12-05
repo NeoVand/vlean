@@ -117,9 +117,12 @@
 		 * stop, a control): set inside the formula's last unbreakable piece.
 		 */
 		tail?: Snippet;
+		/** Laid out as mathematics or not, whatever the lens says (a sentence's formula too wide for its column). */
+		typeset?: boolean;
 	}
 
-	let { f, tint = 'rewrite', clip = false, tail }: Props = $props();
+	let { f, tint = 'rewrite', clip = false, tail, typeset: given }: Props = $props();
+	const typeset = $derived(given ?? lens.typeset);
 
 	/**
 	 * The tail goes at the end of the formula's last piece that does not break (its
@@ -187,13 +190,13 @@
 		];
 	}
 	const tree = $derived(terms?.length ? pieceTree(drawn.f.text, terms, drawn.f.spans) : null);
-	const math = $derived(tree && lens.typeset ? layout(tree) : null);
+	const math = $derived(tree && typeset ? layout(tree) : null);
 	/**
 	 * A cut formula (`clip`) is one line with no pieces, but typeset as fully as the
 	 * others when the lens is on: its powers raised, its signs spaced (defect 113).
 	 */
 	const clipMath = $derived.by(() => {
-		if (!clip || !lens.typeset) return null;
+		if (!clip || !typeset) return null;
 		const d = unroot(
 			{ text: f.text, spans: f.spans, terms: f.terms ?? lookup(f.text) },
 			(n) => !!names?.current[n]
@@ -311,7 +314,7 @@
 				// a projection (`.toTopologicalSpace`) may start a line: a break before its dot (defect 92)
 				.map((r) =>
 					r.name
-						? `${r.text.startsWith('.') ? '<wbr>' : ''}<span class="nm">${textHtml(r.pieces)}</span>`
+						? `${r.text.startsWith('.') ? '<wbr>' : ''}<span class="nm${/^\d+$/u.test(r.text) ? ' num' : ''}">${textHtml(r.pieces)}</span>`
 						: textHtml([r.text])
 				)
 				.join('')
@@ -380,7 +383,7 @@
 	 * A text that brought no pieces is typeset too, by its brackets and Lean's
 	 * spaces (3b): the lens reaches every formula; a cut one (`clip`) is one run.
 	 */
-	const plainMath = $derived(!tree && lens.typeset);
+	const plainMath = $derived(!tree && typeset);
 	const fallbackHtml = $derived(
 		fallback
 			? plainMath
@@ -463,7 +466,7 @@
 						runs.push(cur);
 						out += RUN;
 					}
-					out += '<span class="nm">';
+					out += `<span class="nm${/^\d+$/u.test(r.text) ? ' num' : ''}">`;
 					r.pieces.forEach((p, k) => {
 						runs.push([{ ...m, text: p }]);
 						out += (k ? '<wbr>' : '') + RUN;
@@ -1090,6 +1093,11 @@
 	}
 	.formula :global(.nm) {
 		max-width: 100%;
+	}
+	/* a long number flows on from what precedes it and breaks between its digits where its line ends */
+	.formula :global(.nm.num),
+	.formula :global(.gl .u .nm.num) {
+		display: inline;
 	}
 	/*
 	 * Rule 8: a line that continues a unit is indented by the levels it is
