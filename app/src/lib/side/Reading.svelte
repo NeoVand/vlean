@@ -213,7 +213,8 @@
 	{#each r.steps as s, si (s.row.id)}
 		{@const [said, last] = lastWord(s.say)}
 		{@const here = control && anchor === 'step' && si === 0}
-		{#snippet toggle()}{#if here}{@render moreToggle()}{/if}{#if r.model}<span class="gap"
+		{#snippet toggle()}{#if here}{@render moreToggle()}{/if}{#if r.model && !s.part}<span
+					class="gap"
 				></span><button
 					type="button"
 					class="quiet known-toggle"
@@ -233,7 +234,7 @@
 					/>
 				</span><span class="keep">
 					<span class="sentence">
-						<Say say={last} tail={r.model || here ? toggle : undefined} />
+						<Say say={last} tail={(r.model && !s.part) || here ? toggle : undefined} />
 					</span>
 				</span>
 			</p>
@@ -241,7 +242,7 @@
 			{#each reasons ? s.changed : [] as c, i (i)}
 				<p class="changed"><Say say={c} /></p>
 			{/each}
-			{#if r.model && shown.has(`known:${s.row.id}`)}
+			{#if r.model && !s.part && shown.has(`known:${s.row.id}`)}
 				<Known model={r.model} row={s.row} />
 			{/if}
 		</div>

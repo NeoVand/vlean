@@ -72,6 +72,18 @@ export function buildProof(data: LeanFile, decl: Declaration): ProofModel {
 		mode = 'term';
 		const tcx: TermContext = { ...cx, byRoots: byRootsOf(f, rootTactics) };
 		rows = termRows(tcx, bodyTerm);
+		// a theorem by equations (`| 0 => rfl | n + 1 => by …`): the steps of each arm proved `by`
+		const eqs = (decl.info as { equations?: { rhs: number[] }[] } | undefined)?.equations ?? [];
+		for (const eq of eqs) {
+			const inArm = (s: TacticStep) =>
+				!!s.range && s.range[2] >= eq.rhs[2] && s.range[5] <= eq.rhs[5];
+			const arm = rootTactics.filter(inArm);
+			if (
+				arm.length &&
+				!rows.some((r) => r.range && r.range[2] >= eq.rhs[2] && r.range[5] <= eq.rhs[5])
+			)
+				rows.push(...tacticRows(cx, arm));
+		}
 		given = givenOf(f.termLocals(bodyTerm));
 		bodyByte = bodyTerm.range?.[2] ?? bodyByte;
 		conclusion = bodyTerm.expectedType ?? null;

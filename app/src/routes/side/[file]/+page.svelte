@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { contentsName } from '#lib/reading/kinds.js';
 	import { readFile } from '#lib/reading/read.js';
 	import { S, statementSay } from '#lib/reading/sentences.js';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
@@ -14,7 +15,10 @@
 		items.flatMap((it) => {
 			if ('fold' in it || it.block.kind !== 'statement' || !it.block.decl) return [];
 			const d = data.data.declarations.find((x) => x.name === it.block.decl);
-			return d ? [{ name: d.name, kind: statementSay(d).kind }] : [];
+			const shown = d ? contentsName(data.data, d) : null;
+			return d && shown
+				? [{ name: d.name, shown, kind: it.statement?.kind ?? statementSay(d).kind }]
+				: [];
 		})
 	);
 	function go(e: MouseEvent, name: string) {
@@ -47,7 +51,7 @@
 				{#each decls as d (d.name)}
 					{@const I = KIND_ICONS[d.kind]}
 					<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)}>
-						<I size={14} strokeWidth={1.75} aria-hidden="true" /><code>{d.name}</code>
+						<I size={14} strokeWidth={1.75} aria-hidden="true" /><code>{d.shown}</code>
 						{#if d.name === data.main}<span class="main">({S.contentsMain})</span>{/if}
 					</a>
 				{/each}

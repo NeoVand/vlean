@@ -14,6 +14,8 @@ import type { AnatomyArg, TermStep } from '#lib/derive/schema.js';
 import { tokenize } from './lean-tokens';
 import { blanksSay, recordSentence, recordSteps, type Blank } from './record';
 import { Painter } from './colours';
+import { armsSay, askSay, declReading, fieldSay, helperHead, type DeclReading } from './kinds';
+import { isProofPage, recursionOf, signOf } from '#lib/derive/defn.js';
 import WORDS from './lean-words.json';
 import {
 	S,
@@ -51,6 +53,7 @@ import {
 	list,
 	math,
 	text,
+	COUNTS,
 	type Say
 } from './sentences';
 
@@ -68,7 +71,10 @@ export interface WhyFact {
 }
 
 export interface StepReading {
+	/** For a line of a definition, a type or an instance that is no step (an arm, a field), a row made for it. */
 	row: Row;
+	/** Such a line: it has no state of a proof to show. */
+	part?: boolean;
 	kind: ReadKind;
 	lead: Say;
 	say: Say;
@@ -502,6 +508,43 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const metCommands = new Set<string>();
 	/** Rows inside a long rewrite's rules (`(by lia)`), said on the rule's own line. */
 	const saidInside = new Set<Row>();
+	/** A part's place among its parent's parts, where there are several. */
+	const partOf = (r: Row): { k: number; n: number } | undefined => {
+		if (r.role !== 'header' || !currentModel) return undefined;
+		const parent = r.parentId ? currentModel.byId.get(r.parentId) : undefined;
+		const sib = (parent ? parent.children : currentModel.rows).filter((x) => x.role === 'header');
+		const k = sib.indexOf(r);
+		return k >= 0 ? { k: k + 1, n: sib.length } : { k: 1, n: 1 };
+	};
+	/** What a `refine ⟨…⟩` puts for each object of a "there is", from Lean's record (`Exists.intro`). */
+	const witnessesOf = (r: Row): string[] | undefined => {
+		const step = r.stepId != null ? data.tacticSteps.find((t) => t.id === r.stepId) : undefined;
+		let node =
+			step?.anatomy?.[0] != null
+				? (data.anatomies[step.anatomy[0]] as unknown as AnatomyArg)
+				: null;
+		const out: string[] = [];
+		while (node?.head === 'Exists.intro' && node.args) {
+			const ex = node.args.filter((x) => x.binder === 'explicit');
+			if (ex.length !== 2 || !ex[0].text) break;
+			out.push(ex[0].text);
+			node = ex[1];
+		}
+		return out.length ? out : undefined;
+	};
+	/** Lean's tags of the goals a tactic step leaves. */
+	const tagsAfter = (r: Row): string[] => {
+		const step = r.stepId != null ? data.tacticSteps.find((t) => t.id === r.stepId) : undefined;
+		return (step?.goalsAfter ?? []).map(
+			(id) => (data.goals[id] as { caseTag?: string } | undefined)?.caseTag ?? ''
+		);
+	};
+	/**
+	 * A tactic done in each of several parts (`t <;> u`, `all_goals u`): its first copy is read
+	 * once for all of them; the others are said by it. To the first copy: how many parts, and the
+	 * copies (to tell whether what is left after it is the same in each).
+	 */
+	const inEach = new Map<Row, { n: number; copies: Row[]; lead: boolean }>();
 	/** A library fact's statement in words, as its Why line would say it. */
 	const statementOf = (name: string): Say | undefined => {
 		const full = data.constants[name] ? name : (painter.resolve(name, currentDecl) ?? name);
@@ -653,6 +696,108 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		i = j;
 	}
 
+	/** A sentence after its lead: the space between them is the page's. */
+	const trimLead = (say: Say): Say =>
+		say[0]?.t === 'text' && /^\s/u.test(say[0].s)
+			? [text(say[0].s.trimStart()), ...say.slice(1)].filter((p) => p.t !== 'text' || p.s)
+			: say;
+	/** A declaration that is not a proof, with its reading (null: none of its own, as a type's recursor). */
+	const kindsCache = new Map<string, { reading: DeclReading | null } | null>();
+	const kindsOf = (d: Declaration) => {
+		if (!kindsCache.has(d.name)) {
+			const reading = declReading(data, d);
+			kindsCache.set(d.name, reading || !isProofPage(data, d) ? { reading } : null);
+		}
+		return kindsCache.get(d.name)!;
+	};
+	/** A line of a definition, a type or an instance that is not a step: a row made for it. */
+	const partStep = (
+		line: number,
+		k: number,
+		r: { kind: ReadKind; lead: Say; say: Say }
+	): StepReading => ({
+		row: {
+			id: `part:${line}:${k}`,
+			origin: 'term',
+			role: 'step',
+			kind: 'part',
+			tag: '',
+			range: [line, 0, 0, line, 0, 0],
+			lean: '',
+			move: null,
+			phrase: [],
+			lines: [],
+			cases: [],
+			after: [],
+			closes: false,
+			facts: [],
+			using: [],
+			hints: []
+		} as unknown as Row,
+		part: true,
+		kind: r.kind,
+		lead: r.lead,
+		say: trimLead(r.say),
+		why: [],
+		changed: []
+	});
+	/** Instances whose fields are said already. */
+	const fieldsSaid = new Set<string>();
+	/**
+	 * The reading of the lines of a declaration that is not a proof: its arms, the head of a helper
+	 * defined under `where`, its fields; of the steps read, only those of a proof that stands in it
+	 * (after `decreasing_by`, a law proved `by …`).
+	 */
+	const notProofSteps = (b: Block, decl: Declaration, steps: StepReading[]): StepReading[] => {
+		const from = b.kind === 'statement' ? b.from + 1 : b.from;
+		const parts: StepReading[] = [];
+		const lineOf = (s: StepReading) => s.row.range?.[0] ?? b.from;
+		const helpers = data.declarations.filter(
+			(x) =>
+				x.name.startsWith(`${decl.name}.`) &&
+				!x.generatedBy &&
+				x.kind !== 'constructor' &&
+				x.kind !== 'recursor' &&
+				signOf(data, x) !== 'part'
+		);
+		for (const h of helpers) {
+			const at = h.range[0];
+			const first = sourceLines.slice(at - 1, h.range[3]).findIndex((l) => /\S/u.test(l)) + at;
+			if (first >= b.from && first <= b.to) {
+				const head = helperHead(data, h);
+				if (head) parts.push(partStep(first, 0, head));
+			}
+		}
+		for (const d of [decl, ...helpers])
+			armsSay(data, d, from, b.to).forEach((a, k) =>
+				parts.push(partStep(a.line, k + 1, { kind: 'define', lead: a.lead, say: a.say }))
+			);
+		// fields, each on the line that gives it (`size n := n`); else on the first line read after the head
+		const fields = fieldSay(data, decl);
+		if (fields.length && !fieldsSaid.has(decl.name)) {
+			const placed = fields.map((f) => {
+				const name = f.name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+				const re = new RegExp(`^\\s*${name}\\b[^:]*:=`, 'u');
+				for (let l = from; l <= b.to; l++) if (re.test(sourceLines[l - 1] ?? '')) return l;
+				return null;
+			});
+			if (placed.some((l) => l !== null) || b.to >= decl.range[3] || b.kind === 'step') {
+				fieldsSaid.add(decl.name);
+				fields.forEach((f, k) =>
+					parts.push(partStep(placed[k] ?? Math.max(from, b.from), 10 + k, f.reading))
+				);
+			}
+		}
+		// of the steps, those of a proof (a law proved `by …`, the steps after `decreasing_by`)
+		const kept = steps.filter((s) => !s.part && s.row.origin === 'tactic');
+		return [...parts, ...kept]
+			.map((s, i) => ({ s, i }))
+			.sort(
+				(x, y) => lineOf(x.s) - lineOf(y.s) || Number(!!y.s.part) - Number(!!x.s.part) || x.i - y.i
+			)
+			.map((x) => x.s);
+	};
+
 	const readBlock = (b: Block): ReadBlock => {
 		const decl = b.decl ? declOf.get(b.decl) : undefined;
 		const model = b.decl ? modelOf.get(b.decl) : undefined;
@@ -672,9 +817,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const w = first.trim().split(/\s+/u);
 			const at = b.text.search(/\S/u);
 			const from = at < 0 ? b.from : b.from + (b.text.slice(0, at).match(/\n/gu)?.length ?? 0);
-			if (w[0] === 'namespace' || w[0] === 'section')
-				scopes.push({ kind: w[0], name: w[1] ?? '', line: from });
-			if (w[0] === 'end') out.command = endSay(scopes.pop());
+			const ask = /^#/u.test(w[0]) ? askSay(data, from, b.text.trim()) : null;
+			if (w[0] === 'namespace' || w[0] === 'section' || w[0] === 'mutual')
+				scopes.push({ kind: w[0], name: w[0] === 'mutual' ? '' : (w[1] ?? ''), line: from });
+			if (ask) out.command = ask;
+			else if (w[0] === 'end') out.command = endSay(scopes.pop());
 			else if (w[0] === 'variable' && variableSay(b.text)) out.command = variableSay(b.text)!;
 			else if (c && !metCommands.has(c.key)) {
 				metCommands.add(c.key);
@@ -687,12 +834,37 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			wlogs.clear();
 			casesMet.clear();
 		}
-		if (b.kind === 'statement' && decl) {
+		// Lean that is not a proof: read from Lean's record of what it is, never with a proof's words
+		const kinds = decl ? kindsOf(decl) : null;
+		if (decl && kinds) {
+			if (b.kind === 'statement') {
+				const start = [...(kinds.reading?.start ?? [])];
+				const rec = recursionOf(data, decl);
+				if (rec?.decreasing) {
+					// the steps after `decreasing_by` prove what Lean asks: that the measure gets smaller
+					const g = model?.mode === 'tactic' ? boardAtStart(model).goals[0] : undefined;
+					start.push([
+						text('Lean must be shown that it does get smaller.'),
+						...(g ? [text(' '), ...leftSay(g.target, decl)] : [])
+					]);
+					lastLeft = g?.target.text ?? null;
+				}
+				out.statement = kinds.reading
+					? {
+							kind: kinds.reading.kind,
+							lead: kinds.reading.lead,
+							say: trimLead(kinds.reading.say),
+							start
+						}
+					: undefined;
+				out.block = { ...b, bodyUnread: false };
+			}
+		} else if (b.kind === 'statement' && decl) {
 			const st = statementSay(decl);
 			out.statement = { ...st };
 			if (model?.mode === 'tactic') {
 				const start = boardAtStart(model);
-				out.statement.start = startSay(start, decl);
+				out.statement.start = startSay(start, decl, decl.type);
 				lastLeft = start.goals[0]?.target.text ?? null;
 			}
 			if (b.bodyUnread) {
@@ -757,6 +929,62 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		}
 		for (const r of b.rows) {
 			if (saidInside.has(r)) continue;
+			// `t <;> u` and `all_goals u`: the header says nothing of its own, u is read once for every part
+			const each =
+				r.role === 'header' && r.tag === '<;>'
+					? r.children.slice(1)
+					: r.role === 'header' && /^(?:all_goals|any_goals)$/u.test(r.tag)
+						? r.children
+						: null;
+			if (each) {
+				saidInside.add(r);
+				if (each.length > 1) {
+					const all = (x: Row): Row[] => [
+						x,
+						...x.children.flatMap(all),
+						...(x.side ?? []).flatMap(all)
+					];
+					const [first, ...rest] = each;
+					// a part's header (`·`, a tag) says nothing: its first step carries the count
+					const mine = first.role === 'header' ? first.children.flatMap(all) : [first];
+					if (first.role === 'header') saidInside.add(first);
+					const copies = new Map<Row, Row[]>();
+					for (const h of rest)
+						for (const x of h.role === 'header' ? h.children.flatMap(all) : [h]) {
+							saidInside.add(x);
+							if (h.role === 'header') saidInside.add(h);
+							const k = mine.find((m) => m.range?.[2] === x.range?.[2] && m.tag === x.tag);
+							if (k) copies.set(k, [...(copies.get(k) ?? []), x]);
+						}
+					// `all_goals` on a line of its own: the count stands there
+					const apart = r.range?.[0] !== mine[0]?.range?.[0];
+					mine.forEach((m, i) =>
+						inEach.set(m, {
+							n: each.length,
+							copies: copies.get(m) ?? [],
+							lead: i === 0 && !apart
+						})
+					);
+					if (apart) {
+						const n = COUNTS[each.length] ?? String(each.length);
+						out.steps.push({
+							row: r,
+							kind: 'step',
+							lead: [text(`In each of the ${n} parts`)],
+							say: [
+								text(
+									mine.length > 1
+										? ', the same steps, read once below.'
+										: ', the same step, read once below.'
+								)
+							],
+							why: [],
+							changed: []
+						});
+					}
+				}
+				continue;
+			}
 			const facts = model ? factsBefore(model, r) : undefined;
 			// a known "or" split: its cases are said by their place, each with what it knows
 			if (r.move === 'split') {
@@ -861,6 +1089,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							built: r.origin === 'tactic' ? builtBy(r) : undefined,
 							statementOf,
 							checks,
+							tagsAfter: tagsAfter(r),
+							witnesses: witnessesOf(r),
+							partOf: partOf(r),
 							...(model ? goalsAround(model, r) : {})
 						});
 			// a long rewrite says the proofs written inside its rules on its own lines: they have no rows
@@ -1039,6 +1270,32 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					// no record of the state: nothing is said
 				}
 			}
+			// a step done in every part: said once, with the count; what is left only when the same in each
+			const one = inEach.get(r);
+			if (one) {
+				if (model) {
+					const left = (x: Row) => {
+						try {
+							return boardAfter(model, x).goals[0]?.target.text ?? '';
+						} catch {
+							return null;
+						}
+					};
+					if (one.copies.some((x) => left(x) !== left(r)))
+						changed.splice(
+							0,
+							changed.length,
+							...changed.filter((c) => !(c[0]?.t === 'text' && /^Left to prove/u.test(c[0].s)))
+						);
+				}
+				if (one.lead) {
+					const n = COUNTS[one.n] ?? String(one.n);
+					s.say = [text(' '), ...s.lead, ...s.say].map((p) =>
+						p.t === 'text' ? text(p.s.replace(/: they are the same(?= \()/u, '')) : p
+					);
+					s.lead = [text(`In each of the ${n} parts:`)];
+				}
+			}
 			leads.set(r, s.lead);
 			const at = r.range![0];
 			out.steps.push({
@@ -1050,10 +1307,62 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				changed: changed.map((c) => unlong(c, at, decl))
 			});
 		}
+		if (decl && kinds) out.steps = notProofSteps(b, decl, out.steps);
+		// the value of a definition is said in its head: a line of it alone is not unread
+		const valueLine = !!(decl && kinds && b.kind === 'step');
 		// an arm of a definition by cases (`| n + 1 => …`), as Lean records its equations:
 		// "For n + 1, the value is sumTo n + (n + 1)."
 		const eqs = (decl?.info as { equations?: EquationInfo[] } | undefined)?.equations;
-		if (b.kind === 'step' && b.rows.length && eqs) {
+		if (b.kind === 'step' && eqs && !kinds && decl?.isProof === true) {
+			// a theorem proved by cases in its header: each arm a case, then its steps
+			const arms: StepReading[] = [];
+			eqs.forEach((eq, k) => {
+				if (eq.range[0] < b.from || eq.range[0] > b.to) return;
+				const pat = eq.patterns.map((p) => sourceAt(p)).filter((x): x is string => !!x);
+				const rhs = eq.rhs ? sourceAt(eq.rhs) : null;
+				if (!pat.length) return;
+				const by = /^by\b/u.test(rhs ?? '') || (!rhs && !!eq.rhs);
+				const first = eq.rhs
+					? data.tacticSteps.find(
+							(t) =>
+								t.range &&
+								t.range[2] >= eq.rhs![2] &&
+								t.range[5] <= eq.rhs![5] &&
+								t.goalsBefore.length
+						)
+					: undefined;
+				const g = first ? data.goals[first.goalsBefore[0]] : undefined;
+				arms.push(
+					partStep(eq.range[0], 100 + k, {
+						kind: 'part',
+						lead: [text('Case '), ...list(pat.map((x) => [math(x)])), text('.')],
+						say: by
+							? g
+								? leftSay({ text: g.type, terms: goalTerms(g) }, decl)
+								: [text('Proved by the steps below.')]
+							: rhs === 'rfl'
+								? [text('Lean checks this by working out both sides (rfl).')]
+								: [text('Proved by '), code(rhs ?? ''), text('.')]
+					})
+				);
+				if (by && g) lastLeft = g.type;
+			});
+			if (arms.length) {
+				const firstStep = (s: StepReading) => s.row.range?.[0] ?? 0;
+				const covered = (s: StepReading) =>
+					eqs.some(
+						(eq) =>
+							eq.rhs &&
+							!/^by\b/u.test(sourceAt(eq.rhs) ?? 'by') &&
+							s.row.range &&
+							s.row.range[2] >= eq.rhs[2] &&
+							s.row.range[5] <= eq.rhs[5]
+					);
+				out.steps = [...arms, ...out.steps.filter((s) => !covered(s))].sort(
+					(x, y) => firstStep(x) - firstStep(y) || Number(!!y.part) - Number(!!x.part)
+				);
+			}
+		} else if (b.kind === 'step' && b.rows.length && eqs && !kinds) {
 			const eq = eqs.find((e) => e.range[0] >= b.from && e.range[0] <= b.to);
 			const pat = eq?.patterns.length === 1 ? sourceAt(eq.patterns[0]) : null;
 			const rhs = eq?.rhs ? sourceAt(eq.rhs) : null;
@@ -1080,7 +1389,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				];
 			}
 		}
-		out.unread = b.kind === 'other' || (b.kind === 'step' && !out.steps.length);
+		out.unread = b.kind === 'other' || (b.kind === 'step' && !out.steps.length && !valueLine);
 
 		// what is met here for the first time: library descriptions, Lean words
 		if (b.kind !== 'comment' && b.kind !== 'doc' && b.kind !== 'moduleDoc' && b.kind !== 'other') {
@@ -1253,6 +1562,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	}
 
 	let currentDecl: Declaration | undefined;
+	let currentModel: ProofModel | undefined;
 	/** The theorems of this file, by name, for saying them as their own Theorem lines do. */
 	const ownDecl = new Map(
 		data.declarations.filter((d) => d.skeleton && d.kind === 'theorem').map((d) => [d.name, d])
@@ -1572,6 +1882,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const casesMet = new Set<string>();
 	const readOne = (b: Block) => {
 		currentDecl = b.decl ? declOf.get(b.decl) : undefined;
+		currentModel = b.decl ? modelOf.get(b.decl) : undefined;
 		return readBlock(b);
 	};
 	return items.map((it): Item => {

@@ -91,9 +91,11 @@ describe('the reading', () => {
 		const bs = blocks('learn/known-and-left-to-prove', 'learn-known-and-left-to-prove');
 		const st = bs.find((b) => b.block.decl === 'Learn.le_add_one')!.statement!;
 		expect(st.start!.map(flat)).toEqual([
-			'At the start we know a, b and h: a ≤ b.',
-			'Left to prove: a ≤ b + 1.'
+			'At the start we know a, b and h: a ≤ b. Left to prove: a ≤ b + 1.'
 		]);
+		// nothing given, and what is left is the statement just said: no start line
+		const two = blocks('Kinds', 'Kinds').find((b) => b.block.decl === 'Kinds.sumTo_two')!;
+		expect(two.statement!.start).toEqual([]);
 	});
 
 	it('closes a “there is” in words and says what a turned-around claim leaves', () => {
