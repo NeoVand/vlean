@@ -4009,17 +4009,16 @@ export const SHAPE = {
 	caseWord: 'Case',
 	/** A part of a split that neither the reading nor Lean names: its place. */
 	partOf: (k: number, n: number) => `Part ${k} of ${n}`,
-	/** Over the first proof of a page in the view "Lean and picture": what the picture shows. */
-	columnCaption:
-		'The picture stands beside the Lean, one row for each step. On the left, each fact at the row where the proof comes to know it. On the right, what is left to prove, each time it changes. A line runs from a fact to the step that uses it. The proof is finished when nothing is left on the right.',
+	/** The key over the first proof of a page in the view "Lean and picture" (PicKey.svelte): what the lanes are. */
+	keyBeside: 'Beside each step: what is known on the left, what is left to prove on the right.',
 	/** The same, where the screen is narrow and the picture's rows stand under their Lean. */
-	columnCaptionStacked:
-		'The picture stands under each piece of Lean: the step in a word, then what the proof comes to know there, then what is left to prove when the step changes it. The proof is finished when nothing is left to prove.',
-	/** Said only on a page where a change is marked (shape/marks.ts). */
-	columnMarks:
-		'Where a step changes only part of a formula, the part that goes has short slanted ticks under it in the box above, and the part that comes is shaded, with a line under it, in the box below.',
-	columnWaiting:
-		'Where a step splits what is left to prove into parts, one part is worked on and the others wait: a dotted line down the right edge leads to each part when its turn comes.',
+	keyStacked: 'Under each step: what is known, then what is left to prove.',
+	/** The key's words beside each sample, drawn as the picture draws it. */
+	keyUses: 'Fact used here',
+	keyCrossing: 'Claim proved',
+	keyWaits: 'Part waiting',
+	keyWent: 'Goes next',
+	keyCame: 'Came here',
 
 	waiting: (n: number) => (n === 1 ? '1 part waits' : `${n} parts wait`),
 	provedHere: 'Proved here, so now known.',

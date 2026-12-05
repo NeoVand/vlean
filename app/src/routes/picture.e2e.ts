@@ -51,16 +51,42 @@ for (const f of ['infinitely-many-primes', 'sqrt-two-irrational', 'bertrand'])
 		expect(found.out, found.out.join('\n')).toEqual([]);
 	});
 
-test('in "Lean and picture" the first proof of a page says what the picture shows, once', async ({
+test('in "Lean and picture" the first proof of a page has a key: one sentence, and a sample of each mark the page draws', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
-	for (const f of ['infinitely-many-primes', 'sqrt-two-irrational', 'bertrand']) {
+	for (const [f, words] of [
+		['infinitely-many-primes', ['Fact used here', 'Claim proved', 'Goes next', 'Came here']],
+		['sqrt-two-irrational', ['Fact used here', 'Part waiting', 'Goes next', 'Came here']],
+		['bertrand', ['Fact used here', 'Claim proved', 'Part waiting', 'Goes next', 'Came here']]
+	] as const) {
 		await page.goto(`/side/${f}?view=picture`);
 		await settled(page, 30_000);
-		const caption = page.locator('[data-pic-caption]');
-		await expect(caption).toHaveCount(1);
-		await expect(caption).toContainText('A line runs from a fact to the step that uses it.');
+		const key = page.locator('[data-pic-caption]');
+		await expect(key).toHaveCount(1);
+		await expect(key).toContainText('Beside each step');
+		const said = await key.locator('li > span:last-child').allInnerTexts();
+		expect(
+			said.map((x) => x.trim()),
+			f
+		).toEqual(words);
+		// the samples are drawn as the picture draws them: the whole sample under its mark
+		// (in one run or in several, as a formula is cut for breaking)
+		for (const [word, how] of [
+			['Goes next', 'went'],
+			['Came here', 'came']
+		] as const)
+			if (words.includes(word as never))
+				expect(
+					await key.locator('li', { hasText: word }).evaluate((li, how) => {
+						const sample = li.querySelector('.formula')!;
+						const marked = [...sample.querySelectorAll(`[data-how="${how}"]`)]
+							.map((e) => e.textContent)
+							.join('');
+						return [sample.textContent!.replace(/\s+/gu, ''), marked.replace(/\s+/gu, '')];
+					}, how),
+					`${f}: the sample of "${word}"`
+				).toEqual(['x+1', 'x+1']);
 	}
 });
 
@@ -77,7 +103,7 @@ test('in "Lean and picture" a definition is not drawn as a proof', async ({ page
 	expect(await page.locator('[data-pic-head]').count()).toBeGreaterThan(0);
 });
 
-test('in "Lean and picture" a step that changes part of a formula is drawn on it, and the caption says so only there', async ({
+test('in "Lean and picture" a step that changes part of a formula is drawn on it, and the key shows the marks only there', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -110,13 +136,13 @@ test('in "Lean and picture" a step that changes part of a formula is drawn on it
 	expect(found.moved).toEqual([]);
 	// `refine Iff.not` then `constructor`: of `A ↔ B`, only the sign went, and `A → B` came
 	expect(found.texts).toContain('↔');
-	await expect(page.locator('[data-pic-caption]')).toContainText('the part that goes');
+	await expect(page.locator('[data-pic-caption]')).toContainText('Goes next');
 	// a page says what the marks are exactly when it draws one
 	for (const f of ['infinitely-many-primes', 'learn-induction']) {
 		await page.goto(`/side/${f}?view=picture`);
 		await settled(page, 30_000);
 		const drawn = await page.locator('.pbox [data-how]').count();
 		const said = (await page.locator('[data-pic-caption]').first().textContent()) ?? '';
-		expect(said.includes('the part that goes'), f).toBe(drawn > 0);
+		expect(said.includes('Came here') || said.includes('Goes next'), f).toBe(drawn > 0);
 	}
 });

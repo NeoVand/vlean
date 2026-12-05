@@ -30,6 +30,7 @@
 	import { marksOf } from '#lib/shape/marks.js';
 	import PicRow from '#lib/shape/PicRow.svelte';
 	import PicLines from '#lib/shape/PicLines.svelte';
+	import PicKey from '#lib/shape/PicKey.svelte';
 	import { SHAPE } from '#lib/reading/sentences.js';
 	import type { ProofModel, Span } from '#lib/derive/index.js';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
@@ -118,8 +119,11 @@
 	let sheet: HTMLElement | undefined = $state();
 	/** The first proof drawn on the page: there the picture says what it shows. */
 	const firstPictured = $derived(pictures.keys().next().value);
-	/** A step drawn on the formula (shape/marks.ts): some box of the page has a mark. */
-	const marked = $derived([...pictures.values()].some((p) => p.marks.size > 0));
+	/** A step drawn on the formula (shape/marks.ts): some box of the page has a mark of this kind. */
+	const markedAs = (tag: 'went' | 'came') =>
+		[...pictures.values()].some((p) =>
+			[...p.marks.values()].some((spans) => spans.some((sp) => sp.tag === tag))
+		);
 	/** Some proof on the page has a part that waits: the caption says what the dotted line is. */
 	const someWait = $derived([...pictures.values()].some((p) => p.column.rails.length > 0));
 
@@ -376,12 +380,15 @@
 					/>{/if}
 				{#if pic && b.kind === 'statement'}
 					{#if pic.decl === firstPictured}
-						<p class="pic-caption" data-pic-caption>
-							<span class="beside">{SHAPE.columnCaption}</span>
-							<span class="stacked">{SHAPE.columnCaptionStacked}</span>
-							{#if someWait}<span class="beside">{SHAPE.columnWaiting}</span>{/if}
-							{#if marked}<span>{SHAPE.columnMarks}</span>{/if}
-						</p>
+						<PicKey
+							uses={[...pictures.values()].some((p) => p.moves.rows.some((r) => r.uses.length))}
+							crossing={[...pictures.values()].some((p) =>
+								p.moves.rows.some((r) => r.known.some((k) => k.proved))
+							)}
+							waits={someWait}
+							went={markedAs('went')}
+							came={markedAs('came')}
+						/>
 					{/if}
 					<div class="pic-head" data-pic-head>
 						<span class="known-head">{SHAPE.known}</span>
@@ -546,17 +553,6 @@
 	.pic-head .known-head {
 		text-align: right;
 	}
-	.pic-caption {
-		margin: 0.75rem 0 0;
-		max-width: 46rem;
-		font-family: var(--serif);
-		font-size: 0.95rem;
-		line-height: 1.5;
-		color: var(--ink-2);
-	}
-	.pic-caption .stacked {
-		display: none;
-	}
 	.prose-row {
 		max-width: 46rem;
 		padding: 1rem 0.5rem 0.75rem;
@@ -627,12 +623,6 @@
 		}
 		.pic-head {
 			display: none;
-		}
-		.pic-caption .beside {
-			display: none;
-		}
-		.pic-caption .stacked {
-			display: inline;
 		}
 		/* on a phone, half a step per level, six levels at most: the reading keeps its width */
 		.read-cell {
