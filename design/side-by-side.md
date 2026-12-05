@@ -768,6 +768,19 @@ is a commit pushed alone, because every change to the looks is known to
 work only once the other two engines have run it. A test with the
 processor slowed holds a bound after.
 
+The first of them (26471cf): a look is written as turns, reads then
+writes, and the looks of a pass run turn by turn together. The profile's
+5.6 s turned out not to be the look's own reads. Each formula, as it was
+mounted, asked the browser for the `display` of its ancestors to find its
+column, after the formula before it had changed the page, so the browser
+worked out every style again for each of some thousands of formulas.
+Found for all formulas together, that look's cost goes from 5.6 s to
+6 ms. Sensitivity's longest task at four times slowed: 16.7 s to 12.1 s;
+Bertrand's 8.8 s to 6.9 s. What is left is laying out a page this long at
+all, which only drawing a screen at a time takes away. Also found: every
+formula on a long page was set twice, because any face coming in (the
+sans, an italic) was taken for the formula's face.
+
 ## The owner's second look: the pictures are gone (2026-12-05)
 
 Their words: "it looks like all the visual stuff are gone". They are right
@@ -974,6 +987,34 @@ among them. Then, published together because each was tested alone:
   scroll width is not counted. Chromium is unmoved. Firefox's run on
   25767bf answers it, and its pictures of pages with roots say whether
   any root's ink is cut by the clip.
+
+**The column measured against its Lean: it fails our own rule.** "A view
+larger than the text it explains has failed." The live site, 1440 px,
+"Steps", each page's whole height:
+
+| page | Lean only | Side by side | Lean and picture |
+|---|---|---|---|
+| Euclid | under a screen | 2,444 px | 1,683 px |
+| √2 | under a screen | 2,088 px | 1,932 px |
+| Bertrand | 4,175 px | 10,339 px | 13,787 px |
+| Sensitivity | 7,319 px | 24,471 px | 30,500 px |
+
+Bertrand's picture is 3.3 times its Lean and Sensitivity's 4.2 times, and
+on both the picture is longer than the sentences. The white gaps in the
+Lean column are this fault seen from the other side: the Lean is torn
+apart to make room for its picture. It was not measured before the trial
+was shown, and it should have been: the owner's first verdict was "more
+complicated than the source code", and a length is the plainest measure
+of that. Seen on two screens of Bertrand: a "Nothing left" row under a
+box that the same line opened; the small `by` checks inside a term as
+rows of their own, with a claim box and a "Nothing left" each (one line
+of Lean, 220 px); seven facts of one `obtain` stacked one a line; a
+statement drawn again under itself. This does not wait for the owner's
+look, because the rule is the charter's and not a matter of taste. The
+picture's builder counts first where the height goes, then takes the
+largest part. First aim: on no page is the picture longer than the
+sentences. The next aim is chosen from what the height that is left is
+spent on.
 
 **The first trial of 3: the file as a map (d77cc16, 70c5b02, live,
 rough).** In the view "Lean and picture" the list "In this file" gives
