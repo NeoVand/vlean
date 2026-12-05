@@ -87,8 +87,12 @@
 	 */
 	const SHORT = 24;
 	/** Lean's marks for a changed part mean nothing in a reading: the formula is drawn without them. */
-	const plain = (f: FormulaT): FormulaT =>
-		f.spans || f.was ? { text: f.text, terms: f.terms } : f;
+	const plain = (f: FormulaT): FormulaT => {
+		if (!f.spans && !f.was) return f;
+		// (the marks the picture of how a proof moves draws on a formula stay: shape/marks.ts)
+		const marks = f.spans?.filter((s) => s.tag === 'went' || s.tag === 'came');
+		return { text: f.text, terms: f.terms, ...(marks?.length ? { spans: marks } : {}) };
+	};
 </script>
 
 {#snippet part(p: Say[number], i: number, rest = false)}{#if p.t === 'text'}{rest

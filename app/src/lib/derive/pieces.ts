@@ -31,8 +31,30 @@ export interface PText {
 	text: string;
 	/** Lean's diff marked it changed. */
 	tint?: boolean;
+	/** A change drawn on the formula (the picture's marks, shape/marks.ts): what it is. */
+	how?: How;
 	mark?: OpMark;
 }
+
+/**
+ * A change drawn on the formula by the picture of how a proof moves (shape/marks.ts),
+ * given as spans tagged `went` or `came`: the part that goes at the next step, the part
+ * that came at this one, or both. Drawn as a tint of its own kind.
+ */
+export type How = 'went' | 'came' | 'both';
+const HOW_CODE: Record<string, number> = { went: 2, came: 3 };
+const HOW: (How | undefined)[] = [undefined, undefined, 'went', 'came', 'both'];
+/** The tint codes of a text: 1 Lean's, 2 went, 3 came, 4 both. */
+export function tintCodes(n: number, spans: Span[]): Uint8Array {
+	const tint = new Uint8Array(n);
+	for (const sp of spans) {
+		const c = HOW_CODE[sp.tag] ?? 1;
+		for (let i = Math.max(0, sp.s); i < Math.min(n, sp.e); i++)
+			tint[i] = (tint[i] === 2 && c === 3) || (tint[i] === 3 && c === 2) ? 4 : Math.max(tint[i], c);
+	}
+	return tint;
+}
+export const howOf = (code: number): How | undefined => HOW[code];
 
 export interface PNode {
 	kind: 'node';
@@ -77,8 +99,7 @@ function opMark(t: Term): OpMark | undefined {
 export function pieceTree(text: string, terms: Term[] = [], spans: Span[] = []): PRoot {
 	const cps = Array.from(text);
 	const n = cps.length;
-	const tint = new Uint8Array(n);
-	for (const sp of spans) for (let i = Math.max(0, sp.s); i < Math.min(n, sp.e); i++) tint[i] = 1;
+	const tint = tintCodes(n, spans);
 	const order = terms
 		.map((t, index) => ({ t, index }))
 		.filter(({ t }) => t.s >= 0 && t.e <= n && t.s < t.e)
@@ -140,7 +161,15 @@ function split(cps: string[], from: number, to: number, tint: Uint8Array): PText
 	let a = from;
 	for (let i = from + 1; i <= to; i++) {
 		if (i === to || tint[i] !== tint[a]) {
-			out.push({ kind: 'text', s: a, e: i, text: cps.slice(a, i).join(''), tint: tint[a] === 1 });
+			const how = howOf(tint[a]);
+			out.push({
+				kind: 'text',
+				s: a,
+				e: i,
+				text: cps.slice(a, i).join(''),
+				tint: tint[a] > 0,
+				...(how ? { how } : {})
+			});
 			a = i;
 		}
 	}
@@ -158,18 +187,26 @@ function markOp(t: PText, mark: OpMark): PText[] {
 	const before = t.text.slice(0, i);
 	const after = t.text.slice(i + 1);
 	if (before) parts.push({ ...t, e: t.s + cps, text: before });
-	parts.push({ kind: 'text', s: t.s + cps, e: t.s + cps + 1, text: op, tint: t.tint, mark });
+	parts.push({
+		kind: 'text',
+		s: t.s + cps,
+		e: t.s + cps + 1,
+		text: op,
+		tint: t.tint,
+		how: t.how,
+		mark
+	});
 	if (after) parts.push({ ...t, s: t.s + cps + 1, text: after });
 	return parts;
 }
 
 /** The typeset layout: a tree the renderer turns into MathML. */
 export type M =
-	| { t: 'text'; text: string; mark?: OpMark; tint?: boolean; fence?: boolean }
+	| { t: 'text'; text: string; mark?: OpMark; tint?: boolean; how?: How; fence?: boolean }
 	/** Lean's mark on a name the proof cannot use (`✝`, `✝¹`): one small raised mark, not an operator. */
 	| { t: 'inacc'; text: string }
 	/** An operator drawn with another glyph: `*` as `·`. */
-	| { t: 'op'; text: string; lean: string; tint?: boolean }
+	| { t: 'op'; text: string; lean: string; tint?: boolean; how?: How }
 	/** A piece of the formula: a handle, wrapping its layout. */
 	| { t: 'node'; p: PNode; kids: M[] }
 	| { t: 'sup'; base: M[]; exp: M[] }
@@ -222,7 +259,8 @@ const INACC = /✝[⁰¹²³⁴⁵⁶⁷⁸⁹]*/gu;
 function textM(t: PText): M[] {
 	const out: M[] = [];
 	let last = 0;
-	const plain = (text: string) => out.push({ t: 'text', text, mark: t.mark, tint: t.tint });
+	const plain = (text: string) =>
+		out.push({ t: 'text', text, mark: t.mark, tint: t.tint, ...(t.how ? { how: t.how } : {}) });
 	for (const m of t.text.matchAll(INACC)) {
 		if (m.index > last) plain(t.text.slice(last, m.index));
 		out.push({ t: 'inacc', text: m[0] });
@@ -253,7 +291,8 @@ export function layPiece(n: PNode): M[] {
 	return lay(n, false);
 }
 export function layText(t: PText, product = false): M[] {
-	if (product && t.text.trim() === '*') return [{ t: 'op', text: '·', lean: t.text, tint: t.tint }];
+	if (product && t.text.trim() === '*')
+		return [{ t: 'op', text: '·', lean: t.text, tint: t.tint, how: t.how }];
 	return textM(t);
 }
 export function isShape(n: PNode): boolean {
@@ -304,7 +343,7 @@ function layCore(n: PNode, kids: Kid[]): M[] {
 			const op = kids.find((k): k is PText => k.kind === 'text' && k.text.trim() === '*');
 			return [
 				...lay(ab[0], false),
-				{ t: 'op', text: '·', lean: op?.text ?? ' * ', tint: op?.tint },
+				{ t: 'op', text: '·', lean: op?.text ?? ' * ', tint: op?.tint, how: op?.how },
 				...lay(ab[1], false)
 			];
 		}

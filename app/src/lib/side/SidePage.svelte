@@ -27,11 +27,11 @@
 	import Moves from '#lib/shape/Moves.svelte';
 	import { movesOf, movesWorth, type Moves as MovesT } from '#lib/shape/moves.js';
 	import { columnOf, type Column } from '#lib/shape/column.js';
-	import { changesOf, marksStyle } from '#lib/shape/marks.js';
+	import { marksOf } from '#lib/shape/marks.js';
 	import PicRow from '#lib/shape/PicRow.svelte';
 	import PicLines from '#lib/shape/PicLines.svelte';
 	import { SHAPE } from '#lib/reading/sentences.js';
-	import type { ProofModel } from '#lib/derive/index.js';
+	import type { ProofModel, Span } from '#lib/derive/index.js';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import GuideNote from './GuideNote.svelte';
 
@@ -92,7 +92,10 @@
 	const picturing = $derived(prefs.view === 'picture' && !embedded);
 	const pictures = $derived.by(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
-		const out = new Map<string, { decl: string; moves: MovesT; column: Column }>();
+		const out = new Map<
+			string,
+			{ decl: string; moves: MovesT; column: Column; marks: Map<string, Span[]> }
+		>();
 		if (!picturing) return out;
 		for (const it of items) {
 			if ('fold' in it || !it.model || !it.block.decl || out.has(it.block.decl)) continue;
@@ -100,7 +103,12 @@
 			if (it.model.decl.isProof !== true) continue;
 			try {
 				const moves = movesOf(it.model);
-				out.set(it.block.decl, { decl: it.block.decl, moves, column: columnOf(moves) });
+				out.set(it.block.decl, {
+					decl: it.block.decl,
+					moves,
+					column: columnOf(moves),
+					marks: marksOf(moves, (t) => pieceIndex.get(t))
+				});
 			} catch {
 				// no picture: the reading stands
 			}
@@ -110,19 +118,8 @@
 	let sheet: HTMLElement | undefined = $state();
 	/** The first proof drawn on the page: there the picture says what it shows. */
 	const firstPictured = $derived(pictures.keys().next().value);
-	/**
-	 * A step drawn on the formula: the pieces that went and came between a box and the
-	 * one above it, as a style over the page's boxes (shape/marks.ts).
-	 */
-	const marks = $derived.by(() => {
-		let style = '';
-		for (const p of pictures.values())
-			style += marksStyle(
-				p.decl,
-				changesOf(p.moves, (t) => pieceIndex.get(t))
-			);
-		return style;
-	});
+	/** A step drawn on the formula (shape/marks.ts): some box of the page has a mark. */
+	const marked = $derived([...pictures.values()].some((p) => p.marks.size > 0));
 	/** Some proof on the page has a part that waits: the caption says what the dotted line is. */
 	const someWait = $derived([...pictures.values()].some((p) => p.column.rails.length > 0));
 
@@ -236,8 +233,6 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="sheet" onclick={toLine} bind:this={sheet}>
 		{#if picturing && sheet}<PicLines {sheet} pictures={[...pictures.values()]} />{/if}
-		<!-- eslint-disable-next-line svelte/no-at-html-tags -- a style made from the data's piece indices and the page's box ids, escaped -->
-		{#if marks}{@html `<style>${marks}</style>`}{/if}
 		<!-- the sheet's width, read from a box of no height: a change of the page's height
 		     (a formula set in the form that fits, at once, before it is drawn) is no change
 		     of this box, so the observer behind the binding has nothing it cannot report -->
@@ -304,7 +299,15 @@
 	{#if foot}<div class="edge">{@render foot()}</div>{/if}
 </svelte:element>
 
-{#snippet picRows(it: ReadBlock, pic: { decl: string; moves: MovesT; column: Column })}
+{#snippet picRows(
+	it: ReadBlock,
+	pic: {
+		decl: string;
+		moves: MovesT;
+		column: Column;
+		marks: Map<string, Span[]>;
+	}
+)}
 	{@const said = new Map(it.steps.map((s) => [s.row.id, s]))}
 	{#each it.block.rows as r (r.id)}
 		{@const mr = pic.column.byRow.get(r.id)}
@@ -315,6 +318,7 @@
 				row={mr}
 				left={pic.column.place.get(mr.at) ?? []}
 				waiting={pic.column.waiting.get(mr.at) ?? 0}
+				marks={pic.marks}
 				sentence={prefs.level !== 'steps' && s ? [...s.lead, ...s.say] : null}
 			/>
 		{:else if s && !s.part && s.kind !== 'part'}
@@ -376,7 +380,7 @@
 							<span class="beside">{SHAPE.columnCaption}</span>
 							<span class="stacked">{SHAPE.columnCaptionStacked}</span>
 							{#if someWait}<span class="beside">{SHAPE.columnWaiting}</span>{/if}
-							{#if marks}<span>{SHAPE.columnMarks}</span>{/if}
+							{#if marked}<span>{SHAPE.columnMarks}</span>{/if}
 						</p>
 					{/if}
 					<div class="pic-head" data-pic-head>
@@ -384,7 +388,12 @@
 						<span>{SHAPE.step}</span>
 						<span>{SHAPE.left}</span>
 					</div>
-					<PicRow decl={pic.decl} row={pic.moves.rows[0]} left={pic.column.place.get(-1) ?? []} />
+					<PicRow
+						decl={pic.decl}
+						row={pic.moves.rows[0]}
+						left={pic.column.place.get(-1) ?? []}
+						marks={pic.marks}
+					/>
 				{/if}
 			</div>
 		</section>

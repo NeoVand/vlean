@@ -227,22 +227,28 @@ function tall(m: M): boolean {
 	}
 }
 
-/** Whether every letter of a layout is in a changed part (a tinted text). */
+/** Whether every letter of a layout is in a changed part (a tinted text), all of one kind (`how`). */
 function allTinted(ms: M[]): boolean {
 	let any = false;
+	let kind: string | null = null;
+	const same = (how: string | undefined) => {
+		const k = how ?? '';
+		if (kind === null) kind = k;
+		return kind === k;
+	};
 	const walk = (list: M[]): boolean =>
 		list.every((m) => {
 			switch (m.t) {
 				case 'text':
 					if (!m.text.trim()) return true;
 					any = true;
-					return !!m.tint;
+					return !!m.tint && same(m.how);
 				case 'inacc':
 					return true;
 				// the sign of a product drawn as `·`: changed with what it joins (defect 67)
 				case 'op':
 					any ||= !!m.tint;
-					return !!m.tint;
+					return !!m.tint && same(m.how);
 				case 'node':
 					return walk(m.kids);
 				case 'sup':
@@ -256,6 +262,23 @@ function allTinted(ms: M[]): boolean {
 			}
 		});
 	return walk(ms) && any;
+}
+
+/** The kind of change of a wholly changed layout (its first tinted text's): `data-how`, or nothing. */
+function howAttr(ms: M[]): string {
+	let how: string | undefined;
+	const walk = (list: M[]): boolean =>
+		list.some((m) => {
+			if ((m.t === 'text' && m.text.trim()) || m.t === 'op') return ((how = m.how), true);
+			if (m.t === 'node') return walk(m.kids);
+			if (m.t === 'sup') return walk(m.base) || walk(m.exp);
+			if (m.t === 'frac') return walk(m.num) || walk(m.den);
+			if (m.t === 'sqrt') return walk(m.arg);
+			if (m.t === 'under') return walk(m.under) || walk(m.body);
+			return false;
+		});
+	walk(ms);
+	return how ? ` data-how="${how}"` : '';
 }
 
 /** Whether a layout item is an operator drawn with medium spaces of its own. */
@@ -318,11 +341,13 @@ export function mathHtml(ms: M[], tinted = false, beside = false): string {
 		out +=
 			run.length === 1 && run[0].t === 'node'
 				? one(run[0], false)
-				: `<mrow class="tint">${run.map((m) => one(m, true)).join('')}</mrow>`;
+				: `<mrow class="tint"${howAttr(run)}>${run.map((m) => one(m, true)).join('')}</mrow>`;
 		run = [];
 	};
 	for (const m of ms) {
 		if (!tinted && m.t !== 'inacc' && !(m.t === 'text' && !m.text.trim()) && allTinted([m])) {
+			// (a run is of one kind of change)
+			if (run.length && !allTinted([...run, m])) flushRun();
 			run.push(m);
 			continue;
 		}
@@ -350,7 +375,7 @@ export function mathHtml(ms: M[], tinted = false, beside = false): string {
 						},
 						` class="mk" data-mark="${m.mark}"`
 					);
-				if (m.tint && !t) return `<mrow class="tint">${textHtml(m.text)}</mrow>`;
+				if (m.tint && !t) return `<mrow class="tint"${howAttr([m])}>${textHtml(m.text)}</mrow>`;
 				return textHtml(m.text, m.fence);
 			case 'inacc':
 				return `<msup class="inacc-sup"><mrow></mrow><mtext class="inacc" data-inacc>${esc(inaccShown(m.text))}</mtext></msup>`;
@@ -359,7 +384,7 @@ export function mathHtml(ms: M[], tinted = false, beside = false): string {
 					{ k: 'mo', s: m.text, lspace: MEDIUM, rspace: MEDIUM },
 					` data-lean="${esc(m.lean)}"`
 				);
-				return m.tint && !t ? `<mrow class="tint">${sign}</mrow>` : sign;
+				return m.tint && !t ? `<mrow class="tint"${howAttr([m])}>${sign}</mrow>` : sign;
 			}
 			case 'node': {
 				const whole = !t && allTinted(m.kids);
@@ -371,7 +396,7 @@ export function mathHtml(ms: M[], tinted = false, beside = false): string {
 					? m.kids
 					: m.kids.map((k) => (k.t === 'text' && k.fence ? { ...k, fence: false } : k));
 				const inner = mathHtml(kids, t || whole, beside);
-				return `<mrow data-p="${m.p.index}" class="pc${whole ? ' tint' : ''}">${inner}</mrow>`;
+				return `<mrow data-p="${m.p.index}" class="pc${whole ? ' tint' : ''}"${whole ? howAttr(m.kids) : ''}>${inner}</mrow>`;
 			}
 			case 'sup':
 				return `<msup><mrow>${mathHtml(m.base, t, beside)}</mrow><mrow>${mathHtml(m.exp, t, beside)}</mrow></msup>`;

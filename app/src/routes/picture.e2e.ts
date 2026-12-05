@@ -85,21 +85,38 @@ test('in "Lean and picture" a step that changes part of a formula is drawn on it
 	await page.goto('/side/sqrt-two-irrational?view=picture');
 	await settled(page, 30_000);
 	const found = await page.evaluate(() => {
-		const marked = [...document.querySelectorAll<HTMLElement>('.pbox .text [data-p]')].filter(
-			(e) => getComputedStyle(e).backgroundImage !== 'none'
+		const boxes = [...document.querySelectorAll<HTMLElement>('.pbox')].filter((b) =>
+			b.querySelector('[data-how]')
 		);
-		// a mark takes no room: the marked piece is as wide as it is unmarked
-		const widths = marked.map((e) => e.getBoundingClientRect().width);
-		for (const s of document.querySelectorAll('style'))
-			if (s.textContent?.includes('data-p=')) s.remove();
-		const after = marked.map((e) => e.getBoundingClientRect().width);
-		return { texts: marked.map((e) => e.textContent), widths, after };
+		const at = () =>
+			boxes.map((b) =>
+				[...b.querySelectorAll('.text :is(mi, mo, mn)')].map((e) => e.getBoundingClientRect().left)
+			);
+		const texts = [...document.querySelectorAll('.pbox [data-how]')].map((e) =>
+			(e.textContent ?? '').replace(/\s+/gu, '')
+		);
+		// a mark takes no room: with the marks taken off, no glyph moves
+		const before = at();
+		for (const e of document.querySelectorAll('.pbox [data-how]')) {
+			e.removeAttribute('data-how');
+			e.classList.remove('tint');
+		}
+		const moved = at().flatMap((xs, i) =>
+			xs.flatMap((x, j) => (Math.abs(x - before[i][j]) > 0.3 ? [boxes[i].textContent] : []))
+		);
+		return { texts, moved };
 	});
 	expect(found.texts).toContain('q');
-	expect(found.after).toEqual(found.widths);
+	expect(found.moved).toEqual([]);
+	// `refine Iff.not` then `constructor`: of `A ↔ B`, only the sign went, and `A → B` came
+	expect(found.texts).toContain('↔');
 	await expect(page.locator('[data-pic-caption]')).toContainText('the part that goes');
-	// Euclid: no change is marked, and nothing is said of marks
-	await page.goto('/side/infinitely-many-primes?view=picture');
-	await settled(page, 30_000);
-	await expect(page.locator('[data-pic-caption]')).not.toContainText('the part that goes');
+	// a page says what the marks are exactly when it draws one
+	for (const f of ['infinitely-many-primes', 'learn-induction']) {
+		await page.goto(`/side/${f}?view=picture`);
+		await settled(page, 30_000);
+		const drawn = await page.locator('.pbox [data-how]').count();
+		const said = (await page.locator('[data-pic-caption]').first().textContent()) ?? '';
+		expect(said.includes('the part that goes'), f).toBe(drawn > 0);
+	}
 });

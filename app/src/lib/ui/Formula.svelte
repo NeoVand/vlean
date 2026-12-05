@@ -616,7 +616,8 @@
 			// with no pieces to point at, what it was before rides on the mark itself
 			const was = tree ? null : wasFor(k.s);
 			const title = was === null ? '' : ` title="${esc(`${WORDS.wasBefore}: ${was}`)}"`;
-			return `<mark data-s="${k.s}"${title}>${wordsHtml(k.text)}</mark>`;
+			const how = k.how ? ` data-how="${k.how}"` : '';
+			return `<mark data-s="${k.s}"${title}${how}>${wordsHtml(k.text)}</mark>`;
 		}
 		return wordsHtml(k.text);
 	}
@@ -861,7 +862,8 @@
 				!prev.mark &&
 				!m.fence &&
 				!prev.fence &&
-				!!m.tint === !!prev.tint
+				!!m.tint === !!prev.tint &&
+				m.how === prev.how
 			)
 				out[out.length - 1] = { ...prev, text: prev.text + m.text };
 			else out.push(m);
@@ -1531,6 +1533,31 @@
 		border-radius: var(--r-mark);
 		padding: 1px;
 		margin: 0 -1px;
+	}
+	/* A change drawn by the picture of how a proof moves (shape/marks.ts): what goes at the
+	   next step has short slanted ticks under it; what came at this step is shaded, with a
+	   line under it; a part that came and goes has both. Told apart by their pattern, not by
+	   colour alone; no mark takes room. */
+	.formula :global(:is(mark, .tint)[data-how]) {
+		/* (no padding taken back by a margin: in a typeset formula a row's margin is not
+		   honoured everywhere, and the mark would widen it) */
+		padding: 0;
+		margin: 0;
+		border-radius: 0;
+	}
+	.formula :global(:is(mark, .tint)[data-how='went']) {
+		background: repeating-linear-gradient(120deg, var(--ink-2) 0 1px, transparent 1px 3px) 0 100% /
+			100% 3px no-repeat;
+	}
+	.formula :global(:is(mark, .tint)[data-how='came']) {
+		box-shadow: inset 0 -1.25px var(--ink-2);
+	}
+	.formula :global(:is(mark, .tint)[data-how='both']) {
+		background:
+			repeating-linear-gradient(120deg, var(--ink-2) 0 1px, transparent 1px 3px) 0 100% / 100% 3px
+				no-repeat,
+			var(--violet-bg);
+		box-shadow: inset 0 -1.25px var(--ink-2);
 	}
 	.formula :global(mark[data-join~='next']),
 	.formula :global(.tint[data-join~='next']) {

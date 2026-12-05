@@ -12,6 +12,8 @@
 	import Say from '#lib/side/Say.svelte';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import type { LeftBox, MoveRow } from './moves';
+	import { withMarks } from './marks';
+	import type { Span } from '#lib/derive/index.js';
 
 	let {
 		decl,
@@ -19,7 +21,8 @@
 		left,
 		waiting = 0,
 		sentence = null,
-		kind = null
+		kind = null,
+		marks
 	}: {
 		/** The proof's name: the boxes' ids are unique within it only. */
 		decl: string;
@@ -33,6 +36,8 @@
 		sentence?: SayT | null;
 		/** For a step with no row of the picture: its kind, for its icon and word. */
 		kind?: ReadKind | null;
+		/** The proof's change marks, box by box (marks.ts). */
+		marks?: Map<string, Span[]>;
 	} = $props();
 
 	const k = $derived(row?.kind ?? kind);
@@ -46,7 +51,9 @@
 				{#if b.proved}<span class="note">{SHAPE.provedHere}</span>{/if}
 				{#if b.hypothesis}<span class="note">{SHAPE.hypothesis}</span>{/if}
 				<span class="text">
-					{#if b.name}<code class="name">{b.name}</code>{/if}<Say say={b.say} />
+					{#if b.name}<code class="name">{b.name}</code>{/if}<Say
+						say={withMarks(b.say, marks?.get(b.id))}
+					/>
 				</span>
 			</div>
 		{/each}
@@ -84,7 +91,7 @@
 							{#if b.title.length}<span><Say say={b.title} /></span>{/if}
 						</span>
 					{/if}
-					<span class="text"><Say say={b.say} /></span>
+					<span class="text"><Say say={withMarks(b.say, marks?.get(b.id))} /></span>
 				</div>
 			{/if}
 		{/each}
