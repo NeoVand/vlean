@@ -151,10 +151,18 @@ test('at 390 px √2’s picture fits and is drawn: every box whole, or held at 
 		expect(b.marked, b.id).toBe(true);
 		expect(b.said, b.id).toBe(true);
 	}
+	// each box cut sideways by its id, its widths and its text, so that an engine's failure says which
 	const sideways = await page
 		.locator('section.moves .box[data-id] .text')
-		.evaluateAll((ts) => ts.filter((t) => t.scrollWidth > t.clientWidth + 2).length);
-	expect(sideways, 'no box cut sideways').toBe(0);
+		.evaluateAll((ts) =>
+			ts
+				.filter((t) => t.scrollWidth > t.clientWidth + 2)
+				.map(
+					(t) =>
+						`${t.closest<HTMLElement>('.box[data-id]')!.dataset.id}: ${t.scrollWidth} px in ${t.clientWidth} px: ${(t.textContent ?? '').replace(/\s+/gu, ' ').trim()}`
+				)
+		);
+	expect(sideways, 'no box cut sideways').toEqual([]);
 	expect(await within(page)).toEqual([]);
 });
 
