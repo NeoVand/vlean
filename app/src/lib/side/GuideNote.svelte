@@ -1,5 +1,6 @@
 <!--
-	One of the guide's notes: its label, its title in bold, its text. A "line 135"
+	One of the guide's notes: its label (unless a label column beside it says it),
+	its title in bold, its text. A "line 135"
 	it names becomes a link to that line of the Lean. Beside a step it stands in
 	the reading; about a whole theorem it stands above the theorem, across the page.
 -->
@@ -9,7 +10,8 @@
 	import type { GuideNote } from '#lib/reading/read.js';
 	import Inline from './Inline.svelte';
 
-	let { g }: { g: GuideNote } = $props();
+	/** `label`: the note says "Guide's note" itself (off where a label column says it). */
+	let { g, label = true }: { g: GuideNote; label?: boolean } = $props();
 
 	/** The note cut at each "line 135" it names. */
 	function lineLinks(t: string): (string | { n: number; text: string })[] {
@@ -27,10 +29,10 @@
 
 <div class="guide" data-guide>
 	<p>
-		<span class="gwho">
-			<Compass size={14} strokeWidth={1.75} aria-hidden="true" />
-			{S.guideNote}
-		</span>
+		{#if label}<span class="gwho">
+				<Compass size={14} strokeWidth={1.75} aria-hidden="true" />
+				{S.guideNote}
+			</span>{/if}
 		<strong>{g.title}.</strong>
 		{#each lineLinks(g.text) as part, k (k)}{#if typeof part === 'string'}<Inline
 					text={part}

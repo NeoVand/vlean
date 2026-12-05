@@ -1,5 +1,6 @@
 /**
- * No page of the reader is wider than its window, at 1440 px and at 390 px:
+ * No page of the reader is wider than its window, at 1440, 390, 360 (the commonest
+ * Android phone) and 320 px:
  * the welcome page, every proof on the shelf, every chapter of the tutorial,
  * and the three benchmark files. A long Lean term in a sentence, a long name, a
  * long number, a formula too wide to typeset in its column, and "Known here"
@@ -7,8 +8,8 @@
  *
  * A page opens at the level "Steps", which shows the least. The rule is tested
  * where the page shows the most ("Everything": the reasons, what changed, the
- * notes), and at 390 px also as the page opens, where each sentence ends in its
- * "Explain" control.
+ * notes), and at the phones' widths also as the page opens, where each sentence ends
+ * in its "Explain" control (at 320 px as it opens only).
  */
 import { expect, test } from '@playwright/test';
 import { pastTheEdge, settled } from './past-edge';
@@ -69,7 +70,10 @@ const full = (url: string) => (url === '/' ? url : `${url}?detail=everything`);
 const FACES = [
 	{ width: 1440, opens: false },
 	{ width: 390, opens: false },
-	{ width: 390, opens: true }
+	{ width: 390, opens: true },
+	{ width: 360, opens: false },
+	{ width: 360, opens: true },
+	{ width: 320, opens: true }
 ];
 
 for (const { width, opens } of FACES)

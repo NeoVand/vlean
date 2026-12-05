@@ -15,6 +15,7 @@
 	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 	import Sigma from '@lucide/svelte/icons/sigma';
 	import ListTree from '@lucide/svelte/icons/list-tree';
+	import Compass from '@lucide/svelte/icons/compass';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -63,6 +64,18 @@
 	const control = $derived(level === 'steps' && more);
 	/** The notes, in their groups: the library's descriptions, Lean's words, its symbols. */
 	const libNotes = $derived(docs && notes ? r.docs : []);
+	/** The library's descriptions, a group for each library, in the order they are first met. */
+	const libGroups = $derived.by(() => {
+		const out: [string, typeof libNotes][] = [];
+		for (const d of libNotes) {
+			const lib = d.library ?? S.leanLib;
+			const g = out.find(([l]) => l === lib);
+			if (g) g[1].push(d);
+			else out.push([lib, [d]]);
+		}
+		return out;
+	});
+	const guideNotes = $derived(notes ? stepNotes : []);
 	const wordNotes = $derived(notes && words ? r.words.filter((w) => !w.symbol) : []);
 	const symbolNotes = $derived(notes && words ? r.words.filter((w) => w.symbol) : []);
 	/** "Known here" at each step: at "Steps" a row with "Explain" has it inside what that opens. */
@@ -96,7 +109,9 @@
 {/snippet}
 
 {#snippet label(I: typeof Library, word: string)}
-	<span class="label"><I size={13} strokeWidth={1.75} aria-hidden="true" />{word}</span>
+	<span class="label">
+		<I size={13} strokeWidth={1.75} aria-hidden="true" /><span>{word}</span>
+	</span>
 {/snippet}
 
 {#snippet why(list: WhyFact[], key: string)}
@@ -247,21 +262,22 @@
 		</div>
 	{/each}
 
-	{#if libNotes.length || wordNotes.length || symbolNotes.length}
+	{#if libNotes.length || wordNotes.length || symbolNotes.length || guideNotes.length}
 		<div class="notes">
-			{#if libNotes.length}
+			{#each libGroups as [lib, list] (lib)}
 				<div class="group" data-notes="library">
-					{@render label(Library, S.notesLibrary)}
+					{@render label(Library, S.notesLibrary(lib))}
 					<ul>
-						{#each libNotes as d (d.full)}
+						{#each list as d (d.full)}
 							<li class="note">
-								<code>{d.full}</code>: <Inline text={d.doc} />
-								<span class="mark">{S.libraryMark(d.library ?? S.leanLib)}</span>
+								<code class="name">
+									{#each codeBreaks(d.full) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}
+								</code>: <Inline text={d.doc} />
 							</li>
 						{/each}
 					</ul>
 				</div>
-			{/if}
+			{/each}
 			{#each [[GraduationCap, S.notesWords, wordNotes, 'words'], [Sigma, S.notesSymbols, symbolNotes, 'symbols']] as const as [I, word, list, key] (key)}
 				{#if list.length}
 					<div class="group" data-notes={key}>
@@ -274,6 +290,12 @@
 					</div>
 				{/if}
 			{/each}
+			{#each guideNotes as g, i (i)}
+				<div class="group guide" data-notes="guide">
+					{@render label(Compass, S.guideNote)}
+					<div class="lines"><GuideNote {g} label={false} /></div>
+				</div>
+			{/each}
 		</div>
 	{/if}
 
@@ -283,10 +305,6 @@
 			{S.noReading}
 		</p>
 	{/if}
-
-	{#each notes ? stepNotes : [] as g, i (i)}
-		<div class="step-guide"><GuideNote {g} /></div>
-	{/each}
 </div>
 
 <style>
@@ -295,6 +313,11 @@
 		flex-direction: column;
 		gap: 0.2rem;
 		line-height: 1.5;
+		/* every labelled group of the row (Why, the notes, the guide's note) has one rule:
+		   on a narrow reading its label stands above its lines */
+		container-type: inline-size;
+		/* and one width of label, so that their lines begin at one edge */
+		--label-w: 6rem;
 	}
 	p {
 		margin: 0;
@@ -361,7 +384,7 @@
 	}
 	.why {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: var(--label-w) minmax(0, 1fr);
 		column-gap: 0.5rem;
 		font-size: 0.93em;
 	}
@@ -373,10 +396,15 @@
 		gap: 0.3em;
 		font-size: 0.8rem;
 		font-weight: 600;
-		line-height: 1.5;
+		line-height: 1.35;
 		color: var(--note-ink);
-		white-space: nowrap;
-		padding-top: 0.12rem;
+		padding-top: 0.2rem;
+	}
+	/* a label longer than its column ("Lean's library says") goes on to a second line */
+	.label :global(svg) {
+		flex: none;
+		align-self: start;
+		margin-top: 0.1em;
 	}
 	.why ul {
 		list-style: none;
@@ -411,11 +439,10 @@
 	/* the notes' groups share one column of labels, so that their lines begin at one edge */
 	.notes {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: var(--label-w) minmax(0, 1fr);
 		column-gap: 0.5rem;
 		row-gap: 0.45rem;
 		margin-top: 0.15rem;
-		container-type: inline-size;
 	}
 	.group {
 		display: grid;
@@ -430,16 +457,22 @@
 	/* on a narrow column the label stands above its lines, which then have the column's
 	   width; they begin under the label's word, after its icon */
 	@container (max-width: 24rem) {
-		.group {
+		.group,
+		.why {
 			display: block;
 		}
-		.group .label {
+		.label {
 			display: flex;
 			padding-top: 0;
 		}
-		.group ul {
+		.group :is(ul, .lines),
+		.why ul,
+		.why .more {
 			padding-inline-start: calc(13px + 0.3rem);
 		}
+	}
+	.guide .lines {
+		padding-top: 0.05rem;
 	}
 	.note {
 		font-size: 0.86em;
@@ -458,9 +491,6 @@
 	.note :global(code.short) {
 		white-space: nowrap;
 	}
-	.mark {
-		color: var(--note-ink);
-	}
 	.who {
 		display: flex;
 		align-items: center;
@@ -471,9 +501,6 @@
 	}
 	.author {
 		color: var(--ink-2);
-	}
-	.step-guide {
-		margin-top: 0.3rem;
 	}
 	.unread {
 		display: flex;

@@ -411,14 +411,14 @@ for (const width of [1440, 390])
 		expect(held, 'a control held to its sentence by no box that does not wrap').toEqual([]);
 	});
 
-test('a row’s notes stand in three groups, Library, Lean words and Symbols, each under its label once', async ({
+test('a row’s notes stand in three groups, the library’s words, Lean words and Symbols, each under its label once', async ({
 	page
 }) => {
 	await open(page, '/side/wilson?detail=everything');
 	const row = page.locator('section.pair[data-from="52"] .read-cell');
 	const groups = row.locator('.notes > .group');
 	await expect(groups).toHaveCount(3);
-	await expect(groups.locator('> .label')).toHaveText(['Library', 'Lean words', 'Symbols']);
+	await expect(groups.locator('> .label')).toHaveText(['Mathlib says', 'Lean words', 'Symbols']);
 	for (const g of await groups.all()) {
 		await expect(g.locator('.label')).toHaveCount(1);
 		expect(await g.locator('.note').count()).toBeGreaterThan(0);
@@ -437,12 +437,16 @@ test('a row’s notes stand in three groups, Library, Lean words and Symbols, ea
 				.flatMap((c) => [...c.querySelectorAll('.note')])
 				.filter((n) => !n.closest('.notes > .group > ul')).length,
 			empty: cells
-				.flatMap((c) => [...c.querySelectorAll('.group')])
+				.flatMap((c) => [...c.querySelectorAll('.group:not([data-notes="guide"])')])
 				.filter((g) => !g.querySelector('.note')).length,
 			// each label names its own group: "Symbols" stands only over symbol notes
 			labels: cells.flatMap((c) =>
 				[...c.querySelectorAll<HTMLElement>('.group')].map(
-					(g) => `${g.dataset.notes}:${g.querySelector('.label')?.textContent?.trim()}`
+					(g) =>
+						`${g.dataset.notes}:${g
+							.querySelector('.label')
+							?.textContent?.trim()
+							.replace(/^.* says$/u, '… says')}`
 				)
 			),
 			noSymbols: cells.filter(
@@ -453,7 +457,50 @@ test('a row’s notes stand in three groups, Library, Lean words and Symbols, ea
 	expect(page_.loose).toBe(0);
 	expect(page_.empty).toBe(0);
 	expect(new Set(page_.labels)).toEqual(
-		new Set(['library:Library', 'words:Lean words', 'symbols:Symbols'])
+		new Set(['library:… says', 'words:Lean words', 'symbols:Symbols', 'guide:Guide’s note'])
 	);
 	expect(page_.noSymbols, 'a row with notes but no symbol note').toBeGreaterThan(0);
 });
+
+test('the library’s descriptions are headed by the library they come from, once, not marked one by one', async ({
+	page
+}) => {
+	await open(page, '/side/vitali?detail=everything');
+	const row = page.locator('section.pair[data-from="240"] .read-cell');
+	const libs = row.locator('.group[data-notes="library"]');
+	await expect(libs.first().locator('> .label')).toHaveText('Mathlib says');
+	expect(await libs.first().locator('.note').count()).toBeGreaterThan(5);
+	// one group for each library, and no description says where it is from again
+	const labels = await libs.locator('> .label').allTextContents();
+	expect(new Set(labels).size).toBe(labels.length);
+	await expect(page.locator('.read-cell .note', { hasText: '(from ' })).toHaveCount(0);
+});
+
+for (const width of [1440, 390])
+	test(`the guide’s note beside a step and “Why” stand in the label column, stacked under 24rem (${width} px)`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await open(page, `${EUCLID}?detail=everything`);
+		const row = page.locator('section.pair[data-from="37"] .read-cell');
+		const guide = row.locator('.notes > .group[data-notes="guide"]');
+		await expect(guide).toHaveCount(1);
+		await expect(guide.locator('.label')).toHaveText('Guide’s note');
+		// "Guide's note" is said once, by the label
+		await expect(row.getByText('Guide’s note')).toHaveCount(1);
+		const groups = row.locator(':is(.why, .notes > .group)');
+		expect(await groups.count()).toBeGreaterThan(2);
+		const stacked = await groups.evaluateAll((gs) =>
+			gs.map((g) => {
+				const l = g.querySelector('.label')!.getBoundingClientRect();
+				const t = g.querySelector('.label ~ *')!.getBoundingClientRect();
+				return { beside: t.left >= l.right - 1, below: t.top >= l.bottom - 1, left: t.left };
+			})
+		);
+		// one rule for every group: beside its label on a wide reading, under it on a narrow one
+		for (const g of stacked)
+			if (width === 1440) expect(g.beside).toBe(true);
+			else expect(g.below).toBe(true);
+		// and their lines begin at one edge
+		expect(new Set(stacked.map((g) => Math.round(g.left))).size).toBe(1);
+	});

@@ -39,8 +39,12 @@
 	/**
 	 * A long name may end a line after a `.` or a `_`: its pieces are kept whole, with a break
 	 * between them, so that the rest continues at the line's hanging indent. The pieces are held
-	 * in boxes of their own because Firefox honours nothing else.
+	 * in boxes of their own because Firefox honours nothing else. A piece longer than LONG
+	 * (`subtypeInjectiveEquivEmbedding`) may not fit a phone's line: it is not held, so that
+	 * where it must it breaks inside (the column's `overflow-wrap: anywhere`), and no name
+	 * makes the page wider than the window.
 	 */
+	const LONG = 16;
 	const pieces = (p: { text: string; paint: string }) =>
 		p.paint !== 'comment' && p.paint !== 'doc' && p.paint !== 'string' && p.text.length > 16
 			? codeBreaks(p.text)
@@ -54,7 +58,7 @@
 
 {#snippet cut(p: { text: string; paint: string })}{@const qs =
 		pieces(p)}{#if qs.length < 2}{p.text}{:else}{#each qs as q, j (j)}{#if j}<wbr />{/if}<span
-				class="keep"
+				class={q.length > LONG ? 'long' : 'keep'}
 			>
 				{q}
 			</span>{/each}{/if}{/snippet}

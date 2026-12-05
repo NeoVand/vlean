@@ -158,7 +158,8 @@ export const S = {
 	whyMore: (n: number) => `and ${n} more`,
 	whyLess: 'Show fewer',
 	// a row's notes, in three groups after "Why"
-	notesLibrary: 'Library',
+	/** The label of a library's descriptions: they are the library's own words, not ours. */
+	notesLibrary: (lib: string) => `${lib} says`,
 	notesWords: 'Lean words',
 	notesSymbols: 'Symbols',
 	known: 'Known here',
@@ -171,8 +172,6 @@ export const S = {
 	authorsWords: 'The author’s words',
 	authorsIntro: 'The author’s introduction to the file',
 	authorsDescription: 'The author’s description',
-	libraryMark: (lib: string) =>
-		lib === 'Lean’s library' ? '(from Lean’s own library)' : `(from ${lib})`,
 	guideNote: 'Guide’s note',
 	statementOpen: (name: string) => `Show what ${name} says`,
 	statementClose: (name: string) => `Hide what ${name} says`,
