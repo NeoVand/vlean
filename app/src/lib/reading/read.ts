@@ -397,6 +397,29 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		}
 		return lifts.get(t);
 	};
+	/**
+	 * The subtractions of natural numbers Lean printed in this file (`a - b` on ℕ),
+	 * from the pieces it tagged: where the reading prints one, it says once per
+	 * declaration that such a subtraction stops at 0.
+	 */
+	let natSubs: Set<string> | null = null;
+	const natSubIn = (t: string): boolean => {
+		if (!natSubs) {
+			natSubs = new Set();
+			const sources: [string, { s: number; e: number; head?: string; type?: string }[]][] = [
+				...termIndex(data)
+			];
+			for (const d of data.declarations) if (d.typeTerms) sources.push([d.type, d.typeTerms]);
+			for (const [text, terms] of sources) {
+				const cps = Array.from(text);
+				for (const x of terms)
+					if (x.head === 'HSub.hSub' && x.type === 'ℕ') natSubs.add(cps.slice(x.s, x.e).join(''));
+			}
+		}
+		for (const x of natSubs) if (t.includes(x)) return true;
+		return false;
+	};
+	const subNoted = new Set<string>();
 	const metCommands = new Set<string>();
 	/** The namespaces and sections open at this point, innermost last. */
 	const scopes: { kind: string; name: string; line: number }[] = [];
@@ -757,6 +780,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					metWords.add('↑');
 					out.words.push({ word: '↑', plain: liftNote(lift[1], liftType(lift[0])) });
 				}
+			}
+			// a subtraction of natural numbers, the first time a declaration's reading prints one
+			if (b.decl && !subNoted.has(b.decl) && natSubIn(printed(out))) {
+				subNoted.add(b.decl);
+				out.words.push({ word: '−', plain: S.natSubNote });
 			}
 			for (const t of tokenize(b.text))
 				if (t.kind === 'comment' || t.kind === 'doc') out.comments.push(t.text);

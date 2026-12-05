@@ -152,6 +152,7 @@ export const S = {
 	authorsIntro: 'The author’s introduction to the file',
 	authorsDescription: 'The author’s description',
 	/** After a library name and its docstring's first sentence. */
+	natSubNote: 'On the natural numbers, a − b is 0 when b is larger than a.',
 	libraryMark: (lib: string) => (lib === 'Lean’s library' ? '(from Lean’s own library)' : `(from ${lib})`),
 	guideNote: 'Guide’s note',
 	statementOpen: (name: string) => `Show what ${name} says`,

@@ -69,4 +69,8 @@
 	.math :global(msqrt) {
 		margin-inline-end: -0.2em;
 	}
+	/* a subtraction of natural numbers: the reading says once, in words, that it stops at 0 */
+	.math :global(.mk[data-mark='natSub']) {
+		text-decoration: none;
+	}
 </style>
