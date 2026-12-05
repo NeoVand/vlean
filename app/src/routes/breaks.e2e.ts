@@ -65,7 +65,10 @@ for (const { width, typeset } of FACES)
 				 * the box of what precedes it on its line.)
 				 */
 				const mid = (r: DOMRect) => (r.top + r.bottom) / 2;
-				const apart = (a: DOMRect, b: DOMRect) => b.left < a.right - 2 && mid(b) > mid(a) + 2;
+				// (or it lies clear below the earlier one, wherever it starts: a short run alone
+				// on its line, the next line beginning further right at the hanging indent)
+				const apart = (a: DOMRect, b: DOMRect) =>
+					(b.left < a.right - 2 && mid(b) > mid(a) + 2) || b.top > a.bottom + 4;
 				const shown = (m: Element) => m.getBoundingClientRect().width > 0.5;
 				const linesOf = (runs: Element[]) => {
 					const rs = runs.filter(shown).map((m) => m.getBoundingClientRect());
