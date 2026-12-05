@@ -20,7 +20,7 @@
 		row,
 		left,
 		waiting = 0,
-		sentence = null,
+		sentence: given = null,
 		kind = null,
 		marks
 	}: {
@@ -45,6 +45,18 @@
 
 	const k = $derived(row?.kind ?? kind);
 	const at = $derived(row ? row.at : null);
+
+	/** A sentence as its letters alone: what a reader would say aloud of it. */
+	const letters = (say: SayT) =>
+		say
+			.map((p) => (p.t === 'math' ? p.f.text : p.s))
+			.join('')
+			.replace(/[\s.]+/gu, '');
+	/**
+	 * What stands under the word. Not a reason that only says the step's word again: under
+	 * "By `ConcaveOn.sub`" the reason "By `ConcaveOn.sub`." told the reader nothing twice.
+	 */
+	const sentence = $derived(given && row && letters(given) === letters(row.step) ? null : given);
 
 	/**
 	 * Whether the sentence would take more than two lines of the step's lane: its characters
