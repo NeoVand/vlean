@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { copiedFrom } from './copied';
 
 /** The gallery's books: the entries of its index whose file is there. */
 const GALLERY = resolve(import.meta.dirname, '../../static/data/gallery');
@@ -165,16 +166,7 @@ test('Typeset: the Bertrand inequality has a fraction and a radical, and copies 
 	await expect(math.locator('mfrac')).toHaveCount(1);
 	await expect(math.locator('msqrt')).toHaveCount(1);
 
-	const copied = await math.evaluate((m) => {
-		const range = document.createRange();
-		range.selectNodeContents(m.closest('section') ?? m);
-		const sel = window.getSelection()!;
-		sel.removeAllRanges();
-		sel.addRange(range);
-		const dt = new DataTransfer();
-		document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true }));
-		return dt.getData('text/plain');
-	});
+	const copied = await copiedFrom(math.locator('xpath=ancestor::section[1]'));
 	expect(copied).toContain(lean);
 	expect(copied).not.toContain('·');
 	// a typeset formula's break is two zero-width spaces: never copied

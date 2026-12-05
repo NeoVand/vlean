@@ -407,14 +407,15 @@
 	const RUNS = new RegExp(RUN, 'gu');
 	const CLOSES = new RegExp(`^(?:</span>|${BRK})*${RUN}`, 'u');
 	/**
-	 * A break in a typeset formula. The runs are `nowrap`, and WebKit does not
-	 * break at a `<wbr>` under `nowrap` (Blink and Gecko do); a soft wrap
-	 * opportunity between two characters is governed by their nearest common
-	 * ancestor's `white-space`, so the break is a span of its own whose
-	 * `white-space` is `normal`, holding two zero-width spaces: the break between
-	 * them is honoured by every engine, at the very place the `<wbr>` stood. The
-	 * two characters are the span's generated content (`::before`), so they are
-	 * in no text of the page: not in what is copied, read or matched.
+	 * A break in a typeset formula, written twice at the same place, because no
+	 * one form is honoured by all three engines. The runs are `nowrap`: Blink and
+	 * Gecko break at a `<wbr>` there, WebKit does not. WebKit breaks inside a span
+	 * of its own whose `white-space` is `normal`, between two zero-width spaces;
+	 * Gecko does not break there. So the `<wbr>` stays, and the span stands right
+	 * after it. Both are zero-width, so whichever an engine takes, the line breaks
+	 * at the same place and the span left at the head of the next line is not
+	 * seen. The two characters are the span's generated content (`::before`), so
+	 * they are in no text of the page: not in what is copied, read or matched.
 	 *
 	 * A break with nothing after it but closing tags (before the sentence's full
 	 * stop, `tail`) is no break: Blink never broke there, and the stop must stay
@@ -423,7 +424,7 @@
 	function typesetBreaks(html: string): string {
 		return html
 			.replace(/(?:<\/[a-z]+>|<wbr>)*$/u, (end) => end.replaceAll('<wbr>', ''))
-			.replaceAll('<wbr>', '<span class="wb"></span>');
+			.replaceAll('<wbr>', '<wbr><span class="wb"></span>');
 	}
 	function tsHtml(list: BItem[], at: Hang, start: boolean): string {
 		let out = '';
@@ -1150,7 +1151,7 @@
 		column-gap: 0.25em;
 		max-width: 100%;
 	}
-	/* typeset, the lines break only where the break structure says (a break span, `WB`): each
+	/* typeset, the lines break only where the break structure says (`<wbr>` and a `.wb` span): each
 	   run is one MathML formula, an atomic box an engine would otherwise break beside */
 	.formula.typeset,
 	.formula.typeset :global(:is(.u, .gl, .pc, .gl > .pc)) {

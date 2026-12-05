@@ -4,6 +4,7 @@
  * with the mark and says so; and no formula is clipped at the side.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { copiedFrom } from '../../routes/copied';
 
 async function boxes(page: Page, url: string, width: number) {
 	await page.setViewportSize({ width, height: 900 });
@@ -199,7 +200,8 @@ for (const url of ['/learn/why-lean', '/side/bertrand'])
 	}) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(url);
-		await expect(page.locator('main .formula.typeset').first()).toBeVisible();
+		// Bertrand's page, on a slower machine (GitHub's, in Firefox), takes longer than 5 s
+		await expect(page.locator('main .formula.typeset').first()).toBeVisible({ timeout: 20_000 });
 		await page.waitForTimeout(600);
 		const found = await page.evaluate(() => {
 			// as `linesOf` above, written out here: the page cannot see this file's functions
@@ -252,16 +254,7 @@ test('copying a page of typeset formulas yields Lean’s text, with no zero-widt
 	await expect(page.locator('section.moves').first()).toBeVisible();
 	// the breaks are there to be copied past: typeset formulas hold them
 	expect(await page.locator('.formula.typeset .wb').count()).toBeGreaterThan(0);
-	const copied = await page.evaluate(() => {
-		const range = document.createRange();
-		range.selectNodeContents(document.querySelector('main')!);
-		const sel = window.getSelection()!;
-		sel.removeAllRanges();
-		sel.addRange(range);
-		const dt = new DataTransfer();
-		document.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true }));
-		return dt.getData('text/plain');
-	});
+	const copied = await copiedFrom(page.locator('main'));
 	expect(copied).toContain('n ≤ p');
 	expect(copied).not.toContain('\u200B');
 });

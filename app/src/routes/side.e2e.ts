@@ -15,7 +15,8 @@ async function open(page: Page, url: string) {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(String(e)));
 	await page.goto(url);
-	await expect(page.locator('main')).toBeVisible();
+	// a big page, on a slower machine (GitHub's, in WebKit and Firefox), takes longer than 5 s
+	await expect(page.locator('main')).toBeVisible({ timeout: 20_000 });
 	await expect(page.locator('h1, .kicker').first()).toBeVisible();
 	return errors;
 }
@@ -104,7 +105,22 @@ test('Euclid opens on the theorem, and its proof fits in two windows', async ({ 
 	for (let i = 1; i < lines.length; i++) {
 		const [a, b] = [lines[i - 1], lines[i]];
 		if (a.n < 33 || a.guide) continue;
-		expect(b.y - a.y, `line ${a.n} to line ${b.n}`).toBeLessThanOrEqual(110);
+		// on a failure, the heights of the reading's parts beside line a, for an engine not here
+		const parts =
+			b.y - a.y > 110
+				? await page.evaluate((n) => {
+						const line = [...document.querySelectorAll('.lean-cell .line')].find(
+							(l) => l.querySelector('.no')?.textContent?.trim() === String(n)
+						);
+						const reading = line?.closest('section.pair')?.querySelector('.reading');
+						return [...(reading?.querySelectorAll('.head, p, li') ?? [])]
+							.map(
+								(e) => `${e.tagName.toLowerCase()} ${e.getBoundingClientRect().height.toFixed(1)}`
+							)
+							.join(', ');
+					}, a.n)
+				: '';
+		expect(b.y - a.y, `line ${a.n} to line ${b.n} (${parts})`).toBeLessThanOrEqual(110);
 	}
 });
 
