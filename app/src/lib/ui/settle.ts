@@ -243,3 +243,30 @@ export function sameDrawing(a: string, b: string): boolean {
 	const y = b.match(NUM) ?? [];
 	return x.every((n, i) => Math.abs(Number(n) - Number(y[i])) < DRAWN_ALIKE);
 }
+
+/** A unit's room at its end smaller than this is none: no trim is begun for it. */
+export const ROOM = 2;
+/** A trim that is set is not made larger for a room that measures larger by no more than this. */
+export const WOBBLE = 1.5;
+/** A trim that is set never stands further past the room measured than this. */
+export const PAST = 0.5;
+
+/**
+ * The trim a unit of a formula gets at its end: `before` is the trim that is set (0 for
+ * none), `room` the room measured with every trim taken off. Both in px.
+ *
+ * No trim is begun for a room under 2 px: no reader sees it, and Firefox measures one of
+ * a pixel after a set-builder's closing part on one pass and none on the next. A trim
+ * that is set is compared with the room measured, not with what would be set, and it
+ * gives way in one direction only. It stands while the room is no more than half a pixel
+ * under it and no more than the wobble over it. Under a smaller room it comes down to
+ * that room, so that what follows is never drawn into the unit's last glyph; and from
+ * there the larger measure of a wobbling room leaves it be. So a room that measures now
+ * one value and now another, less than the wobble apart, moves its trim twice at most.
+ */
+export function trimFor(before: number, room: number): number {
+	if (before <= 0) return room >= ROOM ? room : 0;
+	if (room < before - PAST) return room >= PAST / 2 ? room : 0;
+	if (room - before <= WOBBLE || room < ROOM) return before;
+	return room;
+}

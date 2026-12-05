@@ -98,7 +98,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import { digitGroups, GROUP, mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
-	import { lookLater, touched, watch } from './settle';
+	import { lookLater, touched, trimFor, watch } from './settle';
 	import { opensWithUnit, stretches } from './stretches';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
@@ -505,10 +505,6 @@
 	 * mpadded around it, mathml.ts), and a unit on one line as wide as what it holds (a
 	 * negative margin). Measured again when the column or the faces change.
 	 */
-	/** A unit's room at its end smaller than this is none: nothing is taken off for it. */
-	const ROOM = 2;
-	/** A trim that is set moves only when the new measure differs from it by more than this. */
-	const WOBBLE = 1.5;
 	function hug(node: HTMLElement) {
 		void treeHtml;
 		void fallbackHtml;
@@ -553,14 +549,9 @@
 					room = Math.max(0, box.right - pad - Math.max(...rs.map((r) => r.right)));
 				}
 				const before = was.get(u) ?? 0;
-				// a room under 2 px is no room: no reader sees it, and Firefox measures one of a
-				// pixel after a set-builder's closing part on one pass and none on the next
-				const after = room >= ROOM ? room : 0;
-				// A trim that is set stands while the room measured is within the wobble of it,
-				// and none is set for a room under 2 px. (The measure itself is compared, not
-				// what would be set: a room that wobbles about 2 px would else be set on one
-				// pass and taken off on the next.)
-				if (before > 0 ? Math.abs(room - before) <= WOBBLE : after === 0) {
+				// (the rule, and why it gives way in one direction only: trimFor in settle.ts)
+				const after = trimFor(before, room);
+				if (after === before) {
 					u.style.marginInlineEnd = before ? `${(-before).toFixed(2)}px` : '';
 					continue;
 				}
