@@ -77,13 +77,15 @@ structure Config where
   tower : Bool := false
   decls : Array Name := #[]      -- `--decl` filter (empty: everything)
   cache : Bool := true           -- print each goal/hypothesis/term once (env `VLEAN_NOCACHE` turns off)
-  -- how a function applied to its argument prints (round 10b): `short` (the default): `f x`
-  -- where `f`'s name then prints without a namespace (`sumTo n`, `minFac n` under `open Nat`),
-  -- Lean's field notation `x.f` elsewhere (`graph.degree v`, not `SimpleGraph.degree graph v`);
+  -- how a function applied to its argument prints (round 10c): `source` (the default): the way
+  -- this file writes it, `f x` for a constant the file applies in function form more often than
+  -- with the dot (`sourceForms`), Lean's default (`x.f` where Lean uses it) for every other one;
   -- `dot` (env `VLEAN_DOT_FORM`, and under `VLEAN_INFOVIEW_CHECK`): Lean's default everywhere;
   -- `function` (env `VLEAN_FUNCTION_FORM`): `pp.fieldNotation.generalized` off everywhere
-  form : String := "short"
-  libraryScope : Bool := true    -- library statements: the file's scope with their namespace opened (env `VLEAN_NO_LIBRARY_SCOPE` turns off)
+  form : String := "source"
+  -- library statements printed in their own namespace opened in the file's scope (round 10b;
+  -- env `VLEAN_LIBRARY_SCOPE`); by default the file's scope alone, as the goals beside them
+  libraryScope : Bool := false
   deriving Inhabited
 
 initialize configRef : IO.Ref Config ← IO.mkRef {}
@@ -98,56 +100,44 @@ def lookup {κ α} [BEq κ] [Hashable κ] (r : IO.Ref (PersistentHashMap κ α))
 def displayName (n : Name) : String :=
   if n.hasMacroScopes then toString n.eraseMacroScopes ++ "✝" else toString n
 
-/-- Round 10b. The positions of `e` at which a function applied prints as a function
-(`pp.fieldNotation.generalized` false there): applications whose head constant's name prints
-without a namespace in this context (Lean's own `unresolveNameGlobalAvoidingLocals?` gives a
-one-component name) and is not the name of a binder around the position. Everywhere else Lean's
-default (`x.f`) stays. Positions are those of the delaborator (`SubExpr.Pos`: function 0,
-argument 1, binder domain 0, body 1, let type, value, body 0, 1, 2, a projection's structure 0,
-metadata transparent). Past `limit` nodes the rest keeps the default. -/
-partial def shortHeadPositions (e : Expr) : MetaM PrettyPrinter.Delaborator.OptionsPerPos := do
-  let limit := 200000
-  let memo ← IO.mkRef ({} : Std.HashMap Name (Option Name))
-  let count ← IO.mkRef 0
+/-- Round 10c: the constants this file applies in function form more often than with the dot
+(`sourceForms`); set before anything is printed. -/
+initialize functionFormRef : IO.Ref (Std.HashSet Name) ← IO.mkRef {}
+
+/-- The positions of `e` at which a function applied prints as a function
+(`pp.fieldNotation.generalized` false there): the applications, every node of the application
+spine, whose head constant is in `fs`. Positions are those of the delaborator (`SubExpr.Pos`:
+function 0, argument 1, binder domain 0, body 1, let type, value, body 0, 1, 2, a projection's
+structure 0, metadata transparent). -/
+partial def functionFormPositions (fs : Std.HashSet Name) (e : Expr) :
+    PrettyPrinter.Delaborator.OptionsPerPos :=
   let off : Options := ({} : Options).set `pp.fieldNotation.generalized false
-  let rec go (e : Expr) (pos : SubExpr.Pos) (bound : List Name)
-      (acc : PrettyPrinter.Delaborator.OptionsPerPos) : MetaM PrettyPrinter.Delaborator.OptionsPerPos := do
-    count.modify (· + 1)
-    if (← count.get) > limit then return acc
+  let rec go (e : Expr) (pos : SubExpr.Pos) (acc : PrettyPrinter.Delaborator.OptionsPerPos) :
+      PrettyPrinter.Delaborator.OptionsPerPos :=
     match e with
     | .app f a =>
-      let mut acc1 := acc
-      if let .const c _ := e.getAppFn.consumeMData then
-        let short ← match (← memo.get)[c]? with
-          | some b => pure b
-          | none =>
-            let b := match ← unresolveNameGlobalAvoidingLocals? c with
-              | some n => if n.isAtomic && !n.hasMacroScopes then some n else none
-              | none => none
-            memo.modify (·.insert c b)
-            pure b
-        if let some n := short then
-          if !bound.contains n then
-            acc1 := acc1.insert pos off
-      let acc2 ← go f pos.pushAppFn bound acc1
-      go a pos.pushAppArg bound acc2
-    | .lam n t b _ | .forallE n t b _ =>
-      let acc ← go t pos.pushBindingDomain bound acc
-      go b pos.pushBindingBody (n.eraseMacroScopes :: bound) acc
-    | .letE n t v b _ =>
-      let acc ← go t (pos.push 0) bound acc
-      let acc ← go v (pos.push 1) bound acc
-      go b (pos.push 2) (n.eraseMacroScopes :: bound) acc
-    | .mdata _ b => go b pos bound acc
-    | .proj _ _ b => go b (pos.push 0) bound acc
-    | _ => return acc
-  go e .root [] {}
+      let acc := match e.getAppFn.consumeMData with
+        | .const c _ => if fs.contains c then acc.insert pos off else acc
+        | _ => acc
+      go a pos.pushAppArg (go f pos.pushAppFn acc)
+    | .lam _ t b _ | .forallE _ t b _ => go b pos.pushBindingBody (go t pos.pushBindingDomain acc)
+    | .letE _ t v b _ => go b (pos.push 2) (go v (pos.push 1) (go t (pos.push 0) acc))
+    | .mdata _ b => go b pos acc
+    | .proj _ _ b => go b (pos.push 0) acc
+    | _ => acc
+  go e .root {}
 
-/-- The delaborator with the round 10b per-position rule (`shortHeadPositions`), on the
-expression exactly as the delaborator starts from it. -/
+/-- The delaborator with the round 10c rule, on the expression exactly as the delaborator
+starts from it. A file with no function-form constant, or an expression that mentions none,
+prints exactly as Lean's default. -/
 def delabForm : PrettyPrinter.Delaborator.Delab := do
-  if (← configRef.get).form != "short" then return ← PrettyPrinter.Delaborator.delab
-  let m ← shortHeadPositions (← PrettyPrinter.Delaborator.SubExpr.getExpr)
+  if (← configRef.get).form != "source" then return ← PrettyPrinter.Delaborator.delab
+  let fs ← functionFormRef.get
+  if fs.isEmpty then return ← PrettyPrinter.Delaborator.delab
+  let e ← PrettyPrinter.Delaborator.SubExpr.getExpr
+  if (e.find? fun x => match x with | .const c _ => fs.contains c | _ => false).isNone then
+    return ← PrettyPrinter.Delaborator.delab
+  let m := functionFormPositions fs e
   withReader (fun ctx => { ctx with optionsPerPos := ctx.optionsPerPos.mergeWith (fun _ a _ => a) m })
     PrettyPrinter.Delaborator.delab
 
@@ -4486,13 +4476,106 @@ def dedupReplaces (rs : Array Replace) : Array Replace :=
     if acc.any (fun q => q.newFVar == r.newFVar && q.oldFVar == r.oldFVar && q.basis == r.basis) then acc
     else acc.push r
 
+/-! ## How the file writes a function applied (round 10c) -/
+
+/-- Per constant: the applications the file writes in function form (`c a`, `Nat.sqrt x`,
+`@c …`) and with the dot (`e.c`, `x.c a`, `e |>.c`), and of each how many Lean's default would
+print with the dot (`fieldNotationCandidate?` with generalized field notation, as the
+delaborator's `appFieldNotationCandidate?` uses it). -/
+structure FormCount where
+  function : Nat := 0
+  dot : Nat := 0
+  functionDefaultDot : Nat := 0
+  dotDefaultDot : Nat := 0
+  deriving Inhabited
+
+/-- The ranges of `match` patterns (`| pat, pat => …`). -/
+partial def matchPatternRanges (fm : FileMap) (s : Syntax) (acc : Array Range) : Array Range :=
+  let acc := if s.getKind == ``Parser.Term.matchAlt then
+      match stxRange? fm s[1] with | some r => acc.push r | none => acc
+    else acc
+  s.getArgs.foldl (fun acc c => matchPatternRanges fm c acc) acc
+
+/-- Whether Lean's default prints the application `e` with the dot
+(`Delaborator.appFieldNotationCandidate?`, line for line). -/
+def defaultDot (e : Expr) : MetaM Bool := do
+  let args := e.getAppArgs
+  let some (_, idx) ← PrettyPrinter.Delaborator.fieldNotationCandidate? e.getAppFn args true
+    | return false
+  unless idx < args.size do return false
+  let obj := args[idx]!
+  if obj.isRawNatLit || obj.isAppOfArity ``OfNat.ofNat 3 || obj.isAppOfArity ``OfScientific.ofScientific 5 then
+    return false
+  return !obj.getAppFn.isMVar
+
+/-- Round 10c. How the file writes each constant it applies, read from its elaboration: every
+term node that is an application `h args` whose head `h` is an identifier resolving to the
+constant `c` (function form; `@c` too), or `e.c args`, `e.c`, `x.c` with `x` a local, `e |>.c`
+(the dot), where the term elaborated to an application of `c`. Not counted: a mention of `c`
+not applied, `match` patterns, structure projections (the option does not change them), and
+syntax a macro made. Each written head counts once. -/
+def sourceForms (trees : Array InfoTree) (pats : Array Range) (fm : FileMap) :
+    IO (Std.HashMap Name FormCount) := do
+  let seen ← IO.mkRef ({} : Std.HashSet (Name × Nat))
+  let out ← IO.mkRef ({} : Std.HashMap Name FormCount)
+  for t in trees do
+    t.foldInfoM (init := ()) fun ci i _ => do
+      let .ofTermInfo ti := i | return
+      let s := ti.stx
+      let k := s.getKind
+      let cand : Option (Bool × Syntax) :=
+        if k == ``Parser.Term.app then
+          let h := s[0]
+          if h.isIdent then some (false, h)
+          else if h.getKind == ``Parser.Term.explicit && h[1].isIdent then some (false, h[1])
+          else if h.getKind == ``Parser.Term.proj then some (true, h[2])
+          else none
+        else if k == ``Parser.Term.proj || k == ``Parser.Term.pipeProj then some (true, s[2])
+        else if s.isIdent then some (false, s)
+        else none
+      let some (fieldTok, tok) := cand | return
+      unless tok.isIdent do return
+      let some p := tok.getPos? (canonicalOnly := true) | return
+      let some r := stxRange? fm s | return
+      if pats.any (fun pr => pr.sb ≤ r.sb && r.eb ≤ pr.eb) then return
+      let res? ← ci.runMetaM ti.lctx do
+        let e ← instantiateMVars ti.expr
+        unless e.isApp do return none
+        let .const c _ := e.getAppFn.consumeMData | return none
+        if (← getEnv).isProjectionFn c then return none
+        let last := c.componentsRev.headD .anonymous
+        let n := tok.getId.eraseMacroScopes
+        let lastOf (m : Name) : Name := m.componentsRev.headD .anonymous
+        let dot? : Option Bool ←
+          if fieldTok then pure (if n == last then some true else none)
+          else if (← getLCtx).findFromUserName? n.getRoot |>.isSome then
+            -- `x.c a`: a local's field
+            pure (if n.getNumParts ≥ 2 && lastOf n == last then some true else none)
+          else
+            let rs ← resolveGlobalName n
+            if rs.any (fun (c', fs) => c' == c && fs.isEmpty) then
+              -- an identifier alone is a mention, not an application written
+              pure (if k == ``Parser.Term.app then some false else none)
+            else if rs.any (fun (_, fs) => fs.getLast? == some (toString last)) then pure (some true)
+            else pure none
+        let some isDot := dot? | return none
+        return some (c, isDot, ← defaultDot e)
+      let some (c, isDot, dd) := res? | return
+      if (← seen.get).contains (c, p.byteIdx) then return
+      seen.modify (·.insert (c, p.byteIdx))
+      out.modify fun m =>
+        let f := (m[c]?).getD {}
+        m.insert c <| if isDot then { f with dot := f.dot + 1, dotDefaultDot := f.dotDefaultDot + (if dd then 1 else 0) }
+          else { f with function := f.function + 1, functionDefaultDot := f.functionDefaultDot + (if dd then 1 else 0) }
+  out.get
+
 def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let cfg ← configRef.get
   let input ← IO.FS.readFile path
   let inputCtx := Parser.mkInputContext input path.toString
   let (header, parserState, messages) ← timed "header" <| Parser.parseHeader inputCtx
   -- round 10: `VLEAN_FUNCTION_FORM` prints every function applied as `f x` (generalized field
-  -- notation off); otherwise Lean's default, with round 10b's per-position rule (`delabForm`)
+  -- notation off); otherwise Lean's default, with round 10c's per-position rule (`delabForm`)
   let opts : Options := ({} : Options) |>.set `Elab.async false |>.set `maxHeartbeats (400000 : Nat)
     |>.set `pp.fieldNotation.generalized (cfg.form != "function")
   let (env, messages) ← timed "import" <| processHeader header opts messages inputCtx (trustLevel := 1024)
@@ -4522,6 +4605,11 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     cfg.decls.isEmpty || r?.any fun r => selRanges.any (overlaps r)
   let cmdRanges := (trees.filterMap cmdRange?).filter (selected <| some ·)
   let walkTrees := trees.filter fun t => selected (cmdRange? t)
+  -- round 10c: how the file writes each function it applies, before anything is printed
+  let pats := (#[header] ++ s.commands).foldl (init := #[]) fun acc c => matchPatternRanges fm c acc
+  let forms ← timed "sourceForms" <| sourceForms trees pats fm
+  if cfg.form == "source" then
+    functionFormRef.set <| forms.fold (init := {}) fun acc c f => if f.function > f.dot then acc.insert c else acc
   let (_, st) ← timed "walk" <| (walkTrees.forM (walk none {})).run { tagged }
   let tactics := markReaderLevel st.tactics
   let (tactics, holes) := shapesOf fm st.identRes st.stepStx tactics
@@ -4912,7 +5000,11 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies), ("props", toJson st.props),
     ("tacticSteps", toJson tactics), ("termSteps", toJson terms), ("holes", toJson holes),
-    ("tactics", tacTable), ("syntaxDocs", synTable)]
+    ("tactics", tacTable), ("syntaxDocs", synTable),
+    ("sourceForms", Json.mkObj <| (forms.toArray.qsort (fun a b => a.1.toString < b.1.toString)).toList.map fun (c, f) =>
+      (c.toString, Json.mkObj [("function", toJson f.function), ("dot", toJson f.dot),
+        ("functionDefaultDot", toJson f.functionDefaultDot), ("dotDefaultDot", toJson f.dotDefaultDot),
+        ("printed", toJson (if cfg.form == "source" && f.function > f.dot then "function" else "default"))]))]
     let r := render fields
     IO.FS.writeFile "/dev/null" (toString r.length)
     pure r
@@ -4953,7 +5045,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   -- the infoview check compares with Lean's own printing, which has no per-position rule
   if (← IO.getEnv "VLEAN_DOT_FORM").isSome || (← IO.getEnv "VLEAN_INFOVIEW_CHECK").isSome then
     cfg := { cfg with form := "dot" }
-  if (← IO.getEnv "VLEAN_NO_LIBRARY_SCOPE").isSome then cfg := { cfg with libraryScope := false }
+  if (← IO.getEnv "VLEAN_LIBRARY_SCOPE").isSome then cfg := { cfg with libraryScope := true }
   VLean.configRef.set cfg
   match pos.toList with
   | [inp] | [inp, _] =>
