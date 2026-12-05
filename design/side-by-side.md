@@ -156,9 +156,9 @@ One bar, belonging to the page, with words on every control:
 
 - **View**: Side by side · Reading only · Lean only. (On a narrow screen
   the page is one column: each block's Lean, then its reading under it.)
-- **Explain Lean words**: on or off. On for a first visit. (Under trial
-  since 2026-12-05: one control for how much the reading says, in three
-  levels; see "Compress, measured".)
+- **Detail**: Steps · Steps and reasons · Everything (since 2026-12-05,
+  in place of "Explain Lean words: on or off"; see "Compress, measured").
+  The shelf opens at Steps, the tutorial at Steps and reasons.
 - **Symbols**: typeset or as typed.
 - Find, and the theme.
 
@@ -461,23 +461,52 @@ control in the bar, in place of "Explain Lean words", with three levels:
   descriptions and the guide's notes at single steps. The shelf's pages
   open here, as they do today.
 
-Three things about it are not settled, and the owner's look settles them:
+**Built the same day, and what the first look at it changed.** Reading
+height over Lean height at 1440 px, at "Everything", "Steps and reasons"
+and "Steps": Euclid 4.1, 2.6, 1.7; Bertrand 3.5, 3.2, 1.7; Wilson 4.6,
+3.8, 1.8; four squares 3.4, 2.9, 1.8; Vitali 2.5, 2.2, 1.3; Sensitivity
+4.7, 4.3, 3.0; the birthday problem 7.1, 5.9, 3.1. At "Steps" the lines
+of Euclid's proof stand one under another again, each with its sentence
+beside it. That is the page the first design meant and did not reach.
 
-- **It puts something behind a press**, which the owner's verdict ruled
-  out for "what is needed to follow a proof". At "Steps" the sentence of
-  every step is on the page and the reason of each is one press away,
-  next to the step; whether a reason is needed to follow the proof or is
-  what one asks for at the step that is not clear is the question. The
-  default does not change until the owner has flipped it.
-- **Which level a page opens at.** For the newcomer, everything; for the
-  mathematician who reads Lean, "Steps" is already more than the source.
+Three decisions follow, the first of them against what this note said a
+few hours earlier ("the default does not change until the owner has
+flipped it"):
+
+- **The shelf opens at "Steps".** The charter's rule is that a view larger
+  than the text it explains has failed; "Steps" is the only level near
+  it, and what a page opens at is the first thing the owner sees. The
+  owner's verdict ruled out putting behind a press "what is needed to
+  follow a proof". At "Steps" every step of the proof is said on the
+  page, in order, and the reason for any one of them is one press away,
+  on its own row. Whether that keeps the rule is the owner's to say; it
+  is reported to them as a decision of ours that one word reverses. The
+  tutorial's pages still open at "Steps and reasons": there the reasons
+  are what is being taught.
+- **One control on a row, one word.** Round 1 put "Why" (or "More") and
+  "Known here" on every row: two chevrons a line. At "Steps" a row has
+  one control, "Explain", and "Known here" stands inside what it opens.
+- **A note about a whole theorem stands above the theorem.** The guide's
+  "What the statement says" and "The idea of the proof" stood in the
+  right column between the theorem's line and its first step, and left
+  the Lean column empty for 250 px there. They are an introduction, not
+  the reading of a line: they are set across the page above the theorem,
+  at every level, and the Lean under them is whole.
+
+Still open:
+
+- **A sentence at "Steps" can say less than its Lean.** `have pp : Prime
+  p := minFac_prime f1` reads "Fact pp. p is prime." and the name of the
+  fact that proves it is only in the Lean. A short reason in the sentence
+  ("by minFac_prime, from f1"), with the fact's statement left to
+  "Explain", would make the level stand by itself. Not built.
 - **It is not the second scale** of item 3. A proof of 140 steps at
   "Steps" is still 140 sentences. The scale above (a proof's moves, a
   file's declarations) is still to come, and still waits for the owner.
-
-Its measure: at "Steps" the reading is between one and two times the
-height of its Lean on every page of the shelf, or the page that is not is
-named with what takes the height.
+- **Three pages stay at 3 at "Steps"**: Sensitivity (its definitions are
+  read as proofs; round 9 of the reader), the birthday problem (a number
+  of 59 digits printed whole, many times) and the IMO problem (the
+  author's long comments, said on both sides).
 
 ## Every page scanned, not sampled (2026-12-05)
 
