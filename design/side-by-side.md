@@ -255,6 +255,18 @@ for. To be shown to the owner on one proof before any more are written.
   is not used in the first chapters when another says the same plainly
   (`Nat.le_add_right_of_le` and not `Nat.le_succ_of_le`). Chapter 9 is
   where the bracketed conditions are explained.
+- **A chapter is the reader's hardest test, and is listed only when the
+  reading beside it is right.** The prose says, line by line, what a
+  reader should see happen. Where the reading says less, or otherwise,
+  the reading is at fault and is fixed; the prose is not bent to it.
+  Chapters 4 and 5 (2026-12-05) found: a rewrite with several facts hid
+  the states in between; `rw … at h` said a new fact was known; a
+  `calc` step left its blank unfilled and its reason unsaid; a known
+  "and" taken apart read as a fact; the cases of an "or" carried Lean's
+  `inl` and `inr`; `left` and `right` had no sentence; and the picture
+  drew a `calc` as the same claim three times. A chapter whose reading
+  contradicts its prose is written, checked by Lean and kept off the
+  contents until the reading is right.
 
 ## Pictures: none yet, and one under trial
 
