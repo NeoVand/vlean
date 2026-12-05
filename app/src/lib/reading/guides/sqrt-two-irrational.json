@@ -1,0 +1,20 @@
+{
+	"about": "A guide's notes on the irrationality of the square root of 2 as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 139,
+			"title": "What the statement says",
+			"text": "A number is rational when it is a fraction of two whole numbers, and irrational when it is not. The theorem says that √2 is irrational: no fraction, multiplied by itself, gives exactly 2. It is one of the oldest theorems there is."
+		},
+		{
+			"line": 139,
+			"title": "Where the argument is",
+			"text": "This proof is one line, because the work is done above it, and for more numbers than 2. Line 135 says that the square root of every prime number is irrational, and 2 is prime. Line 135 rests on line 127: √n is irrational exactly when n is not a perfect square. And that comes from line 100, which says the same for fractions. The library proves the general fact once, and the famous case falls out of it."
+		},
+		{
+			"line": 100,
+			"title": "The argument itself",
+			"text": "This is the heart of the file. For a fraction q that is not negative, √q is a fraction exactly when q is the square of a fraction. In one direction: if √q is a fraction y, then y · y = q, so q is a square. In the other: if q = r · r, then √q is r without its sign, which is a fraction. Turned around: √q is irrational exactly when q is not a square."
+		}
+	]
+}

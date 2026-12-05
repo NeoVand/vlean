@@ -1,0 +1,25 @@
+{
+	"about": "A guide's notes on Cantor's theorem as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 374,
+			"title": "What the statement says",
+			"text": "`Set α` is the collection of all subsets of α. A function f from α to `Set α` gives each element a subset. “Surjective” would mean that every subset is given to some element. The theorem says that this never happens: some subset is always left out. In this sense a set has more subsets than elements, and that holds for infinite sets too."
+		},
+		{
+			"line": 374,
+			"title": "The idea of the proof",
+			"text": "Suppose every subset were given to some element. Look at the set D of all elements a that are not in their own subset f a. D is a subset, so it is given to some element a. Is a in D? By the way D was made, a is in D exactly when a is not in f a. But f a is D. So a is in D exactly when a is not in D, and that cannot be."
+		},
+		{
+			"line": 375,
+			"title": "The set that is left out",
+			"text": "`{a | a ∉ f a}` is the set D of the note above: all a that are not in f a. The assumption hf says that f reaches every subset. Used for D, it gives an element a and the fact ha, which says that f a is D."
+		},
+		{
+			"line": 376,
+			"title": "The contradiction",
+			"text": "`congrArg (a ∈ ·) ha` turns ha, an equation between two sets, into an equation between two statements: “a is in f a” and “a is in D”. And “a is in D” means “a is not in f a”. `.of_eq` makes an “if and only if” of the equation, so a is in f a exactly when it is not. `iff_not_self` says that no statement can hold exactly when it does not."
+		}
+	]
+}

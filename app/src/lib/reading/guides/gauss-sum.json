@@ -1,0 +1,20 @@
+{
+	"about": "A guide's notes on Gauss's summation formula as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 185,
+			"title": "What the statement says",
+			"text": "`range n` is the collection of the numbers 0, 1 and so on up to n − 1, and the sign ∑ adds up one term for each of them. So the left side is 0 + 1 + … + (n − 1), and the theorem says that this is n · (n − 1) / 2. The better-known form, 1 + 2 + … + n = n · (n + 1) / 2, is the same formula one number further on."
+		},
+		{
+			"line": 185,
+			"title": "Where the argument is",
+			"text": "The theorem above, at line 175, shows that twice the sum is n · (n − 1). This proof only divides by 2."
+		},
+		{
+			"line": 175,
+			"title": "The trick of writing the sum twice",
+			"text": "Write the sum a second time, backwards, under the first: 0 + 1 + … + (n − 1), and under it (n − 1) + … + 1 + 0. Add the two rows term by term. Every pair adds up to n − 1, and there are n pairs. The four steps of the chain say exactly this: twice the sum is the sum plus the sum backwards; that is the sum of the pairs; every pair is n − 1; and n times n − 1 is the result. The story goes that Gauss found this as a schoolboy."
+		}
+	]
+}

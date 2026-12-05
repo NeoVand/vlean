@@ -108,7 +108,8 @@ describe('the reading', () => {
 
 	it('finds the guide’s notes by the file', () => {
 		expect(guideOf('infinitely-many-primes')).toHaveLength(5);
-		expect(guideOf('cantor')).toHaveLength(0);
+		expect(guideOf('cantor').length).toBeGreaterThan(0);
+		expect(guideOf('no-such-file')).toHaveLength(0);
 	});
 
 	it('never makes markup of the source', () => {

@@ -1,0 +1,15 @@
+{
+	"about": "A guide's notes on Lagrange's four-square theorem as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 202,
+			"title": "What the statement says",
+			"text": "Every natural number is a sum of four squares of natural numbers. Some of the four may be 0. So 7 = 2² + 1² + 1² + 1² and 30 = 5² + 2² + 1² + 0². Three squares are not always enough: 7 needs all four. Lagrange proved the theorem in 1770."
+		},
+		{
+			"line": 202,
+			"title": "The idea of the proof",
+			"text": "Every number from 2 upward is a product of prime numbers. So two things are enough. First, that every prime number is a sum of four squares: that is the long theorem above, at line 116. Second, that when two numbers are sums of four squares, so is their product: that is Euler's identity, `euler_four_squares`, which writes the product out as four squares. The proof goes through four cases: 0, 1, a prime number, and a product m · n."
+		}
+	]
+}

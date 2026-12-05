@@ -1,0 +1,15 @@
+{
+	"about": "A guide's notes on Fermat's little theorem as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 579,
+			"title": "What the statement says",
+			"text": "`ZMod p` is the numbers 0, 1 and so on up to p − 1 with arithmetic “modulo p”: after every step, only the remainder on division by p is kept. Line 543 says that p is a prime number. The theorem says that every number a other than 0, raised to the power p − 1, gives 1. For p = 7 and a = 3: 3⁶ = 729 = 7 · 104 + 1."
+		},
+		{
+			"line": 579,
+			"title": "The idea of the proof",
+			"text": "The proof is two lines, because the library knows this for every finite field, and `ZMod p` is one. `FiniteField.pow_card_sub_one_eq_one` says that in a finite field with q elements, every a other than 0 satisfies a^(q − 1) = 1. The second line puts in that `ZMod p` has p elements. Behind the general fact is a counting argument: the numbers other than 0 form a group under multiplication with q − 1 elements, and in a finite group every element, raised to the number of elements, gives 1."
+		}
+	]
+}

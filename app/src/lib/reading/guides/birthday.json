@@ -1,0 +1,15 @@
+{
+	"about": "A guide's notes on the birthday problem as Mathlib states and proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 30,
+			"title": "What the statement says",
+			"text": "`Fin 23` stands for 23 people and `Fin 365` for the days of a year. A function from `Fin 23` to `Fin 365` gives each person a birthday, and the double bars count how many such functions there are. The hooked arrow ↪ allows only the functions that give no two people the same day. So the first half says: fewer than half of all the ways to give 23 people birthdays have all the birthdays different. In more than half of them two people share a day. The second half says that with 22 people it is the other way round."
+		},
+		{
+			"line": 30,
+			"title": "The idea of the proof",
+			"text": "The first line replaces the counts by formulas. There are 365²³ ways to give 23 people a birthday, and 365 · 364 · … · 343 ways in which all the days are different. After that both halves are statements about particular numbers, and `decide` works them out. The numbers have about sixty digits."
+		}
+	]
+}

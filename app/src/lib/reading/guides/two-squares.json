@@ -1,0 +1,15 @@
+{
+	"about": "A guide's notes on Fermat's theorem on sums of two squares as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 36,
+			"title": "What the statement says",
+			"text": "`p % 4` is the remainder that p leaves when it is divided by 4. The theorem says that a prime number whose remainder is not 3 is a sum of two squares. So 5 = 1² + 2², 13 = 2² + 3², 17 = 1² + 4², and also 2 = 1² + 1². The primes 3, 7 and 11 leave the remainder 3, and none of them is such a sum."
+		},
+		{
+			"line": 36,
+			"title": "The idea of the proof",
+			"text": "The proof leaves the natural numbers. It works with the Gaussian integers: numbers a + b·i, where a and b are whole numbers and i · i = −1. Among them a² + b² splits into the product (a + b·i) · (a − b·i). So p is a sum of two squares if p can be split into two factors there, that is, if p is no longer prime among the Gaussian integers. That is the first line. The second line uses a fact proved elsewhere in the library: p stays prime among the Gaussian integers exactly when its remainder is 3."
+		}
+	]
+}

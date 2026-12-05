@@ -1,0 +1,20 @@
+{
+	"about": "A guide's notes on the bridges of Königsberg as Mathlib states and proves the problem. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 26,
+			"title": "How the city becomes a graph",
+			"text": "The four pieces of land are the points V1 to V4. Each of the seven bridges is a point too, B1 to B7, joined to the two pieces of land that it connects. So a bridge is two edges, and to cross it is to go along both."
+		},
+		{
+			"line": 81,
+			"title": "What the statement says",
+			"text": "A walk is Eulerian when it goes along every edge of the graph exactly once. The theorem says that from an Eulerian walk in this graph, from any point u to any point v, a contradiction follows. So there is no such walk: no stroll through the old city crosses each of its seven bridges exactly once. Euler proved this in the 1730s, and his proof is counted as the beginning of graph theory."
+		},
+		{
+			"line": 81,
+			"title": "The idea of the proof",
+			"text": "For each point, count how many edges end there. That number is called the degree of the point. A walk that uses every edge once goes into and out of each point it passes, so every point other than its two ends has an even degree. At most two points can have an odd one. Here the four pieces of land have the degrees 5, 3, 3 and 3: four odd ones. The first line of the proof calls on the library's fact about Eulerian walks, the next three count the points of odd degree, and the last line sees that 4 is neither 0 nor 2."
+		}
+	]
+}

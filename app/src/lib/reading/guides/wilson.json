@@ -1,0 +1,20 @@
+{
+	"about": "A guide's notes on Wilson's lemma as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 62,
+			"title": "What the statement says",
+			"text": "`ZMod p` is the numbers 0, 1 and so on up to p − 1 with arithmetic “modulo p”: after every step, only the remainder on division by p is kept. Line 58 says that p is a prime number. The theorem says that the product 1 · 2 · … · (p − 1) then leaves the same remainder as −1, which is p − 1. For p = 5: 1 · 2 · 3 · 4 = 24 = 25 − 1."
+		},
+		{
+			"line": 62,
+			"title": "The idea of the proof",
+			"text": "Modulo a prime p, every number from 1 to p − 1 has a partner: the number it must be multiplied with to give 1. In the product of all of them, each number cancels against its partner. Only the numbers that are their own partners remain, and those are 1 and −1. So the product is −1. This cancelling is not done in this file. It is the library's fact `prod_univ_units_id_eq_neg_one`, used in the last step of the chain. What this proof does is bring the factorial into the form that the fact speaks about."
+		},
+		{
+			"line": 71,
+			"title": "The step the chain left open",
+			"text": "From here on the proof fills the gap in the chain, its middle step. It matches each number modulo p that has a partner with a number from 1 to p − 1 (`prod_bij`, line 73). The four parts that begin with a dot check that the matching is exact."
+		}
+	]
+}

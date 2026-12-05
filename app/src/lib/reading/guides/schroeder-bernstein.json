@@ -1,0 +1,30 @@
+{
+	"about": "A guide's notes on the Schröder–Bernstein theorem as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 90,
+			"title": "What the statement says",
+			"text": "A function is injective when it never sends two different things to the same place. It is bijective when it matches the two sides exactly: every element of β is reached, and from exactly one element of α. The theorem says that if α fits into β without overlap, and β fits into α without overlap, then the two can be matched exactly. For finite collections that is counting. The theorem holds for infinite ones as well, where counting does not help."
+		},
+		{
+			"line": 90,
+			"title": "Where the argument is",
+			"text": "This proof is two lines. It calls on the theorem at line 48, which proves a little more, and keeps the part it needs."
+		},
+		{
+			"line": 48,
+			"title": "The idea of the proof",
+			"text": "Some elements of α will be sent across by f. The others will be brought back along g: each of them is g of exactly one element of β, and it is sent to that element. The whole question is which elements go which way. The proof takes a set s of elements of α with this property: the elements outside s are exactly the ones that g reaches from those elements of β which f does not reach from s. Line 65 then builds the matching h: it is f on s, and g backwards outside s."
+		},
+		{
+			"line": 56,
+			"title": "A set that stays the same",
+			"text": "`F` takes a set s of elements of α and gives back another set: remove from β everything that f reaches from s, carry what remains over to α along g, and take everything that is not hit. Line 59 lets s be the smallest set that `F` leaves unchanged. That such a set exists is a theorem of its own in the library, named after Knaster and Tarski."
+		},
+		{
+			"line": 66,
+			"title": "The two halves of “bijective”",
+			"text": "Line 66 shows that every element of β is reached. Lines 67 to 77 show that no two elements of α are sent to the same place."
+		}
+	]
+}
