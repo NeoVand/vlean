@@ -13,11 +13,11 @@
 <main class="shape-page">
 	<h1><code>{data.file}</code></h1>
 	<p class="notice">{SHAPE.notice}</p>
-	{#each data.models as m (m.decl.name)}
+	{#each data.models as m, i (m.decl.name)}
 		<article id="decl-{m.decl.name}">
 			<h2><code>{m.decl.name}</code></h2>
 			{#if !movesWorth(m)}<p class="notice">{SHAPE.notWorth}</p>{/if}
-			<Moves model={m} />
+			<Moves model={m} again={i > 0} />
 		</article>
 	{:else}
 		<p>{SHAPE.none}</p>

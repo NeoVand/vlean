@@ -18,15 +18,19 @@
 	import Say from '#lib/side/Say.svelte';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { untrack } from 'svelte';
 	import { movesOf, type MoveRow } from './moves';
 
 	let {
 		model,
-		onpick
+		onpick,
+		again = false
 	}: {
 		model: ProofModel;
 		/** A step's row, or a box, was pressed: the id of the step's row. */
 		onpick?: (rowId: string) => void;
+		/** Not the first picture on the page: one sentence in place of the caption. */
+		again?: boolean;
 	} = $props();
 
 	const moves = $derived(movesOf(model));
@@ -45,6 +49,8 @@
 	let size = $state({ w: 0, h: 0 });
 	/** Boxes shown whole (pressed). */
 	const whole = new SvelteSet<string>();
+	/** Boxes whose statement is longer than the box shows: they end with a mark and say so. */
+	let cut: string[] = $state([]);
 	/** The box or step pointed at: its lines stronger, the others fainter. */
 	let hot: string | null = $state(null);
 
@@ -61,6 +67,8 @@
 	const IN = 14;
 	/** The corner of a line that turns. */
 	const R = 6;
+	/** Below a box's four lines, typeset glyphs may reach this far (px) without a fifth line. */
+	const SLACK = 8;
 	/** Use lines' tracks: this far apart. */
 	const TRACK = 10;
 
@@ -174,6 +182,20 @@
 				ends: [from, step]
 			});
 		}
+		// a box cut short, as drawn: taller or wider than it shows
+		// (a glyph that reaches below its line, as typeset mathematics does, is not a cut: only a
+		// box held at its four lines with more than that below, or a formula wider than its box)
+		const now = [...grid.querySelectorAll<HTMLElement>('.box[data-id] .text')]
+			.filter((t) => {
+				const cap = parseFloat(getComputedStyle(t).maxHeight);
+				const held = Number.isFinite(cap) && t.clientHeight >= cap - 1;
+				return (
+					(held && t.scrollHeight > t.clientHeight + SLACK) || t.scrollWidth > t.clientWidth + 2
+				);
+			})
+			.map((t) => t.closest<HTMLElement>('.box')!.dataset.id!);
+		if (now.join() !== untrack(() => cut.join())) cut = now;
+
 		// crossings last: drawn over the lines they break
 		lines = [...out.filter((l) => l.kind !== 'cross'), ...out.filter((l) => l.kind === 'cross')];
 		size = { w: g.width, h: g.height };
@@ -202,7 +224,7 @@
 <section class="moves" aria-label={SHAPE.title}>
 	<h3>{SHAPE.title}</h3>
 	<p class="caption">
-		{crosses ? `${SHAPE.caption} ${SHAPE.crossing}` : SHAPE.caption}
+		{[again ? SHAPE.again : SHAPE.caption, crosses ? SHAPE.crossing : ''].join(' ').trim()}
 	</p>
 	<div class="grid" bind:this={grid} style:--cols={moves.cols}>
 		<div class="head known-head">{SHAPE.known}</div>
@@ -213,7 +235,13 @@
 				{#each r.known as k (k.id)}
 					<button
 						type="button"
-						class={['box', k.kind, whole.has(k.id) && 'whole', hot === k.id && 'pointed']}
+						class={[
+							'box',
+							k.kind,
+							whole.has(k.id) && 'whole',
+							cut.includes(k.id) && 'cut',
+							hot === k.id && 'pointed'
+						]}
 						data-id={k.id}
 						aria-expanded={whole.has(k.id)}
 						title={SHAPE.showWhole}
@@ -224,6 +252,7 @@
 						<span class="text">
 							{#if k.name}<code class="name">{k.name}</code>{/if}<Say say={k.say} />
 						</span>
+						{#if cut.includes(k.id)}<span class="hidden">{SHAPE.cut}</span>{/if}
 					</button>
 				{/each}
 			</div>
@@ -261,7 +290,13 @@
 					{:else}
 						<button
 							type="button"
-							class={['box', b.kind, whole.has(b.id) && 'whole', hot === b.id && 'pointed']}
+							class={[
+								'box',
+								b.kind,
+								whole.has(b.id) && 'whole',
+								cut.includes(b.id) && 'cut',
+								hot === b.id && 'pointed'
+							]}
 							data-id={b.id}
 							style:grid-column={b.col + 1}
 							aria-expanded={whole.has(b.id)}
@@ -278,6 +313,7 @@
 								</span>
 							{/if}
 							<span class="text"><Say say={b.say} /></span>
+							{#if cut.includes(b.id)}<span class="hidden">{SHAPE.cut}</span>{/if}
 						</button>
 					{/if}
 				{/each}
@@ -295,7 +331,7 @@
 
 <style>
 	.moves {
-		margin: 0 0 3rem;
+		margin: 0;
 	}
 	h3 {
 		margin: 0 0 0.4rem;
@@ -314,7 +350,8 @@
 	.grid {
 		position: relative;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 14rem minmax(0, 1.25fr);
+		/* a lane is never narrower than its longest unbreakable piece of formula */
+		grid-template-columns: minmax(min-content, 1fr) 14rem minmax(min-content, 1.25fr);
 		column-gap: 1.5rem;
 		row-gap: 0.75rem;
 		align-items: start;
@@ -342,7 +379,7 @@
 	}
 	.lane {
 		display: grid;
-		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+		grid-template-columns: repeat(var(--cols), minmax(min-content, 1fr));
 		column-gap: 0.75rem;
 		row-gap: 0.5rem;
 		align-items: start;
@@ -424,12 +461,33 @@
 		outline-offset: 2px;
 	}
 	.box .text {
+		position: relative;
 		display: block;
-		/* the formulas carry their own line breaks, which line-clamp does not
-		   count; the height is what holds a box to two lines */
-		max-height: 2.8em;
+		/* up to four lines, wrapped; the formulas carry their own line breaks,
+		   which line-clamp does not count, so the height is what holds them */
+		max-height: 5.6em;
 		overflow: hidden;
-		overflow-wrap: anywhere;
+	}
+	/* cut short: a real mark as the last thing in the box, over the end of its last line */
+	.box.cut .text::after {
+		content: '…';
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		padding: 0 0.1em 0 0.35em;
+		background: var(--surface);
+		line-height: 1.4;
+	}
+	.box.object.cut .text::after {
+		background: var(--paper);
+	}
+	.hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.box.whole .text {
 		max-height: none;
@@ -506,7 +564,9 @@
 
 	@media (max-width: 640px) {
 		.grid {
-			grid-template-columns: minmax(0, 0.85fr) 5.25rem minmax(0, 1.15fr);
+			grid-template-columns:
+				minmax(min-content, 0.85fr) minmax(3.75rem, 5.25rem)
+				minmax(min-content, 1.15fr);
 			column-gap: 0.4rem;
 		}
 		.step-head {
