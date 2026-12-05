@@ -5,7 +5,7 @@
  * word is first met, which lines fold away).
  */
 import { blocksOf, type Block } from '#lib/derive/blocks.js';
-import { boardAfter, boardAtStart, termIndex } from '#lib/derive/index.js';
+import { boardAfter, boardAtStart, boardAtStep, termIndex } from '#lib/derive/index.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
 import type { Formula, ProofModel, Row, Skeleton } from '#lib/derive/index.js';
 import { tokenize } from './lean-tokens';
@@ -22,6 +22,7 @@ import {
 	givenSay,
 	hereSay,
 	leftSay,
+	goalWords,
 	libraryOf,
 	startSay,
 	statementSay,
@@ -203,13 +204,38 @@ function printed(r: ReadBlock): string {
 /** The logic's own words: their library descriptions add nothing ("Exists: Existential quantification."). */
 const LOGIC = new Set(['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq', 'True', 'False']);
 
-/** The local facts known just before a row, by name, from Lean's record of the state. */
+/** A proof's rows in the order written: each row, then the rows under it. */
+const flatCache = new WeakMap<ProofModel, Row[]>();
+function flatRows(model: ProofModel): Row[] {
+	let out = flatCache.get(model);
+	if (!out) {
+		const acc: Row[] = [];
+		const walk = (rs: Row[]) => {
+			for (const r of rs) {
+				acc.push(r);
+				walk(r.children ?? []);
+			}
+		};
+		walk(model.rows);
+		out = acc;
+		flatCache.set(model, out);
+	}
+	return out;
+}
+
+/** The board just before a row: after the row written before it, or the start. */
+function boardBefore(model: ProofModel, r: Row) {
+	// a term's parts are not in order of state: the state before one is the row above it at its level
+	const all = r.origin === 'tactic' ? flatRows(model) : model.rows;
+	const k = all.indexOf(r);
+	return k > 0 ? boardAfter(model, all[k - 1]) : boardAtStart(model);
+}
+
 /** What was left to prove just before a row, and just after it, when one goal is left. */
 function goalsAround(
 	model: ProofModel,
 	r: Row
 ): { before?: Formula; after?: Formula; added: { name: string; type: Formula }[] } {
-	const k = model.rows.indexOf(r);
 	const one = (b: () => { goals: { target: Formula }[] }) => {
 		try {
 			const g = b().goals;
@@ -227,13 +253,9 @@ function goalsAround(
 			return [];
 		}
 	};
-	const was = new Set(
-		facts(() => (k > 0 ? boardAfter(model, model.rows[k - 1]) : boardAtStart(model))).map(
-			(f) => f.name
-		)
-	);
+	const was = new Set(facts(() => boardBefore(model, r)).map((f) => f.name));
 	return {
-		before: one(() => (k > 0 ? boardAfter(model, model.rows[k - 1]) : boardAtStart(model))),
+		before: one(() => boardBefore(model, r)),
 		after: one(() => boardAfter(model, r)),
 		added: facts(() => boardAfter(model, r))
 			.filter((f) => !was.has(f.name))
@@ -241,10 +263,19 @@ function goalsAround(
 	};
 }
 
-function factsBefore(model: ProofModel, r: Row): Map<string, Formula> | undefined {
-	const k = model.rows.indexOf(r);
+function factsAfter(model: ProofModel, r: Row): Map<string, Formula> | undefined {
 	try {
-		const b = k > 0 ? boardAfter(model, model.rows[k - 1]) : boardAtStart(model);
+		const g = boardAfter(model, r).goals[0];
+		return g ? new Map(g.facts.filter((f) => !f.inst).map((f) => [f.name, f.type])) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** The local facts known just before a row, by name, from Lean's record of the state. */
+function factsBefore(model: ProofModel, r: Row): Map<string, Formula> | undefined {
+	try {
+		const b = boardBefore(model, r);
 		const g = b.goals[0];
 		return g ? new Map(g.facts.filter((f) => !f.inst).map((f) => [f.name, f.type])) : undefined;
 	} catch {
@@ -448,6 +479,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		if (b.kind === 'statement') {
 			lastLeft = null;
 			orCases.clear();
+			casesMet.clear();
 		}
 		if (b.kind === 'statement' && decl) {
 			const st = statementSay(decl);
@@ -523,6 +555,30 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					}
 				}
 			}
+			// where a calculation stands: its steps are counted for a step proved by lines under it
+			let calcStep: { k: number; of: number } | undefined;
+			if (r.calc) calc = { id: r.id, of: r.calc.links, k: 0 };
+			else if (calc && r.role === 'header' && r.tag === 'by' && r.parentId === calc.id) {
+				calc.k = r.link?.k ?? calc.k + 1;
+				calcStep = { k: calc.k, of: calc.of };
+			} else if (r.link && calc) calc.k = r.link.k;
+			// an induction on a natural number: its cases are `zero` and `succ`
+			const nat =
+				model &&
+				(r.caseTag === 'zero' ||
+					r.caseTag === 'succ' ||
+					(r.move === 'split' && /^induction\b/u.test(r.lean.trim()))) &&
+				flatRows(model).some((x) => x.caseTag === 'zero') &&
+				flatRows(model).some((x) => x.caseTag === 'succ')
+					? {
+							first:
+								r.role === 'step' &&
+								!!r.caseTag &&
+								!casesMet.has(r.caseTag) &&
+								!flatRows(model).some((x) => x.role === 'header' && x.caseTag === r.caseTag)
+						}
+					: undefined;
+			if (r.caseTag) casesMet.add(r.caseTag);
 			const lone = /^exact\s+([^\s()]+)$/u.exec(r.lean.trim())?.[1];
 			const s =
 				lone && r.closes && painter.isLocal(lone) && !painter.resolve(lone, decl)
@@ -531,6 +587,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							decl,
 							facts,
 							orCases,
+							calcStep,
+							nat,
+							known: model ? factsAfter(model, r) : undefined,
+							local: (n) => painter.isLocal(n) && !painter.resolve(n, decl),
 							...(model ? goalsAround(model, r) : {})
 						});
 			// the row's own text in the block: from where it starts to where the next row starts
@@ -546,6 +606,31 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				undefined,
 				r
 			);
+			if (nat?.first && r.caseTag === 'zero') {
+				// the case's goal: Lean's record of the state just before the row's own step
+				let g: Formula | undefined;
+				try {
+					g =
+						r.stepId != null
+							? boardAtStep(model!, r, { step: r.stepId, side: 'before' }).goals[0]?.target
+							: undefined;
+				} catch {
+					g = undefined;
+				}
+				s.say = [
+					...(g
+						? [
+								{ t: 'text' as const, s: ' Left to prove: ' },
+								...goalWords(g, decl),
+								{ t: 'text' as const, s: '. ' }
+							]
+						: [{ t: 'text' as const, s: ' ' }]),
+					...s.lead,
+					...s.say
+				];
+				s.lead = [{ t: 'text', s: `${S.caseZero}.` }];
+				s.kind = 'part';
+			}
 			const changed = changedSay(r, s, decl);
 			// a claim proved by one fact given a proof of a negation: say what is now enough, from Lean's record
 			if (
@@ -718,6 +803,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	let lastLeft: string | null = null;
 	/** The cases of the known "or"s split in the declaration being read, by case tag. */
 	const orCases = new Map<string, { at: number; said: boolean }>();
+	/** The calculation being read: its row, its number of steps and the last step met. */
+	let calc: { id: string; of: number; k: number } | null = null;
+	/** The case tags met in the declaration being read. */
+	const casesMet = new Set<string>();
 	const readOne = (b: Block) => {
 		currentDecl = b.decl ? declOf.get(b.decl) : undefined;
 		return readBlock(b);

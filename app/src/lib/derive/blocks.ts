@@ -158,8 +158,8 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 		for (const r of steps) {
 			const [rl, rc] = r.range!;
 			const pre = lines[rl - 1].slice(0, rc);
-			// a bullet `·` before a step is the step's own mark
-			if (/^\s*(?:·\s*)?$/u.test(pre) && rl > start && !cuts.has(rl))
+			// a bullet `·` before a step is the step's own mark; so is an arm's `| zero =>`
+			if (/^\s*(?:·\s*|\|[^=|]*=>\s*)?$/u.test(pre) && rl > start && !cuts.has(rl))
 				cut({ line: rl, kind: 'step', decl: d.name, row: r, depth: r.depth + 1 });
 			else extra.push({ line: rl, row: r });
 		}

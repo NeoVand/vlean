@@ -124,6 +124,14 @@ export const S = {
 	backShort: 'Welcome page',
 	doesNotHold: 'does not hold',
 	aContradiction: 'a contradiction',
+	rightToLeft: 'read from right to left',
+	itsReason: 'Its reason:',
+	caseZero: 'Case 0',
+	stepNext: 'The step from a number to the next',
+	inductionHypothesis: 'the induction hypothesis',
+	natCases: 'Two cases: 0, and the step from a number to the next.',
+	reasonBelow: 'Its reason is the proof written under it.',
+	bothSidesSame: 'Both sides are the same, so nothing is left to prove.',
 	// on a narrow screen the four groups are behind one button
 	settings: 'Reading settings',
 	settingsOpen: 'Reading settings, shown: press to hide them',
@@ -674,6 +682,17 @@ export interface StepContext {
 	after?: Formula;
 	/** The facts known after the step that were not known before it, from Lean's record. */
 	added?: { name: string; type: Formula }[];
+	/**
+	 * An induction on a natural number is being read (its cases are tagged `zero`
+	 * and `succ`); `first`: this row is the first of its case and no header names it.
+	 */
+	nat?: { first: boolean };
+	/** The facts known after the step, by name (its first goal). */
+	known?: Map<string, Formula>;
+	/** The calculation step a header begins (`_ = x := by` with lines under it). */
+	calcStep?: { k: number; of: number };
+	/** Whether a name is one of the proof's own (a hypothesis, a fact proved above). */
+	local?: (name: string) => boolean;
 }
 
 const ORDINALS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
@@ -770,7 +789,47 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				say: label.length ? end([text(' It proves '), ...label]) : [],
 				saidGoal: true
 			};
+		// a step of a calculation whose reason is a proof of several lines
+		if (ctx.calcStep && r.tag === 'by')
+			return {
+				kind: 'calculation',
+				lead: [text(`Step ${ctx.calcStep.k} of ${ctx.calcStep.of}.`)],
+				say: [...(r.label ? [text(' '), math(r.label), text('.')] : []), text(` ${S.reasonBelow}`)],
+				saidGoal: true
+			};
 		const name = r.caseTag ?? r.arm;
+		// the two cases of an induction on a natural number
+		if (ctx.nat && (name === 'zero' || name === 'succ')) {
+			if (name === 'zero')
+				return {
+					kind: 'part',
+					lead: [text(`${S.caseZero}.`)],
+					say: label.length ? [text(' Left to prove: '), ...label, text('.')] : [],
+					saidGoal: true
+				};
+			const [, k, ih] = /^\|?\s*succ\s+(\S+)\s+(\S+)/u.exec(lean) ?? [];
+			const ihType = ih ? ctx.known?.get(ih) : undefined;
+			return {
+				kind: 'part',
+				lead: [text(k ? `Step from ${k} to ${k} + 1.` : `${S.stepNext}.`)],
+				say: [
+					...(k && ih && ihType
+						? [
+								text(' We know '),
+								math(k),
+								text(' and '),
+								code(ih),
+								text(': '),
+								...prop(ihType),
+								text(` (${S.inductionHypothesis}).`)
+							]
+						: []),
+					...(label.length ? [text(' Left to prove: '), ...label, text('.')] : [])
+				],
+				saidGoal: true,
+				saidAdded: true
+			};
+		}
 		// a case of a known "or": its place, then what it knows
 		const oc = name != null ? ctx.orCases?.get(name) : undefined;
 		if (oc) {
@@ -889,11 +948,26 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 	}
 	if (r.link) {
 		const l = r.link;
-		const rel = l.sign ? [math(l.sign), text(' '), math(l.rhs)] : [math(l.relation)];
+		// the step's whole statement (Lean's, the blank filled in), then its reason
+		const say: Say = [text(' '), math(l.relation), text('.')];
+		const at = splitTop(lean, ' := ');
+		const reason = at.length > 1 ? at.slice(1).join(' := ').trim() : '';
+		if (reason && ctx.local?.(reason)) say.push(text(' This is '), code(reason), text('.'));
+		else if (r.origin === 'tactic' || /^by\b/u.test(reason)) {
+			// a proof of its own: its sentence, after the step
+			const body = reason.replace(/^by\s+/u, '') || lean;
+			const inner = stepSay({ ...r, link: undefined, lean: body }, parts, ctx);
+			const [first, ...rest] = inner.lead;
+			if (first?.t === 'text') {
+				const w = /^Lean\b/u.test(first.s) ? first.s : first.s[0].toLowerCase() + first.s.slice(1);
+				say.push(text(` ${S.itsReason} ${w}`), ...rest, ...inner.say);
+			}
+		}
 		return {
 			kind: 'calculation',
 			lead: [text(`Step ${l.k} of ${l.of}.`)],
-			say: end([text(' '), ...(l.lhs && l.k === 1 ? [math(l.lhs), text(' ')] : []), ...rel])
+			say,
+			saidGoal: true
 		};
 	}
 
@@ -1034,7 +1108,8 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			return { kind: 'choose', lead: [text('Choose')], say, saidGoal: true };
 		}
 		case 'rewrite': {
-			const rules = r.hints.length ? list(r.hints.map((h) => [code(h)])) : [code(lean)];
+			if (r.chains?.length) return rewriteSay(r, ctx);
+			const rules = r.hints.length ? list(r.hints.map((h) => ruleWords(h))) : [code(lean)];
 			const say: Say = [text(' with '), ...rules, text('.')];
 			if (r.closes) say.push(text(' After this, what was left to prove holds as it stands.'));
 			else if (r.after.length && !r.lines.length)
@@ -1106,6 +1181,16 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				};
 			}
 			const on = word === 'induction' ? (/^induction\s+(\S+)/u.exec(lean)?.[1] ?? null) : null;
+			if (word === 'induction' && ctx.nat)
+				return {
+					kind: word,
+					lead: [text('Induction')],
+					say: [
+						...(on ? [text(' on '), code(on), text('.')] : [text('.')]),
+						text(` ${S.natCases}`)
+					],
+					saidGoal: true
+				};
 			return {
 				kind: word,
 				lead: [text(word === 'induction' ? 'Induction' : 'Cases.')],
@@ -1150,6 +1235,81 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		kind: 'step',
 		lead: [text('The step '), code(/^\S+/u.exec(lean)?.[0] ?? tag), text('.')],
 		say: []
+	};
+}
+
+/** A rewrite's rule as words: `← h` is "h, read from right to left". */
+function ruleWords(rule: string, rtl = false): Say {
+	const t = rule.trim();
+	if (t.startsWith('←')) return ruleWords(t.slice(1), true);
+	return rtl ? [code(t), text(`, ${S.rightToLeft}`)] : [code(t)];
+}
+
+/** Both sides of an equation or an "if and only if" print the same. */
+function sidesSame(f: Formula): boolean {
+	for (const sep of [' = ', ' ↔ ']) {
+		const two = splitTop(f.text, sep);
+		if (two.length === 2 && two[0].trim() === two[1].trim()) return true;
+	}
+	return false;
+}
+
+/**
+ * A rewrite told by the states Lean records after each of its rules: the facts it
+ * changed ("Now h₂ says …"), then what is left to prove after each rule, and
+ * whether both sides came out the same.
+ */
+function rewriteSay(r: Row, ctx: StepContext): StepSay {
+	const chains = r.chains!;
+	const rulesOf = (c: (typeof chains)[number]) => c.reasons.map((x) => ruleWords(x.text, x.rtl));
+	const hyps = chains.filter((c) => c.what.k === 'hyp');
+	const goal = chains.find((c) => c.what.k === 'goal');
+	const say: Say = [];
+	if (hyps.length) {
+		const names = hyps.map((c) => (c.what.k === 'hyp' ? c.what.name : ''));
+		const rules = rulesOf(hyps[0]);
+		say.push(
+			text(' '),
+			...list(names.map((n) => [code(n)])),
+			text(' with '),
+			...list(rules),
+			text('.')
+		);
+		for (const c of hyps) {
+			const last = c.lines[c.lines.length - 1];
+			if (c.what.k === 'hyp' && last)
+				say.push(text(' Now '), code(c.what.name), text(' says '), ...prop(last.f), text('.'));
+		}
+	}
+	if (goal) {
+		const rules = rulesOf(goal);
+		goal.reasons.forEach((_, i) => {
+			const line = goal.lines[i + 1];
+			if (i === 0) {
+				if (!hyps.length) say.push(text(' with '), ...rules[0]);
+				else say.push(text(' Then with '), ...rules[0]);
+			} else say.push(text(' Then with '), ...rules[i]);
+			if (line)
+				say.push(
+					text(i === 0 ? (hyps.length ? ': ' : '. Left to prove: ') : ': '),
+					...goalWords(line.f, ctx.decl),
+					text('.')
+				);
+			else say.push(text('.'));
+		});
+		const last = goal.lines[goal.lines.length - 1];
+		if (r.closes) {
+			if (goal.end?.k === 'same' && last && sidesSame(last.f))
+				say.push(text(` ${S.bothSidesSame}`));
+			else say.push(text(' After this, what was left to prove holds as it stands.'));
+		}
+	}
+	return {
+		kind: 'rewrite',
+		lead: [text('Rewrite')],
+		say,
+		saidGoal: true,
+		saidAdded: !!hyps.length
 	};
 }
 
