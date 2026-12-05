@@ -208,13 +208,15 @@ export const S = {
 	learnAbout:
 		'The chapters are short. Each one has real Lean in it, checked by Lean, with its reading beside it.',
 	chapterNumber: (n: number) => `Chapter ${n}`,
-	notWritten: 'Not written yet.',
+	/** A chapter that is written and checked by Lean, and held back (design/side-by-side.md). */
+	notWritten: 'Written. It opens here once its reading has been checked.',
 	footChecked: (version: string) =>
 		`This chapter is a Lean file. Lean ${version} checked it without an error.`,
 	footWhole: 'See the whole file, with the lines this page leaves out',
 	previous: 'Previous chapter:',
 	next: 'Next chapter:',
-	nextUnwritten: (n: number, title: string) => `Chapter ${n}, ${title}, is not written yet.`,
+	nextUnwritten: (n: number, title: string) =>
+		`Chapter ${n}, ${title}, is written. It opens here once its reading has been checked.`,
 	contentsLink: 'All chapters',
 	showReading: 'Show the reading',
 	hideReading: 'Hide the reading',

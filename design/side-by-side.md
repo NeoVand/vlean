@@ -267,6 +267,22 @@ for. To be shown to the owner on one proof before any more are written.
   drew a `calc` as the same claim three times. A chapter whose reading
   contradicts its prose is written, checked by Lean and kept off the
   contents until the reading is right.
+- **All ten chapters are written (2026-12-05); 1 to 4 are listed.**
+  Chapters 6 to 10 found more. Sentences that say something false, which
+  alone keep a chapter off the contents: a theorem's condition is lost
+  when it is a "not" or a ≠ (chapters 6 and 9); a definition's formula is
+  cut in two by the "Known here" control, so that `let p := minFac (n ! +
+  1)` reads "Define p to be (n ! + 1)." (chapter 10, and the shelf's
+  Euclid). Sentences that say too little: `by_contra` and `contradiction`
+  do not say what is supposed or which facts collide (6); the cases of an
+  induction are not named with their hypothesis (7); a proof with a blank
+  is "not read yet", a part in brackets repeats the Lean and does not say
+  what it proves, and pointed brackets do not say their parts (8); "every
+  instance of Preorder α", a fact reached with the dot loses its full
+  name, and a `variable` line does not say what it declares (9); `obtain`
+  from a theorem reads "from what we know", and `.2` after an "if and only
+  if" has no direction (10). The contents says of a held chapter that it
+  is written and opens once its reading has been checked.
 
 ## Pictures: none yet, and one under trial
 
