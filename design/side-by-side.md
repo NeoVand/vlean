@@ -952,6 +952,29 @@ under it. Found while doing it: the reading's "Part 1 of 3" at Bertrand's
 line 84 stands where the step makes two parts. With the reader's builder,
 as a possible false count.
 
+**GitHub on a4f3192, and three more commits (7d45b7c, 2019c8e,
+25767bf).** The fourth pass broke nothing in the other two engines:
+Firefox and WebKit fail the same fourteen tests each as on a5447d2, and
+nothing of the picture view, the map or the definitions by cases is
+among them. Then, published together because each was tested alone:
+
+- The count was false, and not once. "Part k of n" had counted the parts
+  the reading found; it now counts the goals of the split that made the
+  part, from Lean's record. 61 of 343 part leads on the shelf change.
+  Bertrand's line 85 reads "Part 1 of 2". What stays open: where the
+  second part has no header of its own ("Part 1 of 2" and never a
+  "Part 2 of 2"), and a `repeat` inside `all_goals` read as "Part.".
+- A case whose value is written under its pattern has its row at the
+  pattern's line, not at the value's. Three declarations move (two of
+  Sensitivity's definitions, Schröder–Bernstein's `total`); the picture
+  of `total` was looked at before publishing.
+- One hypothesis for Firefox's box that is 3 px wider than its room
+  (`k10`, a fact ending in a root): the root's own box is clipped on the
+  line's axis inside its `mpadded`, so that what Firefox adds to a root's
+  scroll width is not counted. Chromium is unmoved. Firefox's run on
+  25767bf answers it, and its pictures of pages with roots say whether
+  any root's ink is cut by the clip.
+
 **The first trial of 3: the file as a map (d77cc16, 70c5b02, live,
 rough).** In the view "Lean and picture" the list "In this file" gives
 way to a map: one row for each declaration in the file's order, its
