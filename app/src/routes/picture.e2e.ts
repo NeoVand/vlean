@@ -59,9 +59,7 @@ test('in "Lean and picture" the first proof of a page has a key: one sentence, a
 	const done =
 		'Nothing is left to prove in this part: it is done. A tick in the corner of a box says the same Lean line that wrote the box proved it.';
 	for (const [f, words] of [
-		// (at "Steps", the page's first level: the one step that changed a piece of a statement,
-		// `intro n`, is drawn by its word alone, so nothing is marked)
-		['infinitely-many-primes', [done, 'Fact used here', 'Claim proved']],
+		['infinitely-many-primes', [done, 'Fact used here', 'Claim proved', 'Goes next', 'Came here']],
 		['sqrt-two-irrational', [done, 'Fact used here', 'Part waiting', 'Goes next', 'Came here']],
 		['bertrand', [done, 'Fact used here', 'Claim proved', 'Part waiting', 'Goes next', 'Came here']]
 	] as const) {

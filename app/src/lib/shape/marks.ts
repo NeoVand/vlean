@@ -282,7 +282,8 @@ export function withMarks(say: Say, spans: Span[] | undefined): Say {
  * line passes through to the next box drawn, which then marks the change from the last box
  * drawn; where that change, added up, is too much (`TOO_MUCH`), it has no marks (marksOf).
  * Kept: a goal's first box, the head of a part or of a claim, a box after a change that is
- * too much (or that cannot be told), the boxes of a split, and "Nothing left".
+ * too much (or that cannot be told), the boxes of a split, "Nothing left", and the box just
+ * above "Nothing left": the statement the closing step proves is drawn right above it.
  */
 export function thinned(moves: Moves, terms: (text: string) => Term[] | undefined): Moves {
 	const under = new Map<string, number>();
@@ -292,13 +293,17 @@ export function thinned(moves: Moves, terms: (text: string) => Term[] | undefine
 			boxes.set(b.id, b);
 			if (b.from) under.set(b.from, (under.get(b.from) ?? 0) + 1);
 		}
+	// the boxes a step closes: what "Nothing left" stands under
+	const closes = new Set(
+		moves.rows.flatMap((r) => r.left.flatMap((x) => (x.kind === 'done' && x.from ? [x.from] : [])))
+	);
 	const drop = new Set<string>();
 	for (const c of changesOf(moves, terms)) {
 		const a = boxes.get(c.above);
 		const b = boxes.get(c.below);
 		if (!a || !b || b.kind !== 'goal' || (c.change.k !== 'marked' && c.change.k !== 'same'))
 			continue;
-		if (under.get(a.id) !== 1 || b.label || b.title.length) continue;
+		if (under.get(a.id) !== 1 || b.label || b.title.length || closes.has(b.id)) continue;
 		drop.add(b.id);
 	}
 	const fromOf = new Map<string, string | null>();

@@ -12,7 +12,9 @@ import { mathHtml } from '#lib/ui/mathml.js';
 import { termsOf } from '#lib/ui/termsof.js';
 import { changeOf, changesOf, marksOf, thinned, TOO_MUCH, WHOLE } from './marks';
 import { movesOf, type Moves } from './moves';
+import type { Say } from '#lib/reading/sentences.js';
 
+const text = (s: Say) => s.map((p) => (p.t === 'math' ? p.f.text : p.s)).join('');
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const load = (file: string) =>
 	asLeanFile(JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')));
@@ -185,7 +187,10 @@ describe('at "Steps" a step that changes only a piece of the statement is drawn 
 				const b = left.get(c.below);
 				if (!b) continue; // a fact rewritten in place: on the left, always drawn
 				const thin = b.kind === 'goal' && (c.change.k === 'marked' || c.change.k === 'same');
-				const head = !!b.label || b.title.length > 0 || under.get(c.above) !== 1;
+				const closed = all.rows.some((r) =>
+					r.left.some((x) => x.kind === 'done' && x.from === b.id)
+				);
+				const head = !!b.label || b.title.length > 0 || under.get(c.above) !== 1 || closed;
 				expect(kept.has(b.id), b.id).toBe(!(thin && !head));
 				if (thin && !head) dropped++;
 			}
@@ -196,6 +201,23 @@ describe('at "Steps" a step that changes only a piece of the statement is drawn 
 				for (const b of r.left) if (b.from) expect(kept.has(b.from)).toBe(true);
 		});
 		expect(dropped).toBeGreaterThan(0);
+	});
+
+	it('the statement a closing step proves is drawn right above "Nothing left": Euclid’s `not_bddAbove_setOfPred_prime`, after `intro n`', () => {
+		const data = load('gallery/infinitely-many-primes');
+		const index = subtermIndex(data);
+		const m = buildFile(data).find((x) => x.decl.name === 'Nat.not_bddAbove_setOfPred_prime')!;
+		const thin = thinned(movesOf(m, { checks: false }), (t) => index.get(t));
+		const left = thin.rows.flatMap((r) => r.left);
+		const done = left.find((b) => b.kind === 'done')!;
+		const above = left.find((b) => b.id === done.from)!;
+		expect(text(above.say)).toBe('∃ y ∈ {p | Prime p}, n < y');
+		// and it marks what changed since the box drawn above it
+		expect(
+			marksOf(thin, (t) => index.get(t))
+				.get(above.id)
+				?.some((s) => s.tag === 'came')
+		).toBe(true);
 	});
 
 	it('a box the same as the one above is not drawn either (none on the site today: made so here)', () => {
