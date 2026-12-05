@@ -796,6 +796,29 @@ point 2 in this view's boxes (the part that changed marked in the box
 before and the box after); the reason as a field of the step's reading.
 Nothing is polished until the owner has said what they see.
 
+**The second pass, the same day (ebbc817, 0276484, the marks after
+them).** Seen on the three pages:
+
+- **The lines can be followed.** A track belongs to one fact and ends at
+  its last use; a dot stands where it turns off to a step; the claim that
+  is proved has its crossing, a line from "Nothing left" to "Proved here,
+  so now known". Euclid's nine lines can each be named at a glance. On
+  Bertrand's first proof three tracks still run side by side for a screen.
+- **The first of point 2: a step drawn on the formula.** Where a box
+  follows from another and only part of it changed, the part that goes
+  has ticks under it in the box above and the part that came is shaded
+  with a rule under it in the box below. It shows what no sentence did:
+  on √2, `rintro ⟨q', rfl⟩` turns `hq: 0 ≤ q` into `hq: 0 ≤ q' · q'` and
+  the `q' · q'` is the marked part; on Bertrand's line 134 the right side
+  of the inequality is the part `trans` put there. Rough: a mark can
+  begin inside a word ("fun"), and the ticks are faint.
+- **No row says nothing.** The 268 bare "Part" rows are gone (the part's
+  box carries its title), the lines pass behind a comment's words, and the
+  rails of "3 parts wait" stand beside each other.
+- The caption over the first proof has grown to six lines with the
+  sentence about the marks. It should become a key that draws each mark
+  beside its word, not a longer paragraph.
+
 ## Pictures: none yet, and one under trial
 
 The first version has no picture. That is a gap against the goal (a
