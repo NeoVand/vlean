@@ -371,6 +371,23 @@ describe('every page, as text', () => {
 		expect(bad.slice(0, 20)).toEqual([]);
 	});
 
+	it('puts one name after "This is", and no tactic’s name', () => {
+		const one = /^[\p{L}_][\p{L}\p{N}_'!?₀-₉]*(?:\.[\p{L}_][\p{L}\p{N}_'!?₀-₉]*)*$/u;
+		const bad: string[] = [];
+		for (const x of says)
+			x.say.forEach((p, i) => {
+				const prev = x.say[i - 1];
+				if (
+					p.t === 'code' &&
+					prev?.t === 'text' &&
+					/This is $/u.test(prev.s) &&
+					(!one.test(p.s) || /^(?:exacts?|apply|refine)$/u.test(p.s))
+				)
+					bad.push(`${x.where} ${p.s.slice(0, 80)}`);
+			});
+		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
 	it('ends every line of a numbered list with a stop', () => {
 		const bad = says
 			.map((x) => ({ where: x.where, s: flat(x.say).trim() }))

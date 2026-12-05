@@ -2888,7 +2888,7 @@ function rewriteLines(
 }
 
 /** A term cut into its head, the head's projection (`.mpr`, `.2`) and its arguments. */
-function splitApp(t: string): { head: string; proj: string | null; args: string[] } | null {
+export function splitApp(t: string): { head: string; proj: string | null; args: string[] } | null {
 	const words = splitTop(t.trim(), ' ').filter(Boolean);
 	if (!words.length) return null;
 	const pipe = words.indexOf('<|');

@@ -53,6 +53,7 @@ import {
 	type OrCase,
 	stepSay,
 	localConclusion,
+	splitApp,
 	madeIntro,
 	termSay,
 	type TermNames,
@@ -86,6 +87,8 @@ export interface WhyFact {
 	given?: string[];
 	/** A line for a fact of the proof itself (`h`, used with its sides swapped): no reason of its own. */
 	own?: boolean;
+	/** Facts of the proof the fact's result is applied to (`(h_iff a).mp h'`: `h'`), said after it. */
+	after?: string[];
 	/** In a derivation: how deep the part is (0 the outermost fact), and what it proves ("1 < n ! + 1, by"). */
 	depth?: number;
 	lead?: Say;
@@ -593,6 +596,36 @@ function glueHead(lead: Say, say: Say, lean: string): void {
 	say.splice(k, end - k, ...words);
 }
 
+/** One name as written: `h`, `Nat.le_trans`, `hb.1` is not one. */
+const ONE_NAME = /^[\p{L}_][\p{L}\p{N}_'!?₀-₉]*(?:\.[\p{L}_][\p{L}\p{N}_'!?₀-₉]*)*$/u;
+
+/** A fact in a list as written, in words: a name, a name with glue (`h.symm`), a part (`h.1`). */
+function itemSay(item: string): Say {
+	const t = item.trim();
+	if (ONE_NAME.test(t)) {
+		const m = /^(.+)\.([^.]+)$/u.exec(t);
+		const glue = m && Object.keys(GLUE).find((g) => g.endsWith(`.${m[2]}`));
+		if (m && glue && !/^\p{Lu}/u.test(m[1]))
+			return /^And\./u.test(glue)
+				? glueSay(glue, m[1])
+				: [code(m[1]), text(` ${(GLUE as Record<string, string>)[glue].replace(/^used /u, '')}`)];
+		return [code(t)];
+	}
+	const part = /^(.+)\.(1|2)$/u.exec(t);
+	if (part)
+		return [
+			text(part[2] === '1' ? 'the first part of ' : 'the second part of '),
+			...itemSay(part[1].replace(/^\((.*)\)$/u, '$1'))
+		];
+	const app = splitApp(t);
+	return app && ONE_NAME.test(app.head)
+		? [
+				code(app.head),
+				...(app.args.length ? [text(' applied to '), ...list(app.args.map((a) => [code(a)]))] : [])
+			]
+		: [text('a term on this line')];
+}
+
 /**
  * A Why without its glue: `(h_iff …).mpr` is `h_iff`, read from right to left. The glue's line
  * goes. What it says is said on the line of the fact it is applied to, found in the Lean as
@@ -614,7 +647,10 @@ function withoutGlue(why: WhyFact[], lean = ''): WhyFact[] {
 		if (at) {
 			if (!flatText(at.more).includes(phrase.replace(/^read/u, 'Read')))
 				at.more = [...at.more, text(` Here it is ${phrase}.`)];
-			if (rest.length) at.given = [...(at.given ?? []), ...rest];
+			if (rest.length) {
+				if (/^Iff\.mpr?$/u.test(w.full)) at.after = [...(at.after ?? []), ...rest];
+				else at.given = [...(at.given ?? []), ...rest];
+			}
 		} else if ((w.given ?? []).includes(recv))
 			out.push({
 				name: recv,
@@ -661,12 +697,40 @@ function withReason(x: StepReading): void {
 	const piece = x.say[at] as { t: 'text'; s: string };
 	const cut = /[.:](?:\s|$)/u.exec(piece.s)!.index;
 	if (piece.s[cut] === ':') return;
+	const { joined, shown } = reasonOf(facts, named);
+	const before = piece.s.slice(0, cut);
+	const after = piece.s.slice(cut);
+	x.say = [
+		...x.say.slice(0, at),
+		...(before ? [text(before)] : []),
+		text(', by '),
+		...joined,
+		text(after),
+		...x.say.slice(at + 1)
+	];
+	shownSaid(x, shown);
+}
+
+/** The Why lines a sentence now names: their "Given …" goes, and a line left with nothing goes. */
+function shownSaid(x: { why: WhyFact[] }, shown: WhyFact[]): void {
+	for (const w of shown) w.more = withoutGiven(w.more);
+	x.why = x.why.filter(
+		(w) =>
+			!shown.includes(w) ||
+			flatText(w.say).trim() ||
+			flatText(w.lead ?? []).trim() ||
+			flatText(w.more).trim()
+	);
+}
+
+/** The facts of a Why as a short reason: "`a` from `h`, and `b`"; past three, two and "N more". */
+function reasonOf(facts: WhyFact[], named: Set<string>): { joined: Say; shown: WhyFact[] } {
 	const shown = facts.length > 3 ? facts.slice(0, 2) : facts;
-	const items: Say[] = shown.map((w) => {
+	const items: Say[] = shown.flatMap((w) => {
 		const from = (w.given ?? []).filter((g) => g && !named.has(g));
 		return [
-			code(w.name),
-			...(from.length ? [text(' from '), ...list(from.map((g) => [code(g)]))] : [])
+			[code(w.name), ...(from.length ? [text(' from '), ...list(from.map((g) => [code(g)]))] : [])],
+			...(w.after ?? []).filter((a) => !named.has(a)).map((a) => [code(a)])
 		];
 	});
 	if (facts.length > 3) items.push([text(`${COUNTS[facts.length - 2] ?? facts.length - 2} more`)]);
@@ -680,25 +744,7 @@ function withReason(x: StepReading): void {
 					...items[items.length - 1]
 				]
 			: list(items);
-	const before = piece.s.slice(0, cut);
-	const after = piece.s.slice(cut);
-	x.say = [
-		...x.say.slice(0, at),
-		...(before ? [text(before)] : []),
-		text(', by '),
-		...joined,
-		text(after),
-		...x.say.slice(at + 1)
-	];
-	// the Why does not say again what the sentence now says: "Given `f1`." on a fact named in it
-	for (const w of shown) w.more = withoutGiven(w.more);
-	x.why = x.why.filter(
-		(w) =>
-			!shown.includes(w) ||
-			flatText(w.say).trim() ||
-			flatText(w.lead ?? []).trim() ||
-			flatText(w.more).trim()
-	);
+	return { joined, shown };
 }
 
 /**
@@ -1945,6 +1991,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		if (out.statement?.proof)
 			out.statement.proof.why = withoutGlue(out.statement.proof.why, b.text);
 		for (const x of out.steps) glueHead(x.lead, x.say, x.row.lean ?? '');
+		for (const x of out.steps) thisIsName(x, x.row.range?.[0] ?? b.from, decl);
+		if (out.statement?.proof) thisIsName(out.statement.proof, b.from, decl);
 		if (out.statement?.proof) glueHead(out.statement.proof.lead, out.statement.proof.say, b.text);
 		for (const x of out.steps) withReason(x);
 		// the first fact stated without a name: why it is called `this`, once a page
@@ -2315,6 +2363,90 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				);
 		}
 		return out;
+	};
+	/**
+	 * After "This is" stands one name. A list closed one fact each (`exacts [a, b]`), a part
+	 * (`(h i).1`), or a term (`(mul_right_inj' h).mp h'`) take other words: "The two parts left
+	 * are each closed by one fact, in order: …", "This is the first part of `h`, used for `i`.",
+	 * "This follows from `mul_right_inj'` from `h`, and `h'`."
+	 */
+	const thisIsName = (
+		x: { say: Say; why: WhyFact[] },
+		line: number,
+		decl: Declaration | undefined
+	): void => {
+		const say = x.say;
+		const k = say.findIndex(
+			(p, i) =>
+				p.t === 'code' &&
+				i > 0 &&
+				say[i - 1].t === 'text' &&
+				/This is $/u.test((say[i - 1] as { s: string }).s)
+		);
+		if (k < 0) return;
+		const c = say[k] as { t: 'code'; s: string };
+		if (ONE_NAME.test(c.s) && c.s !== 'exacts') return;
+		// the sentence's end: the first stop in the words after the term
+		let j = k + 1;
+		while (
+			j < say.length &&
+			!(say[j].t === 'text' && /\.(?:\s|$)/u.test((say[j] as { s: string }).s))
+		)
+			j++;
+		const stop = say[j] as { t: 'text'; s: string } | undefined;
+		const tail = stop ? stop.s.slice(/\.(?:\s|$)/u.exec(stop.s)!.index) : '.';
+		const between = say.slice(k + 1, j);
+		const prev = say[k - 1] as { t: 'text'; s: string };
+		const lead = prev.s.replace(/This is $/u, '');
+		let words: Say | null = null;
+		const list1 = between.find((p) => p.t === 'code' && /^\[[\s\S]*\]$/u.test(p.s)) as
+			{ s: string } | undefined;
+		if (c.s === 'exacts' && list1) {
+			const items = splitTopLevel(list1.s.slice(1, -1), ',').map((t) => itemSay(t));
+			const n = items.length;
+			words = [
+				text(
+					`${lead}${n === 1 ? 'The part left is closed by one fact: ' : `The ${COUNTS[n] ?? n} parts left are each closed by one fact, in order: `}`
+				),
+				...items.flatMap((it, i) => (i ? [text(i === n - 1 ? '; and ' : '; '), ...it] : it))
+			];
+		} else {
+			const part = /^\(?([\s\S]+?)\)?\.(1|2)$/u.exec(c.s);
+			const app = part ? splitApp(part[1]) : null;
+			if (part && app && ONE_NAME.test(app.head))
+				words = [
+					text(`${lead}This is the ${part[2] === '1' ? 'first' : 'second'} part of `),
+					code(app.head),
+					...(app.args.length ? [text(', used for '), ...list(app.args.map((a) => [code(a)]))] : [])
+				];
+			else {
+				const facts = x.why.filter((w) => w.name);
+				if (facts.length) {
+					const { joined, shown } = reasonOf(facts, new Set());
+					words = [text(`${lead}This follows from `), ...joined];
+					shownSaid(x, shown);
+				} else {
+					// (a name the term binds itself, `fun ⟨xs, xt⟩ ↦ …`, is not one it is built from)
+					const bound = new Set(
+						[...c.s.matchAll(/\bfun\s+([^↦]*?)\s*(?:↦|=>)/gu)].flatMap(
+							(m) => m[1].match(/[\p{L}_][\p{L}\p{N}_'₀-₉]*/gu) ?? []
+						)
+					);
+					const u = unlong([text(' This is '), c], line, decl, 0).filter(
+						(p) => p.t !== 'code' || !bound.has(p.s)
+					);
+					const rest = u.slice(1);
+					const built = rest.findIndex((p) => p.t === 'text' && /built from $/u.test(p.s));
+					words =
+						built >= 0 &&
+						rest.slice(built + 1).some((p) => p.t === 'code') &&
+						!rest.some((p) => p.t === 'text' && p.s === 'what it is written with')
+							? [text(`${lead}This follows from `), ...rest.slice(built + 1)]
+							: [text(`${lead}The Lean on this line builds it directly`)];
+				}
+			}
+		}
+		say.splice(k - 1, j - k + 2, ...words, text(tail));
 	};
 	/** What Lean put in each `_` written inside a range (offsets), in the order written. */
 	const blanksIn = (from: number, to: number): Blank[] =>
