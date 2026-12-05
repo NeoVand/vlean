@@ -694,6 +694,24 @@ The control that begins a line, the relation's two sides and the first
 frame all wait on the same signal in those engines, so what they would
 say there is still unknown.
 
+**The fix in the other two engines (2192381, GitHub's run on 34014b3).**
+Firefox 41 → 17 failed, WebKit 33 → 15, and every page settles in both.
+Passing again in both: every page at every width, the gap guard, no
+control beginning a line, the first frame. Left that is the new reader's:
+the looks reach their bound on two pages, on one shape of formula, a unit
+that ends inside another unit ending at the same place (`(∃ r, q = r * r)
+→ ∃ y, ↑y = √↑q` on √2; `log (x * (2 * x) ^ √(2 * x)) - log (4 ^ (x / 3))`
+on Bertrand at "Everything"). Each one's trim is measured with the
+other's in place, so about 5 px pass from one to the other and back on
+every pass until the bound stops them: the warning written for this named
+the formula and both numbers at the first run. In Firefox alone, 14 of
+3,154 relations have unequal sides (a fraction right of the sign, or `↥W`
+left of it), and one box of √2's picture is cut sideways at 390 px. The
+rest are on the old pages. The rule that came out of it stands: a change
+to measuring is not known to work until those two engines have run it,
+and today only a push to main runs them, which also publishes. That has
+no remedy yet.
+
 ## The owner's second look: the pictures are gone (2026-12-05)
 
 Their words: "it looks like all the visual stuff are gone". They are right
@@ -737,6 +755,46 @@ The direction, ours, written before anything else is consulted:
 Each is put on the site rough, on Euclid, √2 and Bertrand, and shown to the
 owner before it is polished. The sentence rounds go on at a lower weight:
 they are what the picture's rows say when asked.
+
+**The first trial of 1: "Lean and picture" (65ac01b, live, rough).** A
+fourth choice in "View", and `?view=picture` in the address for that page
+only. Beside each block of a proof's Lean stand its rows of the picture;
+the lanes have their headings once for each proof, under the theorem's
+sentence; over the first proof of a page one paragraph says what the lanes
+and the lines are. The right lane is one part wide: where a step splits
+what is left to prove, the first part stands there and the others wait, a
+dotted rail down the right edge with their count ("3 parts wait"), each
+taking its place at the first row that works on it. Every one of the 47
+pages opens in it at 1440 and at 390 px with no error and none wider than
+its window: 3,633 rows of the picture. Only a proof is drawn: a definition
+stood with its type under "What is left to prove" until that was seen.
+
+What it shows, before the owner has looked: Euclid's shape can be read off
+the page with the Lean beside it (two facts, a claim that opens on the
+right, a supposition, two facts, a contradiction, the claim crossing to
+the left, the choice). What is wrong with it:
+
+- **The lines are a bundle.** On Bertrand five tracks run a few pixels
+  apart for hundreds of pixels, and where one turns off to a step nothing
+  says which it was. Which fact feeds which step is the reason for the
+  view and cannot be traced there.
+- **A row of the page is a block, not a line.** One Lean line with several
+  steps has several rows of the picture (Bertrand 136: Part, Claim, Lean
+  checks, Conclusion), and tall boxes push the Lean apart: the Lean column
+  is mostly white. 268 of the rows are a bare "Part".
+- **At "Steps and reasons" the whole sentence stands in the middle lane**,
+  10 rem wide, and says its boxes again. The row needs the reason alone.
+- **A comment between steps** lies across the picture and the lines run
+  through its words. **A calculation** is three boxes under "Calculation"
+  and then step words alone. **Lean's case tags** stand as titles ("Case
+  hf.hf"). **The claim's crossing has no line.** On a phone the rows are
+  stacked under their Lean and there are no lines.
+
+Next, still rough: the lines made traceable (a track ends at its fact's
+last use, a dot where it turns off, a name where the fact is far above);
+point 2 in this view's boxes (the part that changed marked in the box
+before and the box after); the reason as a field of the step's reading.
+Nothing is polished until the owner has said what they see.
 
 ## Pictures: none yet, and one under trial
 
