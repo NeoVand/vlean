@@ -11,7 +11,8 @@
  *   in the same block (the formula, a unit), never end on different lines (a
  *   line that begins with `)` or `,`, a sign parted from its word);
  * - no gap between two runs side by side on a line wider than a word space
- *   (`WORD_SPACE`): a box that keeps room it does not fill shows as one.
+ *   (`WORD_SPACE`): a box that keeps room it does not fill shows as one;
+ * - no `↑`, `⇑` or `↥` that may stretch (every one is set `stretchy="false"`).
  *
  * When one fails, the formulas are named, with their widths and the runs parted.
  */
@@ -109,6 +110,12 @@ for (const { width, typeset } of FACES)
 				const past: string[] = [];
 				const unwanted: string[] = [];
 				const gaps: string[] = [];
+				// an arrow for a value moved to another type, never stretched: each says so to the
+				// engine (its box is no measure of it: an engine sizes an operator's box to its row)
+				const arrows: string[] = [];
+				for (const mo of document.querySelectorAll<HTMLElement>('main .formula.typeset mo'))
+					if (/^[↑⇑↥]$/u.test(mo.textContent ?? '') && mo.getAttribute('stretchy') !== 'false')
+						arrows.push(`${mo.closest<HTMLElement>('.formula')!.dataset.lean}: ${mo.textContent}`);
 				for (const f of document.querySelectorAll<HTMLElement>('main .formula[data-lean]')) {
 					if (f.parentElement!.closest('.formula') || f.closest('.moves, .clip')) continue;
 					const lean = f.dataset.lean!;
@@ -176,7 +183,7 @@ for (const { width, typeset } of FACES)
 						}
 					}
 				}
-				return { wide, past, unwanted, gaps };
+				return { wide, past, unwanted, gaps, arrows };
 			}, WORD_SPACE);
 			expect(
 				found.wide,
@@ -185,4 +192,5 @@ for (const { width, typeset } of FACES)
 			expect(found.past, 'a formula past its column').toEqual([]);
 			expect(found.unwanted, 'a break where no mark stands').toEqual([]);
 			expect(found.gaps, 'a gap between two runs wider than a word space').toEqual([]);
+			expect(found.arrows, 'an arrow for a type stretched').toEqual([]);
 		});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MEDIUM, THIN, mathHtml, ownsEdge, spacedEdge, tokens } from './mathml';
+import { GROUP, MEDIUM, THIN, digitGroups, mathHtml, ownsEdge, spacedEdge, tokens } from './mathml';
 
 /** The tokens as a compact string: operators with their spacing, spaces as `␣`. */
 const said = (text: string) =>
@@ -52,5 +52,55 @@ describe('Typeset spacing (polish.md, 3c)', () => {
 		expect(spacedEdge('(x', true)).toBe(false);
 		expect(ownsEdge('a ::', false)).toBe(true);
 		expect(ownsEdge('x)', false)).toBe(false);
+	});
+});
+
+describe('signs and numerals (round 9)', () => {
+	it('never stretches an arrow that moves a value to another type', () => {
+		for (const a of ['↑', '⇑', '↥'])
+			expect(mathHtml([{ t: 'text', text: `${a}(m * n)`, fence: true }])).toContain(
+				`stretchy="false">${a}</mo>`
+			);
+	});
+
+	it('lets a piece’s brackets grow only around something taller than a line', () => {
+		const p = { index: 1 } as never;
+		const neg = mathHtml([
+			{
+				t: 'node',
+				p,
+				kids: [
+					{ t: 'text', text: '(', fence: true },
+					{ t: 'text', text: '-1' },
+					{ t: 'text', text: ')', fence: true }
+				]
+			}
+		]);
+		expect(neg).not.toContain('stretchy="true"');
+		const frac = mathHtml([
+			{
+				t: 'node',
+				p,
+				kids: [
+					{ t: 'text', text: '(', fence: true },
+					{ t: 'frac', num: [{ t: 'text', text: 'a' }], den: [{ t: 'text', text: 'b' }] },
+					{ t: 'text', text: ')', fence: true }
+				]
+			}
+		]);
+		expect(frac).toContain('stretchy="true"');
+	});
+
+	it('sets a numeral of more than four digits in groups of three, with a thin space', () => {
+		expect(digitGroups('1234')).toEqual(['1234']);
+		expect(digitGroups('12345')).toEqual(['12', '345']);
+		expect(digitGroups('1234567')).toEqual(['1', '234', '567']);
+		expect(mathHtml([{ t: 'text', text: '1234567' }])).toBe(
+			`<mn>1</mn><mspace width="${THIN}"></mspace><mn>234</mn><mspace width="${THIN}"></mspace><mn>567</mn>`
+		);
+		// a group cut off as a run of its own carries the thin space after it
+		expect(mathHtml([{ t: 'text', text: `234${GROUP}` }])).toBe(
+			`<mn>234</mn><mspace width="${THIN}"></mspace>`
+		);
 	});
 });

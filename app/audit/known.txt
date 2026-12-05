@@ -12,51 +12,21 @@
 
 light plain 1440 | ai | capitals | li.fact.tag.used  <  ul.tags "ih : ∑ k ∈ Finset.range n, k ^ 3 = (∑ k ∈ Finset.range n, k)" #118
 light plain 1440 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
-light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @479px" #115
 light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #115
 light plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #115
-light plain 390 | ai | mark on border | line "fold on div.stage-band  <  main.page-col "STAGE drawn 0·tagged 1·listed "" #51
-light plain 390 | bertrand | split unit | unit "log x + √(2 * x) * log (2 * x) @191px" #66
-light plain 390 | bertrand | split unit | unit "< x * (2 * x) ^ √(2 * x) @161px" #66
-light plain 390 | bertrand | split unit | unit "+ √(2 * x) * log (2 * x) @160px" #66
-light plain 390 | bertrand | split unit | unit "* (2 * x) ^ √(2 * x) @124px" #66
 light plain 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
-light plain 390 | foursq | split unit | unit "a ^ 2 + b ^ 2 + c ^ 2 @135px" #66
 light plain 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
-light plain 390 | sens | split unit | unit "∘ ⇑(f m.succ) ∘ fun i => e i) @209px" #66
-light plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "fun i a => a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ e) i @267px" #66
-light plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-light plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
 light plain 390 | vitali | broken name | name "not_false_iff" #66
 light plain 390 | vitali | broken name | name "Set.mem_of_mem_inter_right" #66
 light plain 390 | vitali | connecting word ends line | line "pos Filter. Eventually. and .exists_ gt @208px" #66
 light plain 390 | vitali | connecting word ends line | line "SetCoe. exists not_ and exists_ and_ @204px" #66
 light plain 390 | vitali | label alone | line "inr.refine_2 | inr.refine_2 ∀ a ∈ u, (B a ∩ ball x (R x @390" #65
 light plain 390 | vitali | split unit | unit "(B a ∩ B b).Nonempty ∧ r a ≤ 2 * r b @238px" #66
-light plain 390 | vitali | split unit | unit "μ (closedBall x K) @127px" #66
-light plain 390 | vitali | split unit | unit "⊆ closedBall x K @127px" #66
-light plain 390 | vitali | split unit | unit "⊆ closedBall x K @130px" #66
-light plain 390 | vitali | split unit | unit "⊆ closedBall x K @143px" #66
-light plain 390 | vitali | split unit | unit "⊆ closedBall x (8 * R0) @182px" #66
-light plain 390 | vitali | split unit | unit "(B a ∩ B b).Nonempty @170px" #66
 light plain 390 | wilson | label alone | line "refine_1.left | refine_1.left 1 ≤ (↑a).val @390" #65
 light plain 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val < p @390" #65
 light plain 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b ≠ 0 @390" #65
-light plain 390 | wilson | split unit | unit "∃ (_ : a ∈ univ), @125px" #66
 light typeset 1440 | cantor | capitals | div.target  <  section.show "False" #117
 light typeset 1440 | euclid | capitals | div.target  <  section.show "∃ 𝑝 , 𝑛 ≤ 𝑝 ∧ Prime 𝑝" #117
-light typeset 1440 | sb | split unit | unit "(Equiv.equivEmpty β).symm) @256px" #46
-light typeset 390 | bertrand | split unit | unit "logx+2·x·log(2·x) @191px" #66
-light typeset 390 | bertrand | split unit | unit "+2·x·log(2·x) @160px" #66
-light typeset 390 | bertrand | capitals | button  <  li "𝑥 · ( 2 · 𝑥 ) 2 · 𝑥 · 4 2 · 𝑥 3 ≤ 4 𝑥" #117
 light typeset 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
 light typeset 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
 light typeset 390 | sens | split unit | unit "∘⇑(fm.succ)∘funi=> ei) @209px" #66
@@ -70,59 +40,26 @@ light typeset 390 | vitali | broken name | name "Set.mem_of_mem_inter_right" #66
 light typeset 390 | vitali | connecting word ends line | line "pos Filter. Eventually. and .exists_ gt @208px" #66
 light typeset 390 | vitali | connecting word ends line | line "SetCoe. exists not_ and exists_ and_ @204px" #66
 light typeset 390 | vitali | label alone | line "inr.refine_2 | inr.refine_2 ∀a∈u, (Ba∩ballx(R x)).Nonem @390" #65
-light typeset 390 | vitali | split unit | unit "∩ballx(R x)) @127px" #66
-light typeset 390 | vitali | split unit | unit "⊆closedBallx(8·R0) @182px" #66
-light typeset 390 | vitali | split unit | unit "(Ba∩Bb).Nonempty @170px" #66
 light typeset 390 | wilson | label alone | line "refine_1.left | refine_1.left 1≤(↑a).val @390" #65
 light typeset 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val<p @390" #65
 light typeset 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b≠0 @390" #65
 dark plain 1440 | ai | capitals | li.fact.tag.used  <  ul.tags "ih : ∑ k ∈ Finset.range n, k ^ 3 = (∑ k ∈ Finset.range n, k)" #118
 dark plain 1440 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
-dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @479px" #115
 dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #115
 dark plain 1440 | vitali | split unit | unit "∧ ∀ a ∈ u, (B a ∩ ball x (R x)).Nonempty → B a ⊆ closedBall  @455px" #115
-dark plain 390 | ai | mark on border | line "fold on div.stage-band  <  main.page-col "STAGE drawn 0·tagged 1·listed "" #51
-dark plain 390 | bertrand | split unit | unit "log x + √(2 * x) * log (2 * x) @191px" #66
-dark plain 390 | bertrand | split unit | unit "< x * (2 * x) ^ √(2 * x) @161px" #66
-dark plain 390 | bertrand | split unit | unit "+ √(2 * x) * log (2 * x) @160px" #66
-dark plain 390 | bertrand | split unit | unit "* (2 * x) ^ √(2 * x) @124px" #66
 dark plain 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
-dark plain 390 | foursq | split unit | unit "a ^ 2 + b ^ 2 + c ^ 2 @135px" #66
 dark plain 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
-dark plain 390 | sens | split unit | unit "∘ ⇑(f m.succ) ∘ fun i => e i) @209px" #66
-dark plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "fun i a => a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ e) i @267px" #66
-dark plain 390 | sens | split unit | unit "a • (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
-dark plain 390 | sens | split unit | unit "• (⇑(ε q) ∘ ⇑(f m.succ) ∘ fun i => e i) i @267px" #66
 dark plain 390 | vitali | broken name | name "not_false_iff" #66
 dark plain 390 | vitali | broken name | name "Set.mem_of_mem_inter_right" #66
 dark plain 390 | vitali | connecting word ends line | line "pos Filter. Eventually. and .exists_ gt @208px" #66
 dark plain 390 | vitali | connecting word ends line | line "SetCoe. exists not_ and exists_ and_ @204px" #66
 dark plain 390 | vitali | label alone | line "inr.refine_2 | inr.refine_2 ∀ a ∈ u, (B a ∩ ball x (R x @390" #65
 dark plain 390 | vitali | split unit | unit "(B a ∩ B b).Nonempty ∧ r a ≤ 2 * r b @238px" #66
-dark plain 390 | vitali | split unit | unit "μ (closedBall x K) @127px" #66
-dark plain 390 | vitali | split unit | unit "⊆ closedBall x K @127px" #66
-dark plain 390 | vitali | split unit | unit "⊆ closedBall x K @130px" #66
-dark plain 390 | vitali | split unit | unit "⊆ closedBall x K @143px" #66
-dark plain 390 | vitali | split unit | unit "⊆ closedBall x (8 * R0) @182px" #66
-dark plain 390 | vitali | split unit | unit "(B a ∩ B b).Nonempty @170px" #66
 dark plain 390 | wilson | label alone | line "refine_1.left | refine_1.left 1 ≤ (↑a).val @390" #65
 dark plain 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val < p @390" #65
 dark plain 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b ≠ 0 @390" #65
-dark plain 390 | wilson | split unit | unit "∃ (_ : a ∈ univ), @125px" #66
 dark typeset 1440 | cantor | capitals | div.target  <  section.show "False" #117
 dark typeset 1440 | euclid | capitals | div.target  <  section.show "∃ 𝑝 , 𝑛 ≤ 𝑝 ∧ Prime 𝑝" #117
-dark typeset 1440 | sb | split unit | unit "(Equiv.equivEmpty β).symm) @256px" #46
-dark typeset 390 | bertrand | split unit | unit "logx+2·x·log(2·x) @191px" #66
-dark typeset 390 | bertrand | split unit | unit "+2·x·log(2·x) @160px" #66
-dark typeset 390 | bertrand | capitals | button  <  li "𝑥 · ( 2 · 𝑥 ) 2 · 𝑥 · 4 2 · 𝑥 3 ≤ 4 𝑥" #117
 dark typeset 390 | euclid | capitals | span.added.sign  <  div.line "≤ np" #116
 dark typeset 390 | sens | broken name | name "(ε q).map_finsupp_linearCombination" #66
 dark typeset 390 | sens | split unit | unit "∘⇑(fm.succ)∘funi=> ei) @209px" #66
@@ -136,9 +73,6 @@ dark typeset 390 | vitali | broken name | name "Set.mem_of_mem_inter_right" #66
 dark typeset 390 | vitali | connecting word ends line | line "pos Filter. Eventually. and .exists_ gt @208px" #66
 dark typeset 390 | vitali | connecting word ends line | line "SetCoe. exists not_ and exists_ and_ @204px" #66
 dark typeset 390 | vitali | label alone | line "inr.refine_2 | inr.refine_2 ∀a∈u, (Ba∩ballx(R x)).Nonem @390" #65
-dark typeset 390 | vitali | split unit | unit "∩ballx(R x)) @127px" #66
-dark typeset 390 | vitali | split unit | unit "⊆closedBallx(8·R0) @182px" #66
-dark typeset 390 | vitali | split unit | unit "(Ba∩Bb).Nonempty @170px" #66
 dark typeset 390 | wilson | label alone | line "refine_1.left | refine_1.left 1≤(↑a).val @390" #65
 dark typeset 390 | wilson | label alone | line "refine_1.right | refine_1.right (↑a).val<p @390" #65
 dark typeset 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refine_1 ↑b≠0 @390" #65

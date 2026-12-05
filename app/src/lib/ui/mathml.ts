@@ -25,6 +25,12 @@ export type Tok = { k: 'mi' | 'mn' | 'mo' | 'sp'; s: string; lspace?: string; rs
 const TOKEN =
 	/(\s+)|(\d+(?:\.\d+)?)|([\p{L}_][\p{L}\p{N}_'.!?₀-₉ₐ-ₜᵢ-ᵪ]*)|([:=<>|&~!+\-*/%^.]{2,}|∃!|'+|.)/gsu;
 const PAREN = /^[()[\]{}⟨⟩]$/u;
+/**
+ * Lean's arrows for a value moved to another type (a cast `↑`, a function's coercion
+ * `⇑`, a set as a type `↥`): signs, never stretched. The operator dictionary makes a
+ * vertical arrow stretchy, and beside a bracket that stretches it would grow with it.
+ */
+const COERCE = /^[↑⇑↥]$/u;
 const OPEN = /^[([{⟨]$/u;
 
 /** The medium space (MathML's mediummathspace), and the thin one. */
@@ -165,16 +171,43 @@ function op(t: Tok, attrs = ''): string {
 	return `${sp(t.lspace)}<mo lspace="0em" rspace="0em"${attrs}>${esc(t.s)}</mo>${sp(t.rspace)}`;
 }
 
+/**
+ * Between two groups of a long numeral's digits: a thin space (the text of a group
+ * that ends there carries it, when a numeral is cut into runs at its groups).
+ */
+export const GROUP = '\u2009';
+
+/**
+ * A numeral of more than four digits in groups of three from the right
+ * (`1 234 567`), as mathematics sets it; a shorter one, or a decimal, whole.
+ */
+export function digitGroups(n: string): string[] {
+	if (!/^\d{5,}$/u.test(n)) return [n];
+	const out: string[] = [];
+	for (let e = n.length; e > 0; e -= 3) out.unshift(n.slice(Math.max(0, e - 3), e));
+	return out;
+}
+
 function textHtml(s: string, fence = false): string {
 	let out = '';
 	for (const t of tokens(s)) {
-		if (t.k === 'sp') out += '<mspace width="0.28em"></mspace>';
+		if (t.k === 'sp') out += `<mspace width="${t.s === GROUP ? THIN : '0.28em'}"></mspace>`;
 		else if (t.k === 'mi') out += `<mi>${esc(t.s)}</mi>`;
-		else if (t.k === 'mn') out += `<mn>${esc(t.s)}</mn>`;
+		else if (t.k === 'mn')
+			out += digitGroups(t.s)
+				.map((g) => `<mn>${esc(g)}</mn>`)
+				.join(`<mspace width="${THIN}"></mspace>`);
 		else if (PAREN.test(t.s)) out += op(t, ` stretchy="${fence ? 'true' : 'false'}"`);
+		else if (COERCE.test(t.s)) out += op(t, ' stretchy="false"');
 		else out += op(t);
 	}
 	return out;
+}
+
+/** Whether a layout is taller than a line of text: a fraction, a root, a big operator, a power. */
+function tall(m: M): boolean {
+	if (m.t === 'frac' || m.t === 'sqrt' || m.t === 'under' || m.t === 'sup') return true;
+	return m.t === 'node' && m.kids.some(tall);
 }
 
 /** Whether every letter of a layout is in a changed part (a tinted text). */
@@ -256,9 +289,9 @@ export function msText(ms: M[]): string {
 /**
  * A layout as MathML. `tinted`: an enclosing row is already the changed part's
  * one region (defect 67): a part Lean marked changed is one highlight, not one
- * per letter run.
+ * per letter run. `beside`: a big operator's range beside it, as Lean prints it.
  */
-export function mathHtml(ms: M[], tinted = false): string {
+export function mathHtml(ms: M[], tinted = false, beside = false): string {
 	ms = besideOps(ms);
 	let out = '';
 	let run: M[] = [];
@@ -313,17 +346,28 @@ export function mathHtml(ms: M[], tinted = false): string {
 			}
 			case 'node': {
 				const whole = !t && allTinted(m.kids);
-				const inner = mathHtml(m.kids, t || whole);
+				// a piece's brackets grow with what they hold only when it is taller than a
+				// line (a fraction, a root, a big operator, a power): around `-1` a stretched
+				// bracket is a larger glyph, wider, and stands apart from what it holds
+				const grow = m.kids.some(tall);
+				const kids = grow
+					? m.kids
+					: m.kids.map((k) => (k.t === 'text' && k.fence ? { ...k, fence: false } : k));
+				const inner = mathHtml(kids, t || whole, beside);
 				return `<mrow data-p="${m.p.index}" class="pc${whole ? ' tint' : ''}">${inner}</mrow>`;
 			}
 			case 'sup':
-				return `<msup><mrow>${mathHtml(m.base, t)}</mrow><mrow>${mathHtml(m.exp, t)}</mrow></msup>`;
+				return `<msup><mrow>${mathHtml(m.base, t, beside)}</mrow><mrow>${mathHtml(m.exp, t, beside)}</mrow></msup>`;
 			case 'frac':
-				return `<mfrac><mrow>${mathHtml(m.num, t)}</mrow><mrow>${mathHtml(m.den, t)}</mrow></mfrac>`;
+				return `<mfrac><mrow>${mathHtml(m.num, t, beside)}</mrow><mrow>${mathHtml(m.den, t, beside)}</mrow></mfrac>`;
 			case 'sqrt':
-				return `<msqrt>${mathHtml(m.arg, t)}</msqrt>`;
+				return `<msqrt>${mathHtml(m.arg, t, beside)}</msqrt>`;
 			case 'under':
-				return `<munder><mo movablelimits="false" largeop="true" lspace="0em" rspace="0em">${esc(m.sign)}</mo><mrow>${mathHtml(m.under, t)}</mrow></munder><mspace width="${THIN}"></mspace><mrow>${mathHtml(m.body, t)}</mrow>`;
+				// beside the sign, as Lean prints it (`∏ p ∈ S, f p`), when the range under it would
+				// be too wide for its column (Formula.svelte)
+				if (beside)
+					return `<mo largeop="false" lspace="0em" rspace="0em">${esc(m.sign)}</mo><mspace width="${THIN}"></mspace><mrow>${mathHtml(m.under, t, beside)}</mrow><mo lspace="0em" rspace="0em">,</mo><mspace width="0.28em"></mspace><mrow>${mathHtml(m.body, t, beside)}</mrow>`;
+				return `<munder><mo movablelimits="false" largeop="true" lspace="0em" rspace="0em">${esc(m.sign)}</mo><mrow>${mathHtml(m.under, t, beside)}</mrow></munder><mspace width="${THIN}"></mspace><mrow>${mathHtml(m.body, t, beside)}</mrow>`;
 		}
 	}
 }

@@ -176,9 +176,11 @@ export function inaccShown(mark: string): string {
 
 /**
  * Long names (a dot or an underscore in them, 12 characters or more) as one
- * piece, with their break points: before each dot, and nowhere else. A name
- * breaks only when it is wider than its line, then before a dot as often as it
- * must (`PseudoMetricSpace` / `.toUniformSpace`, defect 92). A number of 13
+ * piece, with their break points: before each dot and after each underscore, as
+ * the Lean column breaks a name (there after its dot: in a formula a projection
+ * may start a line). A name breaks only when it is wider than its line, then as
+ * often as it must (`PseudoMetricSpace` / `.toUniformSpace`, defect 92;
+ * `Nat.prod_pow_` / `factorization_centralBinom`). A number of 13
  * digits or more is such a piece too, breaking between any two digits.
  */
 export function nameRuns(s: string): { name: boolean; text: string; pieces: string[] }[] {
@@ -191,7 +193,11 @@ export function nameRuns(s: string): { name: boolean; text: string; pieces: stri
 			continue;
 		}
 		const name = part.length >= 12 && /[._]/u.test(part) && !/\s/u.test(part);
-		out.push({ name, text: part, pieces: name ? part.split(/(?=\.)/u) : [part] });
+		out.push({
+			name,
+			text: part,
+			pieces: name ? part.split(/(?=\.)|(?<=_)(?=[\p{L}\p{N}])/u) : [part]
+		});
 	}
 	return out;
 }

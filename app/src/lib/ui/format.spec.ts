@@ -25,16 +25,22 @@ describe('a stage label on one line (defect 62)', () => {
 	});
 });
 
-describe('a long name in a formula breaks before a dot, and nowhere else (defect 92)', () => {
-	it('gives a break before each dot of a dotted name', () => {
+describe('a long name in a formula breaks before a dot and after an underscore, nowhere else (defect 92)', () => {
+	it('gives a break before each dot and after each underscore of a long name', () => {
 		const [r] = nameRuns('Alpha.betaGammaDelta.epsilon_zeta_eta.theta');
 		expect(r.name).toBe(true);
-		expect(r.pieces).toEqual(['Alpha', '.betaGammaDelta', '.epsilon_zeta_eta', '.theta']);
+		expect(r.pieces).toEqual(['Alpha', '.betaGammaDelta', '.epsilon_', 'zeta_', 'eta', '.theta']);
 		// the pieces are the name: nothing added, nothing lost
 		expect(r.pieces.join('')).toBe(r.text);
 	});
-	it('never breaks after an underscore or inside a piece', () => {
-		expect(nameRuns('long_snake_case_name')[0].pieces).toEqual(['long_snake_case_name']);
+	it('never breaks inside a piece, nor between two underscores, nor before a dot after one', () => {
+		expect(nameRuns('long_snake_case_name')[0].pieces).toEqual([
+			'long_',
+			'snake_',
+			'case_',
+			'name'
+		]);
+		expect(nameRuns('Nat.sub__weird_.x')[0].pieces).toEqual(['Nat', '.sub__', 'weird_', '.x']);
 	});
 	it('keeps the text around a name apart from it', () => {
 		expect(nameRuns('IsClosed[Some.longName.here] (B a)').map((r) => [r.name, r.text])).toEqual([

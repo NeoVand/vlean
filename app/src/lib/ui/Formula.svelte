@@ -97,7 +97,7 @@
 	} from '#lib/derive/index.js';
 	import { onMount } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
-	import { mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
+	import { digitGroups, GROUP, mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
 	import { opensWithUnit, stretches } from './stretches';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
@@ -314,6 +314,146 @@
 	function blockish(node: HTMLElement) {
 		queueBlockish(node);
 	}
+	/**
+	 * A big operator's range (`p ∈ Finset.range (2 * n + 1)`) stands under the sign,
+	 * unless it is wider than a third of the column: then beside it, as Lean prints it
+	 * (`∏ p ∈ S, f p`), not with the body far off to the right past an empty gap. The
+	 * range's width is read while it stands under the sign, and kept. Beside the sign the
+	 * shape is wider: where that would take the formula onto more lines than it had, the
+	 * range stays under the sign, in a column of that width or narrower.
+	 */
+	let limitsBeside = $state(false);
+	let rangeWidth = 0;
+	/** The formula's lines with the ranges under their signs, and the column then. */
+	let linesUnder = 0;
+	let tooManyAt = 0;
+	/** Lines a formula takes: a run wholly below the band of those before starts a new one. */
+	function linesOf(node: HTMLElement): number {
+		const rs = [...node.querySelectorAll('math')]
+			.map((m) => m.getBoundingClientRect())
+			.filter((r) => r.width > 0.5)
+			.sort((a, b) => a.top - b.top);
+		let lines = 0;
+		let bottom = -Infinity;
+		for (const r of rs) {
+			if (r.top >= bottom - 1) lines++;
+			bottom = r.top >= bottom - 1 ? r.bottom : Math.max(bottom, r.bottom);
+		}
+		return lines;
+	}
+	function limits(node: HTMLElement) {
+		void treeHtml;
+		if (!limitsBeside && !node.querySelector('munder')) return;
+		let col = node.parentElement;
+		while (col && getComputedStyle(col).display.startsWith('inline')) col = col.parentElement;
+		if (!col) return;
+		const column = col;
+		const check = () => {
+			const width = column.clientWidth;
+			if (!limitsBeside) {
+				rangeWidth = Math.max(
+					0,
+					...[...node.querySelectorAll('munder > :nth-child(2)')].map(
+						(r) => r.getBoundingClientRect().width
+					)
+				);
+				linesUnder = linesOf(node);
+				if (tooManyAt && width > tooManyAt) tooManyAt = 0;
+				if (rangeWidth > width / 3 && !tooManyAt) limitsBeside = true;
+			} else if (rangeWidth <= width / 3) limitsBeside = false;
+			else if (linesOf(node) > linesUnder) {
+				tooManyAt = width;
+				limitsBeside = false;
+			}
+		};
+		let frame = 0;
+		const later = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(check);
+		};
+		const seen = new ResizeObserver(later);
+		seen.observe(column);
+		void document.fonts.ready.then(later);
+		return () => {
+			seen.disconnect();
+			cancelAnimationFrame(frame);
+		};
+	}
+	/**
+	 * On a narrow column the hang gives way before a unit is broken: where a unit that
+	 * fits one line of the column is on two only because the levels above indent it,
+	 * the formula's step is halved (down to a quarter), so that its lines still step
+	 * in, less far. The step comes back whole in a column wider than it was then.
+	 */
+	const NARROW_COLUMN = 480;
+	const GIVE_MIN = 0.25;
+	let give = 1;
+	let gaveAt = 0;
+	/** Leaf boxes of a unit (its runs, its plain text) and the lines they take. */
+	function leaves(u: Element): DOMRect[] {
+		const rs: DOMRect[] = [];
+		for (const m of u.querySelectorAll('math')) rs.push(m.getBoundingClientRect());
+		const range = document.createRange();
+		const walk = document.createTreeWalker(u, NodeFilter.SHOW_TEXT);
+		for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+			if (t.parentElement?.closest('math') || !t.textContent?.trim()) continue;
+			range.selectNodeContents(t);
+			rs.push(...range.getClientRects());
+		}
+		return rs.filter((r) => r.width > 0.5);
+	}
+	function bands(rs: DOMRect[]): number {
+		let lines = 0;
+		let bottom = -Infinity;
+		for (const r of [...rs].sort((a, b) => a.top - b.top)) {
+			if (r.top >= bottom - 1) lines++;
+			bottom = r.top >= bottom - 1 ? r.bottom : Math.max(bottom, r.bottom);
+		}
+		return lines;
+	}
+	function giveWay(node: HTMLElement) {
+		if (clip) return;
+		void treeHtml;
+		void fallbackHtml;
+		let col = node.parentElement;
+		while (col && getComputedStyle(col).display.startsWith('inline')) col = col.parentElement;
+		if (!col) return;
+		const column = col;
+		const set = (f: number) => {
+			give = f;
+			if (f === 1) node.style.removeProperty('--give');
+			else node.style.setProperty('--give', String(f));
+		};
+		const check = () => {
+			const width = column.clientWidth;
+			if (give < 1 && width > gaveAt) set(1);
+			if (width >= NARROW_COLUMN || give <= GIVE_MIN) return;
+			const style = getComputedStyle(column);
+			const room = width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+			const split = [...node.querySelectorAll('.u')].some((u) => {
+				const rs = leaves(u);
+				if (bands(rs) < 2) return false;
+				return rs.reduce((w, r) => w + r.width, 0) <= room - 1;
+			});
+			if (!split) return;
+			gaveAt = width;
+			set(give / 2);
+			later();
+		};
+		let frame = 0;
+		const later = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(check);
+		};
+		if (give < 1) node.style.setProperty('--give', String(give));
+		const seen = new ResizeObserver(later);
+		seen.observe(column);
+		void document.fonts.ready.then(later);
+		return () => {
+			seen.disconnect();
+			cancelAnimationFrame(frame);
+		};
+	}
 	/** No ranges in the data: the brackets' ranges, for breaking only. */
 	const fallback = $derived(
 		!tree && !clip
@@ -467,22 +607,33 @@
 				// the name is one piece (a box, as in the plain view) that breaks before its dots
 				// only when wider than its line
 				let acc = '';
-				for (const r of names) {
+				for (const [i, r] of names.entries()) {
 					if (!r.name || r.pieces.length < 2) {
 						acc += r.text;
 						continue;
 					}
 					if (acc) cur.push({ ...m, text: acc });
+					const last = cur.at(-1);
 					if (cur.length) {
 						runs.push(cur);
 						out += RUN;
 					}
+					// after a space Lean printed (`WellFounded WellFoundedRelation.rel`), a line
+					// may end before the name, as it may in the plain view, not only inside it
+					if (last?.t === 'text' && /\s$/u.test(last.text)) out += '<wbr>';
 					out += `<span class="nm${/^\d+$/u.test(r.text) ? ' num' : ''}">`;
-					r.pieces.forEach((p, k) => {
+					// a long numeral breaks where it must between its groups of three, each but
+					// the last ending in the thin space that parts it from the next (mathml.ts)
+					const pieces = /^\d+$/u.test(r.text)
+						? digitGroups(r.text).map((g, k, all) => (k < all.length - 1 ? g + GROUP : g))
+						: r.pieces;
+					pieces.forEach((p, k) => {
 						runs.push([{ ...m, text: p }]);
 						out += (k ? '<wbr>' : '') + RUN;
 					});
 					out += '</span>';
+					// and after it, before a space Lean printed
+					if (/^\s/u.test(names[i + 1]?.text ?? '')) out += '<wbr>';
 					cur = [];
 					acc = '';
 				}
@@ -577,7 +728,7 @@
 			i++;
 			if (ms.every((m) => m.t === 'text' && !m.text.trim()))
 				return prev && next && !ownsEdge(prev, false) && !ownsEdge(next, true) ? ' ' : '';
-			return `<math>${mathHtml(edges(ms, prev, next))}</math>`;
+			return `<math>${mathHtml(edges(ms, prev, next), false, limitsBeside)}</math>`;
 		});
 	}
 	/** Adjacent plain texts as one (a sign and the spaces around it were cut apart for breaking). */
@@ -1001,6 +1152,8 @@
 		{@attach own}
 		{@attach joinMarks}
 		{@attach blockish}
+		{@attach limits}
+		{@attach giveWay}
 		class={[
 			'formula',
 			'pieces',
@@ -1044,6 +1197,7 @@
 		data-ranges={fallback && /\S\s+\S+\s+\S/u.test(f.text) ? 'none' : undefined}
 		{@attach joinMarks}
 		{@attach blockish}
+		{@attach giveWay}
 	>
 		<!-- every text in it is escaped (esc); the rest is our own markup -->
 		<!-- eslint-disable svelte/no-at-html-tags -->
@@ -1120,13 +1274,13 @@
 	 */
 	/* a step: 1 em, or on a narrow column (a deep row on a phone) 6% of the column's width (a row's body is a container) */
 	.formula {
-		--step: min(1em, 6cqi);
+		--step: calc(min(1em, 6cqi) * var(--give, 1));
 	}
 	/* an engine without container units keeps the plain 1 em step (a custom property is not
 	   checked when declared: a fallback declaration before it would never be used) */
 	@supports not (width: 1cqi) {
 		.formula {
-			--step: 1em;
+			--step: calc(1em * var(--give, 1));
 		}
 	}
 	.formula :global(.u) {
@@ -1209,12 +1363,26 @@
 		display: inline-flex;
 		align-items: baseline;
 	}
+	/*
+	 * A clipped formula keeps to one line of its text: a tall piece (a root, a power)
+	 * does not make the line taller, so a row of them stands level with its words.
+	 * The box that cuts it at the side reaches half a line above and below, taken back
+	 * by its margins, so that the ink of a tall piece is not cut.
+	 */
 	.formula.clip :global(math) {
 		math-style: compact;
+		margin-block: -0.5em;
+	}
+	/* (not cut itself, the ink would be cut above: as narrow as its place lets it be) */
+	.clip {
+		overflow: visible;
+		min-width: 0;
 	}
 	.clip > .cut {
 		min-width: 0;
 		overflow: hidden;
+		padding-block: 0.5em;
+		margin-block: -0.5em;
 	}
 	.clip:global([data-cut])::after {
 		content: '…';
