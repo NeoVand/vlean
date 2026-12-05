@@ -909,8 +909,8 @@ if "Kinds.sumTo" in DK:
         st.get("recursion", {}).get("kind") == "structural" and len(st.get("equations", [])) == 2
         and [(c["callee"], [a["text"] for a in c["args"]]) for c in st.get("recursiveCalls", [])] == [("sumTo", ["n"])]))
     m = [t for t in d["termSteps"] if t.get("destructure") and t["range"] and t["range"][2] == st["equations"][0]["range"][2]]
-    named.append(("Kinds: sumTo's match prints its patterns 0 and n.succ, the second introduces n",
-        bool(m) and [[p["text"] for p in a.get("printedPatterns", [])] for a in m[0]["destructure"]["alternatives"]] == [["0"], ["n.succ"]]
+    named.append(("Kinds: sumTo's match prints its patterns 0 and Nat.succ n (n.succ with VLEAN_DOT_FORM), the second introduces n",
+        bool(m) and [[p["text"] for p in a.get("printedPatterns", [])] for a in m[0]["destructure"]["alternatives"]] in ([["0"], ["Nat.succ n"]], [["0"], ["n.succ"]])
         and len(m[0]["destructure"]["alternatives"][1]["introduced"]) == 1))
     h = info("Kinds.halve")
     named.append(("Kinds: halve well-founded, termination_by and decreasing_by ranges",
