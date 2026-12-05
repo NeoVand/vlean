@@ -13,7 +13,7 @@ import type { Formula, ProofModel, Row, Skeleton, Term } from '#lib/derive/index
 import type { AnatomyArg, TermStep } from '#lib/derive/schema.js';
 import { tokenize } from './lean-tokens';
 import { blanksSay, recordSentence, recordSteps, type Blank } from './record';
-import { Painter } from './colours';
+import { Painter, type Piece } from './colours';
 import {
 	armsSay,
 	askSay,
@@ -290,8 +290,15 @@ function splitTopLevel(s: string, sep: string): string[] {
 	return out;
 }
 
-/** The Lean words of the list that a piece of code holds, in order of appearance. */
-function wordsIn(text: string): string[] {
+/**
+ * The Lean words of the list that a piece of code holds, in order of appearance. `aName` says
+ * whether the token at an offset is painted as a name the proof or the library has (`swap r`
+ * after `open Function` is `Function.swap`, not the step `swap`).
+ */
+export function wordsIn(
+	text: string,
+	aName: (at: number, text: string) => boolean = () => false
+): string[] {
 	const found: { k: string; at: number }[] = [];
 	// (a word inside an attribute list is the attribute's, not the tactic's: noted on its own)
 	const attrs = attributesIn(text);
@@ -306,26 +313,58 @@ function wordsIn(text: string): string[] {
 	const sig = toks.filter((t) => t.kind !== 'space');
 	const isName = (t?: { kind: string }) => t?.kind === 'name';
 	// the bracket each token stands in: a name in a list (`simp [subst, vars]`) is a name
+	// (not a step after `by` inside the list: `rw [show a = b by grind]`)
 	const inList = new Set<number>();
 	{
 		const stack: string[] = [];
+		let byAt = -1;
 		sig.forEach((t, i) => {
-			if (stack.at(-1) === '[') inList.add(i);
+			if (stack.at(-1) === '[' && byAt < 0) inList.add(i);
+			if (t.text === 'by' && stack.at(-1) === '[') byAt = stack.length;
 			for (const ch of t.text) {
 				if ('([{⟨'.includes(ch)) stack.push(ch);
 				else if (')]}⟩'.includes(ch)) stack.pop();
 			}
+			if (byAt >= 0 && (stack.length < byAt || (t.text === ',' && stack.length === byAt)))
+				byAt = -1;
 		});
 	}
+	/** The first of a line's tokens, a part's bullet left out. */
+	const lineHead = (t: (typeof sig)[number]): (typeof sig)[number] | undefined => {
+		const from = text.lastIndexOf('\n', t.start - 1) + 1;
+		return sig.find((x) => x.start >= from && x.text !== '·');
+	};
+	// the parts' names after `where` (`where symm _ _ := …`): a line's first name, at the depth of the
+	// first line after `where`, before its `:=`
+	const whereAt = sig.find((x) => x.text === 'where');
+	const fieldDepth = (() => {
+		if (!whereAt) return -1;
+		const nl = text.indexOf('\n', whereAt.start);
+		const first = nl < 0 ? undefined : sig.find((x) => x.start > nl);
+		return first ? first.start - (text.lastIndexOf('\n', first.start - 1) + 1) : -1;
+	})();
+	const isField = (t: (typeof sig)[number], i: number) => {
+		if (!whereAt || t.start < whereAt.start || lineHead(t) !== t) return false;
+		if (t.start - (text.lastIndexOf('\n', t.start - 1) + 1) !== fieldDepth) return false;
+		const eol = text.indexOf('\n', t.start);
+		for (let k = i + 1; k < sig.length && (eol < 0 || sig[k].start < eol); k++) {
+			if (sig[k].text === ':=' || sig[k].text === ':') return true;
+			if (sig[k].kind !== 'name' && sig[k].text !== '_' && !/^[({⦃[⟨)}⦄\]⟩]+$/u.test(sig[k].text))
+				return false;
+		}
+		return false;
+	};
 	const named = (t: (typeof sig)[number]) => {
-		if (t.kind !== 'name') return false;
+		// (`this` is Lean's word for the fact without a name, wherever it is used: `rw [this]`)
+		if (t.kind !== 'name' || t.text === 'this') return false;
 		const i = sig.indexOf(t);
 		if (inList.has(i)) return true;
+		if (aName(t.start, t.text) || isField(t, i)) return true;
 		const prev = sig[i - 1];
 		const next = sig[i + 1];
 		if (
 			prev &&
-			/^(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|axiom|alias|have|let|set|obtain|intro|intros|rintro|fun|λ|with)$/u.test(
+			/^(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|axiom|alias|have|let|set|obtain|intro|intros|rintro|fun|λ|with|section|namespace|end)$/u.test(
 				prev.text
 			)
 		)
@@ -344,9 +383,26 @@ function wordsIn(text: string): string[] {
 	};
 	// `rfl` in a pattern (`rintro ⟨q, rfl⟩`) substitutes; it is not the proof `rfl`
 	const patternRfl = /\b(?:rintro|obtain|rcases)\b[^\n]*\brfl\b/u.test(text);
+	// `_` first on a line, before a relation, is a calculation's left side: the right side of the line before
+	const calcBlank = (x: (typeof sig)[number]) =>
+		x.text === '_' &&
+		lineHead(x) === x &&
+		/^(?:=|≠|<|>|≤|≥|∣|⊆|⊂|↔|→|≡|≃)$/u.test(sig[sig.indexOf(x) + 1]?.text ?? '');
+	// `in` as its note says it: after `open …`, `set_option …`, `variable …`, `include …`, `omit …`,
+	// or in `conv in` (not `for x in l`, `∀ᶠ x in f`, nor a sum's `in`)
+	const IN_HEADS = /^(?:open|set_option|variable|include|omit|conv|conv_lhs|conv_rhs)$/u;
 	for (const k of WORD_KEYS) {
 		if (k === 'rfl' && patternRfl) continue;
-		if (/^[\p{L}_][\p{L}\p{N}_!?]*$/u.test(k) && k !== '_') {
+		if (k === 'calc _') {
+			const t = sig.find(calcBlank);
+			if (t) found.push({ k, at: t.start });
+		} else if (k === 'in') {
+			const t = sig.find((x) => x.text === 'in' && IN_HEADS.test(lineHead(x)?.text ?? ''));
+			if (t) found.push({ k, at: t.start });
+		} else if (k === '_') {
+			const t = toks.find((x) => x.text === '_' && !calcBlank(x));
+			if (t) found.push({ k, at: t.start });
+		} else if (/^[\p{L}_][\p{L}\p{N}_!?]*$/u.test(k)) {
 			const t = sig.find(
 				(x) => (x.kind === 'name' || x.kind === 'keyword') && x.text === k && !named(x)
 			);
@@ -356,7 +412,7 @@ function wordsIn(text: string): string[] {
 			const m = /^[ \t]*·/mu.exec(text);
 			if (m) found.push({ k, at: m.index });
 		} else {
-			const at = k === '_' ? (toks.find((x) => x.text === '_')?.start ?? -1) : bare.indexOf(k);
+			const at = bare.indexOf(k);
 			if (at >= 0) found.push({ k, at });
 		}
 	}
@@ -1016,6 +1072,27 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const fallbackSaid = new Set<string>();
 	/** The pieces Lean tagged for a printed text, where the file prints that text with one set of pieces. */
 	let pieceIndex: Map<string, Term[]> | null = null;
+	/** Whether the token at an offset of a block is painted as a name of the proof or the library, other than the word it spells. */
+	const nameAt = (text: string, line: number, decl?: Declaration) => {
+		const at = new Map<number, Piece>();
+		let o = 0;
+		painter.paint(text, line, decl).forEach((row, r) => {
+			if (r > 0) o = text.indexOf('\n', o) + 1;
+			for (const p of row) {
+				o = text.indexOf(p.text, o);
+				at.set(o, p);
+				o += p.text.length;
+			}
+		});
+		return (o2: number, word: string): boolean => {
+			const p = at.get(o2);
+			return (
+				!!p &&
+				p.text === word &&
+				(p.paint === 'local' || ((p.paint === 'library' || p.paint === 'own') && p.full !== word))
+			);
+		};
+	};
 	const piecesOf = (t: string, decl?: Declaration): Term[] | undefined => {
 		if (!pieceIndex) {
 			pieceIndex = termIndex(data);
@@ -2066,7 +2143,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				if (c?.doc && c.module && c.kind !== 'theorem' && !LOGIC.has(f))
 					out.docs.push({ full: f, library: libraryOf(c.module), doc: firstSentence(c.doc) });
 			}
-			for (const w of wordsIn(b.text)) {
+			for (const w of wordsIn(b.text, nameAt(b.text, b.from, decl))) {
 				if (metWords.has(w)) continue;
 				metWords.add(w);
 				const entry = (WORDS as Record<string, { plain: string }>)[w];

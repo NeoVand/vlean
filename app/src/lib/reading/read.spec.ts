@@ -11,7 +11,7 @@ import {
 	type Term
 } from '#lib/derive/index.js';
 import { subtermIndex } from '#lib/side/pieces.js';
-import { guideOf, readFile, type ReadBlock, type WhyFact } from './read';
+import { guideOf, readFile, wordsIn, type ReadBlock, type WhyFact } from './read';
 import { usedSay, type Say } from './sentences';
 import { Painter } from './colours';
 
@@ -135,6 +135,28 @@ describe('the reading', () => {
 		const s = bs.flatMap((b) => b.steps).find((x) => x.row.range?.[0] === 95)!;
 		expect(flat(s.lead) + flat(s.say)).toBe('Conclusion. This follows from h and hx.');
 		expect(s.why.map((w) => w.name)).not.toContain('congr');
+	});
+
+	it('finds a Lean word only where it is one', () => {
+		// a part's name after `where`, a section's name, a name in a list of rules
+		const inst = wordsIn(
+			'instance : Std.Symm (swap r) where\n  symm _ _ := symm_of r\n  trans _ _ _ h := h',
+			(_, w) => w === 'swap'
+		);
+		expect(inst).toEqual(['instance', 'where', '_', ':=']);
+		expect(wordsIn('section swap')).toEqual(['section']);
+		// a step after `by` in a list is a step
+		expect(wordsIn('rw [show a = b by grind, h]')).toEqual(['rw', 'show', 'by', 'grind']);
+		// `in` where its note says what it does, not in `∀ᶠ x in f` nor `for x in l`
+		expect(wordsIn('variable {p} in\ntheorem t : p := sorry')).toContain('in');
+		expect(wordsIn('example : ∀ᶠ x in f, p x := sorry')).not.toContain('in');
+		// a calculation's `_`, and a blank Lean fills in
+		const calc = wordsIn('calc a = b := h\n  _ = c := foo _');
+		expect(calc).toContain('calc _');
+		expect(calc).toContain('_');
+		expect(wordsIn('calc a = b := h\n  _ = c := h')).not.toContain('_');
+		// a name the painter reads as the library's (`swap r` after `open Function`) is no word
+		expect(wordsIn('swap r', (at, w) => w === 'swap')).toEqual([]);
 	});
 
 	it('gives a sign one note per row: the precise one, or the general one when two precise ones meet', () => {

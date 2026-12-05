@@ -4,6 +4,7 @@
  * reading, a name Lean made up, the same sentence twice, a sentence too long to read.
  */
 import { tokenize } from './lean-tokens';
+import { Painter } from './colours';
 import GLUE from './lean-glue.json';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -16,6 +17,8 @@ import WORDS from './lean-words.json';
 import ATTRS from './lean-attributes.json';
 import { knownFact, knownLine, text, type Say } from './sentences';
 
+/** A text matched as it is, in a regular expression with the `u` flag (`convert!`, `by_cases!`). */
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 function files(): string[] {
 	const out: string[] = [];
@@ -57,6 +60,16 @@ let silent: { where: string; first: string }[] = [];
 let files10: { file: string; attrs: string[]; words: Set<string> }[] = [];
 /** Each block: its text and the notes on words its reading gives there. */
 let blockWords: { where: string; text: string; words: string[] }[] = [];
+/**
+ * Per page: the Lean words its read Lean shows (a keyword, or a step's word the painter cannot
+ * read as a name), where first; the words it notes; and, per block, each noted word's paints.
+ */
+let wordPages: {
+	file: string;
+	shown: Map<string, string>;
+	noted: Set<string>;
+	blocks: { where: string; text: string; words: string[]; paints: Map<string, string[]> }[];
+}[] = [];
 /** Each page: the symbol notes it gives, the words it notes, the symbols it meets, and the pieces it prints. */
 /**
  * Each page's sentences in order, by declaration, each marked as shown at "Steps" or not, with the
@@ -97,6 +110,7 @@ beforeAll(() => {
 	notRead = [];
 	emptySteps = [];
 	blockWords = [];
+	wordPages = [];
 	symbolPages = [];
 	stepsPages = [];
 	for (const path of files()) {
@@ -118,6 +132,9 @@ beforeAll(() => {
 			pieces: [] as { text: string; terms: Term[] }[]
 		};
 		symbolPages.push(page);
+		const painter = new Painter(data);
+		const wp: (typeof wordPages)[number] = { file, shown: new Map(), noted: new Set(), blocks: [] };
+		wordPages.push(wp);
 		const steps: (typeof stepsPages)[number] = { file, decls: [] };
 		stepsPages.push(steps);
 		const factsOf = (name: string) => {
@@ -205,7 +222,10 @@ beforeAll(() => {
 			// (a folded header is read as if not met: what it meets is noted again on the page)
 			for (const w of b.words)
 				if (w.symbol) (header ? page.folded : page.notes).push(w.symbol);
-				else page.words.add(w.word);
+				else {
+					page.words.add(w.word);
+					wp.noted.add(w.word);
+				}
 			page.unshown += b.symbolsUnshown?.length ?? 0;
 			if (b.block.kind !== 'comment' && b.block.kind !== 'doc' && b.block.kind !== 'moduleDoc') {
 				for (const f of printedFormulas(b)) {
@@ -214,8 +234,53 @@ beforeAll(() => {
 					if (terms) page.pieces.push({ text: f.text, terms });
 				}
 				// (Lean not read yet has no notes: a line of labels alone is read)
-				if (b.block.kind !== 'other' || b.command)
+				if (b.block.kind !== 'other' || b.command) {
 					page.met.push(...symbolsInSource(codeOnly(b.block.text), data.source).keys);
+					const decl = data.declarations.find((d) => d.name === b.block.decl);
+					const paints = new Map<string, string[]>();
+					// (an attribute list's words are the attribute's, noted as such)
+					let code = b.block.text;
+					for (const a of attributesIn(code))
+						code = code.slice(0, a.from) + ' '.repeat(a.to - a.from) + code.slice(a.to);
+					// a name in a list of rules (`rw [one_mul, ih]`) is a name, though Lean records a step
+					// there; a step after `by` in the list (`rw [show a = b by grind]`) is a step
+					const stack: string[] = [];
+					let byAt = -1;
+					for (const p of painter.paint(code, b.block.from, decl).flat()) {
+						const inList = stack.at(-1) === '[' && byAt < 0;
+						if (p.text === 'by' && stack.at(-1) === '[') byAt = stack.length;
+						if (p.paint === 'symbol')
+							for (const ch of p.text) {
+								if ('([{⟨'.includes(ch)) stack.push(ch);
+								else if (')]}⟩'.includes(ch)) stack.pop();
+							}
+						if (byAt >= 0 && (stack.length < byAt || (p.text === ',' && stack.length === byAt)))
+							byAt = -1;
+						// a step's word, or a constant of the very name (`rfl`); else a name the proof or the library has
+						const how =
+							p.paint === 'library' || p.paint === 'own'
+								? p.full === p.text
+									? 'same'
+									: 'a name'
+								: p.paint === 'tactic' &&
+									  p.text !== 'this' &&
+									  (inList ||
+											p.text.includes('.') ||
+											/^\p{Lu}/u.test(p.text) ||
+											painter.isLocal(p.text))
+									? 'a name'
+									: p.paint;
+						paints.set(p.text, [...(paints.get(p.text) ?? []), how]);
+						if ((how === 'keyword' || how === 'tactic') && !wp.shown.has(p.text))
+							wp.shown.set(p.text, at);
+					}
+					wp.blocks.push({
+						where: at,
+						text: code,
+						words: b.words.flatMap((w) => (w.symbol ? [] : [w.word])),
+						paints
+					});
+				}
 			}
 			const one = (where: string, ...xs: Say[]) => says.push({ where, say: xs.flat() });
 			if (b.command) one(at, b.command);
@@ -439,12 +504,7 @@ describe('every page, as text', () => {
 				code = code.slice(0, a.from) + ' '.repeat(a.to - a.from) + code.slice(a.to);
 			for (const w of b.words) {
 				if (!(w in WORDS) || !/^[\p{L}_][\p{L}\p{N}_!?]*$/u.test(w)) continue;
-				if (
-					!new RegExp(
-						`(?<![\\p{L}\\p{N}_.])${w.replace('?', '\\?').replace('!', '\\!')}(?![\\p{L}\\p{N}_])`,
-						'u'
-					).test(code)
-				)
+				if (!new RegExp(`(?<![\\p{L}\\p{N}_.])${escapeRe(w)}(?![\\p{L}\\p{N}_])`, 'u').test(code))
 					bad.push(`${b.where} ${w}`);
 			}
 		}
@@ -552,6 +612,60 @@ describe('every page, as text', () => {
 			}
 		}
 		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
+	it('notes every Lean word a page shows, but the listed ones', () => {
+		// a word with no shared note, and why
+		const UNNOTED: Record<string, string> = {
+			triv: 'Kinds defines it itself with `macro`: a shared note would describe that file’s macro on every page'
+		};
+		const bad: string[] = [];
+		let met = 0;
+		let noted = 0;
+		const words = new Set<string>();
+		for (const p of wordPages)
+			for (const [w, where] of p.shown) {
+				met++;
+				words.add(w);
+				if (p.noted.has(w)) noted++;
+				else if (!UNNOTED[w]) bad.push(`${where} ${w}`);
+			}
+		if (process.env.WORDS_OUT)
+			writeFileSync(
+				process.env.WORDS_OUT,
+				`words ${words.size}; page-word pairs ${met}; noted ${noted}\n`
+			);
+		expect(bad).toEqual([]);
+	});
+
+	it('shows no note on a Lean word for a token the painter reads as a name, a part’s name or a section’s', () => {
+		const bad: string[] = [];
+		for (const p of wordPages)
+			for (const b of p.blocks)
+				for (const w of b.words) {
+					if (!/^[\p{L}_][\p{L}\p{N}_!?']*$/u.test(w) || w === 'this') continue;
+					const how = b.paints.get(w) ?? [];
+					// a name the painter cannot read is a word, unless it is a section's name or a part's
+					// (`section swap`, `end swap`; `where` … `symm _ _ := …`)
+					const W = escapeRe(w);
+					const roles =
+						[
+							...b.text.matchAll(
+								new RegExp(`\\b(?:section|namespace|end)\\s+${W}(?![\\p{L}\\p{N}_'.])`, 'gu')
+							)
+						].length +
+						(/\bwhere\b/u.test(b.text)
+							? [
+									...b.text.matchAll(
+										new RegExp(`^[ \\t]+${W}(?:\\s+[\\p{L}_][\\p{L}\\p{N}_']*)*\\s*:=`, 'gmu')
+									)
+								].length
+							: 0);
+					const words = how.filter((h) => h === 'keyword' || h === 'tactic' || h === 'same').length;
+					if (words + how.filter((h) => h === 'name').length - roles <= 0)
+						bad.push(`${b.where} ${w} ${how.join(',')}`);
+				}
+		expect(bad).toEqual([]);
 	});
 
 	it('ends every line of a numbered list with a stop', () => {

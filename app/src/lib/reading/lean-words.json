@@ -81,7 +81,7 @@
 		"plain": "`at h` makes a step act on the known fact h instead of on what is left to prove."
 	},
 	"using": {
-		"plain": "`using h` hands the fact h to the step before it."
+		"plain": "`using` gives the step before it what it needs: most often a fact, as in `simpa using h`. After `induction` it names the rule of induction to follow; after `convert`, a number that says how deep to compare."
 	},
 	"with": {
 		"plain": "`with` gives names to the pieces a step produces."
@@ -111,7 +111,7 @@
 		"plain": "`specialize h a` applies a known “for every” fact h to one particular a."
 	},
 	"exact": {
-		"plain": "`exact e` finishes: e is exactly what was left to prove."
+		"plain": "`exact e` finishes: e is a proof of exactly what is left to prove."
 	},
 	"apply": {
 		"plain": "`apply e` uses a fact of the form “if A then B” to prove B. After it, A is what is left to prove."
@@ -138,7 +138,7 @@
 		"plain": "`ext x` proves that two sets or two functions are equal by showing that they agree on every x."
 	},
 	"induction": {
-		"plain": "`induction n` proves a statement about every natural number in two parts: for 0, and for n + 1 assuming it for n."
+		"plain": "`induction n` proves a statement for every n by following how n is built. For a natural number: for 0, and for n + 1 assuming it for n. With `using`, it follows another rule of induction."
 	},
 	"by_contra": {
 		"plain": "`by_contra h` begins a proof by contradiction. h says that the claim is false, and what is left to prove is that this is impossible."
@@ -177,7 +177,7 @@
 		"plain": "`simpa` simplifies, then finishes with a known fact: the one after `using`, if there is one."
 	},
 	"dsimp": {
-		"plain": "`dsimp` tidies what is left to prove by unfolding definitions. The meaning does not change."
+		"plain": "`dsimp` simplifies what is left to prove using only equations that hold by definition, so the result means the same thing."
 	},
 	"unfold": {
 		"plain": "`unfold f` replaces the name f by its definition."
@@ -216,7 +216,7 @@
 		"plain": "`push_neg` moves “not” inwards: “not for every” becomes “there exists one for which not”."
 	},
 	"contrapose!": {
-		"plain": "`contrapose!` replaces “if A then B” by “if B is false then A is false”."
+		"plain": "`contrapose!` replaces “if A then B” by “if B is false then A is false”, and moves each “not” inward, so that “not a < b” reads “b ≤ a”."
 	},
 	"symm": {
 		"plain": "`symm` swaps the two sides of an equation."
@@ -262,5 +262,308 @@
 	},
 	"@[simp]": {
 		"plain": "`@[simp]` marks a fact for `simp` to use."
+	},
+	"grind": {
+		"plain": "`grind` tries to finish what is left to prove by itself. It gathers every equality and fact it can derive from the known ones, splits into cases where it must, and does arithmetic, until what is left to prove follows."
+	},
+	"lia": {
+		"plain": "`lia` proves statements about whole numbers that use only adding, comparing and fixed multiples. It is `grind` with only its arithmetic part switched on."
+	},
+	"norm_num1": {
+		"plain": "`norm_num1` is `norm_num` without its general simplifying: it only calculates with particular numbers."
+	},
+	"simp_all": {
+		"plain": "`simp_all` simplifies every known fact and what is left to prove, each with the help of all the others, again and again until nothing changes."
+	},
+	"simp_rw": {
+		"plain": "`simp_rw [h₁, h₂]` rewrites with each equation in turn, like `rw`, but like `simp` it rewrites every place it can, also inside “for every” and “there exists”."
+	},
+	"convert": {
+		"plain": "`convert e` finishes with a fact e that is almost what is left to prove. Where the two differ, the differences become new things left to prove: that the parts which differ are equal."
+	},
+	"convert!": {
+		"plain": "`convert!` is `convert` that tries harder to match the two sides: it unfolds definitions where needed, and compares parts even when the two outermost operations differ."
+	},
+	"congr": {
+		"plain": "`congr` proves an equation between two expressions of the same form by proving that their corresponding parts are equal; `congr 1` goes one layer deep. Written `congr(f $h)`, where h says a = b, it is the equation f a = f b."
+	},
+	"push": {
+		"plain": "`push Not` moves each “not” inward, so that “not for every x” becomes “there exists an x for which not”. With another operation after it, `push` moves that operation inward in the same way."
+	},
+	"mod_cast": {
+		"plain": "`mod_cast e` is the proof e, after moving numbers between number systems (the arrow ↑) so that it fits what is needed here."
+	},
+	"assumption_mod_cast": {
+		"plain": "`assumption_mod_cast` is `assumption` that first moves numbers between number systems (the arrow ↑), so that a known fact can match what is left to prove."
+	},
+	"replace": {
+		"plain": "`replace h := e` is `have h := e` that also removes the old fact named h, so that only the new one is known."
+	},
+	"classical": {
+		"plain": "`classical` lets the steps after it treat every statement as either true or false, even where Lean cannot compute which."
+	},
+	"induction'": {
+		"plain": "`induction'` is an older form of `induction`: the names after `with` are given in one row, instead of case by case."
+	},
+	"intros": {
+		"plain": "`intros` takes off every “for every” and “if” at the front of what is left to prove at once, as `intro` does one at a time, and gives the new things names nobody can write."
+	},
+	"revert": {
+		"plain": "`revert h` is the reverse of `intro`: it puts the known fact or object h back into what is left to prove, as an “if” or a “for every”."
+	},
+	"clear": {
+		"plain": "`clear h` forgets the known fact h. Nothing changes in what is left to prove."
+	},
+	"all_goals": {
+		"plain": "`all_goals s` does the step s on every part that is left to prove, not only the first."
+	},
+	"first": {
+		"plain": "`first | s | t` tries the step s, and if it fails, the step t, and uses the first that works."
+	},
+	"repeat": {
+		"plain": "`repeat s` does the step s again and again, for as long as it works."
+	},
+	"case": {
+		"plain": "`case succ => …` works on the part named succ of what is left to prove, and must finish it. Names after the part's name name the new things in it."
+	},
+	"swap": {
+		"plain": "`swap` exchanges two things. As a step of a proof, it exchanges the first two parts left to prove. Inside a statement, `swap r` is the relation r with its two sides exchanged, and `swap i j` exchanges i and j."
+	},
+	"on_goal": {
+		"plain": "`on_goal 2 => …` works on the second of the parts left to prove, without having to finish it."
+	},
+	"exacts": {
+		"plain": "`exacts [a, b]` finishes all the parts left to prove at once, the first with a, the second with b, and so on."
+	},
+	"assumption'": {
+		"plain": "`assumption'` tries `assumption` on every part left to prove, and finishes those it can."
+	},
+	"split": {
+		"plain": "`split` splits the proof at an `if … then … else` or a `match` in what is left to prove: one part for each branch, with the branch's condition as a known fact."
+	},
+	"split_ifs": {
+		"plain": "`split_ifs` splits the proof at every `if … then … else` in what is left to prove: one part where the condition holds, one where it does not. Names after `with` name those conditions."
+	},
+	"fin_cases": {
+		"plain": "`fin_cases x` splits the proof into one part for each of the finitely many values x can take."
+	},
+	"contrapose": {
+		"plain": "`contrapose` replaces “if A then B” by “if B is false then A is false”, which is the same claim."
+	},
+	"by_cases!": {
+		"plain": "`by_cases! h : P` is `by_cases` that also moves the “not” inward in the second case, so that “not a < b” reads “b ≤ a”."
+	},
+	"by_contra!": {
+		"plain": "`by_contra! h` is `by_contra h` that also moves the “not” in h inward, so that “not a < b” reads “b ≤ a”."
+	},
+	"wlog": {
+		"plain": "`wlog h : P` says “without loss of generality, P”. The proof goes on with P as a known fact, and a separate part, worked on first, shows that the case where P is false comes down to this one."
+	},
+	"rsuffices": {
+		"plain": "`rsuffices ⟨x, hx⟩ : P` is `suffices` that also takes the statement P apart and names its pieces, as `obtain` does."
+	},
+	"trans": {
+		"plain": "`trans b` splits a proof that a is related to c, as in a ≤ c, into two links through b: a to b, and b to c."
+	},
+	"apply_fun": {
+		"plain": "`apply_fun f at h` applies the function f to both sides of the equation or inequality h. For an inequality, f must keep the order, and that is left to prove too."
+	},
+	"grw": {
+		"plain": "`grw [h]` rewrites with an inequality h, as `rw` does with an equation, where the form of what is left to prove makes that valid."
+	},
+	"ring_nf": {
+		"plain": "`ring_nf` writes the sums and products in what is left to prove in one standard form, multiplied out and in a fixed order. Unlike `ring`, it need not finish."
+	},
+	"abel": {
+		"plain": "`abel` proves an equation that follows from the rules of adding and subtracting alone, where a sum may be reordered and regrouped freely."
+	},
+	"linear_combination": {
+		"plain": "`linear_combination e` proves an equation by showing that it is the combination e of known equations: each multiplied by something, then added up. The rest is algebra that Lean checks."
+	},
+	"field": {
+		"plain": "`field` proves an equation with fractions that holds by the rules of arithmetic alone, once the denominators are known not to be zero."
+	},
+	"zify": {
+		"plain": "`zify` moves a statement about natural numbers to the integers, where subtraction behaves as usual."
+	},
+	"lift": {
+		"plain": "`lift k to ℕ` replaces the integer k by a natural number, once it is known that k is at least 0. The fact after `using` gives that."
+	},
+	"nontriviality": {
+		"plain": "`nontriviality` lets the proof assume that a type has at least two different members; the case where it has at most one is settled on the side."
+	},
+	"fun_prop": {
+		"plain": "`fun_prop` proves that a function has a property such as being continuous, by taking it apart into simpler functions and using what the library knows of each."
+	},
+	"solve_by_elim": {
+		"plain": "`solve_by_elim` searches for a proof by applying known facts again and again, going back to try another when one leads nowhere."
+	},
+	"infer_instance": {
+		"plain": "`infer_instance` finishes when what is left to prove is a structure that Lean finds by itself, as it does for `instance`."
+	},
+	"inferInstanceAs": {
+		"plain": "`inferInstanceAs T` finds the structure T by itself, as for `instance`, and gives it for a type that is defined to be the same."
+	},
+	"injection": {
+		"plain": "`injection h` takes apart an equation h between two things built the same way, and gives the equations between their parts."
+	},
+	"ac_rfl": {
+		"plain": "`ac_rfl` proves an equation whose two sides differ only in the order and grouping of an operation such as + that allows both."
+	},
+	"delta": {
+		"plain": "`delta f` replaces the name f by its definition, written out at the lowest level, as Lean stores it."
+	},
+	"generalize_proofs": {
+		"plain": "`generalize_proofs` takes the proofs that appear inside what is left to prove and makes each a named known fact."
+	},
+	"letI": {
+		"plain": "`letI` gives a name to a value, like `let`, but writes the value itself wherever the name is used. It is used to provide a structure for Lean to find."
+	},
+	"run_tac": {
+		"plain": "`run_tac` runs a small program, written in the file, that carries out proof steps."
+	},
+	"conv": {
+		"plain": "`conv => …` works inside one part of what is left to prove and rewrites only there. `conv in p` goes to the first place that matches p, `conv at h` works in the fact h."
+	},
+	"conv_lhs": {
+		"plain": "`conv_lhs => …` works on the left side of the equation that is left to prove, and rewrites only there."
+	},
+	"conv_rhs": {
+		"plain": "`conv_rhs => …` works on the right side of the equation that is left to prove, and rewrites only there."
+	},
+	"enter": {
+		"plain": "`enter [1, 2]` moves inside a `conv` to a part of the expression: the numbers count the arguments at each layer, and a name goes inside a “fun”."
+	},
+	"equals": {
+		"plain": "`equals e => …` inside a `conv` claims that the part in view equals e, proves it with the steps that follow, and puts e in its place."
+	},
+	"only": {
+		"plain": "`only` makes the step use only the equations in its list, as in `simp only [h]`, and none of the library's own collection."
+	},
+	"generalizing": {
+		"plain": "`generalizing x y` keeps x and y free in the claim that a step sets up, so that the claim can be used for other values of them: after `wlog`, with x and y exchanged; after `induction`, for every x."
+	},
+	"using!": {
+		"plain": "`using! h` is `using h` in `simpa`, except that the last match between h and what is left to prove may unfold definitions."
+	},
+	"+contextual": {
+		"plain": "`simp +contextual` lets `simp`, while it simplifies the B of “if A then B”, use A as a known fact."
+	},
+	"this": {
+		"plain": "`this` is the name of a fact stated with `have` or `suffices` and given no name of its own."
+	},
+	"from": {
+		"plain": "`from e` gives the proof e of the statement before it, as in `show P from e`."
+	},
+	"to": {
+		"plain": "`to` names the number system that `lift` moves a thing into, as in `lift k to ℕ`."
+	},
+	"on": {
+		"plain": "`r on f` compares two things through f: `(r on f) a b` means `r (f a) (f b)`."
+	},
+	"if": {
+		"plain": "`if c then a else b` is a when c is true and b when c is false. Written `if h : c then …`, each branch may use the fact h, that c holds or that it does not."
+	},
+	"then": {
+		"plain": "`then` follows the condition of an `if`. What comes after it is the value when the condition is true."
+	},
+	"else": {
+		"plain": "`else` begins the other branch of an `if`: the value when the condition is false."
+	},
+	"do": {
+		"plain": "`do` begins a small program, written as a list of instructions carried out in order."
+	},
+	"for": {
+		"plain": "`for i in l do …` in a program repeats the instructions after `do` once for each i in l."
+	},
+	"in": {
+		"plain": "`in` limits what stands before it to what follows it alone: `open X in theorem …` opens X only for that theorem, and `set_option … in` changes a setting only there. In `conv in p`, it says where to go."
+	},
+	"Prop": {
+		"plain": "`Prop` is the type of statements. `P : Prop` says that P is a statement, which may be true or false."
+	},
+	"Type": {
+		"plain": "`Type` is the type of types. `α : Type` says that α is a type, such as ℕ or ℝ. `Type*` and `Type u` stand for types of any size."
+	},
+	"Sort": {
+		"plain": "`Sort` covers both kinds of type: `Sort u` may be `Prop`, the type of statements, or a `Type`. It lets one statement speak of both at once."
+	},
+	"universe": {
+		"plain": "`universe u` names a level for types, so that what follows can be stated for types of any size."
+	},
+	"end": {
+		"plain": "`end` closes the `section` or `namespace` opened before it, by the same name."
+	},
+	"module": {
+		"plain": "`module` at the top of a file says that what it declares stays private to the file unless it is marked `public`."
+	},
+	"public": {
+		"plain": "`public` makes what follows visible to the files that import this one. `public import` passes an import on; `public section` makes everything up to its `end` public."
+	},
+	"private": {
+		"plain": "`private` keeps a declaration to this file: no other file can use it."
+	},
+	"protected": {
+		"plain": "`protected` means that the name must always be written with its namespace, as `Nat.foo`, even where `open Nat` lets other names drop it."
+	},
+	"scoped": {
+		"plain": "`scoped` makes a notation or setting hold only where its namespace is open. `open scoped X` turns on X's notation and settings without its names."
+	},
+	"local": {
+		"plain": "`local` makes a notation or setting hold only until the end of the current section or file."
+	},
+	"set_option": {
+		"plain": "`set_option` changes one of Lean's settings, such as how long it may search, until the end of the section or file; with `in`, only for what follows."
+	},
+	"include": {
+		"plain": "`include h` makes the following theorems of the section take h from `variable`, even when their statements do not mention it."
+	},
+	"notation": {
+		"plain": "`notation` introduces a new way of writing something: the pattern before `=>` is to be read as what comes after it."
+	},
+	"infix": {
+		"plain": "`infix \"op\" => f` lets `a op b` be written for `f a b`, with the symbol between its two arguments."
+	},
+	"prefix": {
+		"plain": "`prefix \"op\" => f` lets `op a` be written for `f a`, with the symbol before its argument."
+	},
+	"macro": {
+		"plain": "`macro` defines a new piece of syntax by saying what it stands for in Lean that already exists."
+	},
+	"alias": {
+		"plain": "`alias b := a` gives the theorem or definition a a second name, b."
+	},
+	"deriving": {
+		"plain": "`deriving DecidableEq` asks Lean to write the named structure for the new type by itself, here a way to decide whether two members are equal."
+	},
+	"extends": {
+		"plain": "`extends` builds a structure on another: the new one has all the parts of the old, and more."
+	},
+	"where": {
+		"plain": "`where` begins the list that follows a declaration: the ways to build an `inductive` type, the parts of a `structure`, or the value of each part of an `instance`."
+	},
+	"mutual": {
+		"plain": "`mutual` … `end` defines several things together, each allowed to refer to the others."
+	},
+	"termination_by": {
+		"plain": "`termination_by m` tells Lean why a definition that calls itself must come to an end: the measure m gets smaller at every call."
+	},
+	"decreasing_by": {
+		"plain": "`decreasing_by` proves by the steps after it that the measure of a definition that calls itself gets smaller at every call."
+	},
+	"assert_not_exists": {
+		"plain": "`assert_not_exists X` checks that X is not yet known in this file, to keep the file independent of the part of the library where X lives."
+	},
+	"#check": {
+		"plain": "`#check e` asks Lean to show what e is: for a theorem, the statement it proves. It adds nothing to the file."
+	},
+	"#print": {
+		"plain": "`#print X` asks Lean to show the definition of X. It adds nothing to the file."
+	},
+	"#eval": {
+		"plain": "`#eval e` asks Lean to compute e and show the result. It adds nothing to the file."
+	},
+	"calc _": {
+		"plain": "At the start of a line in a `calc`, `_` stands for the right side of the line before, so that it need not be written twice."
 	}
 }
