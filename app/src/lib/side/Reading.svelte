@@ -90,7 +90,10 @@
 		return [[], say];
 	}
 	/** Words after a lead that begin with a stop (`For 0, the value …`) follow it with no gap. */
-	/** The space between a lead and the words after it, left out before a comma or a full stop. */
+	/**
+	 * The space between a lead and the words after it, left out before a comma or a full stop,
+	 * and where the lead is the whole sentence: its control then keeps to the lead's last word.
+	 */
 	const SPACE = ' ';
 	const tight = (say: SayT) => say[0]?.t === 'text' && /^[,.;:]/u.test(say[0].s);
 	/**
@@ -247,7 +250,7 @@
 				<span class="sentence">
 					{@render icon(s.kind)}<strong class:tight={tight(said)}>
 						<Say say={s.lead} />
-					</strong>{#if !tight(said)}{SPACE}{/if}<Say say={said} />
+					</strong>{#if s.say.length && !tight(s.say)}{SPACE}{/if}<Say say={said} />
 				</span><span class={['keep', longEnd(last) && 'loose']}>
 					<span class="sentence">
 						<Say say={last} tail={known || here ? toggle : undefined} />
