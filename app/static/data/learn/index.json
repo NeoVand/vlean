@@ -38,13 +38,21 @@
    "declarations": 7,
    "errors": 0,
    "bytes": 109929
+  },
+  {
+   "number": 4,
+   "slug": "rewriting-and-calculating",
+   "title": "Rewriting and calculating",
+   "about": "Replacing equals by equals with rw, chains with calc, and the words that calculate.",
+   "file": "spike/Learn/C04_RewritingAndCalculating.lean",
+   "json": "rewriting-and-calculating.json",
+   "textFrom": 9,
+   "declarations": 16,
+   "errors": 0,
+   "bytes": 462977
   }
  ],
  "planned": [
-  {
-   "number": 4,
-   "title": "Rewriting and calculating"
-  },
   {
    "number": 5,
    "title": "And, or, there exists, for all"
