@@ -1,0 +1,1331 @@
+{
+	"∀": {
+		"note": "`∀ x, P` says that P holds for every x. `∀ x ∈ s, P` says that P holds for every x in s.",
+		"pattern": "∀ x, P",
+		"token": "∀",
+		"printed": "∀(?!ᶠ)",
+		"heads": [],
+		"source": "∀(?!ᶠ)",
+		"counts": {
+			"files": 48,
+			"occurrences": 9429
+		}
+	},
+	"∃": {
+		"note": "`∃ x, P` says that there is at least one x for which P holds. `∃ x ∈ s, P` says that there is such an x in s.",
+		"pattern": "∃ x, P",
+		"token": "∃",
+		"printed": "∃(?![!ᶠ])",
+		"heads": [],
+		"source": "∃(?![!ᶠ])",
+		"counts": {
+			"files": 31,
+			"occurrences": 4558
+		}
+	},
+	"∃!": {
+		"note": "`∃! x, P` says that there is exactly one x for which P holds.",
+		"pattern": "∃! x, P",
+		"token": "∃!",
+		"printed": "∃!",
+		"heads": [],
+		"source": "∃!",
+		"counts": {
+			"files": 2,
+			"occurrences": 20
+		}
+	},
+	"→": {
+		"note": "`A → B` between two statements says that if A holds, then B holds. Between two types it is the type of functions from A to B.",
+		"pattern": "A → B",
+		"fallback": true,
+		"token": "→",
+		"printed": "→(?![₀ₗₐ+*]|o\\b)",
+		"heads": [],
+		"source": "→(?![₀ₗₐ+*]|o\\b)",
+		"counts": {
+			"files": 48,
+			"occurrences": 25404
+		}
+	},
+	"→ (if, then)": {
+		"note": "`P → Q` says that if P holds, then Q holds. A proof of it turns a proof of P into a proof of Q.",
+		"pattern": "P → Q",
+		"token": "→",
+		"printed": "→(?![₀ₗₐ+*]|o\\b)",
+		"heads": [
+			{
+				"head": null,
+				"type": "Prop"
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 47,
+			"occurrences": 2726
+		}
+	},
+	"→ (function)": {
+		"note": "`α → β` is the type of functions that take an input of type α and give an output of type β.",
+		"pattern": "α → β",
+		"token": "→",
+		"printed": "→(?![₀ₗₐ+*]|o\\b)",
+		"heads": [
+			{
+				"head": null,
+				"typeStartsWith": [
+					"Type",
+					"Sort"
+				]
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 33,
+			"occurrences": 1158
+		}
+	},
+	"↔": {
+		"note": "`P ↔ Q` says that P holds exactly when Q holds: each one implies the other.",
+		"pattern": "P ↔ Q",
+		"token": "↔",
+		"printed": "↔",
+		"heads": [],
+		"source": "↔",
+		"counts": {
+			"files": 39,
+			"occurrences": 2182
+		}
+	},
+	"∧": {
+		"note": "`P ∧ Q` says that P holds and Q holds.",
+		"pattern": "P ∧ Q",
+		"token": "∧",
+		"printed": "∧",
+		"heads": [],
+		"source": "∧",
+		"counts": {
+			"files": 38,
+			"occurrences": 6062
+		}
+	},
+	"∨": {
+		"note": "`P ∨ Q` says that P holds or Q holds, or both do.",
+		"pattern": "P ∨ Q",
+		"token": "∨",
+		"printed": "∨",
+		"heads": [],
+		"source": "∨",
+		"counts": {
+			"files": 29,
+			"occurrences": 2228
+		}
+	},
+	"¬": {
+		"note": "`¬P` says that P does not hold. Lean defines it as `P → False`: from P a contradiction would follow.",
+		"pattern": "¬P",
+		"token": "¬",
+		"printed": "¬",
+		"heads": [],
+		"source": "¬",
+		"counts": {
+			"files": 43,
+			"occurrences": 2296
+		}
+	},
+	"≠": {
+		"note": "`a ≠ b` says that a and b are not equal. It is the same as `¬(a = b)`.",
+		"pattern": "a ≠ b",
+		"token": "≠",
+		"printed": "≠",
+		"heads": [],
+		"source": "≠",
+		"counts": {
+			"files": 31,
+			"occurrences": 1922
+		}
+	},
+	"≤": {
+		"note": "`a ≤ b` says that a is less than or equal to b.",
+		"pattern": "a ≤ b",
+		"token": "≤",
+		"printed": "≤",
+		"heads": [],
+		"source": "≤",
+		"counts": {
+			"files": 41,
+			"occurrences": 6358
+		}
+	},
+	"≥": {
+		"note": "`a ≥ b` says that a is greater than or equal to b. Lean reads it as `b ≤ a`.",
+		"pattern": "a ≥ b",
+		"token": "≥",
+		"printed": "≥(?!0)",
+		"heads": [],
+		"source": "≥(?!0)",
+		"counts": {
+			"files": 23,
+			"occurrences": 900
+		}
+	},
+	"∣": {
+		"note": "`a ∣ b` says that a divides b: b is a times some c, which is a whole number when a and b are. The sign is not the bar on the keyboard; it is typed `\\|`.",
+		"pattern": "a ∣ b",
+		"token": "∣",
+		"printed": "∣",
+		"heads": [],
+		"source": "∣",
+		"counts": {
+			"files": 16,
+			"occurrences": 2911
+		}
+	},
+	"∈": {
+		"note": "`x ∈ s` says that x is an element of s.",
+		"pattern": "x ∈ s",
+		"token": "∈",
+		"printed": "∈",
+		"heads": [],
+		"source": "∈",
+		"counts": {
+			"files": 31,
+			"occurrences": 15703
+		}
+	},
+	"∉": {
+		"note": "`x ∉ s` says that x is not an element of s. It is the same as `¬(x ∈ s)`.",
+		"pattern": "x ∉ s",
+		"token": "∉",
+		"printed": "∉",
+		"heads": [],
+		"source": "∉",
+		"counts": {
+			"files": 19,
+			"occurrences": 1263
+		}
+	},
+	"⊆": {
+		"note": "`s ⊆ t` says that every element of s is also an element of t.",
+		"pattern": "s ⊆ t",
+		"token": "⊆",
+		"printed": "⊆",
+		"heads": [],
+		"source": "⊆",
+		"counts": {
+			"files": 13,
+			"occurrences": 1025
+		}
+	},
+	"∩": {
+		"note": "`s ∩ t` is the set of the elements that are in both s and t.",
+		"pattern": "s ∩ t",
+		"token": "∩",
+		"printed": "∩",
+		"heads": [],
+		"source": "∩",
+		"counts": {
+			"files": 8,
+			"occurrences": 2203
+		}
+	},
+	"∪": {
+		"note": "`s ∪ t` is the set of the elements that are in s, in t, or in both.",
+		"pattern": "s ∪ t",
+		"token": "∪",
+		"printed": "∪",
+		"heads": [],
+		"source": "∪",
+		"counts": {
+			"files": 11,
+			"occurrences": 1410
+		}
+	},
+	"\\": {
+		"note": "`s \\ t` is the set of the elements of s that are not in t.",
+		"pattern": "s \\ t",
+		"token": "\\",
+		"printed": "(?<=\\s)\\\\(?=\\s)",
+		"heads": [],
+		"source": "(?<=\\s)\\\\(?=\\s)",
+		"counts": {
+			"files": 11,
+			"occurrences": 989
+		}
+	},
+	"ᶜ": {
+		"note": "`sᶜ` is the complement of s: everything of the same type that is not in s.",
+		"pattern": "sᶜ",
+		"token": "ᶜ",
+		"printed": "ᶜ",
+		"heads": [],
+		"source": "ᶜ",
+		"counts": {
+			"files": 2,
+			"occurrences": 878
+		}
+	},
+	"∅": {
+		"note": "`∅` is the empty set, the set with no elements.",
+		"pattern": "∅",
+		"token": "∅",
+		"printed": "∅",
+		"heads": [],
+		"source": "∅",
+		"counts": {
+			"files": 7,
+			"occurrences": 155
+		}
+	},
+	"⋃": {
+		"note": "`⋃ i, s i` is the union of the sets s i: everything that lies in at least one of them. `⋃ i ∈ t, s i` takes the union over the i in t.",
+		"pattern": "⋃ i, s i",
+		"token": "⋃",
+		"printed": "⋃(?!₀)",
+		"heads": [],
+		"source": "⋃(?!₀)",
+		"counts": {
+			"files": 7,
+			"occurrences": 810
+		}
+	},
+	"⋃₀": {
+		"note": "`⋃₀ S` is the union of all the sets in S: everything that lies in at least one of them.",
+		"pattern": "⋃₀ S",
+		"token": "⋃₀",
+		"printed": "⋃₀",
+		"heads": [],
+		"source": "⋃₀",
+		"counts": {
+			"files": 3,
+			"occurrences": 99
+		}
+	},
+	"⋂": {
+		"note": "`⋂ i, s i` is the intersection of the sets s i: what lies in every one of them. `⋂ i ∈ t, s i` takes the intersection over the i in t.",
+		"pattern": "⋂ i, s i",
+		"token": "⋂",
+		"printed": "⋂(?!₀)",
+		"heads": [],
+		"source": "⋂(?!₀)",
+		"counts": {
+			"files": 4,
+			"occurrences": 285
+		}
+	},
+	"⋂₀": {
+		"note": "`⋂₀ S` is the intersection of all the sets in S: what lies in every one of them.",
+		"pattern": "⋂₀ S",
+		"token": "⋂₀",
+		"printed": "⋂₀",
+		"heads": [],
+		"source": "⋂₀",
+		"counts": {
+			"files": 1,
+			"occurrences": 33
+		}
+	},
+	"∑": {
+		"note": "`∑ x ∈ s, f x` is the sum of the values f x for x in the finite set s. Written `∑ x, f x`, the sum runs over every x of a finite type.",
+		"pattern": "∑ x ∈ s, f x",
+		"token": "∑",
+		"printed": "∑(?!')",
+		"heads": [],
+		"source": "∑(?!')",
+		"counts": {
+			"files": 5,
+			"occurrences": 1260
+		}
+	},
+	"∑'": {
+		"note": "`∑' i, f i` is the sum of all the values f i, of which there may be infinitely many. When that sum has no value, Lean gives it the value 0.",
+		"pattern": "∑' i, f i",
+		"token": "∑'",
+		"printed": "∑'",
+		"heads": [],
+		"source": "∑'",
+		"counts": {
+			"files": 1,
+			"occurrences": 160
+		}
+	},
+	"∏": {
+		"note": "`∏ x ∈ s, f x` is the product of the values f x for x in the finite set s. Written `∏ x, f x`, the product runs over every x of a finite type.",
+		"pattern": "∏ x ∈ s, f x",
+		"token": "∏",
+		"printed": "∏",
+		"heads": [],
+		"source": "∏",
+		"counts": {
+			"files": 8,
+			"occurrences": 1175
+		}
+	},
+	"!": {
+		"note": "`n !` is n factorial, the product of the numbers from 1 to n. `0 !` is 1.",
+		"pattern": "n !",
+		"token": "!",
+		"printed": "!",
+		"heads": [
+			{
+				"head": "Nat.factorial"
+			}
+		],
+		"source": "(?<=[ )])!(?![\\w=(\\[])",
+		"counts": {
+			"files": 8,
+			"occurrences": 992
+		}
+	},
+	"^": {
+		"note": "`a ^ n` is a raised to the power n.",
+		"pattern": "a ^ n",
+		"token": "^",
+		"printed": "\\^",
+		"heads": [],
+		"source": "\\^",
+		"counts": {
+			"files": 30,
+			"occurrences": 14935
+		}
+	},
+	"%": {
+		"note": "`a % b` is the remainder when a is divided by b. Lean gives `a % 0` the value a.",
+		"pattern": "a % b",
+		"token": "%",
+		"printed": "(?<=\\s)%(?=\\s)",
+		"heads": [],
+		"source": "(?<=\\s)%(?=\\s)",
+		"counts": {
+			"files": 12,
+			"occurrences": 2616
+		}
+	},
+	"/ (ℕ)": {
+		"note": "On the natural numbers, `a / b` is a divided by b and rounded down to a whole number, so `7 / 2` is 3. Lean gives `a / 0` the value 0.",
+		"pattern": "a / b",
+		"token": "/",
+		"printed": "(?<![/\\\\])/(?![/\\\\])",
+		"heads": [
+			{
+				"head": "HDiv.hDiv",
+				"type": "ℕ"
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 8,
+			"occurrences": 524
+		}
+	},
+	"/ (ℤ)": {
+		"note": "On the integers, `a / b` is a divided by b and rounded to a whole number: down when b is positive, up when b is negative. Lean gives `a / 0` the value 0.",
+		"pattern": "a / b",
+		"token": "/",
+		"printed": "(?<![/\\\\])/(?![/\\\\])",
+		"heads": [
+			{
+				"head": "HDiv.hDiv",
+				"type": "ℤ"
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 3,
+			"occurrences": 92
+		}
+	},
+	"/": {
+		"note": "`a / b` is a divided by b. For the real and the rational numbers, Lean gives `a / 0` the value 0.",
+		"pattern": "a / b",
+		"token": "/",
+		"printed": "(?<![/\\\\])/(?![/\\\\])",
+		"heads": [
+			{
+				"head": "HDiv.hDiv",
+				"typeNot": [
+					"ℕ",
+					"ℤ"
+				]
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 7,
+			"occurrences": 754
+		}
+	},
+	"- (ℕ)": {
+		"note": "On the natural numbers, `a - b` is a minus b, but it stops at 0: when b is larger than a, `a - b` is 0.",
+		"pattern": "a - b",
+		"token": "-",
+		"printed": "(?<=\\s)-(?=\\s)",
+		"heads": [
+			{
+				"head": "HSub.hSub",
+				"type": "ℕ"
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 12,
+			"occurrences": 958
+		}
+	},
+	"⁻¹": {
+		"note": "`x⁻¹` is the inverse of x. For a real or rational number it is 1 / x, and Lean gives `0⁻¹` the value 0.",
+		"pattern": "x⁻¹",
+		"token": "⁻¹",
+		"printed": "⁻¹(?!')",
+		"heads": [],
+		"source": "⁻¹(?!')",
+		"counts": {
+			"files": 7,
+			"occurrences": 31
+		}
+	},
+	"√": {
+		"note": "`√x` is the square root of x. For a negative x, Lean gives `√x` the value 0.",
+		"pattern": "√x",
+		"token": "√",
+		"printed": "√",
+		"heads": [],
+		"source": "√",
+		"counts": {
+			"files": 6,
+			"occurrences": 1435
+		}
+	},
+	"•": {
+		"note": "`c • x` is x multiplied by c, where c and x may be of different types, such as a number and a vector.",
+		"pattern": "c • x",
+		"token": "•",
+		"printed": "•",
+		"heads": [],
+		"source": "•",
+		"counts": {
+			"files": 5,
+			"occurrences": 704
+		}
+	},
+	"×": {
+		"note": "`α × β` is the type of pairs `(a, b)` with a of type α and b of type β.",
+		"pattern": "α × β",
+		"token": "×",
+		"printed": "×(?!ˢ)",
+		"heads": [],
+		"source": "×(?!ˢ)",
+		"counts": {
+			"files": 7,
+			"occurrences": 74
+		}
+	},
+	"↑": {
+		"note": "`↑x` is x read as something of another type, for example a natural number read as a real number. Mathematics usually leaves this step unwritten; Lean shows where it happens.",
+		"pattern": "↑x",
+		"fallback": true,
+		"token": "↑",
+		"printed": "↑",
+		"heads": [],
+		"source": "↑",
+		"counts": {
+			"files": 34,
+			"occurrences": 13111
+		}
+	},
+	"↑ (number)": {
+		"note": "`↑n` is the number n read as a number of another type, for example a natural number read as a real number. Mathematics usually leaves this step unwritten; Lean shows where it happens.",
+		"pattern": "↑n",
+		"token": "↑",
+		"printed": "↑",
+		"heads": [
+			{
+				"head": "Nat.cast"
+			},
+			{
+				"head": "Int.cast"
+			},
+			{
+				"head": "Rat.cast"
+			},
+			{
+				"head": "NNRat.cast"
+			},
+			{
+				"head": "NatCast.natCast"
+			},
+			{
+				"head": "IntCast.intCast"
+			},
+			{
+				"head": "ENNReal.ofNNReal"
+			},
+			{
+				"head": "NNReal.toReal"
+			},
+			{
+				"head": "ENNReal.toReal"
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 16,
+			"occurrences": 2995
+		}
+	},
+	"↑ (value)": {
+		"note": "`↑x` is the plain value inside x, when x is a value packed together with something more: a proof that it has some property, as in `{x // P x}`, or its inverse, as for an invertible element.",
+		"pattern": "↑x",
+		"token": "↑",
+		"printed": "↑",
+		"heads": [
+			{
+				"head": "Subtype.val"
+			},
+			{
+				"head": "Units.val"
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 4,
+			"occurrences": 278
+		}
+	},
+	"↑ (set as a type)": {
+		"note": "`↑s` is the set s used as a type of its own, whose elements are the elements of s.",
+		"pattern": "↑s",
+		"token": "↑",
+		"printed": "↑",
+		"heads": [
+			{
+				"head": "Set.Elem"
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 5,
+			"occurrences": 76
+		}
+	},
+	"↑ (other)": {
+		"note": "`↑x` is x read as something of another type, for example a subspace read as a set of vectors. Mathematics usually leaves this step unwritten; Lean shows where it happens.",
+		"pattern": "↑x",
+		"token": "↑",
+		"printed": "↑",
+		"heads": [
+			{
+				"otherHead": true
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 2,
+			"occurrences": 7
+		}
+	},
+	"⇑": {
+		"note": "`⇑f` is f used as a function. Here f is a map that carries more than its rule, such as a linear map or a one-to-one correspondence, and `⇑f` is its rule alone.",
+		"pattern": "⇑f",
+		"token": "⇑",
+		"printed": "⇑",
+		"heads": [],
+		"source": "⇑",
+		"counts": {
+			"files": 7,
+			"occurrences": 321
+		}
+	},
+	"↥": {
+		"note": "`↥S` is S used as a type of its own, whose elements are the elements of S.",
+		"pattern": "↥S",
+		"token": "↥",
+		"printed": "↥",
+		"heads": [],
+		"source": "↥",
+		"counts": {
+			"files": 3,
+			"occurrences": 293
+		}
+	},
+	"⁻¹'": {
+		"note": "`f ⁻¹' s` is the preimage of s under f: the set of the x for which f x is in s.",
+		"pattern": "f ⁻¹' s",
+		"token": "⁻¹'",
+		"printed": "⁻¹'",
+		"heads": [],
+		"source": "⁻¹'",
+		"counts": {
+			"files": 3,
+			"occurrences": 514
+		}
+	},
+	"''": {
+		"note": "`f '' s` is the image of s under f: the set of the values f x for x in s.",
+		"pattern": "f '' s",
+		"token": "''",
+		"printed": "(?<=\\s)''(?=\\s)",
+		"heads": [],
+		"source": "(?<=\\s)''(?=\\s)",
+		"counts": {
+			"files": 9,
+			"occurrences": 2075
+		}
+	},
+	"∘": {
+		"note": "`g ∘ f` is the function that applies f first and then g: `(g ∘ f) x` is `g (f x)`.",
+		"pattern": "g ∘ f",
+		"token": "∘",
+		"printed": "∘(?!ₗ)",
+		"heads": [],
+		"source": "∘(?!ₗ)",
+		"counts": {
+			"files": 7,
+			"occurrences": 438
+		}
+	},
+	"∘ₗ": {
+		"note": "`g ∘ₗ f` is the composition of the linear maps f and g: f is applied first, then g. The result is again a linear map.",
+		"pattern": "g ∘ₗ f",
+		"token": "∘ₗ",
+		"printed": "∘ₗ",
+		"heads": [],
+		"source": "∘ₗ",
+		"counts": {
+			"files": 1,
+			"occurrences": 664
+		}
+	},
+	"↦": {
+		"note": "`fun x ↦ e` is the function that sends x to e. Lean also writes it `fun x => e`.",
+		"pattern": "fun x ↦ e",
+		"token": "↦",
+		"printed": null,
+		"heads": [],
+		"source": "↦",
+		"sourceOnly": true,
+		"alsoWord": "fun",
+		"counts": {
+			"files": 19,
+			"occurrences": 282
+		}
+	},
+	"(·)": {
+		"note": "A `·` inside round brackets stands for the input of a short function: `(· + 1)` is the function that adds 1. Each `·` is a separate input, so `(· + ·)` adds its two inputs.",
+		"pattern": "(· + 1)",
+		"token": "·",
+		"printed": null,
+		"heads": [],
+		"source": "(?<=\\([^()\\n]*)·",
+		"sourceOnly": true,
+		"counts": {
+			"files": 5,
+			"occurrences": 44
+		}
+	},
+	"⟨ ⟩": {
+		"note": "`⟨a, b⟩` builds a thing out of its parts, listed in order: a pair, or a proof of “there exists” made of the example and the proof about it.",
+		"pattern": "⟨a, b⟩",
+		"token": "⟨",
+		"printed": "⟨",
+		"heads": [],
+		"source": "⟨",
+		"alsoWord": "⟨",
+		"counts": {
+			"files": 34,
+			"occurrences": 740
+		}
+	},
+	"{x | P x}": {
+		"note": "`{x | P x}` is the set of all x for which P x holds.",
+		"pattern": "{x | P x}",
+		"token": "|",
+		"printed": "(?<![<|])\\|(?![>|])",
+		"heads": [
+			{
+				"head": "Set.ofPred"
+			}
+		],
+		"source": "\\{[^{}|∈]*?\\s\\|\\s",
+		"counts": {
+			"files": 12,
+			"occurrences": 316
+		}
+	},
+	"{x ∈ s | P x}": {
+		"note": "`{x ∈ s | P x}` is the finite set of the elements x of s for which P x holds.",
+		"pattern": "{x ∈ s | P x}",
+		"token": "|",
+		"printed": "(?<![<|])\\|(?![>|])",
+		"heads": [
+			{
+				"head": "Finset.filter"
+			}
+		],
+		"source": null,
+		"counts": {
+			"files": 2,
+			"occurrences": 58
+		}
+	},
+	"{x // P x}": {
+		"note": "`{x // P x}` is the type of the x for which P x holds, each packed together with the proof that P x holds.",
+		"pattern": "{x // P x}",
+		"token": "//",
+		"printed": "//",
+		"heads": [],
+		"source": "//",
+		"counts": {
+			"files": 7,
+			"occurrences": 114
+		}
+	},
+	"{x : α}": {
+		"note": "Braces around an input, as in `∀ {x : α}, P`, mean that Lean works out x by itself wherever the fact is used, so x is not written there. The statement says the same as `∀ x, P`.",
+		"pattern": "∀ {x : α}, P",
+		"token": "{",
+		"printed": "\\{(?![^{}]*(?:\\/\\/|:=|\\|))\\s*[^\\s:{}()\\[\\],]+(?:\\s+[^\\s:{}()\\[\\],]+)*\\s*:\\s[^{}]*\\}",
+		"heads": [],
+		"source": "\\{(?![^{}]*(?:\\/\\/|:=|\\|))\\s*[^\\s:{}()\\[\\],]+(?:\\s+[^\\s:{}()\\[\\],]+)*\\s*:\\s[^{}]*\\}",
+		"counts": {
+			"files": 48,
+			"occurrences": 11968
+		}
+	},
+	"⦃x⦄": {
+		"note": "`∀ ⦃x⦄, P` says the same as `∀ x, P`. The double braces mean that Lean works out x by itself when the fact is used with the inputs that come after it.",
+		"pattern": "∀ ⦃x⦄, P",
+		"token": "⦃",
+		"printed": "⦃",
+		"heads": [],
+		"source": "⦃",
+		"counts": {
+			"files": 14,
+			"occurrences": 242
+		}
+	},
+	"[inst : C]": {
+		"note": "Square brackets around an input, as in `[Group G]`, say that the statement needs G to be a group, and Lean finds that fact by itself wherever the statement is used.",
+		"pattern": "[Group G]",
+		"token": "[",
+		"printed": "(?:(?<=[→∀(] )|(?<=[}\\])] )|^)\\[(?:[\\w✝⁰¹²³⁴⁵⁶⁷⁸⁹']+ : )?[A-Z][\\w.]*(?: [^\\]\\n]*)?\\]",
+		"heads": [],
+		"source": null,
+		"counts": {
+			"files": 48,
+			"occurrences": 5913
+		}
+	},
+	"#": {
+		"note": "`#s` is the number of elements of the finite set s.",
+		"pattern": "#s",
+		"token": "#",
+		"printed": "#",
+		"heads": [
+			{
+				"head": "Finset.card"
+			}
+		],
+		"source": "(?<=[^\\S\\n]|[(\\[,])#(?=[\\w({])",
+		"counts": {
+			"files": 4,
+			"occurrences": 389
+		}
+	},
+	"|x|": {
+		"note": "`|x|` is the absolute value of x, the larger of x and `-x`.",
+		"pattern": "|x|",
+		"token": "|",
+		"printed": "(?<![<|])\\|(?![>|])",
+		"heads": [
+			{
+				"head": "abs",
+				"at": "start"
+			}
+		],
+		"source": "(?<![\\w|])\\|(?=[^\\s\"])[^|\\n]+?(?<=[^\\s\"])\\|(?![|>])",
+		"sourceUnless": "local notation \"|\"",
+		"counts": {
+			"files": 9,
+			"occurrences": 1262
+		}
+	},
+	"|s|": {
+		"note": "In the birthday problem, `|s|` is the number of elements of the finite set s. That file sets up this meaning for itself; elsewhere `|x|` is an absolute value.",
+		"pattern": "|s|",
+		"token": "|",
+		"printed": "(?<![<|])\\|(?![>|])",
+		"heads": [
+			{
+				"head": "Finset.card",
+				"at": "start"
+			}
+		],
+		"source": "(?<![\\w|])\\|(?=[^\\s\"])[^|\\n]+?(?<=[^\\s\"])\\|(?![|>])",
+		"sourceIf": "local notation \"|\" x \"|\" => Finset.card x",
+		"counts": {
+			"files": 1,
+			"occurrences": 45
+		}
+	},
+	"‖α‖": {
+		"note": "In the birthday problem, `‖α‖` is the number of elements of the finite type α. That file sets up this meaning for itself; elsewhere `‖x‖` is a norm.",
+		"pattern": "‖α‖",
+		"token": "‖",
+		"printed": "‖",
+		"heads": [
+			{
+				"head": "Fintype.card",
+				"at": "start"
+			}
+		],
+		"source": "‖(?=[^\\s\"])[^‖\\n]+?(?<=[^\\s\"])‖(?!ₜ)",
+		"sourceIf": "local notation \"‖\" x \"‖\" => Fintype.card x",
+		"counts": {
+			"files": 1,
+			"occurrences": 129
+		}
+	},
+	"‖x‖": {
+		"note": "`‖x‖` is the norm of x, its size. For a real number it is the absolute value.",
+		"pattern": "‖x‖",
+		"token": "‖",
+		"printed": "‖",
+		"heads": [
+			{
+				"head": "Norm.norm",
+				"at": "start"
+			}
+		],
+		"source": "‖(?=[^\\s\"])[^‖\\n]+?(?<=[^\\s\"])‖(?!ₜ)",
+		"sourceUnless": "local notation \"‖\"",
+		"counts": {
+			"files": 1,
+			"occurrences": 4
+		}
+	},
+	"ℕ": {
+		"note": "`ℕ` is the natural numbers 0, 1, 2, 3 and so on. In Lean they start at 0.",
+		"pattern": "ℕ",
+		"token": "ℕ",
+		"printed": "ℕ(?!\\+)",
+		"heads": [],
+		"source": "ℕ(?!\\+)",
+		"counts": {
+			"files": 45,
+			"occurrences": 5887
+		}
+	},
+	"ℤ": {
+		"note": "`ℤ` is the integers: the whole numbers, negative, zero and positive.",
+		"pattern": "ℤ",
+		"token": "ℤ",
+		"printed": "ℤ",
+		"heads": [],
+		"source": "ℤ",
+		"counts": {
+			"files": 27,
+			"occurrences": 881
+		}
+	},
+	"ℚ": {
+		"note": "`ℚ` is the rational numbers: the fractions of integers.",
+		"pattern": "ℚ",
+		"token": "ℚ",
+		"printed": "ℚ(?!≥)",
+		"heads": [],
+		"source": "ℚ(?!≥)",
+		"counts": {
+			"files": 1,
+			"occurrences": 43
+		}
+	},
+	"ℝ": {
+		"note": "`ℝ` is the real numbers.",
+		"pattern": "ℝ",
+		"token": "ℝ",
+		"printed": "ℝ(?!≥)",
+		"heads": [],
+		"source": "ℝ(?!≥)",
+		"counts": {
+			"files": 15,
+			"occurrences": 3148
+		}
+	},
+	"ℕ+": {
+		"note": "`ℕ+` is the positive whole numbers 1, 2, 3 and so on.",
+		"pattern": "ℕ+",
+		"token": "ℕ+",
+		"printed": "ℕ\\+",
+		"heads": [],
+		"source": "ℕ\\+",
+		"counts": {
+			"files": 1,
+			"occurrences": 2
+		}
+	},
+	"ℝ≥0": {
+		"note": "`ℝ≥0` is the real numbers that are 0 or larger.",
+		"pattern": "ℝ≥0",
+		"token": "ℝ≥0",
+		"printed": "ℝ≥0(?!∞)",
+		"heads": [],
+		"source": "ℝ≥0(?!∞)",
+		"counts": {
+			"files": 1,
+			"occurrences": 9
+		}
+	},
+	"ℝ≥0∞": {
+		"note": "`ℝ≥0∞` is the real numbers that are 0 or larger, together with ∞.",
+		"pattern": "ℝ≥0∞",
+		"token": "ℝ≥0∞",
+		"printed": "ℝ≥0∞",
+		"heads": [],
+		"source": "ℝ≥0∞",
+		"counts": {
+			"files": 1,
+			"occurrences": 59
+		}
+	},
+	"ℚ≥0": {
+		"note": "`ℚ≥0` is the rational numbers that are 0 or larger.",
+		"pattern": "ℚ≥0",
+		"token": "ℚ≥0",
+		"printed": "ℚ≥0",
+		"heads": [],
+		"source": "ℚ≥0",
+		"counts": {
+			"files": 1,
+			"occurrences": 5
+		}
+	},
+	"∞": {
+		"note": "`∞` is infinity, the element of `ℝ≥0∞` that is larger than all the others.",
+		"pattern": "∞",
+		"token": "∞",
+		"printed": "(?<!≥0)∞",
+		"heads": [],
+		"source": "(?<!≥0)∞",
+		"counts": {
+			"files": 1,
+			"occurrences": 138
+		}
+	},
+	"⊤": {
+		"note": "`⊤` is the largest element of its type. Among the numbers of `ℝ≥0∞` it is ∞.",
+		"pattern": "⊤",
+		"token": "⊤",
+		"printed": "⊤",
+		"heads": [],
+		"source": "⊤",
+		"counts": {
+			"files": 2,
+			"occurrences": 127
+		}
+	},
+	"⊥": {
+		"note": "`⊥` is the smallest element of its type. For subgroups it is the subgroup that holds only the identity element.",
+		"pattern": "⊥",
+		"token": "⊥",
+		"printed": "⊥",
+		"heads": [],
+		"source": "⊥",
+		"counts": {
+			"files": 1,
+			"occurrences": 26
+		}
+	},
+	"→ₗ[R]": {
+		"note": "`M →ₗ[R] N` is the type of linear maps from M to N: functions that respect addition and multiplication by the numbers of R.",
+		"pattern": "M →ₗ[R] N",
+		"token": "→ₗ[",
+		"printed": "→ₗ\\[",
+		"heads": [],
+		"source": "→ₗ\\[",
+		"counts": {
+			"files": 2,
+			"occurrences": 34
+		}
+	},
+	"→ₐ[R]": {
+		"note": "`A →ₐ[R] B` is the type of maps from A to B that respect addition and multiplication, send 1 to 1, and respect multiplication by the numbers of R.",
+		"pattern": "A →ₐ[R] B",
+		"token": "→ₐ",
+		"printed": "→ₐ",
+		"heads": [],
+		"source": "→ₐ",
+		"counts": {
+			"files": 1,
+			"occurrences": 1
+		}
+	},
+	"≃ₐ[R]": {
+		"note": "`A ≃ₐ[R] B` is the type of one-to-one correspondences between A and B that respect addition, multiplication, and multiplication by the numbers of R.",
+		"pattern": "A ≃ₐ[R] B",
+		"token": "≃ₐ",
+		"printed": "≃ₐ",
+		"heads": [],
+		"source": "≃ₐ",
+		"counts": {
+			"files": 1,
+			"occurrences": 1
+		}
+	},
+	"→+*": {
+		"note": "`R →+* S` is the type of maps from R to S that respect addition and multiplication and send 0 to 0 and 1 to 1.",
+		"pattern": "R →+* S",
+		"token": "→+*",
+		"printed": "→\\+\\*",
+		"heads": [],
+		"source": "→\\+\\*",
+		"counts": {
+			"files": 4,
+			"occurrences": 31
+		}
+	},
+	"→*": {
+		"note": "`M →* N` is the type of maps from M to N that respect multiplication and send 1 to 1.",
+		"pattern": "M →* N",
+		"token": "→*",
+		"printed": "→\\*",
+		"heads": [],
+		"source": "→\\*",
+		"counts": {
+			"files": 2,
+			"occurrences": 4
+		}
+	},
+	"→₀": {
+		"note": "`α →₀ M` is the type of functions from α to M that are 0 at all but finitely many points.",
+		"pattern": "α →₀ M",
+		"token": "→₀",
+		"printed": "→₀",
+		"heads": [],
+		"source": "→₀",
+		"counts": {
+			"files": 4,
+			"occurrences": 27
+		}
+	},
+	"→o": {
+		"note": "`α →o β` is the type of monotone functions from α to β: functions f for which a ≤ b gives f a ≤ f b.",
+		"pattern": "α →o β",
+		"token": "→o",
+		"printed": "→o\\b",
+		"heads": [],
+		"source": "→o\\b",
+		"counts": {
+			"files": 2,
+			"occurrences": 16
+		}
+	},
+	"≃": {
+		"note": "`α ≃ β` is the type of one-to-one correspondences between α and β: a function each way, each one undoing the other.",
+		"pattern": "α ≃ β",
+		"token": "≃",
+		"printed": "≃(?!ₐ)",
+		"heads": [],
+		"source": "≃(?!ₐ)",
+		"counts": {
+			"files": 3,
+			"occurrences": 72
+		}
+	},
+	"↪": {
+		"note": "`α ↪ β` is the type of injective functions from α to β: functions that never send two different inputs to the same output.",
+		"pattern": "α ↪ β",
+		"token": "↪",
+		"printed": "↪",
+		"heads": [],
+		"source": "↪",
+		"counts": {
+			"files": 3,
+			"occurrences": 218
+		}
+	},
+	"ˣ": {
+		"note": "`Mˣ` is the invertible elements of M: those with an inverse in M.",
+		"pattern": "Mˣ",
+		"token": "ˣ",
+		"printed": "ˣ",
+		"heads": [],
+		"source": "ˣ",
+		"counts": {
+			"files": 3,
+			"occurrences": 109
+		}
+	},
+	"⊓": {
+		"note": "`a ⊓ b` is the largest element below both a and b. For two subspaces it is the subspace of the vectors that lie in both.",
+		"pattern": "a ⊓ b",
+		"token": "⊓",
+		"printed": "⊓",
+		"heads": [],
+		"source": "⊓",
+		"counts": {
+			"files": 2,
+			"occurrences": 141
+		}
+	},
+	"⊔": {
+		"note": "`a ⊔ b` is the smallest element above both a and b. For two subspaces it is the smallest subspace that holds both: the sums of a vector from each.",
+		"pattern": "a ⊔ b",
+		"token": "⊔",
+		"printed": "⊔",
+		"heads": [],
+		"source": "⊔",
+		"counts": {
+			"files": 2,
+			"occurrences": 69
+		}
+	},
+	"∀ᶠ": {
+		"note": "`∀ᶠ x in F, P x` says that P x holds for all x far enough along F. With `𝓝 a` this means every x close enough to a; with `atTop`, every x large enough.",
+		"pattern": "∀ᶠ x in F, P x",
+		"token": "∀ᶠ",
+		"printed": "∀ᶠ",
+		"heads": [],
+		"source": "∀ᶠ",
+		"counts": {
+			"files": 1,
+			"occurrences": 39
+		}
+	},
+	"∃ᶠ": {
+		"note": "`∃ᶠ x in F, P x` says that however far along F one goes, there is still an x for which P x holds. With `atTop` this means arbitrarily large x.",
+		"pattern": "∃ᶠ x in F, P x",
+		"token": "∃ᶠ",
+		"printed": "∃ᶠ",
+		"heads": [],
+		"source": "∃ᶠ",
+		"counts": {
+			"files": 1,
+			"occurrences": 2
+		}
+	},
+	"𝓝": {
+		"note": "`𝓝 a` stands for the points near a, in statements about limits. `∀ᶠ x in 𝓝 a, P x` says that P x holds for every x close enough to a.",
+		"pattern": "𝓝 a",
+		"token": "𝓝",
+		"printed": "𝓝(?!\\[)",
+		"heads": [],
+		"source": "𝓝(?!\\[)",
+		"counts": {
+			"files": 1,
+			"occurrences": 91
+		}
+	},
+	"𝓝[s] a": {
+		"note": "`𝓝[s] a` stands for the points of s near a. `𝓝[>] a` is the points near a that are larger than a.",
+		"pattern": "𝓝[s] a",
+		"token": "𝓝[",
+		"printed": "𝓝\\[",
+		"heads": [],
+		"source": "𝓝\\[",
+		"counts": {
+			"files": 1,
+			"occurrences": 43
+		}
+	},
+	"ℙ": {
+		"note": "`ℙ s` is the probability of the event s. In the birthday problem every outcome is equally likely.",
+		"pattern": "ℙ s",
+		"token": "ℙ",
+		"printed": "ℙ",
+		"heads": [],
+		"source": "ℙ",
+		"counts": {
+			"files": 1,
+			"occurrences": 34
+		}
+	},
+	"⋯": {
+		"note": "`⋯` stands for a part that Lean left out when it printed the line, most often a proof. The part is there; it is hidden to keep the line short.",
+		"pattern": "⋯",
+		"token": "⋯",
+		"printed": "⋯",
+		"heads": [],
+		"source": "⋯",
+		"counts": {
+			"files": 31,
+			"occurrences": 496
+		}
+	},
+	"✝": {
+		"note": "A name that ends in `✝`, such as `x✝`, belongs to something the proof never named, or whose name was later given to something else. The proof cannot refer to it by that name.",
+		"pattern": "x✝",
+		"token": "✝",
+		"printed": "✝",
+		"heads": [],
+		"source": "✝",
+		"counts": {
+			"files": 21,
+			"occurrences": 4218
+		}
+	},
+	"≍": {
+		"note": "`a ≍ b` says that a and b are equal. Unlike `=`, it may be written between two things whose types Lean does not see as the same.",
+		"pattern": "a ≍ b",
+		"token": "≍",
+		"printed": "≍",
+		"heads": [],
+		"source": "≍",
+		"counts": {
+			"files": 13,
+			"occurrences": 80
+		}
+	},
+	"‹ ›": {
+		"note": "`‹P›` refers to a known fact of the form P without naming it. Lean finds the fact among those known.",
+		"pattern": "‹P›",
+		"token": "‹",
+		"printed": "‹",
+		"heads": [],
+		"source": "‹",
+		"sourceOnly": true,
+		"counts": {
+			"files": 5,
+			"occurrences": 17
+		}
+	},
+	"←": {
+		"note": "`← h` in a rewrite uses the equation h from right to left: where the right side appears, it puts the left side.",
+		"pattern": "rw [← h]",
+		"token": "←",
+		"printed": null,
+		"heads": [],
+		"source": "←",
+		"sourceOnly": true,
+		"counts": {
+			"files": 25,
+			"occurrences": 251
+		}
+	},
+	"⊢": {
+		"note": "`⊢` stands for what is left to prove. `at h ⊢` makes a step act on the fact h and also on what is left to prove.",
+		"pattern": "at h ⊢",
+		"token": "⊢",
+		"printed": null,
+		"heads": [],
+		"source": "⊢",
+		"sourceOnly": true,
+		"counts": {
+			"files": 5,
+			"occurrences": 8
+		}
+	},
+	"|>": {
+		"note": "`x |> f` means `f x`. It lets a line be read from left to right.",
+		"pattern": "x |> f",
+		"token": "|>",
+		"printed": null,
+		"heads": [],
+		"source": "\\|>",
+		"sourceOnly": true,
+		"counts": {
+			"files": 5,
+			"occurrences": 10
+		}
+	}
+}

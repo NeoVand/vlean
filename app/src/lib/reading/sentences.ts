@@ -110,8 +110,6 @@ export const KIND_WORDS: Record<ReadKind, string> = {
 export const S = {
 	pageTitle: (title: string) => `${title}: Lean and its reading`,
 	contents: 'In this file',
-	elidedProofNote:
-		'⋯ stands for a proof inside the formula. Lean leaves proofs out when it prints, because which proof it is does not change what the formula says.',
 	contentsAbout: 'This page is about',
 	/** Said to a screen reader after the page's own theorem in the contents list. */
 	contentsMain: ', this page’s theorem',
@@ -167,8 +165,6 @@ export const S = {
 	authorsWords: 'The author’s words',
 	authorsIntro: 'The author’s introduction to the file',
 	authorsDescription: 'The author’s description',
-	/** After a library name and its docstring's first sentence. */
-	natSubNote: 'On the natural numbers, a − b is 0 when b is larger than a.',
 	libraryMark: (lib: string) =>
 		lib === 'Lean’s library' ? '(from Lean’s own library)' : `(from ${lib})`,
 	guideNote: 'Guide’s note',
@@ -3441,27 +3437,6 @@ export function enoughSay(expected: string): Say {
 		...prop(bare(t.slice(1).trim())),
 		text(' cannot be.')
 	];
-}
-
-/** The number systems a lifted number can land in, as the note says them. */
-const NUMBER_KINDS: Record<string, string> = {
-	ℕ: 'a natural number',
-	ℤ: 'an integer',
-	ℚ: 'a rational number',
-	ℝ: 'a real number',
-	ℂ: 'a complex number'
-};
-
-/**
- * The note on `↑x`, the first time the reading prints the arrow: `x` moved to
- * another number system, with where it lands when that is a named one.
- */
-export function liftNote(x: string, type?: string): string {
-	const kind = type ? NUMBER_KINDS[type] : undefined;
-	return (
-		`\`↑${x}\` is \`${x}\` seen as a number of another kind${kind ? `, here ${kind}` : ''}. ` +
-		'Lean writes the arrow where a number moves from one number system to another; the source leaves it out.'
-	);
 }
 
 /** A known fact on its line: "pp: p is prime", or Lean's statement where there are no words for it. */

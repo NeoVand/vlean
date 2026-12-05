@@ -649,7 +649,8 @@ test('round 6, part B: a guide’s “line 135” goes to the line; Why shows up
 		has: page.locator('.lean-cell', { hasText: 'sub_self_use' })
 	});
 	await expect(sub.locator('mo', { hasText: '−' })).not.toHaveCount(0);
-	await expect(sub).toContainText('On the natural numbers, a − b is 0 when b is larger than a.');
+	// that it stops at 0 is said once a page, where a subtraction of natural numbers is first met
+	await expect(page.locator('.note', { hasText: 'but it stops at 0' })).toHaveCount(1);
 });
 
 test('the picture names an “or”’s cases as the reading does, their facts in the cases’ order', async ({

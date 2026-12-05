@@ -118,13 +118,12 @@ describe('the reading', () => {
 		for (const w of ['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq']) expect(docs).not.toContain(w);
 	});
 
-	it('explains the up-arrow the first time the reading prints it', () => {
+	it('explains the up-arrow once, the first time the page meets it, by the meaning its piece has', () => {
 		const bs = blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational');
-		const notes = bs.flatMap((b) => b.words.filter((w) => w.word === '↑'));
-		expect(notes).toHaveLength(1);
-		expect(notes[0].plain).toMatch(
-			/^`↑q` is `q` seen as a number of another kind, here a real number\. /u
-		);
+		const notes = bs.flatMap((b) => b.words.filter((w) => w.symbol?.startsWith('↑')));
+		// met first in the Lean, where it may have any of its meanings: the note true for all of them
+		expect(notes.map((n) => n.symbol)).toEqual(['↑']);
+		expect(notes[0].plain).toMatch(/^`↑x` is x read as something of another type/u);
 	});
 
 	it('finds the guide’s notes by the file', () => {
@@ -384,8 +383,9 @@ describe('the reading', () => {
 			'Written with a dot, hp comes first: hp.two_le is Nat.Prime.two_le hp.'
 		);
 		const sub = at(bs, 218);
-		expect(sub.words.map((w) => w.plain)).toContain(
-			'On the natural numbers, a − b is 0 when b is larger than a.'
+		expect(bs.flatMap((b) => b.words).filter((w) => w.symbol === '- (ℕ)')).toHaveLength(1);
+		expect(bs.findIndex((b) => b.words.some((w) => w.symbol === '- (ℕ)'))).toBeLessThanOrEqual(
+			bs.indexOf(sub)
 		);
 		const root = blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational');
 		expect(at(root, 140).steps[0].why.map((w) => w.full)).toContain('Nat.Prime.irrational_sqrt');

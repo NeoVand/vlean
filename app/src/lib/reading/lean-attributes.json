@@ -20,6 +20,6 @@
 	"gcongr": "`@[gcongr]` marks this fact for the `gcongr` tactic, which proves a relation such as `≤` between two expressions of the same shape from relations between the parts that differ.",
 	"inline": "`@[inline]` is an instruction to Lean's compiler: when a program runs, the definition is copied into the places that use it, where that is appropriate.",
 	"macro_inline": "`@[macro_inline]` is an instruction to Lean's compiler: the definition is always copied into the places that use it, at the start of compiling, so some of its inputs are only worked out when they are needed.",
-	"norm_cast": "`@[norm_cast]` marks this fact about casts (a number of one kind, such as a natural number, read as a number of another kind, such as an integer) for the `norm_cast` and `push_cast` tactics.",
+	"norm_cast": "`@[norm_cast]` marks this fact about casts (a number of one type, such as a natural number, read as a number of another type, such as an integer) for the `norm_cast` and `push_cast` tactics.",
 	"push_cast": "`@[push_cast]` marks this fact for the `push_cast` tactic, which moves casts inward in a statement, so that `↑(a + b)` becomes `↑a + ↑b`."
 }

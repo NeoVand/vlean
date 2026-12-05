@@ -9,7 +9,7 @@ import { boardAfter, boardAtStart, boardAtStep, termIndex } from '#lib/derive/in
 import type { ChainReason } from '#lib/derive/chain.js';
 import { goalTerms } from '#lib/derive/file.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
-import type { Formula, ProofModel, Row, Skeleton } from '#lib/derive/index.js';
+import type { Formula, ProofModel, Row, Skeleton, Term } from '#lib/derive/index.js';
 import type { AnatomyArg, TermStep } from '#lib/derive/schema.js';
 import { tokenize } from './lean-tokens';
 import { blanksSay, recordSentence, recordSteps, type Blank } from './record';
@@ -27,13 +27,13 @@ import {
 } from './kinds';
 import { isProofPage, recursionOf, signOf } from '#lib/derive/defn.js';
 import WORDS from './lean-words.json';
+import { SYMBOL_BY_KEY, symbolsInSource, symbolsPrinted, type Unshown } from './symbols';
 import ATTRS from './lean-attributes.json';
 import GLUE from './lean-glue.json';
 import {
 	S,
 	changedSay,
 	enoughSay,
-	liftNote,
 	commandSay,
 	endSay,
 	variableSay,
@@ -117,6 +117,8 @@ export interface LibDoc {
 export interface WordNote {
 	word: string;
 	plain: string;
+	/** For a symbol's note: its entry in `lean-symbols.json`. */
+	symbol?: string;
 }
 
 export interface GuideNote {
@@ -141,6 +143,8 @@ export interface ReadBlock {
 	command?: Say;
 	docs: LibDoc[];
 	words: WordNote[];
+	/** Symbols met here whose meaning the data cannot tell, so that no note is shown for them. */
+	symbolsUnshown?: Unshown[];
 	/** Comments written after code inside the block: the author's words. */
 	comments: string[];
 	guide: GuideNote[];
@@ -367,18 +371,25 @@ function partsAfter(model: ProofModel, r: Row): Formula[] {
 }
 
 /** Every formula text a block's reading prints, joined. */
-function printed(r: ReadBlock): string {
+/** Every formula a block's reading prints: the statement, what is left to prove, facts and their reasons. */
+export function printedFormulas(r: ReadBlock): Formula[] {
 	const says: Say[] = [];
 	if (r.statement) {
 		says.push(r.statement.say, ...(r.statement.start ?? []));
 		if (r.statement.proof)
-			says.push(r.statement.proof.say, ...r.statement.proof.why.map((w) => w.say));
+			says.push(
+				r.statement.proof.say,
+				...r.statement.proof.why.flatMap((w) => [w.lead ?? [], w.say, w.more ?? []])
+			);
 	}
-	for (const s of r.steps) says.push(s.say, ...s.changed, ...s.why.map((w) => w.say));
-	return says
-		.flat()
-		.flatMap((p) => (p.t === 'math' ? [p.f.text] : []))
-		.join('\n');
+	for (const s of r.steps)
+		says.push(
+			s.lead,
+			s.say,
+			...s.changed,
+			...s.why.flatMap((w) => [w.lead ?? [], w.say, w.more ?? []])
+		);
+	return says.flat().flatMap((p) => (p.t === 'math' ? [p.f] : []));
 }
 
 /** A name Lean made up, as Lean prints it: `n✝`, `x✝¹`. */
@@ -962,6 +973,19 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	);
 	const metNames = new Set<string>();
 	const metWords = new Set<string>();
+	/** The symbols a note has been given for on this page, by their printed form. */
+	const symbolTokens = new Set<string>();
+	const fallbackSaid = new Set<string>();
+	/** The pieces Lean tagged for a printed text, where the file prints that text with one set of pieces. */
+	let pieceIndex: Map<string, Term[]> | null = null;
+	const piecesOf = (t: string): Term[] | undefined => {
+		if (!pieceIndex) {
+			pieceIndex = termIndex(data);
+			for (const d of data.declarations)
+				if (d.typeTerms?.length && !pieceIndex.has(d.type)) pieceIndex.set(d.type, d.typeTerms);
+		}
+		return pieceIndex.get(t);
+	};
 	/** The namespace every listed name of the file stands in, left off as the file does. */
 	const ns = sharedNamespace(
 		data,
@@ -1000,46 +1024,6 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			text(').')
 		];
 	};
-	/** What a lifted `↑x` lands in, from the pieces Lean tagged (read once, when the reading first prints `↑`). */
-	let lifts: Map<string, string> | null = null;
-	const liftType = (t: string): string | undefined => {
-		if (!lifts) {
-			lifts = new Map();
-			const sources: [string, { s: number; e: number; type?: string }[]][] = [...termIndex(data)];
-			for (const d of data.declarations) if (d.typeTerms) sources.push([d.type, d.typeTerms]);
-			for (const [text, terms] of sources) {
-				const cps = Array.from(text);
-				for (const x of terms) {
-					const sub = cps.slice(x.s, x.e).join('');
-					if (sub.startsWith('↑') && x.type && !lifts.has(sub)) lifts.set(sub, x.type);
-				}
-			}
-		}
-		return lifts.get(t);
-	};
-	/**
-	 * The subtractions of natural numbers Lean printed in this file (`a - b` on ℕ),
-	 * from the pieces it tagged: where the reading prints one, it says once per
-	 * declaration that such a subtraction stops at 0.
-	 */
-	let natSubs: Set<string> | null = null;
-	const natSubIn = (t: string): boolean => {
-		if (!natSubs) {
-			natSubs = new Set();
-			const sources: [string, { s: number; e: number; head?: string; type?: string }[]][] = [
-				...termIndex(data)
-			];
-			for (const d of data.declarations) if (d.typeTerms) sources.push([d.type, d.typeTerms]);
-			for (const [text, terms] of sources) {
-				const cps = Array.from(text);
-				for (const x of terms)
-					if (x.head === 'HSub.hSub' && x.type === 'ℕ') natSubs.add(cps.slice(x.s, x.e).join(''));
-			}
-		}
-		for (const x of natSubs) if (t.includes(x)) return true;
-		return false;
-	};
-	const subNoted = new Set<string>();
 	const sourceLines = data.source.split('\n');
 	/** The source written in a range on one line, as Lean's positions count it (characters). */
 	const sourceAt = (g: number[]): string | null =>
@@ -2043,23 +2027,32 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				const entry = (WORDS as Record<string, { plain: string }>)[w];
 				out.words.push({ word: w, plain: entry.plain });
 			}
-			// the arrow of a number moved to another number system, the first time the reading prints it
-			if (!metWords.has('↑')) {
-				const lift = /↑(\(?[\p{L}\p{N}_'.]+\)?)/u.exec(printed(out));
-				if (lift) {
-					metWords.add('↑');
-					out.words.push({ word: '↑', plain: liftNote(lift[1], liftType(lift[0])) });
+			// a symbol, where it is first met: in the block's Lean or in a formula its reading prints
+			const sym = [
+				...printedFormulas(out).map((f) =>
+					symbolsPrinted(f.terms?.length ? f : { text: f.text, terms: piecesOf(f.text) })
+				),
+				symbolsInSource(codeOnly(b.text), data.source)
+			];
+			out.symbolsUnshown = sym.flatMap((m) => m.unshown);
+			for (const key of sym.flatMap((m) => m.keys)) {
+				const e = SYMBOL_BY_KEY.get(key)!;
+				// one note, not two: the word's note already explains it
+				if (e.alsoWord) {
+					if (metWords.has(e.alsoWord)) continue;
+					metWords.add(e.alsoWord);
+					const entry = (WORDS as Record<string, { plain: string }>)[e.alsoWord];
+					if (entry) out.words.push({ word: e.alsoWord, plain: entry.plain });
+					continue;
 				}
-			}
-			// `⋯`, the first time the reading prints one: a proof Lean leaves out when it prints
-			if (!metWords.has('⋯') && printed(out).includes('⋯')) {
-				metWords.add('⋯');
-				out.words.push({ word: '⋯', plain: S.elidedProofNote });
-			}
-			// a subtraction of natural numbers, the first time a declaration's reading prints one
-			if (b.decl && !subNoted.has(b.decl) && natSubIn(printed(out))) {
-				subNoted.add(b.decl);
-				out.words.push({ word: '−', plain: S.natSubNote });
+				// one note a symbol: the note true for every meaning, where no meaning of it is said yet,
+				// and no other after it (a symbol with no such note has a note for each meaning)
+				if (e.fallback ? symbolTokens.has(e.token) : fallbackSaid.has(e.token)) continue;
+				if (e.fallback) fallbackSaid.add(e.token);
+				if (metWords.has(`symbol:${key}`)) continue;
+				metWords.add(`symbol:${key}`);
+				symbolTokens.add(e.token);
+				out.words.push({ word: `symbol:${key}`, plain: e.note, symbol: key });
 			}
 			for (const t of tokenize(b.text))
 				if (t.kind === 'comment' || t.kind === 'doc') out.comments.push(t.text);
@@ -2905,9 +2898,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		if (!('fold' in it)) return readOne(it);
 		if (it.kind === 'header') {
 			// folded away: what is met in it is still to be met on the page
-			const kept = [new Set(metNames), new Set(metWords), new Set(metCommands)];
+			const met = [metNames, metWords, metCommands, symbolTokens, fallbackSaid];
+			const kept = met.map((x) => new Set(x));
 			it.inner = it.blocks.map(readOne);
-			for (const [k, set] of [metNames, metWords, metCommands].entries()) {
+			for (const [k, set] of met.entries()) {
 				set.clear();
 				for (const x of kept[k]) set.add(x);
 			}

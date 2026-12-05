@@ -8,8 +8,9 @@ import GLUE from './lean-glue.json';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { asLeanFile, boardAfter, buildFile } from '#lib/derive/index.js';
-import { attributesIn, codeOnly, readFile, type ReadBlock } from './read';
+import { asLeanFile, boardAfter, buildFile, termIndex, type Term } from '#lib/derive/index.js';
+import { attributesIn, codeOnly, printedFormulas, readFile, type ReadBlock } from './read';
+import { SYMBOL_BY_KEY, symbolsInSource, symbolsPrinted } from './symbols';
 import { contentsName, madeWord, sharedNamespace } from './kinds';
 import WORDS from './lean-words.json';
 import ATTRS from './lean-attributes.json';
@@ -56,6 +57,16 @@ let silent: { where: string; first: string }[] = [];
 let files10: { file: string; attrs: string[]; words: Set<string> }[] = [];
 /** Each block: its text and the notes on words its reading gives there. */
 let blockWords: { where: string; text: string; words: string[] }[] = [];
+/** Each page: the symbol notes it gives, the words it notes, the symbols it meets, and the pieces it prints. */
+let symbolPages: {
+	file: string;
+	notes: string[];
+	folded: string[];
+	words: Set<string>;
+	met: string[];
+	unshown: number;
+	pieces: { text: string; terms: Term[] }[];
+}[] = [];
 /** Every line of every "Known here" list, at every step, by where it stands. */
 let knownLines: { where: string; line: string }[] = [];
 /** Blocks whose Lean, or whose proof, the page marks as not read yet. */
@@ -72,12 +83,26 @@ beforeAll(() => {
 	notRead = [];
 	emptySteps = [];
 	blockWords = [];
+	symbolPages = [];
 	for (const path of files()) {
 		const raw = JSON.parse(readFileSync(path, 'utf8')) as { declarations?: unknown } | null;
 		if (!raw || !Array.isArray(raw.declarations)) continue;
 		const data = asLeanFile(raw);
 		const file = path.slice(DATA.length + 1);
 		const items = readFile(data, buildFile(data), { file: 'x', foldHeader: true });
+		const index = termIndex(data);
+		for (const d of data.declarations)
+			if (d.typeTerms?.length && !index.has(d.type)) index.set(d.type, d.typeTerms);
+		const page = {
+			file,
+			notes: [] as string[],
+			folded: [] as string[],
+			words: new Set<string>(),
+			met: [] as string[],
+			unshown: 0,
+			pieces: [] as { text: string; terms: Term[] }[]
+		};
+		symbolPages.push(page);
 		const own = new Set(data.declarations.map((d) => d.name));
 		const ns = sharedNamespace(
 			data,
@@ -88,7 +113,7 @@ beforeAll(() => {
 		// (the attributes of the Lean the page shows: a page may show part of its file)
 		const attrs: string[] = [];
 		files10.push({ file, attrs, words });
-		const read = (b: ReadBlock) => {
+		const read = (b: ReadBlock, header = false) => {
 			const at = `${file}:${b.block.from}`;
 			if (b.command) rows.push({ where: at, row: [flat(b.command)] });
 			if (b.statement) {
@@ -111,6 +136,21 @@ beforeAll(() => {
 			for (const w of b.words) words.add(w.word);
 			attrs.push(...attributesIn(b.block.text).flatMap((a) => a.names));
 			blockWords.push({ where: at, text: b.block.text, words: b.words.map((w) => w.word) });
+			// (a folded header is read as if not met: what it meets is noted again on the page)
+			for (const w of b.words)
+				if (w.symbol) (header ? page.folded : page.notes).push(w.symbol);
+				else page.words.add(w.word);
+			page.unshown += b.symbolsUnshown?.length ?? 0;
+			if (b.block.kind !== 'comment' && b.block.kind !== 'doc' && b.block.kind !== 'moduleDoc') {
+				for (const f of printedFormulas(b)) {
+					const terms = f.terms?.length ? f.terms : index.get(f.text);
+					page.met.push(...symbolsPrinted({ text: f.text, terms }).keys);
+					if (terms) page.pieces.push({ text: f.text, terms });
+				}
+				// (Lean not read yet has no notes: a line of labels alone is read)
+				if (b.block.kind !== 'other' || b.command)
+					page.met.push(...symbolsInSource(codeOnly(b.block.text), data.source).keys);
+			}
 			const one = (where: string, ...xs: Say[]) => says.push({ where, say: xs.flat() });
 			if (b.command) one(at, b.command);
 			if (b.statement) {
@@ -165,7 +205,7 @@ beforeAll(() => {
 		};
 		for (const it of items) {
 			if ('fold' in it) {
-				for (const x of it.inner) read(x);
+				for (const x of it.inner) read(x, it.kind === 'header');
 				continue;
 			}
 			read(it);
@@ -475,6 +515,50 @@ describe('every page, as text', () => {
 			}
 		}
 		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
+	it('notes each symbol a page meets once, by the meaning its piece selects, or counts it as not shown', () => {
+		const bad: string[] = [];
+		let unshown = 0;
+		for (const p of symbolPages) {
+			unshown += p.unshown;
+			// once a page
+			const seen = new Set<string>();
+			for (const k of p.notes) {
+				if (seen.has(k)) bad.push(`${p.file}: ${k} noted twice`);
+				seen.add(k);
+			}
+			const all = new Set([...p.notes, ...p.folded]);
+			const tokens = new Set([...all].map((k) => SYMBOL_BY_KEY.get(k)!.token));
+			// every symbol met has its note, the note of its word, or the note true for all its meanings
+			for (const k of new Set(p.met)) {
+				const e = SYMBOL_BY_KEY.get(k)!;
+				const ok =
+					all.has(k) ||
+					(e.alsoWord !== undefined && p.words.has(e.alsoWord)) ||
+					tokens.has(e.token);
+				if (!ok) bad.push(`${p.file}: ${k} met, not noted`);
+			}
+			// an entry chosen by its piece: a piece the page prints has a head the entry lists
+			for (const k of all) {
+				const e = SYMBOL_BY_KEY.get(k)!;
+				if (!e.heads.length || e.sourceRe || /^[!#]$/u.test(e.token)) continue;
+				const heads = new Set(e.heads.map((h) => h.head ?? null));
+				const otherHead = e.heads.some((h) => h.otherHead);
+				const found = p.pieces.some(({ text, terms }) => {
+					const cps = Array.from(text);
+					return terms.some(
+						(t) =>
+							t.k === 'sub' &&
+							cps.slice(t.s, t.e).join('').includes(e.token) &&
+							(otherHead ? !!t.head : heads.has(t.head ?? null))
+					);
+				});
+				if (!found) bad.push(`${p.file}: ${k} noted with no piece that selects it`);
+			}
+		}
+		if (process.env.GUARD) console.log(`symbols met, nothing shown: ${unshown}`);
+		expect(bad).toEqual([]);
 	});
 
 	it('says "not read yet" only where the data has no record', () => {
