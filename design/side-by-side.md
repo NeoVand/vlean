@@ -741,18 +741,32 @@ line at 280 px is fixed in both. Left that is the new reader's: Firefox's
 the Sensitivity page did not show its `main` within 30 s at 360 px, once:
 the page is heavy there, which is a fault of weight, not of width.
 
-**A page that looks ready and is dead (found on cc634f2).** WebKit
+**A page that opens blank for seconds (found on cc634f2).** WebKit
 failed on Sensitivity at 360 px a second time, and at 280 px, the same
 way: nothing on the page could be asked for 30 s. Measured here in
 Chromium with the processor slowed four times, about a mid-range phone:
 opening Sensitivity blocks the browser for 18.7 s, 15.3 s of it in one
 task; Bertrand 10 s, one task of 7; Euclid 2.5 s. Unslowed it is about a
-quarter of that, on a desk machine. The page is prerendered, so its words
-are on the screen all that time, and no press is answered. Nothing in
-the suite could see it: every test waits for the page to settle and then
-looks. It is the largest fault of the reader that no picture shows, and
-it has a round of its own: first where the time goes, then the largest
-part, then a test with the processor slowed that holds a bound.
+quarter of that, on a desk machine. The reading pages are not prerendered
+(`ssr = false`: the file is read in the browser), so for all that time
+the window is empty. (I first wrote here that the words were on the
+screen and no press was answered. That was wrong: I had not looked at
+what the server sends, which is a shell of 3 KB.) Nothing in the suite
+could see it: every test waits for the page to settle and then looks.
+
+Where the time goes, on Sensitivity slowed four times (the detail
+builder's profile, 23.4 s of script): the formulas' looks 10.8 s, of
+which 5.6 s is one look that reads the layout and writes to it formula by
+formula, so the browser lays the page out again for each; drawing the
+formulas 3.6 s; the other components 3.3 s; reading the file 2.5 s; the
+weave and the models 1.0 s; the pictures under the proofs 1.5 s. The
+order of the fix: the looks read everything and then write everything;
+then they run in pieces of a few milliseconds; then the page is drawn a
+screen at a time, the first screen at once and the rest behind it, with
+any place the address or a press points to drawn before the jump. Each
+is a commit pushed alone, because every change to the looks is known to
+work only once the other two engines have run it. A test with the
+processor slowed holds a bound after.
 
 ## The owner's second look: the pictures are gone (2026-12-05)
 
