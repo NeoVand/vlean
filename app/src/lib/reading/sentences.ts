@@ -9,9 +9,8 @@
  * and what changed, and nothing more.
  */
 import type { Formula } from '#lib/derive/index.js';
-import { infixTerms } from './infix';
 import { sliceFormula } from '#lib/derive/chain.js';
-import type { Board, Row, Skeleton, SkeletonBinder } from '#lib/derive/index.js';
+import type { Board, Row, Skeleton, SkeletonBinder, Term } from '#lib/derive/index.js';
 
 /** A piece of a sentence. */
 export type Part =
@@ -692,12 +691,19 @@ export function factParts(type: string): { ifs: string[]; then: string } {
 }
 
 /** A fact's statement, after its name and a colon: "if A and B, then C." or "C." */
-export function factSay(type: string, kind?: string): Say {
-	if (kind && kind !== 'theorem') return pieced(end([math(type)]));
+export function factSay(type: string, kind?: string, terms?: Term[]): Say {
+	const whole = { text: type, terms };
+	if (kind && kind !== 'theorem') return pieced(end([math(whole)]), whole);
 	const { ifs, then } = factParts(type);
-	if (!ifs.length) return pieced(end(logicWords(then)));
+	if (!ifs.length) return pieced(end(logicWords(then)), whole);
 	return pieced(
-		end([text('if '), ...list(ifs.map((i) => logicWords(i))), text(', then '), ...logicWords(then)])
+		end([
+			text('if '),
+			...list(ifs.map((i) => logicWords(i))),
+			text(', then '),
+			...logicWords(then)
+		]),
+		whole
 	);
 }
 
@@ -717,12 +723,30 @@ function logicWords(t: string): Say {
 	return prop(bare(s));
 }
 
-/** The formulas of a sentence with no pieces of Lean's given the pieces their signs show (`infix.ts`). */
-function pieced(say: Say): Say {
+/**
+ * The formulas of a sentence said from a statement, given Lean's pieces of that statement: each
+ * formula that stands in it as written takes the pieces that fall inside it. Lean gives a library
+ * statement pieces when it holds a power, a root, a division, …; one without is drawn from its text.
+ */
+function pieced(say: Say, whole: Formula): Say {
+	if (!whole.terms?.length) return say;
+	const cps = Array.from(whole.text);
 	const give = (f: Formula): Formula => {
-		if (f.terms?.length) return f;
-		const read = infixTerms(f.text);
-		return read.length ? { ...f, read } : f;
+		// a part with a binder (`∀ i ∈ s, f i ≤ g i`) is drawn from its text (see side/pieces.ts)
+		if (f.terms?.length || /[∀∃λ]|\bfun\b/u.test(f.text)) return f;
+		const want = Array.from(f.text);
+		for (let i = 0; i + want.length <= cps.length; i++) {
+			if (want.some((c, k) => cps[i + k] !== c)) continue;
+			const [a, b] = [i, i + want.length];
+			// only a whole part of the statement: no piece of Lean's crosses its ends
+			if (
+				whole.terms!.some((t) => (t.s < a && t.e > a && t.e < b) || (t.s > a && t.s < b && t.e > b))
+			)
+				return f;
+			const cut = sliceFormula(whole, [a, b]);
+			return cut.terms?.length ? { ...f, terms: cut.terms } : f;
+		}
+		return f;
 	};
 	return say.map((p) =>
 		p.t === 'math' ? { ...p, f: give(p.f), ...(p.not ? { not: give(p.not) } : {}) } : p
@@ -730,8 +754,10 @@ function pieced(say: Say): Say {
 }
 
 /** A theorem of this file in a Why line: in words, as its own Theorem line says it. */
-export function ownFactSay(d: { type: string; skeleton?: Skeleton }): Say {
-	return d.skeleton ? pieced(end(propWords(d.skeleton, d.type))) : factSay(d.type);
+export function ownFactSay(d: { type: string; skeleton?: Skeleton; typeTerms?: Term[] }): Say {
+	return d.skeleton
+		? pieced(end(propWords(d.skeleton, d.type)), { text: d.type, terms: d.typeTerms })
+		: factSay(d.type, undefined, d.typeTerms);
 }
 
 /** "Given f1." after a fact: the proof's own facts it is handed. */
@@ -958,13 +984,7 @@ export function orCaseLead(oc: OrCase): { lead: Say; knows: Say } {
 			? []
 			: oc.knows.not
 				? // "Second case. h: P does not hold." (a `by_cases`, which split on P)
-					pieced([
-						text(' '),
-						code(oc.knows.name),
-						text(': '),
-						math(oc.knows.not),
-						text(' does not hold.')
-					])
+					[text(' '), code(oc.knows.name), text(': '), math(oc.knows.not), text(' does not hold.')]
 				: [text(' '), ...fact(`${oc.knows.name} : ${oc.knows.type}`), text('.')]
 	};
 }

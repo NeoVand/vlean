@@ -8,13 +8,16 @@
  * The sentence beside the proof names only the outermost fact ("This is
  * `Nat.le_add_right_of_le`, used for a ≤ c."); the Why block carries the rest.
  */
-import type { Anatomy, AnatomyArg } from '#lib/derive/schema.js';
+import type { Anatomy, AnatomyArg, Term } from '#lib/derive/schema.js';
+import type { Formula } from '#lib/derive/types.js';
 import { code, list, math, text, type Say } from './sentences';
 
 /** A `_` in the term, and what Lean put there (`text` null: a proof of `type`). */
 export interface Blank {
 	text: string | null;
 	type: string;
+	/** Lean's pieces of `type`, when it has them. */
+	typeTerms?: Term[];
 	isProof: boolean;
 }
 
@@ -26,14 +29,14 @@ export interface Step {
 	/** 0 for the outermost fact; its parts one deeper each. */
 	depth: number;
 	/** The statement this part proves (Lean's `expected`, else its `prop`); none for the outermost. */
-	statement?: string;
+	statement?: Formula;
 	/** The fact, as Lean's record names it (its full name), or as written (`asWritten`). */
 	head: string;
 	asWritten?: boolean;
 	/** ", read from right to left" for an "if and only if" used one way, else empty. */
 	way: string;
 	/** That way's two statements: from the one it is given to the one it gives. */
-	dir?: { from: string; to: string };
+	dir?: { from: Formula; to: Formula };
 	/** What it is given that is not a line of its own: local facts by name, a term as written. */
 	given: Say[];
 	/** What it is used for, as the sentence says it (the outermost fact's "used for"). */
@@ -42,7 +45,13 @@ export interface Step {
 	blanks: Blank[];
 }
 
-type Node = { head?: string; headKind?: string; prop?: string; args: AnatomyArg[] };
+type Node = {
+	head?: string;
+	headKind?: string;
+	prop?: string;
+	propAt?: number;
+	args: AnatomyArg[];
+};
 
 const explicit = (args: AnatomyArg[]) => args.filter((a) => a.binder === 'explicit');
 
@@ -55,8 +64,15 @@ const explicit = (args: AnatomyArg[]) => args.filter((a) => a.binder === 'explic
 export function recordSteps(
 	top: Anatomy,
 	nameOf: (ref: string) => string | undefined,
-	blanks: Blank[]
+	blanks: Blank[],
+	/** Lean's pieces of a statement, by its index in the file's `props`. */
+	pieces: (at?: number) => Term[] | undefined = () => undefined
 ): Step[] | null {
+	/** A statement with Lean's pieces: what the fact that takes it reads it as, else what it is. */
+	const said = (a: { prop?: string; expected?: string; propAt?: number; expectedAt?: number }) =>
+		a.expected
+			? { text: a.expected, terms: pieces(a.expectedAt) }
+			: { text: a.prop ?? '', terms: pieces(a.propAt) };
 	const left = [...blanks];
 	/** The blank an argument stands for, taken off the list. */
 	const blank = (a: AnatomyArg, name?: string) => {
@@ -67,7 +83,7 @@ export function recordSteps(
 	};
 	const out: Step[] = [];
 	let count = 0;
-	const walk = (node: Node, depth: number, statement?: string): boolean => {
+	const walk = (node: Node, depth: number, statement?: Formula): boolean => {
 		if (++count > RECORD_LEVELS) return false;
 		let head = node.head;
 		let args = explicit(node.args);
@@ -79,8 +95,8 @@ export function recordSteps(
 			if (!iff?.head || iff.headKind !== 'const' || !iff.args) return false;
 			way = head === 'Iff.mpr' ? ', read from right to left' : ', read from left to right';
 			const given = rest.find((a) => a.isProof && a.prop);
-			const to = statement ?? node.prop;
-			if (given?.prop && to) dir = { from: given.expected ?? given.prop, to };
+			const to = statement ?? (node.prop ? said(node) : undefined);
+			if (given?.prop && to) dir = { from: said(given), to };
 			head = iff.head;
 			args = [...explicit(iff.args), ...rest];
 		} else if (node.headKind !== 'const') return false;
@@ -88,7 +104,7 @@ export function recordSteps(
 		if (!head || /^(?:cast|id|Eq\.mpr|Eq\.mp|absurd)$/u.test(head)) return false;
 		const step: Step = { depth, statement, head, way, dir, given: [], used: [], blanks: [] };
 		out.push(step);
-		const parts: [Node | null, string, string?][] = [];
+		const parts: [Node | null, Formula, string?][] = [];
 		for (const a of args) {
 			if (a.kind === 'hole' || a.kind === 'newGoal') continue;
 			// a part Lean elided in printing cannot be said
@@ -102,9 +118,9 @@ export function recordSteps(
 				}
 				if (a.isProof && a.prop) {
 					// the statement as the fact that takes it reads it (Lean's `expected`), when it differs
-					const said = a.expected ?? a.prop;
-					step.used.push([math(said)]);
-					parts.push([a as Node, said]);
+					const it = said(a);
+					step.used.push([math(it)]);
+					parts.push([a as Node, it]);
 				} else if (a.text) step.used.push([math(a.text)]);
 				else return false;
 				continue;
@@ -130,7 +146,7 @@ export function recordSteps(
 				step.used.push([a.isProof ? code(a.text) : math(a.text)]);
 				// a fact named alone (`Nat.zero_lt_two`): a line of its own, as the file writes it
 				if (a.isProof && a.prop && /^[\p{L}_][\p{L}\p{N}_'!?.₀-₉]*$/u.test(a.text))
-					parts.push([null, a.expected ?? a.prop, a.text]);
+					parts.push([null, said(a), a.text]);
 				else if (a.isProof) step.given.push([code(a.text)]);
 				continue;
 			}
@@ -168,7 +184,9 @@ export function blanksSay(blanks: Blank[]): Say {
 		),
 		...list(
 			blanks.map((b) =>
-				b.isProof || b.text === null ? [text('a proof of '), math(b.type)] : [math(b.text)]
+				b.isProof || b.text === null
+					? [text('a proof of '), math({ text: b.type, terms: b.typeTerms })]
+					: [math(b.text)]
 			)
 		),
 		text(blanks.length > 1 ? ', in the order they are written.' : '.')

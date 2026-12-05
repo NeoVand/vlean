@@ -534,17 +534,13 @@ describe('a fact in a Why line is said and typeset as a sentence says it', () =>
 						if (part.t !== 'math') continue;
 						// "or", "if and only if" are words, as in a sentence
 						expect(part.f.text, f.full).not.toMatch(/ [∨↔] /u);
-						// as the typesetter takes them: its own pieces, else the file's for the same text,
-						// else those read from its operators
+						// as the typesetter takes them: its own pieces, else the file's for the same text
 						const lean = index.get(part.f.text);
-						const drawn = part.f.terms ?? lean ?? part.f.read;
-						// a statement with an operator is typeset, not left as plain text (a binder, a
-						// function, an absolute value bar or a field of a bracket, `(n.choose k).factorization`,
-						// is read only from Lean's own pieces)
-						if (
-							/[\^*/+≤<=≠∣√]/u.test(part.f.text) &&
-							!/[∀∃∑∏λ↦|]|\bfun\b|[)\]⟩]\./u.test(part.f.text)
-						)
+						const drawn = part.f.terms ?? lean;
+						// a statement with a sign Lean gives pieces for (a power, a root, a division, a
+						// factorial) is typeset from Lean's pieces, not left as plain text; one with a
+						// binder is drawn from its text (side/pieces.ts)
+						if (/[\^√/!]/u.test(part.f.text) && !/[∀∃λ]|\bfun\b/u.test(part.f.text))
 							expect(drawn?.length ?? 0, `${f.full}: ${part.f.text}`).toBeGreaterThan(0);
 						if (!lean) continue;
 						compared++;

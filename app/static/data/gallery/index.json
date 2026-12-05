@@ -134,7 +134,7 @@
   },
   "errors": 0,
   "seconds": 4.8,
-  "bytes": 137921,
+  "bytes": 140508,
   "note": "",
   "extractedWhole": true
  },
@@ -261,7 +261,7 @@
   },
   "errors": 0,
   "seconds": 8.6,
-  "bytes": 286440,
+  "bytes": 329569,
   "note": "irrational_sqrt_two is one line (simpa using Nat.prime_two.irrational_sqrt), which is one line (irrational_sqrt_natCast_iff.mpr ...), which rewrites to irrational_sqrt_ratCast_iff_of_nonneg: the chain down to the first real proof is included"
  },
  {
@@ -333,7 +333,7 @@
   },
   "errors": 0,
   "seconds": 7.0,
-  "bytes": 293391,
+  "bytes": 368926,
   "note": "Finset.sum_range_id (the 100-theorems entry) is one line from sum_range_id_mul_two, included"
  },
  {
@@ -561,7 +561,7 @@
   },
   "errors": 0,
   "seconds": 13.5,
-  "bytes": 281871,
+  "bytes": 311509,
   "note": "the ZMod version is a two-line appeal to FiniteField.pow_card_sub_one_eq_one, included"
  },
  {
@@ -720,7 +720,7 @@
   },
   "errors": 0,
   "seconds": 10.0,
-  "bytes": 1223649,
+  "bytes": 1573414,
   "note": "",
   "extractedWhole": true
  },
@@ -770,7 +770,7 @@
   },
   "errors": 0,
   "seconds": 9.0,
-  "bytes": 107585,
+  "bytes": 112387,
   "note": "a two-line appeal to GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible, which is in another file (Mathlib/NumberTheory/Zsqrtd/GaussianInt.lean)"
  },
  {
@@ -842,7 +842,7 @@
   },
   "errors": 0,
   "seconds": 16.6,
-  "bytes": 1792136,
+  "bytes": 2800181,
   "note": "the prime case Nat.Prime.sum_four_squares carries the work, included"
  },
  {
@@ -1056,7 +1056,7 @@
   },
   "errors": 0,
   "seconds": 17.5,
-  "bytes": 3072288,
+  "bytes": 3768466,
   "note": "whole file: Nat.exists_prime_lt_and_le_two_mul and the other results of the file"
  },
  {
@@ -1788,7 +1788,7 @@
   },
   "errors": 0,
   "seconds": 9.4,
-  "bytes": 675120,
+  "bytes": 862081,
   "note": "whole file"
  },
  {
@@ -1860,7 +1860,7 @@
   },
   "errors": 0,
   "seconds": 13.7,
-  "bytes": 3374570,
+  "bytes": 3643998,
   "note": "whole file"
  },
  {
@@ -2884,7 +2884,7 @@
   },
   "errors": 0,
   "seconds": 27.8,
-  "bytes": 5057714,
+  "bytes": 6210750,
   "note": "whole file"
  },
  {
@@ -2934,7 +2934,7 @@
   },
   "errors": 0,
   "seconds": 24.2,
-  "bytes": 3071415,
+  "bytes": 3163690,
   "note": ""
  }
 ]

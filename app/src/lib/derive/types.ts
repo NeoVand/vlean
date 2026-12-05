@@ -46,11 +46,6 @@ export interface Formula {
 	spans?: Span[];
 	/** The tagged pieces of the text (schema 3), when the extractor gave them for exactly this text. */
 	terms?: Term[];
-	/**
-	 * Pieces read from the printed text by its operators alone (`reading/infix.ts`), for a
-	 * statement Lean gave none for: used only when the file holds no pieces for the same text.
-	 */
-	read?: Term[];
 	/** What it was before the step drawn (was.ts): shown on pointing at a changed part. */
 	was?: Was;
 }

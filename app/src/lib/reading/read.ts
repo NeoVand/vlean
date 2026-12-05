@@ -1106,7 +1106,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			out.push({
 				name: o.said ?? o.name,
 				full: o.full,
-				say: ownDecl.get(o.full) ? ownFactSay(ownDecl.get(o.full)!) : factSay(c.type, c.kind),
+				say: ownDecl.get(o.full)
+					? ownFactSay(ownDecl.get(o.full)!)
+					: factSay(c.type, c.kind, c.typeTerms),
 				more: [...givenSay(given), ...way, ...(h ? hereSay(h) : [])]
 			});
 		});
@@ -1117,7 +1119,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			out.push({
 				name: f.name,
 				full: f.full,
-				say: ownDecl.get(f.full) ? ownFactSay(ownDecl.get(f.full)!) : factSay(c.type, c.kind),
+				say: ownDecl.get(f.full)
+					? ownFactSay(ownDecl.get(f.full)!)
+					: factSay(c.type, c.kind, c.typeTerms),
 				more: []
 			});
 		}
@@ -1251,7 +1255,12 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		(data.placeholders ?? [])
 			.filter((x) => x.filled && x.range[2] >= from && x.range[5] <= to)
 			.sort((a, x) => a.range[2] - x.range[2])
-			.map((x) => ({ text: x.term?.text ?? null, type: x.type, isProof: x.isProof }));
+			.map((x) => ({
+				text: x.term?.text ?? null,
+				type: x.type,
+				typeTerms: x.typeTerms,
+				isProof: x.isProof
+			}));
 	/** A local's name, as the proof writes it. */
 	const nameOf = (ref: string) => {
 		const h = data.hyps[ref];
@@ -1269,7 +1278,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	): Derived | null => {
 		const a = t.anatomy != null ? data.anatomies[t.anatomy] : undefined;
 		if (!a || !t.range) return null;
-		const steps = recordSteps(a, nameOf, blanksIn(t.range[2], t.range[5]));
+		const steps = recordSteps(a, nameOf, blanksIn(t.range[2], t.range[5]), (i) =>
+			i != null ? data.props?.[i]?.terms : undefined
+		);
 		if (!steps) return null;
 		const decl = currentDecl;
 		// each fact by the name the file writes for it (`succ_lt_succ`); a fact reached by a dot by
@@ -1307,7 +1318,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const general = ownDecl.get(full)
 				? ownFactSay(ownDecl.get(full)!)
 				: c
-					? factSay(c.type, c.kind)
+					? factSay(c.type, c.kind, c.typeTerms)
 					: [];
 			// a part whose fact, given its arguments, is the very statement of the line: said once
 			const plain = st.depth > 0 && !st.way && !!c && !factParts(c.type).ifs.length;

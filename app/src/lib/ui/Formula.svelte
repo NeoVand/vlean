@@ -170,7 +170,7 @@
 			{
 				text: f.text,
 				spans: f.spans,
-				terms: clip ? undefined : (f.terms ?? lookup(f.text) ?? f.read)
+				terms: clip ? undefined : (f.terms ?? lookup(f.text))
 			},
 			(n) => !!names?.current[n]
 		)

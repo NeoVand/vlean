@@ -31,8 +31,9 @@
      "termSteps": 106,
      "maxHyps": 19,
      "errors": 0,
-     "seconds": 9.8,
-     "bytes": 855648
+     "seconds": 9.3,
+     "bytes": 855648,
+     "sent": 85930
     },
     "solutions": {
      "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S03_The_Schroeder_Bernstein_Theorem.lean",
@@ -46,8 +47,9 @@
      "termSteps": 99,
      "maxHyps": 19,
      "errors": 0,
-     "seconds": 9.6,
-     "bytes": 1005093
+     "seconds": 9.2,
+     "bytes": 1005093,
+     "sent": 92904
     }
    },
    "exerciseSolutions": {
@@ -76,8 +78,9 @@
      "termSteps": 134,
      "maxHyps": 18,
      "errors": 0,
-     "seconds": 11.4,
-     "bytes": 1128184
+     "seconds": 10.2,
+     "bytes": 1468980,
+     "sent": 153376
     },
     "solutions": {
      "file": "MIL/C03_Logic/solutions/Solutions_S06_Sequences_and_Convergence.lean",
@@ -91,8 +94,9 @@
      "termSteps": 183,
      "maxHyps": 19,
      "errors": 0,
-     "seconds": 13.7,
-     "bytes": 1608135
+     "seconds": 12.0,
+     "bytes": 2039012,
+     "sent": 201815
     }
    },
    "exerciseSolutions": {
@@ -123,8 +127,9 @@
      "termSteps": 81,
      "maxHyps": 13,
      "errors": 0,
-     "seconds": 11.2,
-     "bytes": 959212
+     "seconds": 8.6,
+     "bytes": 1110090,
+     "sent": 112498
     },
     "solutions": {
      "file": "MIL/C05_Elementary_Number_Theory/solutions/Solutions_S01_Irrational_Roots.lean",
@@ -138,8 +143,9 @@
      "termSteps": 112,
      "maxHyps": 16,
      "errors": 0,
-     "seconds": 11.8,
-     "bytes": 1373037
+     "seconds": 9.8,
+     "bytes": 1606360,
+     "sent": 139852
     }
    },
    "exerciseSolutions": {
@@ -169,8 +175,9 @@
      "termSteps": 38,
      "maxHyps": 11,
      "errors": 0,
-     "seconds": 10.5,
-     "bytes": 607903
+     "seconds": 8.3,
+     "bytes": 747234,
+     "sent": 82874
     },
     "solutions": {
      "file": "MIL/C02_Basics/solutions/Solutions_S03_Using_Theorems_and_Lemmas.lean",
@@ -184,8 +191,9 @@
      "termSteps": 32,
      "maxHyps": 10,
      "errors": 0,
-     "seconds": 10.0,
-     "bytes": 518967
+     "seconds": 8.9,
+     "bytes": 650384,
+     "sent": 73609
     }
    },
    "exerciseSolutions": {
@@ -216,8 +224,9 @@
      "termSteps": 92,
      "maxHyps": 9,
      "errors": 0,
-     "seconds": 10.6,
-     "bytes": 964683
+     "seconds": 9.7,
+     "bytes": 1020058,
+     "sent": 112648
     },
     "solutions": {
      "file": "MIL/C06_Discrete_Mathematics/solutions/Solutions_S03_Inductive_Structures.lean",
@@ -231,8 +240,9 @@
      "termSteps": 81,
      "maxHyps": 6,
      "errors": 0,
-     "seconds": 10.9,
-     "bytes": 1136367
+     "seconds": 10.3,
+     "bytes": 1136367,
+     "sent": 105903
     }
    },
    "exerciseSolutions": {
@@ -267,8 +277,9 @@
      "termSteps": 100,
      "maxHyps": 8,
      "errors": 0,
-     "seconds": 8.3,
-     "bytes": 585699
+     "seconds": 8.4,
+     "bytes": 630103,
+     "sent": 64963
     },
     "solutions": {
      "file": "MIL/C03_Logic/solutions/Solutions_S01_Implication_and_the_Universal_Quantifier.lean",
@@ -282,8 +293,9 @@
      "termSteps": 98,
      "maxHyps": 11,
      "errors": 0,
-     "seconds": 9.2,
-     "bytes": 735753
+     "seconds": 8.6,
+     "bytes": 796950,
+     "sent": 86750
     }
    },
    "exerciseSolutions": {
@@ -323,8 +335,9 @@
      "termSteps": 145,
      "maxHyps": 13,
      "errors": 0,
-     "seconds": 9.4,
-     "bytes": 892994
+     "seconds": 8.1,
+     "bytes": 896980,
+     "sent": 91912
     },
     "solutions": {
      "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S02_Functions.lean",
@@ -338,8 +351,9 @@
      "termSteps": 241,
      "maxHyps": 24,
      "errors": 0,
-     "seconds": 11.6,
-     "bytes": 1896929
+     "seconds": 10.9,
+     "bytes": 2023076,
+     "sent": 176277
     }
    },
    "exerciseSolutions": {
@@ -392,8 +406,9 @@
      "termSteps": 261,
      "maxHyps": 15,
      "errors": 0,
-     "seconds": 13.6,
-     "bytes": 2341943
+     "seconds": 13.3,
+     "bytes": 2442006,
+     "sent": 233398
     },
     "solutions": {
      "file": "MIL/C05_Elementary_Number_Theory/solutions/Solutions_S03_Infinitely_Many_Primes.lean",
@@ -407,8 +422,9 @@
      "termSteps": 304,
      "maxHyps": 19,
      "errors": 0,
-     "seconds": 14.9,
-     "bytes": 2870980
+     "seconds": 15.2,
+     "bytes": 3068883,
+     "sent": 275608
     }
    },
    "exerciseSolutions": {
@@ -443,8 +459,9 @@
      "termSteps": 211,
      "maxHyps": 11,
      "errors": 0,
-     "seconds": 10.4,
-     "bytes": 1301528
+     "seconds": 10.2,
+     "bytes": 1401622,
+     "sent": 128096
     },
     "solutions": {
      "file": "MIL/C04_Sets_and_Functions/solutions/Solutions_S01_Sets.lean",
@@ -458,8 +475,9 @@
      "termSteps": 105,
      "maxHyps": 11,
      "errors": 0,
-     "seconds": 8.7,
-     "bytes": 889129
+     "seconds": 9.1,
+     "bytes": 897608,
+     "sent": 96195
     }
    },
    "exerciseSolutions": {

@@ -179,6 +179,9 @@ export interface AnatomyArg {
 	isProof?: boolean;
 	prop?: string;
 	expected?: string;
+	/** Indices into the file's `props`: Lean's pieces of `prop` and of `expected` (data round 11). */
+	propAt?: number;
+	expectedAt?: number;
 	[extra: string]: unknown;
 }
 
@@ -194,6 +197,17 @@ export interface Anatomy {
 	derived?: { newFVar: string; fromFVars: string[] }[];
 	isProof?: boolean;
 	prop?: string;
+	propAt?: number;
+	expectedAt?: number;
+	[extra: string]: unknown;
+}
+
+/** A statement's printed pieces, in the file's `props` table (data round 11). */
+export interface PropPieces {
+	text?: string;
+	terms?: Term[];
+	spans?: Span[];
+	head?: string;
 	[extra: string]: unknown;
 }
 
@@ -305,6 +319,11 @@ export interface ConstantInfo {
 	doc?: string;
 	/** Absent when declared in the same file. */
 	module?: string;
+	/** What every printed piece of `type` is (data round 11): for a statement that holds a power,
+	 * a root, a division, a natural subtraction, a sum or product, an absolute value, a floor or
+	 * ceiling, a binomial or a factorial. */
+	typeTerms?: Term[];
+	typeSpans?: Span[];
 }
 
 export interface LeanFile {
@@ -329,6 +348,8 @@ export interface LeanFile {
 	tactics?: Record<string, TacticDoc>;
 	/** One entry per `_` written as a term: what Lean put there (data round 10). */
 	placeholders?: Placeholder[];
+	/** Statements with Lean's pieces, by index (anatomy nodes' `propAt`, `expectedAt`). */
+	props?: PropPieces[];
 	[extra: string]: unknown;
 }
 
@@ -339,6 +360,9 @@ export interface Placeholder {
 	/** What Lean put there; null for a proof (its `type` says what it proves). */
 	term: { text: string; terms?: Term[]; spans?: Span[] } | null;
 	type: string;
+	/** Lean's pieces of `type` (data round 11). */
+	typeTerms?: Term[];
+	typeSpans?: Span[];
 	isProof: boolean;
 	/** The term step it stands in, and the tactic step, if any. */
 	parent: number | null;

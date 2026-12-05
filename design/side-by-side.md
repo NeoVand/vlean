@@ -365,16 +365,18 @@ for. To be shown to the owner on one proof before any more are written.
   built from and points at the line; the Why lines give their
   statements. With the records of what each part proves, a term of a
   few levels is read part by part instead (chapter 8's way).
-- **A stopgap that must go: statements read from their printed text.**
-  A library fact's statement comes from Lean as text without pieces, so
-  a "Why" line could not raise a power the sentence above it raised. A
-  small reader of Lean's operators (`reading/infix.ts`) now supplies
-  pieces for such a statement, never for one Lean gave pieces for, and
-  never a fraction (it cannot know the type). It reads shape from text,
-  which the charter's "faithful" does not allow to stand. Its error is
-  being measured against every formula Lean did give pieces for, and
-  the data round after this one supplies Lean's own pieces for library
-  statements; the reader is deleted then.
+- **Statements are drawn from Lean's pieces, or from their text.** A
+  library fact's statement once came from Lean as text without pieces,
+  and a small reader of Lean's operators (`reading/infix.ts`) read its
+  shape from the text. Measured against every formula Lean did give
+  pieces for, it never differed (4,752 formulas), but it read shape from
+  text, which "faithful" does not allow. Data round 11 gives Lean's
+  pieces for a library statement, for what each part of a term proves
+  and for what a blank stands for, wherever the statement holds a power,
+  a root, a division, a natural subtraction, a sum or product, an
+  absolute value, a floor or ceiling, a binomial or a factorial. The
+  operator reader is deleted; a statement without pieces is drawn from
+  its text by the plain typesetter.
 
 ## Compress, measured (2026-12-05)
 

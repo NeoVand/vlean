@@ -13,7 +13,7 @@
    "textFrom": 9,
    "declarations": 1,
    "errors": 0,
-   "bytes": 135670
+   "bytes": 181805
   },
   {
    "number": 2,
@@ -25,7 +25,7 @@
    "textFrom": 9,
    "declarations": 8,
    "errors": 0,
-   "bytes": 73005
+   "bytes": 73941
   },
   {
    "number": 3,
@@ -37,7 +37,7 @@
    "textFrom": 9,
    "declarations": 7,
    "errors": 0,
-   "bytes": 115091
+   "bytes": 118779
   },
   {
    "number": 4,
@@ -49,7 +49,7 @@
    "textFrom": 9,
    "declarations": 16,
    "errors": 0,
-   "bytes": 464443
+   "bytes": 590666
   },
   {
    "number": 5,
@@ -85,7 +85,7 @@
    "textFrom": 9,
    "declarations": 6,
    "errors": 0,
-   "bytes": 354262
+   "bytes": 529035
   },
   {
    "number": 8,
@@ -109,7 +109,7 @@
    "textFrom": 9,
    "declarations": 16,
    "errors": 0,
-   "bytes": 104284
+   "bytes": 105408
   },
   {
    "number": 10,
@@ -121,7 +121,7 @@
    "textFrom": 15,
    "declarations": 5,
    "errors": 0,
-   "bytes": 140472
+   "bytes": 143531
   }
  ],
  "planned": []

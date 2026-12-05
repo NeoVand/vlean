@@ -13,7 +13,7 @@ const recordSay = (a: Anatomy, n: typeof nameOf, blanks: Blank[]) => {
 	return [
 		...recordSentence(st[0], st[0].head),
 		...st.flatMap((x) => [
-			text(` | ${x.depth}:${x.statement ?? ''} ${x.head}${x.way}`),
+			text(` | ${x.depth}:${x.statement?.text ?? ''} ${x.head}${x.way}`),
 			...(x.given.length ? [text(' given '), ...x.given.flat()] : []),
 			...blanksSay(x.blanks)
 		])
