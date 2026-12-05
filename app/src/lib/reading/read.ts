@@ -48,6 +48,7 @@ import {
 	startSay,
 	statementLines,
 	statementSay,
+	KIND_WORDS,
 	orSplit,
 	orCaseLead,
 	type OrCase,
@@ -1427,8 +1428,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			// `alias a := b`: another name for a fact, kept for older files when it is marked deprecated
 			const m = ALIAS.exec(b.text)!;
 			out.statement = {
-				kind: 'definition',
-				lead: [text('Another name.')],
+				kind: 'alias',
+				lead: [text(`${KIND_WORDS.alias}.`)],
 				say: [
 					code(m[2]),
 					text(' is another name for '),

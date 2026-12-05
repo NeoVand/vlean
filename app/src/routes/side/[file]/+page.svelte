@@ -4,6 +4,7 @@
 	import { KIND_WORDS, S, statementSay, type ReadKind } from '#lib/reading/sentences.js';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import SidePage from '#lib/side/SidePage.svelte';
+	import { declLabel } from '#lib/ui/format.js';
 	import { tick } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -71,7 +72,7 @@
 						{/each}
 					</span>
 				</p>
-				{#if main}
+				{#if main && !decls.includes(main)}
 					{@const I = KIND_ICONS[main.kind]}
 					<p class="about">
 						{S.contentsAbout}:
@@ -83,11 +84,11 @@
 				<ul>
 					{#each decls as d (d.name)}
 						{@const I = KIND_ICONS[d.kind]}
-						<li>
+						<li class:main={d === main}>
 							<a href="#decl-{d.name}" onclick={(e) => go(e, d.name)}>
 								<I size={14} strokeWidth={1.75} aria-label={KIND_WORDS[d.kind]} /><code>
-									{d.shown}
-								</code>
+									{declLabel(d.shown)}
+								</code>{#if d === main}<span class="sr">{S.contentsMain}</span>{/if}
 							</a>
 						</li>
 					{/each}
@@ -151,6 +152,17 @@
 		align-items: center;
 		gap: 0.3em;
 		color: var(--ink);
+	}
+	.main a {
+		font-weight: 600;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.contents code {
 		font-family: var(--mono);

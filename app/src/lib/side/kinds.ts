@@ -37,6 +37,7 @@ import FileText from '@lucide/svelte/icons/file-text';
 import Layers from '@lucide/svelte/icons/layers';
 import Braces from '@lucide/svelte/icons/braces';
 import Scale from '@lucide/svelte/icons/scale';
+import Link from '@lucide/svelte/icons/link';
 import type { ReadKind } from '#lib/reading/sentences.js';
 
 export const KIND_ICONS: Record<ReadKind, Component> = {
@@ -44,6 +45,7 @@ export const KIND_ICONS: Record<ReadKind, Component> = {
 	field: Braces,
 	law: Scale,
 	definition: BookOpen,
+	alias: Link,
 	example: FlaskConical,
 	instance: Puzzle,
 	type: Boxes,

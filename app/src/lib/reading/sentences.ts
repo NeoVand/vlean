@@ -31,6 +31,7 @@ export type ReadKind =
 	| 'field'
 	| 'law'
 	| 'definition'
+	| 'alias'
 	| 'example'
 	| 'instance'
 	| 'type'
@@ -70,6 +71,7 @@ export const KIND_WORDS: Record<ReadKind, string> = {
 	field: 'Field',
 	law: 'Law',
 	definition: 'Definition',
+	alias: 'Another name',
 	example: 'Example',
 	instance: 'Instance',
 	type: 'New type',
@@ -111,6 +113,8 @@ export const S = {
 	elidedProofNote:
 		'⋯ stands for a proof inside the formula. Lean leaves proofs out when it prints, because which proof it is does not change what the formula says.',
 	contentsAbout: 'This page is about',
+	/** Said to a screen reader after the page's own theorem in the contents list. */
+	contentsMain: ', this page’s theorem',
 	contentsKey: 'What the icons in this list mean',
 	contentsNone: 'This file has no declarations the page can read yet.',
 	// the bar

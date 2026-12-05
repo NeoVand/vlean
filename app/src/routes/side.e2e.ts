@@ -441,9 +441,12 @@ test('a shelf link opens the page on the theorem it is about, below the bar', as
 	expect(top).toBeGreaterThanOrEqual(bar - 1);
 	await expect(main).toBeInViewport();
 	expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-	await expect(page.locator('.contents .about')).toHaveText(
-		'This page is about: irrational_sqrt_two'
+	// the page's theorem is marked in the contents list, not named again on a line of its own
+	await expect(page.locator('.contents .about')).toHaveCount(0);
+	await expect(page.locator('.contents li.main')).toHaveText(
+		/^irrational_sqrt_two\s*, this page’s theorem$/u
 	);
+	await expect(page.locator('.contents li.main a')).toHaveCSS('font-weight', '600');
 });
 
 test('the picture of how a proof moves stands after the proof, where it is worth drawing', async ({
