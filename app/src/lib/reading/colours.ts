@@ -50,6 +50,32 @@ export class Painter {
 		for (const d of data.declarations) this.ownNames.add(d.name);
 	}
 
+	/**
+	 * The names a declaration binds itself (`{f g : Q n}`, `let coeffs := …`, `intro x`), from Lean's
+	 * record of what is in scope at its steps: such a name is the proof's, though the file may also
+	 * define something so named (`Sensitivity.f`).
+	 */
+	private readonly boundCache = new Map<string, Set<string>>();
+	private boundIn(decl: Declaration): Set<string> {
+		const had = this.boundCache.get(decl.name);
+		if (had) return had;
+		const out = new Set<string>();
+		const [from, to] = [decl.range[0], decl.range[3]];
+		const within = (r?: number[] | null) => !!r && r[0] >= from && r[0] <= to;
+		const add = (id: string) => {
+			const h = this.data.hyps[id];
+			if (h && !h.isAuxDecl && !h.isImplementationDetail) out.add(h.userName);
+		};
+		for (const t of this.data.termSteps ?? [])
+			if (within(t.range)) for (const id of (t.ctx as string[] | undefined) ?? []) add(id);
+		for (const t of this.data.tacticSteps ?? [])
+			if (within(t.range))
+				for (const g of [...(t.goalsBefore ?? []), ...(t.goalsAfter ?? [])])
+					for (const id of this.data.goals[g]?.hyps ?? []) add(id);
+		this.boundCache.set(decl.name, out);
+		return out;
+	}
+
 	/** A name of a hypothesis or object somewhere in the file's proofs. */
 	isLocal(name: string): boolean {
 		return this.locals.has(name);
@@ -149,6 +175,7 @@ export class Painter {
 	/** A name, whole or as `local.field`, painted. */
 	private name(text: string, decl?: Declaration, extra?: Set<string>): Piece[] {
 		const local = (n: string) => this.locals.has(n) || !!extra?.has(n);
+		if (decl && this.boundIn(decl).has(text)) return [{ text, paint: 'local' }];
 		if (decl && this.ownNames.has(text)) return [{ text, paint: 'own', full: text }];
 		if (decl && extra?.has(text)) return [{ text, paint: 'local' }];
 		const full = this.resolve(text, decl);

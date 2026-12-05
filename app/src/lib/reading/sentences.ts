@@ -1949,6 +1949,16 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 					saidGoal: ctx.goalsAfter?.length === 1
 				};
 			const n = left.length ? left.length : (ctx.goalsAfter?.length ?? 0);
+			// `convert f`: f's statement need not be what is left to prove; where the two differ, Lean
+			// asks that the parts be proved equal
+			const convert = /^\s*convert!?(?:\s|$)/u.test(lean)
+				? [
+						text(', used where its statement and what is left to prove differ ('),
+						code('convert'),
+						text(')')
+					]
+				: [];
+			const enough = convert.length ? '; it is enough to prove' : ', it is enough to prove';
 			const longList =
 				left.length > 3 || left.reduce((n, a) => n + Array.from(a.text).length, 0) > 300;
 			if (left.length > 1 && longList)
@@ -1958,30 +1968,27 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 					say: [
 						text(' '),
 						by ? code(by) : code(lean),
-						text(', it is enough to prove each of these:')
+						...convert,
+						text(`${enough} each of these:`)
 					],
 					lines: left.map((a, i) => [text(`${i + 1}. `), math(a), text('.')]),
 					saidGoal: true
 				};
 			const what: Say = left.length
 				? [
-						text(
-							left.length > 1
-								? ', it is enough to prove each of these: '
-								: ', it is enough to prove '
-						),
+						text(left.length > 1 ? `${enough} each of these: ` : `${enough} `),
 						...list(left.map((a) => [math(a)])),
 						text('.')
 					]
 				: n > 1
-					? [text(`, it is enough to prove the ${COUNTS[n] ?? n} parts below.`)]
+					? [text(`${enough} the ${COUNTS[n] ?? n} parts below.`)]
 					: ctx.goalsAfter?.length === 1
-						? [text(', it is enough to prove '), math(ctx.goalsAfter[0]), text('.')]
-						: [text(', it is enough to prove what the next step states.')];
+						? [text(`${enough} `), math(ctx.goalsAfter[0]), text('.')]
+						: [text(`${enough} what the next step states.`)];
 			return {
 				kind: 'by',
 				lead: [text('By')],
-				say: [text(' '), by ? code(by) : code(lean), ...what],
+				say: [text(' '), by ? code(by) : code(lean), ...convert, ...what],
 				saidGoal: true
 			};
 		}

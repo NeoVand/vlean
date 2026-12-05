@@ -2061,14 +2061,28 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		for (const x of out.steps) x.why = withoutGlue(x.why, x.row.lean ?? '');
 		if (out.statement?.proof)
 			out.statement.proof.why = withoutGlue(out.statement.proof.why, b.text);
-		for (const x of out.steps) convSay(x);
+		// a `conv` that says its check (`equals 2 ^ 9 => norm_num1`): the check's own row says it again
+		const convChecks = out.steps.flatMap((x) => convSay(x) ?? []);
+		if (convChecks.length)
+			out.steps = out.steps.filter(
+				(x) =>
+					!(
+						x.kind === 'checks' &&
+						x.row.stepId != null &&
+						convChecks.some(
+							(c) =>
+								c.inside.has(x.row.stepId!) &&
+								(x.row.lean ?? '').trim().replace(/\s+/gu, ' ') === c.check
+						)
+					)
+			);
 		for (const x of out.steps) {
 			x.lead = withoutHoles(x.lead);
 			x.say = withoutHoles(x.say);
 			x.changed = x.changed.map(withoutHoles);
 		}
 		for (const x of out.steps) glueHead(x.lead, x.say, x.row.lean ?? '');
-		for (const x of out.steps) thisIsName(x, x.row.range?.[0] ?? b.from, decl);
+		for (const x of out.steps) thisIsName(x, x.row.range?.[0] ?? b.from, decl, x.row.lean);
 		if (out.statement?.proof) thisIsName(out.statement.proof, b.from, decl);
 		if (out.statement?.proof) glueHead(out.statement.proof.lead, out.statement.proof.say, b.text);
 		for (const x of out.steps) withReason(x);
@@ -2505,7 +2519,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	 * Lean's record of the state after the moves (`enter [1, 1]`, `in 512`, `rhs`); the work is the
 	 * block's `rw [...]`, or an `equals X => …` that puts X in the part's place.
 	 */
-	const convSay = (x: StepReading): void => {
+	const convSay = (x: StepReading): { inside: Set<number>; check: string } | void => {
 		const t =
 			x.row.stepId != null ? data.tacticSteps.find((s) => s.id === x.row.stepId) : undefined;
 		if (!t || !/Conv\.conv(?:LHS|RHS)?$|Conv\.convRHS|Conv\.convLHS/u.test(t.kind)) return;
@@ -2550,6 +2564,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				text(').'),
 				...(tail >= 0 ? rest : [])
 			];
+			return { inside, check: eq[2].trim().replace(/\s+/gu, ' ') };
 		} else if (rw) {
 			const rules = splitTopLevel(rw[1], ',')
 				.map((q) => q.trim())
@@ -2582,7 +2597,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const thisIsName = (
 		x: { say: Say; why: WhyFact[] },
 		line: number,
-		decl: Declaration | undefined
+		decl: Declaration | undefined,
+		lean?: string
 	): void => {
 		const say = x.say;
 		const k = say.findIndex(
@@ -2648,19 +2664,30 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					words = [text(`${lead}This follows from `), ...joined];
 					shownSaid(x, shown);
 				} else {
-					// (a name the term binds itself, `fun ⟨xs, xt⟩ ↦ …`, is not one it is built from)
-					const bound = boundIn(c.s);
-					const u = unlong([text(' This is '), c], line, decl, 0).filter(
-						(p) => p.t !== 'code' || !bound.has(p.s)
-					);
-					const rest = u.slice(1);
-					const built = rest.findIndex((p) => p.t === 'text' && /built from $/u.test(p.s));
-					words =
-						built >= 0 &&
-						rest.slice(built + 1).some((p) => p.t === 'code') &&
-						!rest.some((p) => p.t === 'text' && p.s === 'what it is written with')
-							? [text(`${lead}This follows from `), ...rest.slice(built + 1)]
-							: [text(`${lead}The Lean on this line builds it directly`)];
+					// the facts the Lean on the line is built from, as written: the proof's own facts and the
+					// library's theorems (glue left out); not an object (`f`), nor a name the term binds itself
+					const term =
+						lean?.replace(/^\s*(?:apply|exacts?|refine'?|convert!?|use)\s+/u, '').trim() ?? c.s;
+					const bound = boundIn(term);
+					const from: string[] = [];
+					const painted = painter.paint(term, line, decl).flat();
+					for (const [i, p] of painted.entries()) {
+						// a word written against its bracket is Lean's syntax (`congr($h x)`), not a fact applied
+						if (painted[i + 1]?.text.startsWith('(')) continue;
+						const name = p.text.startsWith('.') && p.full ? p.full : p.text;
+						const fact =
+							p.paint === 'local'
+								? !bound.has(p.text) && painter.isFactName(p.text)
+								: (p.paint === 'library' || p.paint === 'own') &&
+									!!p.full &&
+									!(GLUE as Record<string, string>)[p.full] &&
+									(data.constants[p.full]?.kind === 'theorem' ||
+										ownDecl.get(p.full)?.kind === 'theorem');
+						if (fact && !from.includes(name)) from.push(name);
+					}
+					words = from.length
+						? [text(`${lead}This follows from `), ...list(from.map((n) => [code(n)]))]
+						: [text(`${lead}The Lean on this line builds it directly`)];
 				}
 			}
 		}
@@ -2789,7 +2816,39 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				],
 				more: []
 			});
-		return { say: recordSentence(steps[0], why[0].name), why };
+		// a fact written with a dot on a local (`hs.prop i hx hy`): the local is in its name, and what
+		// the name is given is written after it
+		let top = steps[0];
+		const dotted = /^([^.\s]+)\.\S+$/u.exec(why[0].name);
+		const args = dm?.[3]?.trim().split(/\s+/u) ?? [];
+		if (
+			dotted &&
+			why[0].name !== why[0].full &&
+			dm?.[1] === dotted[1] &&
+			args.every((a) => /^[\p{L}_][\p{L}\p{N}_'₀-₉]*$/u.test(a))
+		)
+			top = {
+				...top,
+				used: [
+					...top.used.filter((u) => !(u.length === 1 && u[0].t === 'code' && u[0].s === dotted[1])),
+					...args.map((a) => [code(a)])
+				]
+			};
+		return { say: recordSentence(top, why[0].name), why };
+	};
+	/**
+	 * A tactic step is the one written (`id`), or a step Lean made in expanding it: `have h : T := t`
+	 * is a macro, and its term is recorded under the `refine` the macro became.
+	 */
+	const tacticById = new Map(data.tacticSteps.map((x) => [x.id, x]));
+	const expandsFrom = (at: number | null | undefined, id: number): boolean => {
+		for (let x = at; x != null;) {
+			if (x === id) return true;
+			const st = tacticById.get(x);
+			if (!st || st.original !== false) return false;
+			x = st.parentId;
+		}
+		return false;
 	};
 	/**
 	 * The record of the term a row gives as its proof: after `exact`, `refine` or
@@ -2815,7 +2874,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		const t = data.termSteps
 			.filter(
 				(x) =>
-					(r.origin === 'term' ? x.parentId === r.stepId : x.parentTacticId === r.stepId) &&
+					(r.origin === 'term'
+						? x.parentId === r.stepId
+						: expandsFrom(x.parentTacticId, r.stepId!)) &&
 					x.isProof &&
 					x.range &&
 					x.range[0] === line &&

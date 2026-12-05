@@ -13,6 +13,7 @@ import {
 import { subtermIndex } from '#lib/side/pieces.js';
 import { guideOf, readFile, type ReadBlock, type WhyFact } from './read';
 import { usedSay, type Say } from './sentences';
+import { Painter } from './colours';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const load = (p: string) => asLeanFile(JSON.parse(readFileSync(`${DATA}/${p}.json`, 'utf8')));
@@ -124,6 +125,47 @@ describe('the reading', () => {
 		// met first in the Lean, where it may have any of its meanings: the note true for all of them
 		expect(notes.map((n) => n.symbol)).toEqual(['↑']);
 		expect(notes[0].plain).toMatch(/^`↑x` is x read as something of another type/u);
+	});
+
+	it('says the facts a term is given, the expansion of `have` included; a check `conv` says once', () => {
+		const bs = blocks('gallery/bertrand', 'bertrand');
+		const at = (line: number) =>
+			bs.flatMap((b) => b.steps).filter((s) => s.row.range?.[0] === line);
+		// `have h5 : 0 < x := lt_of_lt_of_le (by norm_num1) x_large`: Lean records the term under the macro's `refine`
+		expect(flat(at(68)[0].say)).toBe(' 0 < x, by lt_of_lt_of_le from x_large.');
+		// `conv … equals 2 ^ 9 => norm_num1`: the check is said in the conv's sentence, not again
+		expect(at(111).map((s) => s.kind)).toEqual(['rewrite']);
+		// the facts a term is built from, not the objects it uses
+		const sb = blocks('gallery/schroeder-bernstein', 'schroeder-bernstein').flatMap((b) => b.steps);
+		expect(flat(sb.find((s) => s.row.range?.[0] === 100 && s.kind === 'conclusion')!.say)).toBe(
+			' This follows from hf.'
+		);
+		const v = blocks('gallery/vitali', 'vitali').flatMap((b) => b.steps);
+		expect(flat(v.find((s) => s.row.range?.[0] === 280 && s.kind === 'conclusion')!.say)).toBe(
+			' This follows from ha and hR1.'
+		);
+	});
+
+	it('paints a name a declaration binds as the proof’s own, though the file defines one so named', () => {
+		const d = load('gallery/sensitivity');
+		const painter = new Painter(d);
+		const ext = d.declarations.find((x) => x.name === 'Sensitivity.Q.ext')!;
+		// `@[ext]` on its first line, then `theorem ext {n} {f g : Q n} (h : ∀ x, f x = g x) : f = g := funext h`
+		const line = d.source.split('\n')[ext.range[0]];
+		const f = painter
+			.paint(line, ext.range[0] + 1, ext)
+			.flat()
+			.filter((p) => p.text === 'f');
+		expect(f.map((p) => p.paint)).toEqual(['local', 'local', 'local']);
+		// where the file's own `f` is meant, it stays the file's
+		const fm = d.declarations.find((x) => x.name === 'Sensitivity.f_matrix')!;
+		const fl = d.source.split('\n')[fm.range[0] - 1];
+		expect(
+			painter
+				.paint(fl, fm.range[0], fm)
+				.flat()
+				.find((p) => p.text === 'f')?.paint
+		).toBe('own');
 	});
 
 	it('finds the guide’s notes by the file', () => {
