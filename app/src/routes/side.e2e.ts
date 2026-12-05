@@ -393,13 +393,20 @@ test('at 390 px a sentence’s full stop and “Known here” stay on its last f
 		.locator('.step-head');
 	expect(await heads.count()).toBeGreaterThanOrEqual(2);
 	for (const head of await heads.all()) {
-		const tail = head.locator('.formula .tail');
+		// the formula that holds the sentence's end (a formula's stop mid-sentence is held the same way)
+		const tail = head.locator('.formula .tail', { has: page.locator('.known-toggle') });
 		await expect(tail).toHaveCount(1);
 		await expect(tail).toContainText('.');
-		await expect(tail.locator('.known-toggle')).toHaveCount(1);
-		// the full stop does not begin a line of its own
-		const [t, s] = await Promise.all([tail.boundingBox(), head.boundingBox()]);
-		expect(t!.x).toBeGreaterThan(s!.x + 40);
+		// the full stop does not begin a line of its own ("Known here" may: it moves whole)
+		const x = await tail.evaluate((el) => {
+			const r = document.createRange();
+			const t = [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent!.includes('.'))!;
+			r.setStart(t, t.textContent!.indexOf('.'));
+			r.setEnd(t, t.textContent!.indexOf('.') + 1);
+			return r.getBoundingClientRect().x;
+		});
+		const s = await head.boundingBox();
+		expect(x).toBeGreaterThan(s!.x + 40);
 	}
 });
 

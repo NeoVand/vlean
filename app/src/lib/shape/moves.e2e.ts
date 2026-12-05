@@ -193,12 +193,16 @@ test('at 390 px the welcome page’s picture is drawn, its formula wrapped: a + 
 });
 
 // Euclid's reading has no formula wider than its column at 390 px (the widest, `(n ! + 1).minFac`,
-// is 208 px of 338): the chapter of the welcome page's proof and Bertrand's page have them
-for (const url of ['/learn/why-lean', '/side/bertrand'])
-	test(`at 390 px a typeset formula in the reading wider than its column takes more than one line: ${url}`, async ({
+// is 208 px of 338): the chapter of the welcome page's proof has them at 280 px (a phone's
+// nested step steps in by half a step a level), Bertrand's page at 390 px
+for (const [url, width] of [
+	['/learn/why-lean', 280],
+	['/side/bertrand', 390]
+] as const)
+	test(`at ${width} px a typeset formula in the reading wider than its column takes more than one line: ${url}`, async ({
 		page
 	}) => {
-		await page.setViewportSize({ width: 390, height: 844 });
+		await page.setViewportSize({ width, height: 844 });
 		await page.goto(url);
 		// Bertrand's page, on a slower machine (GitHub's, in Firefox), takes longer than 5 s
 		await expect(page.locator('main .formula.typeset').first()).toBeVisible({ timeout: 20_000 });
@@ -218,7 +222,8 @@ for (const url of ['/learn/why-lean', '/side/bertrand'])
 				if (f.closest('.moves')) continue;
 				// its width on one line: a copy that may not break
 				const copy = f.cloneNode(true) as HTMLElement;
-				for (const w of copy.querySelectorAll('.wb')) w.remove();
+				// the formula alone: not its tail (the sentence's stop and "Known here", which may move on)
+				for (const w of copy.querySelectorAll('.wb, .tail')) w.remove();
 				copy.style.cssText =
 					'position:absolute;visibility:hidden;white-space:nowrap;width:max-content;max-width:none';
 				f.after(copy);

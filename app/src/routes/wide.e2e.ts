@@ -77,3 +77,53 @@ for (const width of [1440, 390])
 			expect(past, `the page is ${sw} px wide in a window of ${width} px`).toEqual([]);
 			expect(sw).toBeLessThanOrEqual(width);
 		});
+
+// Squeezed to 280 px, every typeset formula wider than its column takes more than one line,
+// and none passes its column (a formula whose shape cannot break there is drawn as Lean
+// prints it). Its tail (the sentence's stop and "Known here") is not the formula.
+for (const url of PAGES.filter((u) => u !== '/'))
+	test(`squeezed to 280 px, every formula wider than its column breaks: ${url}`, async ({ page }) => {
+		test.slow();
+		await page.setViewportSize({ width: 280, height: 900 });
+		await page.goto(url);
+		await expect(page.locator('main')).toBeVisible({ timeout: 30000 });
+		await page.waitForLoadState('networkidle');
+		await page.waitForTimeout(600);
+		const bad = await page.evaluate(() => {
+			const lines = (root: Element) => {
+				const tops: number[] = [];
+				for (const m of root.querySelectorAll('math')) {
+					const t = m.getBoundingClientRect().top;
+					if (!tops.some((x) => Math.abs(x - t) < 6)) tops.push(t);
+				}
+				return tops.length;
+			};
+			const out: string[] = [];
+			for (const f of document.querySelectorAll<HTMLElement>('main .formula.typeset[data-lean]')) {
+				if (f.closest('.moves') || f.parentElement!.closest('.formula')) continue;
+				const copy = f.cloneNode(true) as HTMLElement;
+				for (const w of copy.querySelectorAll('.wb, .tail')) w.remove();
+				copy.style.cssText =
+					'position:absolute;visibility:hidden;white-space:nowrap;width:max-content;max-width:none';
+				f.after(copy);
+				const one = copy.getBoundingClientRect().width;
+				copy.remove();
+				let holder = f.parentElement!;
+				while (getComputedStyle(holder).display.startsWith('inline') && holder.parentElement)
+					holder = holder.parentElement;
+				const cs = getComputedStyle(holder);
+				const box = holder.getBoundingClientRect();
+				const room = box.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+				const right = box.right - parseFloat(cs.paddingRight);
+				const past = [...f.querySelectorAll('math')].some(
+					(m) => m.getBoundingClientRect().right > right + 1
+				);
+				if ((one > room + 1 && lines(f) < 2) || past)
+					out.push(
+						`${f.dataset.lean}: ${Math.round(one)} px of ${Math.round(room)}${past ? ', past its column' : ''}`
+					);
+			}
+			return out;
+		});
+		expect(bad).toEqual([]);
+	});
