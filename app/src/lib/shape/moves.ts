@@ -340,6 +340,35 @@ export function movesOf(model: ProofModel): Moves {
 			: { label: '', code: '', title: lead };
 	};
 
+	/**
+	 * The titles of one split's parts, all of one kind: the reading's words where it gives
+	 * every part its own (and none is a bare "Part."); else Lean's tags, where every part
+	 * has one ("Case `nil`", "Case `cons`"); else each part's place ("Part 1 of 2").
+	 */
+	const splitTitles = (rows: (Row | undefined)[]): Pick<LeftBox, 'label' | 'code' | 'title'>[] => {
+		const read = rows.map((h) => partTitle(h, h?.caseTag));
+		const words = read.every(
+			(t) =>
+				t.title.length &&
+				!/^Part\.?$/u.test(
+					t.title
+						.map((p) => (p.t === 'math' ? p.f.text : p.s))
+						.join('')
+						.trim()
+				)
+		);
+		if (words) return read;
+		if (rows.every((h) => h?.caseTag))
+			return rows.map((h) => ({ label: SHAPE.caseWord, code: h!.caseTag!, title: [] }));
+		const named = read.every((t) => t.code);
+		if (named) return read;
+		return rows.map((_, i) => ({
+			label: '',
+			code: '',
+			title: [{ t: 'text', s: SHAPE.partOf(i + 1, rows.length) }]
+		}));
+	};
+
 	/** The term thread a row belongs to: its nearest ancestor claim, or the root. */
 	const termKey = (r: Row): string => {
 		for (
@@ -452,7 +481,8 @@ export function movesOf(model: ProofModel): Moves {
 					const parts = arms.length
 						? arms
 						: produced.map((p) => ({ goal: p, row: headerOf.get(p) ?? caseRowOf.get(p) }));
-					for (const { goal: p, row: h } of parts) {
+					const titles = splitTitles(parts.map((x) => x.row));
+					for (const [i, { goal: p, row: h }] of parts.entries()) {
 						const goal = f.goal(p);
 						if (!goal) {
 							gaps.push({ row: r.id, what: `goal ${p} not in the data` });
@@ -465,7 +495,7 @@ export function movesOf(model: ProofModel): Moves {
 							id,
 							kind: 'goal',
 							col,
-							...partTitle(h, h?.caseTag),
+							...titles[i],
 							say: prop(f1),
 							from: th.last
 						});

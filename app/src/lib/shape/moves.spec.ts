@@ -291,4 +291,44 @@ describe('a fact Lean gives no name', () => {
 		expect(cards).toBeGreaterThan(1000);
 		expect(bad).toEqual([]);
 	});
+
+	it('the parts of one split are titled in one kind of words, and never a bare "Part."', () => {
+		const bad: string[] = [];
+		let splits = 0;
+		for (const file of files('')) {
+			const raw = JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')) as {
+				declarations?: unknown;
+			};
+			if (!raw.declarations) continue;
+			const data = asLeanFile(raw);
+			const ms = buildFile(data);
+			readFile(data, ms, { file, foldHeader: true });
+			for (const m of ms) {
+				let pic;
+				try {
+					pic = movesOf(m);
+				} catch {
+					continue;
+				}
+				for (const r of pic.rows) {
+					// a split's parts: the goals of one row that come from the same box
+					const groups = new Map<string, typeof r.left>();
+					for (const b of r.left)
+						if (b.kind === 'goal' && b.from) groups.set(b.from, [...(groups.get(b.from) ?? []), b]);
+					for (const parts of groups.values()) {
+						if (parts.length < 2) continue;
+						splits++;
+						const kinds = new Set(
+							parts.map((b) => (b.title.length ? 'words' : b.code ? 'tag' : 'none'))
+						);
+						const titles = parts.map((b) => `${b.label} ${b.code} ${text(b.title)}`.trim());
+						if (kinds.size > 1 || titles.some((t) => /^Part\.?$/u.test(t)))
+							bad.push(`${file} ${m.decl.name}: ${titles.join(' | ')}`);
+					}
+				}
+			}
+		}
+		expect(splits).toBeGreaterThan(20);
+		expect(bad).toEqual([]);
+	}, 60_000);
 });

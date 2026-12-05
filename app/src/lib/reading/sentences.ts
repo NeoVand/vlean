@@ -3470,6 +3470,8 @@ export const SHAPE = {
 		'A claim begins on the right, as something to prove. When it is proved it crosses to the left, as something known.',
 	claim: 'Claim',
 	caseWord: 'Case',
+	/** A part of a split that neither the reading nor Lean names: its place. */
+	partOf: (k: number, n: number) => `Part ${k} of ${n}`,
 	provedHere: 'Proved here, so now known.',
 	/** Over the fact a case of an induction may use: the statement for a smaller value. */
 	hypothesis: 'Induction hypothesis',
