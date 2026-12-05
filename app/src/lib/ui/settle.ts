@@ -232,6 +232,7 @@ function forTests(): ForTests | null {
  */
 export function touched(what: string) {
 	changes.push(what);
+	if (lookingAt) changedIn.add(lookingAt);
 }
 
 /** The first changes of a pass, and how many more (a page of formulas can say hundreds). */
@@ -240,11 +241,53 @@ function shown(c: string[]): string {
 	return c.slice(0, 12).join('\n  ') + more;
 }
 
+/**
+ * Observed again after a pass that changed something, every column is reported, as the
+ * observer reports any element it begins to observe; and each was looked at again. On a
+ * long page that is every formula of the page again after each pass. A column is now
+ * looked at again only if it is due: its size is not the size it had at its last look,
+ * or it was watched anew or woken (the window, the faces, a press), or one of its own
+ * looks changed something in the pass before (the look that confirms it is due once more,
+ * so that a pass that changes nothing still comes, and the bound counts true). A column
+ * with none of these is skipped: its looks would find what they found. The looks that
+ * measure the page as it stands (`RANK.page`) always run: what they measure may have
+ * moved inside a box of the same size.
+ */
+const seenAt = new WeakMap<Element, string>();
+const due = new WeakSet<Element>();
+const sizeOf = (e: ResizeObserverEntry) => `${e.contentRect.width} ${e.contentRect.height}`;
+/** The column whose look is running, and the columns whose looks changed something in the pass. */
+let lookingAt: Element | null = null;
+let changedIn = new Set<Element>();
+/** A column's look, run with the column named, so that what it changes is put down to it. */
+function lookIn(column: Element, look: Look): Look {
+	const at = <T>(run: () => T): T => {
+		lookingAt = column;
+		try {
+			return run();
+		} finally {
+			lookingAt = null;
+		}
+	};
+	return () => {
+		const g = at(look);
+		if (!g) return;
+		return (function* () {
+			try {
+				while (!at(() => g.next()).done) yield;
+			} finally {
+				at(() => g.return());
+			}
+		})();
+	};
+}
+
 function observeAll() {
 	for (const el of watched.keys()) observer!.observe(el);
 }
 
 function wake() {
+	for (const el of watched.keys()) due.add(el);
 	if (!resting || !observer) return;
 	resting = false;
 	streak = 0;
@@ -254,9 +297,22 @@ function wake() {
 
 function looks(entries: ResizeObserverEntry[]) {
 	changes = [];
-	const done = new Map<Look, Rank>();
-	for (const e of entries) for (const [f, rank] of watched.get(e.target) ?? []) done.set(f, rank);
-	inRanks(done);
+	changedIn = new Set();
+	const done = new Map<Look, [Element, Rank]>();
+	for (const e of entries) {
+		const size = sizeOf(e);
+		const same = !due.has(e.target) && seenAt.get(e.target) === size;
+		due.delete(e.target);
+		seenAt.set(e.target, size);
+		for (const [f, rank] of watched.get(e.target) ?? [])
+			if (!same || rank === RANK.page) done.set(f, [e.target, rank]);
+	}
+	try {
+		inRanks([...done].map(([f, [column, rank]]) => [lookIn(column, f), rank]));
+	} finally {
+		// a column whose look changed something is looked at once more, to confirm it
+		for (const column of changedIn) due.add(column);
+	}
 	if (!changes.length) {
 		if (!paused) streak = 0;
 		return;
@@ -305,6 +361,7 @@ export function watch(column: Element, look: Look, rank: Rank = RANK.page): () =
 	const fresh = !watched.has(column);
 	watched.set(column, set);
 	set.set(look, rank);
+	due.add(column);
 	if (!paused) {
 		// (observed already: observed anew, so that the first look comes, as for a new one)
 		if (!fresh) observer.unobserve(column);
