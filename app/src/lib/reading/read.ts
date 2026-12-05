@@ -41,7 +41,9 @@ import {
 	type TermRecord,
 	type ReadKind,
 	code,
+	cutCheck,
 	factParts,
+	oneLine,
 	list,
 	math,
 	text,
@@ -1341,7 +1343,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					? factSay(c.type, c.kind, c.typeTerms)
 					: [];
 			// a part whose fact, given its arguments, is the very statement of the line: said once
-			const plain = st.depth > 0 && !st.way && !!c && !factParts(c.type).ifs.length;
+			const plain =
+				st.depth > 0 &&
+				!st.way &&
+				!!c &&
+				!factParts(
+					oneLine({ text: c.type, terms: c.typeTerms }).text,
+					cutCheck(oneLine({ text: c.type, terms: c.typeTerms }))
+				).ifs.length;
 			return {
 				name,
 				full,

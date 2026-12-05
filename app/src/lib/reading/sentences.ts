@@ -283,12 +283,15 @@ function nameAndType(s: string): [string, string] | null {
 function splitTop(s: string, sep: string): string[] {
 	const out: string[] = [];
 	let depth = 0;
+	// inside the bars of a norm or a size, `‖α → β‖`, nothing is at the top
+	let bars = false;
 	let from = 0;
 	for (let i = 0; i < s.length; i++) {
 		const c = s[i];
 		if ('([{⟨'.includes(c)) depth++;
 		else if (')]}⟩'.includes(c)) depth--;
-		else if (depth === 0 && s.startsWith(sep, i)) {
+		else if (c === '‖') bars = !bars;
+		else if (depth === 0 && !bars && s.startsWith(sep, i)) {
 			out.push(s.slice(from, i));
 			from = i + sep.length;
 			i += sep.length - 1;
@@ -329,11 +332,19 @@ const PREDICATES2: Record<string, [string, string]> = {
 /** An argument without its outer brackets, when they hold all of it. */
 function bare(a: string): string {
 	if (!a.startsWith('(') || !a.endsWith(')')) return a;
-	const inner = a.slice(1, -1);
-	return splitTop(inner, ')').length === 1 || !/[()]/u.test(inner) ? inner : a;
+	// `(a + b) * (c + d)` starts and ends with a bracket, but they are not one pair
+	let depth = 0;
+	for (let i = 0; i < a.length - 1; i++) {
+		if ('([{⟨'.includes(a[i])) depth++;
+		else if (')]}⟩'.includes(a[i])) depth--;
+		if (depth === 0) return a;
+	}
+	return a.slice(1, -1);
 }
 
 const BINDER = /^(?:[∀∃λ∑∏⋃⋂]|fun\s)/u;
+/** A binder whose body runs to the end of the statement (a sum's does not: `∑ i, f i = s`). */
+const OPEN_BINDER = /^(?:[∀∃λ]|fun\s)/u;
 const RELATIONS = [' = ', ' ≠ ', ' < ', ' > ', ' ≤ ', ' ≥ ', ' ∈ ', ' ∉ ', ' ⊆ ', ' ∣ ', ' ≡ '];
 
 /**
@@ -379,10 +390,11 @@ function soleRelation(b: string): string | null {
 }
 
 /** A statement as words when it is a predicate of the table ("p is prime"), else as Lean prints it. */
-export function prop(s: string | Formula): Say {
+export function prop(s: string | Formula, check?: CutCheck): Say {
 	const f = typeof s === 'string' ? { text: s } : s;
 	const t = f.text.trim();
-	const neg = t.startsWith('¬') && notCoversAll(t.slice(1).trim());
+	const ok = check ?? cutCheck(f);
+	const neg = t.startsWith('¬') && notCoversAll(t.slice(1).trim()) && ok([t.slice(1).trim()]);
 	const body = neg ? t.slice(1).trim() : t;
 	const words = splitTop(body, ' ').filter(Boolean);
 	const k = neg ? 1 : 0;
@@ -672,19 +684,91 @@ export function statementSay(d: {
  * (`∀ …,`) left out, the conditions before its arrows read as "if", the rest
  * as "then". A statement with no arrow is itself.
  */
-export function factParts(type: string): { ifs: string[]; then: string } {
+/**
+ * Whether parts cut from a statement keep to Lean's pieces of it: they stand in it in this
+ * order, and no piece of Lean's crosses the ends of any (`‖α → β‖` is no "if ‖α, then …").
+ * Without pieces, or for a part that does not stand in it as written, any cut is kept.
+ */
+export type CutCheck = (parts: string[]) => boolean;
+const anyCut: CutCheck = () => true;
+export function cutCheck(whole: Formula): CutCheck {
+	const terms = whole.terms;
+	if (!terms?.length) return anyCut;
+	const cps = Array.from(whole.text);
+	const crossed = (a: number, b: number) =>
+		terms.some((t) => (t.s < a && t.e > a && t.e < b) || (t.s > a && t.s < b && t.e > b));
+	const starts = (want: string[], from: number) => {
+		const out: number[] = [];
+		for (let i = from; i + want.length <= cps.length; i++)
+			if (!want.some((c, k) => cps[i + k] !== c)) out.push(i);
+		return out;
+	};
+	const placed = (parts: string[][], from: number): boolean =>
+		!parts.length ||
+		starts(parts[0], from).some(
+			(i) => !crossed(i, i + parts[0].length) && placed(parts.slice(1), i + parts[0].length)
+		);
+	return (parts) => {
+		const ps = parts.map((x) => Array.from(x.trim())).filter((x) => x.length);
+		if (ps.some((x) => !starts(x, 0).length)) return true;
+		return placed(ps, 0);
+	};
+}
+
+/** A statement written over several lines, on one: its pieces moved with it. */
+export function oneLine(f: Formula): Formula {
+	if (!/\n/u.test(f.text)) return f;
+	const cps = Array.from(f.text);
+	const at: number[] = [];
+	let out = '';
+	let n = 0;
+	for (let i = 0; i < cps.length; i++) {
+		at[i] = n;
+		if (
+			/\s/u.test(cps[i]) &&
+			(cps[i] === '\n' || /\s/u.test(cps[i - 1] ?? '') || cps[i + 1] === '\n')
+		) {
+			// a line break and the spaces around it: one space
+			let j = i;
+			while (j < cps.length && /\s/u.test(cps[j])) at[j++] = n;
+			out += ' ';
+			n++;
+			i = j - 1;
+			continue;
+		}
+		out += cps[i];
+		n++;
+	}
+	at[cps.length] = n;
+	return {
+		...f,
+		text: out,
+		terms: f.terms?.map((t) => ({ ...t, s: at[t.s] ?? t.s, e: at[t.e] ?? t.e }))
+	};
+}
+
+/**
+ * A library statement cut into its conditions and what follows from them: `∀ x, A → B → C` is
+ * "if A and B, then C". A cut is made only where Lean's pieces allow it (`check`).
+ */
+export function factParts(type: string, check: CutCheck = anyCut): { ifs: string[]; then: string } {
 	let s = type.trim();
 	const ifs: string[] = [];
 	for (;;) {
 		while (s.startsWith('∀')) {
 			const parts = splitTop(s, ',');
 			if (parts.length < 2) break;
-			s = parts.slice(1).join(',').trim();
+			const body = parts.slice(1).join(',').trim();
+			if (!check([body])) break;
+			s = body;
 		}
-		const arrows = splitTop(s, ' → ');
-		if (arrows.length === 1) break;
-		ifs.push(...arrows.slice(0, -1).map((a) => a.trim()));
-		s = arrows[arrows.length - 1].trim();
+		const arrows = splitTop(s, ' → ').map((a) => a.trim());
+		// a binder's body runs to the end: `A → ∀ x, B → C` has A, and then ∀ x, B → C
+		const k = arrows.findIndex((a) => OPEN_BINDER.test(a));
+		const cut = k > 0 ? [...arrows.slice(0, k), arrows.slice(k).join(' → ')] : arrows;
+		if (cut.length === 1 || k === 0 || !check(cut)) break;
+		ifs.push(...cut.slice(0, -1));
+		s = cut[cut.length - 1];
 		if (!s.startsWith('∀')) break;
 	}
 	return { ifs, then: s };
@@ -692,16 +776,17 @@ export function factParts(type: string): { ifs: string[]; then: string } {
 
 /** A fact's statement, after its name and a colon: "if A and B, then C." or "C." */
 export function factSay(type: string, kind?: string, terms?: Term[]): Say {
-	const whole = { text: type, terms };
+	const whole = oneLine({ text: type, terms });
 	if (kind && kind !== 'theorem') return pieced(end([math(whole)]), whole);
-	const { ifs, then } = factParts(type);
-	if (!ifs.length) return pieced(end(logicWords(then)), whole);
+	const check = cutCheck(whole);
+	const { ifs, then } = factParts(whole.text, check);
+	if (!ifs.length) return pieced(end(logicWords(then, check)), whole);
 	return pieced(
 		end([
 			text('if '),
-			...list(ifs.map((i) => logicWords(i))),
+			...list(ifs.map((i) => logicWords(i, check))),
 			text(', then '),
-			...logicWords(then)
+			...logicWords(then, check)
 		]),
 		whole
 	);
@@ -709,18 +794,35 @@ export function factSay(type: string, kind?: string, terms?: Term[]): Say {
 
 /**
  * A statement's "or", "and", "if and only if" in words, as a sentence says them
- * (`propWords`): `a < b ∨ b ≤ a` is "a < b or b ≤ a".
+ * (`propWords`): `a < b ∨ b ≤ a` is "a < b or b ≤ a". A binder's body is not cut.
  */
-function logicWords(t: string): Say {
+function logicWords(t: string, check: CutCheck = anyCut, inList = false): Say {
 	const s = bare(t.trim());
+	const sub = (x: string) => logicWords(x, check);
+	const item = (x: string) => logicWords(x, check, true);
+	// `∃ a b, P`: "there are a and b such that P", when Lean's pieces have P whole (not as one of
+	// a list, where "there is x such that p x and b" would not say where the "such that" ends)
+	const ex = inList
+		? null
+		: /^∃\s+([\p{L}_][\p{L}\p{N}_'₀-₉]*(?:\s+[\p{L}_][\p{L}\p{N}_'₀-₉]*)*),\s+([\s\S]+)$/u.exec(s);
+	if (ex && check([ex[2]])) {
+		const ns = ex[1].split(/\s+/u);
+		return [
+			text(ns.length > 1 ? 'there are ' : 'there is '),
+			...list(ns.map((n) => [math(n)])),
+			text(' such that '),
+			...sub(ex[2])
+		];
+	}
+	if (OPEN_BINDER.test(s)) return prop(s, check);
 	const iff = splitTop(s, ' ↔ ');
-	if (iff.length === 2)
-		return [...logicWords(iff[0]), text(' exactly when '), ...logicWords(iff[1])];
+	if (iff.length === 2 && check(iff))
+		return [...sub(iff[0]), text(' exactly when '), ...sub(iff[1])];
 	const or = splitTop(s, ' ∨ ');
-	if (or.length > 1) return list(or.map(logicWords), 'or');
+	if (or.length > 1 && check(or)) return list(or.map(item), 'or');
 	const and = splitTop(s, ' ∧ ');
-	if (and.length > 1) return list(and.map(logicWords));
-	return prop(bare(s));
+	if (and.length > 1 && check(and)) return list(and.map(item));
+	return prop(bare(s), check);
 }
 
 /**
