@@ -390,3 +390,50 @@ for (const width of [1440, 390])
 		expect(found, 'a control begins a line').toEqual([]);
 		expect(held, 'a control held to its sentence by no box that does not wrap').toEqual([]);
 	});
+
+test('a row’s notes stand in three groups, Library, Lean words and Symbols, each under its label once', async ({
+	page
+}) => {
+	await open(page, '/side/wilson?detail=everything');
+	const row = page.locator('section.pair[data-from="52"] .read-cell');
+	const groups = row.locator('.notes > .group');
+	await expect(groups).toHaveCount(3);
+	await expect(groups.locator('> .label')).toHaveText(['Library', 'Lean words', 'Symbols']);
+	for (const g of await groups.all()) {
+		await expect(g.locator('.label')).toHaveCount(1);
+		expect(await g.locator('.note').count()).toBeGreaterThan(0);
+	}
+	await expect(
+		row.locator('.group[data-notes="symbols"] .note', { hasText: 'factorial' })
+	).toHaveCount(1);
+	await expect(row.locator('.group[data-notes="words"] .note', { hasText: 'theorem' })).toHaveCount(
+		1
+	);
+	// across the page: no note outside a group, no empty group, and a row with no symbol note has no "Symbols"
+	const page_ = await page.evaluate(() => {
+		const cells = [...document.querySelectorAll('.read-cell')];
+		return {
+			loose: cells
+				.flatMap((c) => [...c.querySelectorAll('.note')])
+				.filter((n) => !n.closest('.notes > .group > ul')).length,
+			empty: cells
+				.flatMap((c) => [...c.querySelectorAll('.group')])
+				.filter((g) => !g.querySelector('.note')).length,
+			// each label names its own group: "Symbols" stands only over symbol notes
+			labels: cells.flatMap((c) =>
+				[...c.querySelectorAll<HTMLElement>('.group')].map(
+					(g) => `${g.dataset.notes}:${g.querySelector('.label')?.textContent?.trim()}`
+				)
+			),
+			noSymbols: cells.filter(
+				(c) => c.querySelector('.group') && !c.querySelector('[data-notes="symbols"]')
+			).length
+		};
+	});
+	expect(page_.loose).toBe(0);
+	expect(page_.empty).toBe(0);
+	expect(new Set(page_.labels)).toEqual(
+		new Set(['library:Library', 'words:Lean words', 'symbols:Symbols'])
+	);
+	expect(page_.noSymbols, 'a row with notes but no symbol note').toBeGreaterThan(0);
+});

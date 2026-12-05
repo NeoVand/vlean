@@ -155,6 +155,10 @@ export const S = {
 	why: 'Why',
 	whyMore: (n: number) => `and ${n} more`,
 	whyLess: 'Show fewer',
+	// a row's notes, in three groups after "Why"
+	notesLibrary: 'Library',
+	notesWords: 'Lean words',
+	notesSymbols: 'Symbols',
 	known: 'Known here',
 	knownGoal: 'Left to prove',
 	knownFacts: 'What we know',

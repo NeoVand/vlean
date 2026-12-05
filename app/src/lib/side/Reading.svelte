@@ -1,7 +1,8 @@
 <!--
 	The reading of one block, short: a step is its head line (icon, word,
 	sentence, and "Known here" at its end), its facts under "Why", one line on
-	each, and at most a line of what changed. Notes are one line each. A
+	each, and at most a line of what changed. The notes stand in three groups,
+	Library, Lean words and Symbols, each under its label as "Why" is. A
 	guide's note beside a step stands below the reading, so the reading is level
 	with its Lean; a guide's note about a whole theorem stands above it (SidePage).
 	How much of it is shown is the page's level (prefs.level): at "Steps" only
@@ -12,6 +13,8 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import Library from '@lucide/svelte/icons/library';
 	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
+	import Sigma from '@lucide/svelte/icons/sigma';
+	import ListTree from '@lucide/svelte/icons/list-tree';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -58,6 +61,10 @@
 			stepNotes.length > 0
 	);
 	const control = $derived(level === 'steps' && more);
+	/** The notes, in their groups: the library's descriptions, Lean's words, its symbols. */
+	const libNotes = $derived(docs && notes ? r.docs : []);
+	const wordNotes = $derived(notes && words ? r.words.filter((w) => !w.symbol) : []);
+	const symbolNotes = $derived(notes && words ? r.words.filter((w) => w.symbol) : []);
 	/** "Known here" at each step: at "Steps" a row with "Explain" has it inside what that opens. */
 	const knownShown = $derived(!!r.model && (!control || opened));
 	/** Where the control stands: the row's first sentence, or a line of its own when it has none. */
@@ -88,10 +95,14 @@
 	</span>
 {/snippet}
 
+{#snippet label(I: typeof Library, word: string)}
+	<span class="label"><I size={13} strokeWidth={1.75} aria-hidden="true" />{word}</span>
+{/snippet}
+
 {#snippet why(list: WhyFact[], key: string)}
 	{#if list.length && reasons}
 		<div class="why">
-			<span class="label">{S.why}</span>
+			{@render label(ListTree, S.why)}
 			<ul>
 				{#each shown.has(key) ? list : list.slice(0, WHY_SHOWN) as f, i (i)}
 					<li style:--depth={f.depth ?? 0}>
@@ -235,25 +246,34 @@
 		</div>
 	{/each}
 
-	{#if docs && notes}
-		{#each r.docs as d (d.full)}
-			<p class="note">
-				<span class="nicon"><Library size={14} strokeWidth={1.75} aria-hidden="true" /></span>
-				<span>
-					<code>{d.full}</code>: <Inline text={d.doc} />
-					<span class="mark">{S.libraryMark(d.library ?? S.leanLib)}</span>
-				</span>
-			</p>
-		{/each}
-	{/if}
-
-	{#if notes && words}
-		{#each r.words as w (w.word)}
-			<p class="note">
-				<span class="nicon"><GraduationCap size={14} strokeWidth={1.75} aria-hidden="true" /></span>
-				<span><Inline text={w.plain} /></span>
-			</p>
-		{/each}
+	{#if libNotes.length || wordNotes.length || symbolNotes.length}
+		<div class="notes">
+			{#if libNotes.length}
+				<div class="group" data-notes="library">
+					{@render label(Library, S.notesLibrary)}
+					<ul>
+						{#each libNotes as d (d.full)}
+							<li class="note">
+								<code>{d.full}</code>: <Inline text={d.doc} />
+								<span class="mark">{S.libraryMark(d.library ?? S.leanLib)}</span>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+			{#each [[GraduationCap, S.notesWords, wordNotes, 'words'], [Sigma, S.notesSymbols, symbolNotes, 'symbols']] as const as [I, word, list, key] (key)}
+				{#if list.length}
+					<div class="group" data-notes={key}>
+						{@render label(I, word)}
+						<ul>
+							{#each list as w (w.word)}
+								<li class="note"><Inline text={w.plain} /></li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+			{/each}
+		</div>
 	{/if}
 
 	{#if r.unread}
@@ -344,10 +364,17 @@
 		column-gap: 0.5rem;
 		font-size: 0.93em;
 	}
-	.why .label {
+	/* a group's label: its icon and its word, once, at the left of its lines */
+	.label {
+		display: inline-flex;
+		align-items: center;
+		align-self: start;
+		gap: 0.3em;
 		font-size: 0.8rem;
 		font-weight: 600;
+		line-height: 1.5;
 		color: var(--note-ink);
+		white-space: nowrap;
 		padding-top: 0.12rem;
 	}
 	.why ul {
@@ -380,20 +407,55 @@
 	.step + .step {
 		margin-top: 0.25rem;
 	}
+	/* the notes' groups share one column of labels, so that their lines begin at one edge */
+	.notes {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		column-gap: 0.5rem;
+		row-gap: 0.45rem;
+		margin-top: 0.15rem;
+		container-type: inline-size;
+	}
+	.group {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+	}
+	.group ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	/* on a narrow column the label stands above its lines, which then have the column's
+	   width; they begin under the label's word, after its icon */
+	@container (max-width: 24rem) {
+		.group {
+			display: block;
+		}
+		.group .label {
+			display: flex;
+			padding-top: 0;
+		}
+		.group ul {
+			padding-inline-start: calc(13px + 0.3rem);
+		}
+	}
 	.note {
-		display: flex;
-		gap: 0.4em;
 		font-size: 0.86em;
 		color: var(--note-ink);
 		line-height: 1.45;
+		padding-top: 0.1rem;
 	}
-	.nicon {
-		flex: none;
-		padding-top: 0.15em;
+	.note + .note {
+		margin-top: 0.15rem;
 	}
 	.note code {
 		font-family: var(--mono);
 		font-size: 0.92em;
+	}
+	/* a short piece of Lean in a note, such as `¬(a = b)` or `0 !`, is never cut across two lines */
+	.note :global(code.short) {
+		white-space: nowrap;
 	}
 	.mark {
 		color: var(--note-ink);

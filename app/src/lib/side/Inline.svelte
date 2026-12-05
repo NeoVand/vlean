@@ -4,11 +4,15 @@
 
 	let { text }: { text: string } = $props();
 	const xs = $derived(inline(text));
+	/** Code this short is one piece: a note's line keeps it whole (Reading's .note). */
+	const SHORT = 16;
 </script>
 
 {#snippet inl(
 	xs: Inline[]
-)}{#each xs as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}<code>
+)}{#each xs as x, i (i)}{#if x.t === 'text'}{x.s}{:else if x.t === 'code'}<code
+				class:short={x.s.length <= SHORT}
+			>
 				{x.s}
 			</code>{:else if x.t === 'em'}<em>
 				{@render inl(x.kids)}
