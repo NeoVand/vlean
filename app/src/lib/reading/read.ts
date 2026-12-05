@@ -573,7 +573,7 @@ function glueHead(lead: Say, say: Say, lean: string): void {
 	if (k < 0) return;
 	const c = say[k] as { t: 'code'; s: string };
 	// `apply hb.1`: the tactic's word is not the fact's
-	c.s = c.s.replace(/^(?:apply|exact|refine|refine')\s+/u, '');
+	c.s = c.s.replace(/^(?:apply|exact|refine|refine'|convert!?)\s+/u, '');
 	const glue = (GLUE as Record<string, string>)[c.s];
 	const part = glue ? null : /^([\p{L}_][\p{L}\p{N}_'.₀-₉]*?)\.(1|2|left|right)$/u.exec(c.s);
 	let words: Say | null = null;
@@ -594,6 +594,26 @@ function glueHead(lead: Say, say: Say, lean: string): void {
 	if (glue && next?.t === 'text' && next.s === ', used for ' && say[end + 1]) end += 2;
 	else end = k + 1;
 	say.splice(k, end - k, ...words);
+}
+
+/** A hole Lean names (`?refine_3.refine_1`, `?hs`): a proof still to come, never a name on the page. */
+const HOLE = /\?[\p{L}_][\p{L}\p{N}_'.₀-₉]*/gu;
+
+/**
+ * A sentence without hole names: a value whose last argument is a hole is the value "(its
+ * condition is proved below)"; a hole inside a formula is a blank, `_`.
+ */
+function withoutHoles(say: Say): Say {
+	if (!say.some((p) => p.t === 'math' && HOLE.test(p.f.text))) return say;
+	return say.flatMap((p): Say => {
+		HOLE.lastIndex = 0;
+		if (p.t !== 'math' || !HOLE.test(p.f.text)) return [p];
+		const t = p.f.text;
+		const last = /^(.*\S)\s+\?[\p{L}_][\p{L}\p{N}_'.₀-₉]*$/u.exec(t);
+		if (last && !HOLE.test(last[1].replace(HOLE, '')))
+			return [math(last[1].replace(HOLE, '_')), text(' (its condition is proved below)')];
+		return [math(t.replace(HOLE, '_'))];
+	});
 }
 
 /** One name as written: `h`, `Nat.le_trans`, `hb.1` is not one. */
@@ -1990,6 +2010,12 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		for (const x of out.steps) x.why = withoutGlue(x.why, x.row.lean ?? '');
 		if (out.statement?.proof)
 			out.statement.proof.why = withoutGlue(out.statement.proof.why, b.text);
+		for (const x of out.steps) convSay(x);
+		for (const x of out.steps) {
+			x.lead = withoutHoles(x.lead);
+			x.say = withoutHoles(x.say);
+			x.changed = x.changed.map(withoutHoles);
+		}
 		for (const x of out.steps) glueHead(x.lead, x.say, x.row.lean ?? '');
 		for (const x of out.steps) thisIsName(x, x.row.range?.[0] ?? b.from, decl);
 		if (out.statement?.proof) thisIsName(out.statement.proof, b.from, decl);
@@ -2365,6 +2391,79 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		return out;
 	};
 	/**
+	 * A `conv` block: Lean moves to one part of what is left to prove and works there. The part is
+	 * Lean's record of the state after the moves (`enter [1, 1]`, `in 512`, `rhs`); the work is the
+	 * block's `rw [...]`, or an `equals X => …` that puts X in the part's place.
+	 */
+	const convSay = (x: StepReading): void => {
+		const t =
+			x.row.stepId != null ? data.tacticSteps.find((s) => s.id === x.row.stepId) : undefined;
+		if (!t || !/Conv\.conv(?:LHS|RHS)?$|Conv\.convRHS|Conv\.convLHS/u.test(t.kind)) return;
+		const inside = new Set<number>([t.id]);
+		const all = data.tacticSteps.filter((s) => {
+			if (s.parentId != null && inside.has(s.parentId)) {
+				inside.add(s.id);
+				return true;
+			}
+			return false;
+		});
+		const nav = all.filter((s) =>
+			/Conv\.(?:enter|arg|lhs|rhs|pattern|ext|congr|fun|left|right)$/u.test(s.kind)
+		);
+		const moved =
+			nav.at(-1)?.goalsAfter?.[0] ??
+			(/RHS|LHS/u.test(t.kind) ? all[0]?.goalsBefore?.[0] : undefined);
+		const part = moved ? (data.goals[moved]?.type as string | undefined) : undefined;
+		if (!part) return;
+		const r = x.row.range;
+		const src = r
+			? data.source
+					.split('\n')
+					.slice(r[0] - 1, r[3])
+					.join('\n')
+			: (x.row.lean ?? '');
+		const tail = x.say.findIndex((p) => p.t === 'text' && /Left to prove: $/u.test(p.s));
+		const rest = tail >= 0 ? [text(' Left to prove: '), ...x.say.slice(tail + 1)] : [text('.')];
+		const eq = /\bequals\s+([\s\S]+?)\s*=>\s*([\s\S]+)$/u.exec(src);
+		const rw = /\brw\s*\[([\s\S]*?)\]/u.exec(src);
+		if (eq) {
+			x.lead = [text('Replace')];
+			x.say = [
+				text(' the part '),
+				math(part),
+				text(' of what is left to prove by '),
+				math(eq[1].trim()),
+				text(' ('),
+				code('conv'),
+				text('); Lean checks that the two are equal ('),
+				code(eq[2].trim().replace(/\s+/gu, ' ')),
+				text(').'),
+				...(tail >= 0 ? rest : [])
+			];
+		} else if (rw) {
+			const rules = splitTopLevel(rw[1], ',')
+				.map((q) => q.trim())
+				.filter(Boolean);
+			x.lead = [text('Rewrite')];
+			x.say = [
+				text(' only the part '),
+				math(part),
+				text(' of what is left to prove ('),
+				code('conv'),
+				text('), with '),
+				...list(
+					rules.map((q) =>
+						/^←/u.test(q)
+							? [code(q.replace(/^←\s*/u, '')), text(', read from right to left')]
+							: [code(q)]
+					)
+				),
+				text('.'),
+				...(tail >= 0 ? rest : [])
+			];
+		}
+	};
+	/**
 	 * After "This is" stands one name. A list closed one fact each (`exacts [a, b]`), a part
 	 * (`(h i).1`), or a term (`(mul_right_inj' h).mp h'`) take other words: "The two parts left
 	 * are each closed by one fact, in order: …", "This is the first part of `h`, used for `i`.",
@@ -2385,7 +2484,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		);
 		if (k < 0) return;
 		const c = say[k] as { t: 'code'; s: string };
-		if (ONE_NAME.test(c.s) && c.s !== 'exacts') return;
+		if (ONE_NAME.test(c.s) && !/^(?:exacts|convert!?|apply|refine|exact)$/u.test(c.s)) return;
 		// the sentence's end: the first stop in the words after the term
 		let j = k + 1;
 		while (
@@ -2422,7 +2521,18 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			else {
 				const facts = x.why.filter((w) => w.name);
 				if (facts.length) {
-					const { joined, shown } = reasonOf(facts, new Set());
+					// the facts it was used for, as written, that the Why does not hold (`coeffs_support`)
+					const used = between.flatMap((p) =>
+						p.t === 'code' &&
+						ONE_NAME.test(p.s) &&
+						!facts.some((w) => w.name === p.s || (w.given ?? []).includes(p.s))
+							? [p.s]
+							: []
+					);
+					const { joined, shown } = reasonOf(
+						[...facts, ...used.map((n) => ({ name: n, full: n, say: [], more: [], own: true }))],
+						new Set()
+					);
 					words = [text(`${lead}This follows from `), ...joined];
 					shownSaid(x, shown);
 				} else {

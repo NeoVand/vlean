@@ -388,6 +388,20 @@ describe('every page, as text', () => {
 		expect(bad.slice(0, 20)).toEqual([]);
 	});
 
+	it('shows no hole’s name, and reads no `conv` path as rules', () => {
+		const bad: string[] = [];
+		for (const r of rows) {
+			if (r.kind === undefined && r.row.length === 1 && /^Lean is asked/u.test(r.row[0])) continue;
+			for (const s of r.row)
+				if (
+					/\?[\p{L}_][\p{L}\p{N}_.₀-₉]*/u.test(s.replace(/`[^`]*`/gu, '')) ||
+					/Rewrite with `\d/u.test(s)
+				)
+					bad.push(`${r.where} ${s.slice(0, 120)}`);
+		}
+		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
 	it('ends every line of a numbered list with a stop', () => {
 		const bad = says
 			.map((x) => ({ where: x.where, s: flat(x.say).trim() }))
