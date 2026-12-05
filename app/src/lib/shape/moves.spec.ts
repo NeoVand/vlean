@@ -2,7 +2,7 @@
  * How a proof moves (briefShape.md): the two lanes read from the model and
  * Lean's data, on the six proofs the trial is judged on.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
@@ -206,5 +206,50 @@ describe('how a proof moves', () => {
 		const imo = moves('gallery/imo-1988-q6', 'Imo1988Q6.constant_descent_vieta_jumping');
 		expect(imo.rows.length).toBeGreaterThan(70);
 		expect(imo.gaps).toEqual([]);
+	});
+});
+
+describe('a fact Lean gives no name', () => {
+	/** Every file of the site's data: the shelf, the tutorial, the books, the benchmarks. */
+	const files = (dir: string): string[] =>
+		readdirSync(resolve(DATA, dir), { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory()
+				? files(`${dir}${e.name}/`)
+				: e.name.endsWith('.json') && e.name !== 'index.json'
+					? [`${dir}${e.name.slice(0, -5)}`]
+					: []
+		);
+	it('no card of any picture is named by a name Lean made up (`h✝`): it says it has none', () => {
+		const bad: string[] = [];
+		let cards = 0;
+		for (const file of files('')) {
+			const raw = JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')) as {
+				declarations?: unknown;
+			};
+			if (!raw.declarations) continue;
+			for (const m of buildFile(asLeanFile(raw))) {
+				let pic;
+				try {
+					pic = movesOf(m);
+				} catch {
+					continue;
+				}
+				for (const r of pic.rows)
+					for (const b of [...r.left, ...r.known]) {
+						cards++;
+						// its name, and every name in its words (a statement may hold an object Lean
+						// named, `n✝ + 1`: the formula marks it so, with its card)
+						const says = 'name' in b ? [b.say] : [b.title, b.say];
+						const names = [
+							'name' in b ? b.name : b.code,
+							...says.flat().flatMap((p) => (p.t === 'code' ? [p.s] : []))
+						];
+						if (names.some((n) => /[✝†]/u.test(n)))
+							bad.push(`${file} ${m.decl.name}: ${names.join(' ')} ${says.map(text).join(' ')}`);
+					}
+			}
+		}
+		expect(cards).toBeGreaterThan(1000);
+		expect(bad).toEqual([]);
 	});
 });

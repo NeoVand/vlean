@@ -27,7 +27,10 @@ import {
 } from '#lib/derive/index.js';
 import {
 	KIND_WORDS,
+	MADE,
 	SHAPE,
+	knownFact,
+	knownLine,
 	prop,
 	stepSay,
 	type Part,
@@ -35,6 +38,22 @@ import {
 	type Say
 } from '#lib/reading/sentences.js';
 import { readLead } from '#lib/reading/read.js';
+
+/**
+ * A box's name and words. A name Lean made up (`h✝`) is no name a reader can use:
+ * the box has none, and says so in the reading's own words ("a fact with no name: …").
+ */
+function named(name: string, type: Formula, kind: 'fact' | 'object'): { name: string; say: Say } {
+	if (!MADE.test(name))
+		return {
+			name,
+			say: [
+				{ t: 'text', s: ': ' },
+				...(kind === 'fact' ? prop(type) : [{ t: 'math' as const, f: type }])
+			]
+		};
+	return { name: '', say: kind === 'fact' ? knownFact(name, type) : knownLine(name, type) };
+}
 
 /** A box of the left lane: a fact (its name and statement), or an object the proof defined. */
 export interface KnownBox {
@@ -186,8 +205,7 @@ export function movesOf(model: ProofModel): Moves {
 		mr.known.push({
 			id,
 			kind: 'fact',
-			name: vr.name,
-			say: [{ t: 'text', s: ': ' }, ...prop(vr.type)],
+			...named(vr.name, { text: vr.type }, 'fact'),
 			from: v > 0 ? (factBox.get(t.vars[v - 1].fvarId) ?? null) : null,
 			proved
 		});
@@ -227,7 +245,7 @@ export function movesOf(model: ProofModel): Moves {
 	/** A claim's box: its name, if it has one, and its statement ("np: n ≤ p"). */
 	const claimSay = (parent: Row | undefined, statement: Formula): Say => {
 		const name = parent ? threads.list.find((t) => t.made === parent.id)?.vars[0]?.name : undefined;
-		return name
+		return name && !MADE.test(name)
 			? [{ t: 'code', s: name }, { t: 'text', s: ': ' }, ...prop(statement)]
 			: prop(statement);
 	};
@@ -409,18 +427,14 @@ export function movesOf(model: ProofModel): Moves {
 
 		// what `obtain` takes out: the objects Lean added at this row, when the lines leave them out
 		if (r.tag === 'obtain' && !r.lines.some((l) => !l.isProp)) {
-			const named = new Set(r.lines.map((l) => l.name));
+			const listed = new Set(r.lines.map((l) => l.name));
 			for (const g of boardAfter(model, r).goals.slice(0, 1))
 				for (const o of g.objects)
-					if (o.added && !named.has(o.name))
+					if (o.added && !listed.has(o.name))
 						mr.known.push({
 							id: box('o'),
 							kind: 'object',
-							name: o.name,
-							say: [
-								{ t: 'text', s: ': ' },
-								{ t: 'math', f: o.type }
-							],
+							...named(o.name, o.type, 'object'),
 							from: null,
 							proved: null
 						});
@@ -431,16 +445,15 @@ export function movesOf(model: ProofModel): Moves {
 				mr.known.push({
 					id: box('o'),
 					kind: 'object',
-					name: l.name,
-					say: l.value
-						? [
-								{ t: 'text', s: ' is ' },
-								{ t: 'math', f: { text: l.value } }
-							]
-						: [
-								{ t: 'text', s: ': ' },
-								{ t: 'math', f: l.type }
-							],
+					...(l.value
+						? {
+								name: l.name,
+								say: [
+									{ t: 'text', s: ' is ' },
+									{ t: 'math', f: { text: l.value } }
+								] as Say
+							}
+						: named(l.name, l.type, 'object')),
 					from: null,
 					proved: null
 				});
