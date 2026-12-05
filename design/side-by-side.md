@@ -412,8 +412,22 @@ What follows from it, in the order it is built:
    the page. Not built before the owner has seen the first two and said
    what they make of the page as it is.
 
+4. **What the worst page shows** (the birthday problem, 6.8). One number
+   of 59 digits is printed some twenty times, whole, inside a rewrite of
+   five rules. A long numeral is set in groups of three digits (typeset
+   only; copying still gives Lean's digits), and with item 2 the side it
+   stands on is said once. Whether a large part that repeats should get a
+   name on the page ("N stands for …") is open: it is how a mathematician
+   would write it, and it is a step away from "as Lean prints it".
+   `all_goals` reads "Part." twice with the same statement; it should say
+   once that the next step is done for every part that is left.
+
 The measure is kept: reading height over Lean height, per shelf page, is
-looked at after each round, and a round that raises it says why.
+looked at after each round, and a round that raises it says why. On
+2026-12-05 after the data swap and chapter 8's reading: Vitali 2.5,
+chapter 7 2.9, Schröder–Bernstein 3.2, the IMO problem 3.3, Bertrand 3.4,
+four squares 3.4, Königsberg 3.5, Fermat 4.0, two squares 4.1, Euclid 4.3,
+Wilson 4.5, √2 4.6, Sensitivity 4.7, Cantor 5.4, the birthday problem 6.8.
 
 ## Pictures: none yet, and one under trial
 
