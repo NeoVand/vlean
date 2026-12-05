@@ -115,6 +115,19 @@ export const S = {
 	contentsMain: ', this page’s theorem',
 	contentsKey: 'What the icons in this list mean',
 	contentsNone: 'This file has no declarations the page can read yet.',
+	// the file as a map (the view "Lean and picture")
+	mapLabel: 'A map of this file',
+	mapSays:
+		'Each row is one declaration of this file, in the order the file states them. A line runs down from a result to every later row whose proof uses it, with a dot where it turns off to that row. The bar beside a name is the number of steps in its proof.',
+	mapEnds: 'A name in bold is what the file is for: a theorem nothing later in the file uses.',
+	mapSteps: (n: number) => (n === 1 ? '1 step' : `${n} steps`),
+	mapRun: (counts: [string, number][]) =>
+		counts
+			.map(([k, n]) => {
+				const w = k.toLowerCase();
+				return n === 1 ? `1 ${w}` : `${n} ${w.endsWith('s') ? `${w}es` : `${w}s`}`;
+			})
+			.join(', '),
 	// the bar
 	view: 'View',
 	viewSide: 'Side by side',

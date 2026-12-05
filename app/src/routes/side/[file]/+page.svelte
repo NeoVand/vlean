@@ -4,6 +4,8 @@
 	import { KIND_WORDS, S, statementSay, type ReadKind } from '#lib/reading/sentences.js';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import SidePage from '#lib/side/SidePage.svelte';
+	import FileMap from '#lib/side/FileMap.svelte';
+	import { prefs } from '#lib/side/prefs.svelte.js';
 	import { declLabel } from '#lib/ui/format.js';
 	import { tick } from 'svelte';
 	import type { PageProps } from './$types';
@@ -35,6 +37,15 @@
 	/** The kinds the list holds, in the order they are first met: the key gives their icons words. */
 	const kinds = $derived([...new Set(decls.map((d) => d.kind))] as ReadKind[]);
 	const main = $derived(decls.find((d) => d.name === data.main));
+	/** The steps of each declaration's proof, as the page reads them (the map's bars). */
+	const steps = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built anew each time, never changed after
+		const out = new Map<string, number>();
+		for (const it of items)
+			if (!('fold' in it) && it.block.kind === 'step' && it.block.decl)
+				out.set(it.block.decl, (out.get(it.block.decl) ?? 0) + it.steps.length);
+		return out;
+	});
 	function go(e: MouseEvent, name: string) {
 		e.preventDefault();
 		history.replaceState(history.state, '', `#decl-${name}`);
@@ -59,7 +70,9 @@
 <SidePage data={data.data} {items}>
 	{#snippet head()}
 		<h1>{title}</h1>
-		{#if decls.length > 1}
+		{#if prefs.view === 'picture' && decls.length > 1}
+			<FileMap data={data.data} {decls} {steps} {go} />
+		{:else if decls.length > 1}
 			<nav class="contents" aria-label={S.contents}>
 				<p class="head">
 					<span class="label">{S.contents}</span>
