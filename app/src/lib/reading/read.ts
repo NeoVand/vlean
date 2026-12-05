@@ -55,6 +55,7 @@ import {
 	orCaseLead,
 	type OrCase,
 	stepSay,
+	alone,
 	localConclusion,
 	splitApp,
 	prop,
@@ -113,6 +114,14 @@ export interface StepReading {
 	 * part of the step at every level, since the sentences after it use the name.
 	 */
 	names?: boolean[];
+	/**
+	 * The step's reason, apart from the fact it adds and what it leaves to prove (the picture's
+	 * boxes): a whole sentence that stands alone under the step's word ("By `minFac_prime` from
+	 * `f1`."), naming every fact and library name the sentence gives as a cause. Null where the
+	 * boxes say all of it; the whole sentence where the kind of step has no such part. Set on
+	 * every step a reading returns.
+	 */
+	reason?: Say | null;
 }
 
 export interface LibDoc {
@@ -1026,12 +1035,25 @@ function givenAfterName(x: StepReading, known: Map<string, Formula>): void {
 	const saidIn = () =>
 		new Set([...x.lead, ...x.say].flatMap((q) => (q.t === 'code' ? (q.s.match(IDENT) ?? []) : [])));
 	const insert = (k: number, given: string[]) => {
+		const name = x.say[k];
 		x.say = [
 			...x.say.slice(0, k + 1),
 			text(' from '),
 			...list(given.map((g) => [code(g)])),
 			...x.say.slice(k + 1)
 		];
+		// the same name in the reason: the facts it is handed follow it there too
+		const j = x.reason?.findIndex((q) => q.t === 'code' && name.t === 'code' && q.s === name.s);
+		if (x.reason && j !== undefined && j >= 0) {
+			const next = x.reason[j + 1];
+			if (!(next?.t === 'text' && /^(?:, used for| from)/u.test(next.s)))
+				x.reason = [
+					...x.reason.slice(0, j + 1),
+					text(' from '),
+					...list(given.map((g) => [code(g)])),
+					...x.reason.slice(j + 1)
+				];
+		}
 	};
 	// (not where the sentence goes on with what the fact is used for)
 	const free = (k: number) => {
@@ -1108,7 +1130,60 @@ function withReason(x: StepReading): void {
 		text(after),
 		...x.say.slice(at + 1)
 	];
+	// the reason: "By `minFac_prime` from `f1`.", or after what it already said, "Also by …"
+	if (!reasonIsSay.has(x))
+		x.reason = x.reason
+			? [...x.reason, text(' Also by '), ...joined, text('.')]
+			: [text('By '), ...joined, text('.')];
 	shownSaid(x, shown);
+}
+
+/** Steps whose reason is their sentence's words after the step's word, as they finally stand. */
+const reasonIsSay = new WeakSet<StepReading>();
+
+/** The kinds of step read whole for their reason, with how many (for the report). */
+export const reasonWhole = new Map<string, number>();
+
+/**
+ * A step's reason, once its sentence is final: its words after the step's word where it said so;
+ * the whole sentence where the kind of step has no reason apart from its boxes.
+ */
+function settleReason(x: StepReading): void {
+	if (reasonIsSay.has(x)) x.reason = alone(x.say);
+	else if (x.reason === undefined) {
+		const [first, ...rest] = x.say;
+		const lead = flatText(x.lead);
+		// (a lead that ends at a colon or a stop goes on after a space: "Field `size`: the value …")
+		const gap =
+			first?.t === 'text' && /[:.]$/u.test(lead) && !/^\s/u.test(first.s) ? [text(' ')] : [];
+		x.reason = alone([...x.lead, ...gap, ...(first ? [first] : []), ...rest]);
+		reasonWhole.set(x.kind, (reasonWhole.get(x.kind) ?? 0) + 1);
+	}
+	// (a tactic's word is not part of a fact's name: `By convert this` is by `this`)
+	if (x.reason)
+		x.reason = x.reason.map((q) =>
+			q.t === 'code'
+				? { ...q, s: q.s.replace(/^(?:apply|exact|refine|refine'|convert!?)\s+/u, '') }
+				: q
+		);
+	if (x.reason && !flatText(x.reason).trim()) x.reason = null;
+}
+
+/** A reason that names more facts given with it: "p." → "p, with `pp`." */
+function reasonAlso(reason: Say, given: string[]): Say {
+	const last = reason.at(-1);
+	if (last?.t !== 'text' || !last.s.endsWith('.')) return reason;
+	const said = new Set(reason.flatMap((q) => (q.t === 'code' ? [q.s] : [])));
+	const fresh = given.filter((g) => !said.has(g));
+	if (!fresh.length) return reason;
+	const head = last.s.slice(0, -1);
+	return [
+		...reason.slice(0, -1),
+		...(head ? [text(head)] : []),
+		text(', with '),
+		...list(fresh.map((g) => [code(g)])),
+		text('.')
+	];
 }
 
 /** The Why lines a sentence now names: their "Given …" goes, and a line left with nothing goes. */
@@ -1659,7 +1734,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const partStep = (
 		line: number,
 		k: number,
-		r: { kind: ReadKind; lead: Say; say: Say }
+		r: { kind: ReadKind; lead: Say; say: Say; reason?: Say | null }
 	): StepReading => ({
 		row: {
 			id: `part:${line}:${k}`,
@@ -1683,6 +1758,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		kind: r.kind,
 		lead: r.lead,
 		say: trimLead(r.say),
+		...(r.reason !== undefined ? { reason: r.reason } : {}),
 		why: [],
 		changed: []
 	});
@@ -2178,6 +2254,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				];
 				s.saidGoal = true;
 				s.saidAdded = true;
+				s.reason = null;
 			}
 			const oc = r.caseTag ? orCases.get(r.caseTag) : undefined;
 			if (oc && orFirst) {
@@ -2185,6 +2262,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				s.say = [...w.knows, { t: 'text', s: ' ' }, ...s.lead, ...s.say];
 				s.lead = w.lead;
 				s.kind = 'part';
+				s.reason = null;
 			}
 			if (nat?.first && (r.caseTag === 'zero' || r.caseTag === 'succ')) {
 				// the case's goal: Lean's record of the state just before the row's own step
@@ -2229,6 +2307,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						];
 						s.lead = [{ t: 'text', s: `Step from ${arm[1]} to ${arm[1]} + 1.` }];
 						s.kind = 'part';
+						s.reason = null;
 					}
 				}
 			}
@@ -2255,6 +2334,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				];
 				s.lead = [{ t: 'text', s: `${S.caseZero}.` }];
 				s.kind = 'part';
+				s.reason = null;
 			}
 			const changed = changedSay(r, s, decl);
 			// a claim proved by one fact given a proof of a negation: say what is now enough, from Lean's record
@@ -2276,9 +2356,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						)
 					: undefined;
 				// the proof's first move: for a claim, a sentence of its own row, where the claim is
-				if (arg?.expectedType && s.kind === 'claim')
+				if (arg?.expectedType && s.kind === 'claim') {
 					s.say = [...s.say, text(' '), ...enoughSay(arg.expectedType, r.facts[0].name)];
-				else if (arg?.expectedType) changed.push(enoughSay(arg.expectedType));
+					s.reason = enoughSay(arg.expectedType, r.facts[0].name);
+				} else if (arg?.expectedType) changed.push(enoughSay(arg.expectedType));
 			}
 			// a tactic step that leaves one goal: say what is left, from Lean's record of the state after it
 			// (only when it changed: the reader has what was last said in mind)
@@ -2322,14 +2403,17 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 			leads.set(r, s.lead);
 			const at = r.range![0];
-			out.steps.push({
+			const st: StepReading = {
 				row: r,
 				kind: s.kind,
 				lead: unlong(s.lead, at, decl),
 				say: unlong(s.say, at, decl),
 				why: w,
 				changed: changed.map((c) => unlong(c, at, decl))
-			});
+			};
+			if (s.reason === 'say') reasonIsSay.add(st);
+			else if (s.reason !== undefined) st.reason = s.reason && unlong(s.reason, at, decl);
+			out.steps.push(st);
 		}
 		if (decl && kinds) out.steps = notProofSteps(b, decl, out.steps);
 		// the value of a definition is said in its head: a line of it alone is not unread
@@ -2363,6 +2447,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						say: by
 							? g
 								? leftSay({ text: g.type, terms: goalTerms(g) }, decl)
+								: [text('Proved by the steps below.')]
+							: rhs === 'rfl'
+								? [text('Lean checks this by working out both sides (rfl).')]
+								: [text('Proved by '), code(rhs ?? ''), text('.')],
+						// (the case's goal is its box; how it is proved, its reason)
+						reason: by
+							? g
+								? null
 								: [text('Proved by the steps below.')]
 							: rhs === 'rfl'
 								? [text('Lean checks this by working out both sides (rfl).')]
@@ -2687,6 +2779,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			partsGiven(x);
 			givenAfterName(x, knownAt(x.row));
 		}
+		for (const x of out.steps) settleReason(x);
 		// a name the sentences use before any of them says what it means: said last, with its notes
 		const added = sayUnsaid(out, b);
 		if (added.length)
@@ -3031,6 +3124,13 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				text(').'),
 				...(tail >= 0 ? rest : [])
 			];
+			x.reason = [
+				text('Only that part changes ('),
+				code('conv'),
+				text('); Lean checks that the two are equal ('),
+				code(eq[2].trim().replace(/\s+/gu, ' ')),
+				text(').')
+			];
 			return { inside, check: eq[2].trim().replace(/\s+/gu, ' ') };
 		} else if (rw) {
 			const rules = splitTopLevel(rw[1], ',')
@@ -3052,6 +3152,19 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				),
 				text('.'),
 				...(tail >= 0 ? rest : [])
+			];
+			x.reason = [
+				text('Only that part changes ('),
+				code('conv'),
+				text('), with '),
+				...list(
+					rules.map((q) =>
+						/^←/u.test(q)
+							? [code(q.replace(/^←\s*/u, '')), text(', read from right to left')]
+							: [code(q)]
+					)
+				),
+				text('.')
 			];
 		}
 	};
@@ -3490,6 +3603,15 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			...said,
 			text('.')
 		];
+		// the reason: "From `h₁` at 16.", "This is `h`.", "The first part of `h`."
+		if (!x.reason) {
+			const [first, ...rest] = said;
+			const head =
+				first.t === 'text'
+					? first.s.replace(/^, (which is )?/u, (_, w) => (w ? 'This is ' : ''))
+					: '';
+			x.reason = alone([text(head), ...rest, text('.')]);
+		}
 	};
 	/**
 	 * Facts of the proof handed in as parts of what is chosen (`use p, pp`, `refine ⟨p, ?_, pp⟩`,
@@ -3530,6 +3652,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			...(piece.s.slice(cut) ? [text(piece.s.slice(cut))] : []),
 			...x.say.slice(k + 1)
 		];
+		// the reason names them too: "p, with `pp`."
+		if (x.reason) x.reason = reasonAlso(x.reason, given);
 	};
 	/**
 	 * The facts each goal after a row has that Lean's record does not know before it: one list a
