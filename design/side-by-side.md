@@ -800,6 +800,16 @@ page after. And the lesson repeated: a change to the looks is known to
 work only when the other two engines have run it, which today means only
 after it is live.
 
+GitHub on 917eb68 (the next push, without the ranks): Firefox 14, WebKit
+14, and Euclid at 390 px came to rest in Firefox. So the failure is not
+every run's, and the ranks cannot be shown to have cured it by one green
+run. What the ranks' own test can show is also less than I wanted: in
+Chromium, with room forced on a formula by a hook for tests, the page
+comes to rest with ranks and without them, so the test holds the order
+of the looks (drawing, then fit, then page) and not the fault itself.
+The ranks go on the site as the rule stated above, on its reasoning, and
+the other two engines' runs over the next pushes are the evidence.
+
 ## The owner's second look: the pictures are gone (2026-12-05)
 
 Their words: "it looks like all the visual stuff are gone". They are right
@@ -1115,6 +1125,51 @@ hypothesis of Lean's context at that row, one marked proved is new
 there, and every box in "What is left to prove" is a goal Lean has at
 that point, over every file.
 
+The guard, run over every proof of all 47 files in both readings (about
+10,370 boxes), found 63 untrue boxes and 74 more of one kind:
+
+- 39 claims carried a name that Lean gives to another statement (the
+  `suffices` shape and its kin). A claim now takes a name only when the
+  fact Lean makes with that name has the claim's statement as its type.
+- 15 boxes said "Proved here, so now known" of a fact that is only
+  supposed inside the claim. Such a fact now says "Supposed here, to
+  prove the claim beside it."
+- 9 known boxes were facts inside a small check that the row had folded
+  away.
+- 74 claim boxes on the links of a `calc` chain all showed the chain's
+  whole relation. Each link now claims its own.
+
+After the fixes: 0 (a2dff05, on the site; Bertrand 100 to 102 looked at
+there). The first form of the guard let a known box be a local of Lean's
+context "at its row or at any later step", which a box drawn too early
+would pass. Held to the row's own record it found 189 boxes, all of two
+constructions where the picture draws at a step what Lean records inside
+it (the arms of `induction … with` and `cases … with` with their goals
+and `ih`; what a `suffices` supposes inside its claim). Both are written
+into the guard as "the blocks the step opens". No box was drawn early,
+and a planted fault (a fact moved two rows above its `obtain`) is
+caught.
+
+**E3 keeps the box that a closing step closes.** Seen on the welcome
+page's second proof: with plain E3 the last statement drawn before
+"Choose → Nothing left" was "∀ x, ∃ y ∈ {p | Prime p}, x < y", which the
+choice of p does not prove; the statement that was left, "∃ y ∈ {p |
+Prime p}, n < y", had been thinned away. So the box right above "Nothing
+left" always stays. It costs 845 px on Sensitivity (24,743 → 25,588) and
+12 px on Bertrand (10,917 → 10,929); a shorter picture that says the
+wrong thing was closed is not a trade.
+
+**An object a step takes is known.** Asked because of the same picture:
+after `intro n` nothing in "What is known" said n : ℕ. From the code it
+was the rule everywhere: only `obtain` drew the objects it takes. Over
+the shelf, 236 rows take a named object that a later drawn box uses
+(intro 100, rcases 62, rintro 26, ext 25, refine 13, induction' 6, wlog
+3, choose 1), and the name reached the reader only inside a formula.
+The lane's own heading promises more. Being built: on the row of any
+step after which Lean's context has a new named local that is not a
+proposition, not an instance and not a name Lean made up, the lane says
+so, as `obtain`'s row does.
+
 **The sentences: a part that is announced is found (8d57de1,
 d0e4678).** Counted on the shelf: 57 "Part 1 of 2." and 28 "Part 2 of
 2.", and 25 leads that were the bare word "Part.". Now the first step
@@ -1130,6 +1185,42 @@ alone); a step done for six parts at once announced six times and then
 again by the bullets; "Part 1 of 2." in front of an ordinary step after
 a rewrite whose rule has a condition, where nothing said there were two
 things to prove.
+
+**The sentences: the step that makes parts says so (round 19, four
+commits).** Those three, and a fourth found on Bertrand's line 97 (two
+different splits both saying "Part 1 of 2." and "Part 2 of 2.", one
+inside the other).
+
+- A case or a direction is named only where the split that made the goal
+  gave that name in Lean's record, never from Lean's tag alone. Three
+  leads change on the shelf (IMO 136, Sensitivity 140, one MIL exercise).
+- A step done for every part at once is one sentence beside its line
+  ("In each of the six parts: …"), and the bullets below carry the
+  leads. Lean lines with `<;>` and several reading rows: 37 → 8, and
+  each of the 8 holds several steps of its own.
+- The step that makes the parts says how many and what they are. For a
+  rewrite or an `apply`, the goal that keeps the tag of the goal the
+  step worked on is the proof going on and has no lead; the others are
+  the rule's conditions: "This leaves two side conditions to prove,
+  below: y ≠ 0 and i.succ ≠ 0.", each led "The side condition: …". A
+  `have` with its proof below says "It is proved first, on the lines
+  below; then the proof goes on with it." Where the record does not tell
+  which goal is the main one, "Part k of n." stays. Of 218 splits, 191
+  were announced by their own step before and 216 are now; the two left
+  are a line read twice (Sensitivity 217) and a split whose parts have
+  no rows.
+- A counted part inside a counted part is numbered under it: "Part
+  2.1.", "Part 2.2.", and the step says "This splits part 2 in two."
+  Fourteen leads, never more than one level deep.
+
+Guards over every file: no "Part k of n." whose split's own step does
+not say there are parts; no case named by a name its split did not give;
+no "Part k of n." inside a counted part. What does not work, in the
+builder's words: a step read once for every part says only the first
+copy's facts where the parts differ (one exercise reads "In each of the
+two parts: Suppose n = 0", and in the second it is n = 1); `rintro (a |
+b)` names only the first alternative; Sensitivity 217 is read twice and
+its "In each of the 8 parts" miscounts.
 
 **The first trial of 3: the file as a map (d77cc16, 70c5b02, live,
 rough).** In the view "Lean and picture" the list "In this file" gives
