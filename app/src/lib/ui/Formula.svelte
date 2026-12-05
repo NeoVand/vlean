@@ -505,6 +505,10 @@
 	 * mpadded around it, mathml.ts), and a unit on one line as wide as what it holds (a
 	 * negative margin). Measured again when the column or the faces change.
 	 */
+	/** A unit's room at its end smaller than this is none: nothing is taken off for it. */
+	const ROOM = 2;
+	/** A trim that is set moves only when the new measure differs from it by more than this. */
+	const WOBBLE = 1.5;
 	function hug(node: HTMLElement) {
 		void treeHtml;
 		void fallbackHtml;
@@ -549,9 +553,11 @@
 					room = Math.max(0, box.right - pad - Math.max(...rs.map((r) => r.right)));
 				}
 				const before = was.get(u) ?? 0;
-				const after = room > 0.5 ? room : 0;
-				// (within half a pixel of what was set: what was set stands)
-				if (Math.abs(after - before) < 0.5) {
+				// a room under 2 px is no room: no reader sees it, and Firefox measures one of a
+				// pixel after a set-builder's closing part on one pass and none on the next
+				const after = room >= ROOM ? room : 0;
+				// (within the wobble of what was set: what was set stands)
+				if (Math.abs(after - before) <= WOBBLE) {
 					u.style.marginInlineEnd = before ? `${(-before).toFixed(2)}px` : '';
 					continue;
 				}

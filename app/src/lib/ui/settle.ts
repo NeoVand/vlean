@@ -226,3 +226,20 @@ export function watch(column: Element, look: () => void): () => void {
 		observer?.unobserve(column);
 	};
 }
+
+/** Numbers apart by less than this are the same in a drawing: no reader sees the move. */
+export const DRAWN_ALIKE = 0.75;
+
+/**
+ * Two drawings, each as text (JSON, path data), are the same when they differ only in
+ * their numbers, and each number by less than `DRAWN_ALIKE`. (Rounding each number and
+ * comparing the texts still flips for a number that sits on a rounding edge.)
+ */
+export function sameDrawing(a: string, b: string): boolean {
+	if (a === b) return true;
+	const NUM = /-?\d+(?:\.\d+)?(?:e-?\d+)?/gu;
+	if (a.replace(NUM, '#') !== b.replace(NUM, '#')) return false;
+	const x = a.match(NUM) ?? [];
+	const y = b.match(NUM) ?? [];
+	return x.every((n, i) => Math.abs(Number(n) - Number(y[i])) < DRAWN_ALIKE);
+}

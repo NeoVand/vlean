@@ -19,7 +19,7 @@
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
-	import { touched, watch } from '#lib/ui/settle.js';
+	import { sameDrawing, touched, watch } from '#lib/ui/settle.js';
 	import { movesOf, type MoveRow } from './moves';
 
 	let {
@@ -250,17 +250,13 @@
 		// observer would have to report in the same frame is what the engines warn of as a
 		// loop, "ResizeObserver loop completed with undelivered notifications".)
 		const now = () => {
-			// (what is drawn, to the half pixel: a line moved by less is not a change)
-			const drawn = () =>
-				untrack(() =>
-					JSON.stringify([fits, afterOne, size, cut, lines], (_, v: unknown) =>
-						typeof v === 'number' ? Math.round(v * 2) / 2 : v
-					)
-				);
+			// (what is drawn, number by number to within 0.75 px: a line moved by less is not a
+			// change; a number rounded to the half pixel still flips when it sits on the edge)
+			const drawn = () => untrack(() => JSON.stringify([fits, afterOne, size, cut, lines]));
 			const was = drawn();
 			measure();
 			const is = drawn();
-			if (is === was) return;
+			if (sameDrawing(was, is)) return;
 			// (named from where the two first differ)
 			let at = 0;
 			while (was[at] === is[at]) at++;
