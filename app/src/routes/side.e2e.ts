@@ -517,3 +517,56 @@ test('a page’s second picture says only that it is the same kind as the first'
 			/^The same kind of picture as above/u
 		);
 });
+
+test('a “not” is said in words when typeset and as Lean writes it as typed; one introduction per file', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/learn-facts-along-the-way');
+	const st = page
+		.locator('section.pair', {
+			has: page.locator('.lean-cell', { hasText: 'theorem not_five_lt' })
+		})
+		.locator('.reading')
+		.first();
+	await expect(st).toContainText(/if a ?< ?3, then 5 ?< ?a does not hold\./u);
+	await page.getByRole('button', { name: 'As typed', exact: true }).click();
+	await expect(st).toContainText('¬');
+	await expect(st).not.toContainText('does not hold');
+	await page.getByRole('button', { name: 'Typeset', exact: true }).click();
+	// only the file's first module doc is its introduction (here in the folded header, not shown)
+	const who = page.locator('.prose-row .who');
+	expect(await who.count()).toBeGreaterThan(1);
+	await expect(who.filter({ hasText: 'The author’s introduction to the file' })).toHaveCount(0);
+	await expect(who.filter({ hasText: 'The author’s words' })).toHaveCount(await who.count());
+});
+
+test('“Known here” and the full stop come after the whole formula, never inside it', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	for (const url of [
+		'/side/infinitely-many-primes',
+		'/side/sqrt-two-irrational',
+		'/side/learn-the-words-of-logic',
+		'/learn/known-and-left-to-prove'
+	]) {
+		await open(page, url);
+		await page.waitForTimeout(300);
+		const bad = await page.evaluate(() =>
+			[...document.querySelectorAll('.tail')].flatMap((t) => {
+				const f = t.closest('.formula');
+				const all = (f?.textContent ?? '').replace(/\s+/gu, '');
+				const tail = (t.textContent ?? '').replace(/\s+/gu, '');
+				return all.endsWith(tail) ? [] : [all];
+			})
+		);
+		expect(bad, url).toEqual([]);
+	}
+	await open(page, '/side/infinitely-many-primes');
+	const define = page
+		.locator('section.pair', { has: page.locator('.lean-cell', { hasText: 'let p := minFac' }) })
+		.locator('.step-head')
+		.first();
+	await expect(define).toContainText(/\(n ?! ?\+ ?1\)\.minFac\.\s*Known here/u);
+});

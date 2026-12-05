@@ -143,6 +143,17 @@ describe('the reading', () => {
 		expect(not && not.t === 'math' && not.not?.text).toBe('5 < a');
 	});
 
+	it('keeps a condition Lean records as a bound of the binder (`∀ a ≠ 0,` in the shape)', () => {
+		const st = ch('the-library').find(
+			(b) => b.block.decl === 'Learn.pos_of_ne_zero_use'
+		)!.statement!;
+		expect(flat(st.say)).toBe('For every natural number a, if a ≠ 0, then 0 < a.');
+		const pos = ch('facts-along-the-way').find(
+			(b) => b.block.decl === 'Learn.pos_of_ne_zero'
+		)!.statement!;
+		expect(flat(pos.say)).toBe('For every natural number a, if a ≠ 0, then 0 < a.');
+	});
+
 	it('takes a known “and” apart with “From”, as a witness is taken', () => {
 		const bs = ch('the-words-of-logic');
 		const s = at(bs, 33).steps[0];
