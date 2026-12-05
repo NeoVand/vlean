@@ -381,6 +381,10 @@ export function movesOf(model: ProofModel): Moves {
 		}));
 	};
 
+	/** Where each open term thread began (its claim's box, or the statement's), once a term row is in it. */
+	const termStart = new Map<string, { last: string; text: string; th: GoalThread }>();
+	/** What was left after each term row (by Lean's id of its term), and in which thread. */
+	const termState = new Map<number, { last: string; text: string; th: GoalThread }>();
 	/** The term thread a row belongs to: its nearest ancestor claim, or the root. */
 	const termKey = (r: Row): string => {
 		for (
@@ -392,7 +396,7 @@ export function movesOf(model: ProofModel): Moves {
 		return 'root';
 	};
 
-	const close = (key: string, th: GoalThread, mr: MoveRow) => {
+	const close = (key: string, th: GoalThread, mr: MoveRow, from = th.last) => {
 		const id = box('d');
 		mr.left.push({
 			id,
@@ -402,9 +406,10 @@ export function movesOf(model: ProofModel): Moves {
 			code: '',
 			title: [],
 			say: [],
-			from: th.last
+			from
 		});
 		open.delete(key);
+		termStart.delete(key);
 		free(th.col);
 		if (th.claim) deferred.set(th.claim.id, id);
 	};
@@ -546,8 +551,22 @@ export function movesOf(model: ProofModel): Moves {
 				} else gaps.push({ row: parent.id, what: 'a claim without its statement' });
 			}
 			if (th) {
+				// what was left just before this row: the box of the nearest term above it in Lean's
+				// own tree that drew one, or else where the thread began; never the row written
+				// above it, which may stand in another branch (another arm of a `match`)
+				if (termStart.get(key)?.th !== th) termStart.set(key, { last: th.last, text: th.text, th });
+				let base = termStart.get(key)!;
+				const lean = r.stepId !== undefined ? f.terms.get(r.stepId) : undefined;
+				if (!lean) gaps.push({ row: r.id, what: 'a term row without its record' });
+				for (let p = lean?.parentId ?? null; p !== null; p = f.terms.get(p)?.parentId ?? null) {
+					const at = termState.get(p);
+					if (at?.th === th) {
+						base = at;
+						break;
+					}
+				}
 				// after a `fun`, what is left is the body's expected type, as Lean recorded it
-				if (r.tag === 'fun' && r.label && r.label.text !== th.text) {
+				if (r.tag === 'fun' && r.label && r.label.text !== base.text) {
 					const id = box('g');
 					mr.left.push({
 						id,
@@ -557,12 +576,14 @@ export function movesOf(model: ProofModel): Moves {
 						code: '',
 						title: [],
 						say: prop(r.label),
-						from: th.last
+						from: base.last
 					});
+					base = { last: id, text: r.label.text, th };
 					th.last = id;
 					th.text = r.label.text;
 				}
-				if (r.closes && !r.children.length) close(key, th, mr);
+				if (lean) termState.set(lean.id, base);
+				if (r.closes && !r.children.length) close(key, th, mr, base.last);
 			}
 		}
 

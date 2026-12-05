@@ -365,3 +365,65 @@ describe('a fact Lean gives no name', () => {
 		expect(bad).toEqual([]);
 	}, 60_000);
 });
+
+describe('a term proof threads by Lean’s own tree', () => {
+	const files = (dir: string): string[] =>
+		readdirSync(resolve(DATA, dir), { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory()
+				? files(`${dir}${e.name}/`)
+				: e.name.endsWith('.json') && e.name !== 'index.json'
+					? [`${dir}${e.name.slice(0, -5)}`]
+					: []
+		);
+	/**
+	 * A term row's box (what is left after a `fun`, or "Nothing left") joins the box of the
+	 * nearest term above it in Lean's record that drew one, or the box its thread began with:
+	 * never a box of a row that is no ancestor of it in Lean's tree (another arm of a `match`).
+	 */
+	const check = (m: ReturnType<typeof buildFile>[number], bad: string[]) => {
+		const terms = new Map(m.data.termSteps.map((t) => [t.id, t]));
+		const pic = movesOf(m);
+		const rowOfBox = new Map(pic.rows.flatMap((r) => r.left.map((b) => [b.id, r] as const)));
+		const kindOf = new Map(pic.rows.flatMap((r) => r.left.map((b) => [b.id, b.kind] as const)));
+		let n = 0;
+		for (const r of pic.rows) {
+			if (r.row?.origin !== 'term' || r.row.stepId === undefined) continue;
+			const above = new Set<number>();
+			for (
+				let p = terms.get(r.row.stepId)?.parentId ?? null;
+				p !== null;
+				p = terms.get(p)?.parentId ?? null
+			)
+				above.add(p);
+			for (const b of r.left) {
+				if (b.kind !== 'goal' && b.kind !== 'done') continue;
+				if (!b.from) continue;
+				n++;
+				const at = rowOfBox.get(b.from);
+				const begins = kindOf.get(b.from) === 'claim' || at?.at === -1;
+				const own = at?.row?.stepId;
+				if (!begins && !(own !== undefined && (above.has(own) || at === r)))
+					bad.push(
+						`${m.decl.name} line ${r.row.range?.[0]}: ${b.id} from ${b.from} (line ${at?.row?.range?.[0]})`
+					);
+			}
+		}
+		return n;
+	};
+	it('Sensitivity’s `e`, line 185 (`| Nat.succ _ => fun x => …`)', () => {
+		const m = model('gallery/sensitivity', 'Sensitivity.e');
+		const bad: string[] = [];
+		expect(check(m, bad)).toBeGreaterThan(0);
+		expect(bad).toEqual([]);
+	});
+	it('every term proof of the site', () => {
+		const bad: string[] = [];
+		let n = 0;
+		for (const file of files('')) {
+			const data = asLeanFile(JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')));
+			for (const m of buildFile(data)) n += check(m, bad);
+		}
+		expect(n).toBeGreaterThan(50);
+		expect(bad).toEqual([]);
+	}, 60_000);
+});
