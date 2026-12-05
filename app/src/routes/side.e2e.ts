@@ -573,7 +573,7 @@ test('a “not” is said in words when typeset and as Lean writes it as typed; 
 		})
 		.locator('.reading')
 		.first();
-	await expect(st).toContainText(/if a ?< ?3, then 5 ?< ?a does not hold\./u);
+	await expect(st).toContainText(/if a ?< ?3 \(h₁\), then 5 ?< ?a does not hold\./u);
 	await page.getByRole('button', { name: 'As typed', exact: true }).click();
 	await expect(st).toContainText('¬');
 	await expect(st).not.toContainText('does not hold');
