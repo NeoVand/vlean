@@ -30,13 +30,13 @@ CHAPTERS = [
     (6, "facts-along-the-way", "Learn/C06_FactsAlongTheWay.lean",
      "Facts along the way, and proof by contradiction",
      "have, not, by_contra and contradiction."),
+    (7, "induction", "Learn/C07_Induction.lean", "Induction",
+     "Proving something for every number, and definitions that go step by step."),
 ]
 # Chapters that are written and checked by Lean but held back from the contents: the reading
 # beside them is not yet right (design/side-by-side.md, "How the teaching is made"). Their
 # data is written, for the reader's tests, and the index lists them as planned.
 HELD = [
-    (7, "induction", "Learn/C07_Induction.lean", "Induction",
-     "Proving something for every number, and definitions that go step by step."),
     (8, "one-expression", "Learn/C08_OneExpression.lean",
      "Proofs written as one expression",
      "Facts given what they need, the dot, the blank, fun and the pointed brackets."),

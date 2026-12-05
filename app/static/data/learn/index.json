@@ -74,13 +74,21 @@
    "declarations": 8,
    "errors": 0,
    "bytes": 237648
+  },
+  {
+   "number": 7,
+   "slug": "induction",
+   "title": "Induction",
+   "about": "Proving something for every number, and definitions that go step by step.",
+   "file": "spike/Learn/C07_Induction.lean",
+   "json": "induction.json",
+   "textFrom": 9,
+   "declarations": 6,
+   "errors": 0,
+   "bytes": 350964
   }
  ],
  "planned": [
-  {
-   "number": 7,
-   "title": "Induction"
-  },
   {
    "number": 8,
    "title": "Proofs written as one expression"
