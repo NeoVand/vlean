@@ -3494,6 +3494,7 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                 try
                   let e ← instantiateMVars te.expr
                   let (pj, cs) ← printedJson san e
+                  let cs ← expandAux cs
                   let ty ← try some <$> ppE (← inferType e) catch _ => pure none
                   return some (pj, cs, ty, e.hasExprMVar)
                 catch _ => return none
