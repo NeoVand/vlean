@@ -5,6 +5,7 @@
 	(The lines are not drawn on a phone: there their samples are not shown either.)
 -->
 <script lang="ts">
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { SHAPE } from '#lib/reading/sentences.js';
 	import Formula from '#lib/ui/Formula.svelte';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
@@ -45,50 +46,53 @@
 		<span class="beside">{SHAPE.keyBeside}</span>
 		<span class="stacked">{SHAPE.keyStacked}</span>
 	</p>
-	{#if uses || crossing || waits || went || came}
-		<ul class="samples">
-			{#if uses}
-				<li class="line-sample">
-					<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">
-						<path class="use" d="M 1 3 H 9 Q 13 3 13 7 V 13 H 33" />
-						<path class="use" d="M 13 8 H 33" />
-						<circle class="dot" cx="13" cy="8" r="2.5" />
-					</svg>
-					<span>{SHAPE.keyUses}</span>
-				</li>
-			{/if}
-			{#if crossing}
-				<li class="line-sample">
-					<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">
-						<path class="cross" d="M 1 8 H 33" />
-					</svg>
-					<span>{SHAPE.keyCrossing}</span>
-				</li>
-			{/if}
-			{#if waits}
-				<li class="line-sample">
-					<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true">
-						<path class="rail" d="M 9 1 V 15" />
-					</svg>
-					<span>{SHAPE.keyWaits}</span>
-				</li>
-			{/if}
-			{#if went}
-				<li>
-					<span class="mark-sample"><Formula f={sample('went')} /></span><span>
-						{SHAPE.keyWent}
-					</span>
-				</li>
-			{/if}
-			{#if came}
-				<li>
-					<span class="mark-sample"><Formula f={sample('came')} /></span><span>
-						{SHAPE.keyCame}
-					</span>
-				</li>
-			{/if}
-		</ul>
-	{/if}
+	<ul class="samples">
+		<!-- every picture ends in it: always said -->
+		<li class="done-sample">
+			<span class="done"><CircleCheck size={14} aria-hidden="true" />{SHAPE.nothingLeft}</span>
+			<span>{SHAPE.keyDone}</span>
+		</li>
+		{#if uses}
+			<li class="line-sample">
+				<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">
+					<path class="use" d="M 1 3 H 9 Q 13 3 13 7 V 13 H 33" />
+					<path class="use" d="M 13 8 H 33" />
+					<circle class="dot" cx="13" cy="8" r="2.5" />
+				</svg>
+				<span>{SHAPE.keyUses}</span>
+			</li>
+		{/if}
+		{#if crossing}
+			<li class="line-sample">
+				<svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">
+					<path class="cross" d="M 1 8 H 33" />
+				</svg>
+				<span>{SHAPE.keyCrossing}</span>
+			</li>
+		{/if}
+		{#if waits}
+			<li class="line-sample">
+				<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true">
+					<path class="rail" d="M 9 1 V 15" />
+				</svg>
+				<span>{SHAPE.keyWaits}</span>
+			</li>
+		{/if}
+		{#if went}
+			<li>
+				<span class="mark-sample"><Formula f={sample('went')} /></span><span>
+					{SHAPE.keyWent}
+				</span>
+			</li>
+		{/if}
+		{#if came}
+			<li>
+				<span class="mark-sample"><Formula f={sample('came')} /></span><span>
+					{SHAPE.keyCame}
+				</span>
+			</li>
+		{/if}
+	</ul>
 </div>
 
 <style>
@@ -119,6 +123,19 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.45rem;
+	}
+	.done-sample {
+		flex-basis: 100%;
+	}
+	.done {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 0.3rem;
+		color: var(--green-ink);
+	}
+	.done :global(svg) {
+		color: var(--green);
 	}
 	.mark-sample {
 		font-family: var(--serif);

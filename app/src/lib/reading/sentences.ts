@@ -4038,6 +4038,8 @@ export const SHAPE = {
 	left: 'What is left to prove',
 	start: 'At the start',
 	nothingLeft: 'Nothing left',
+	/** In a claim's box that the same Lean line proves: the tick, said. */
+	closedHere: 'Proved on this same line: nothing is left to prove here.',
 	/** Added to the caption when the proof has a claim that crosses. */
 	crossing:
 		'A claim begins on the right, as something to prove. When it is proved it crosses to the left, as something known.',
@@ -4055,6 +4057,9 @@ export const SHAPE = {
 	keyWaits: 'Part waiting',
 	keyWent: 'Goes next',
 	keyCame: 'Came here',
+	/** Beside the sample of "Nothing left": what the tick says, alone and in a box. */
+	keyDone:
+		'Nothing is left to prove in this part: it is done. A tick in the corner of a box says the same Lean line that wrote the box proved it.',
 
 	waiting: (n: number) => (n === 1 ? '1 part waits' : `${n} parts wait`),
 	/** Beside a step whose term holds small checks that have no rows at "Steps" (`(by norm_num1)`). */

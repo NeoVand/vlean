@@ -55,10 +55,13 @@ test('in "Lean and picture" the first proof of a page has a key: one sentence, a
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
+	// every picture ends in "Nothing left": its tick is always said, first
+	const done =
+		'Nothing is left to prove in this part: it is done. A tick in the corner of a box says the same Lean line that wrote the box proved it.';
 	for (const [f, words] of [
-		['infinitely-many-primes', ['Fact used here', 'Claim proved', 'Goes next', 'Came here']],
-		['sqrt-two-irrational', ['Fact used here', 'Part waiting', 'Goes next', 'Came here']],
-		['bertrand', ['Fact used here', 'Claim proved', 'Part waiting', 'Goes next', 'Came here']]
+		['infinitely-many-primes', [done, 'Fact used here', 'Claim proved', 'Goes next', 'Came here']],
+		['sqrt-two-irrational', [done, 'Fact used here', 'Part waiting', 'Goes next', 'Came here']],
+		['bertrand', [done, 'Fact used here', 'Claim proved', 'Part waiting', 'Goes next', 'Came here']]
 	] as const) {
 		await page.goto(`/side/${f}?view=picture`);
 		await settled(page, 30_000);
@@ -88,6 +91,48 @@ test('in "Lean and picture" the first proof of a page has a key: one sentence, a
 					`${f}: the sample of "${word}"`
 				).toEqual(['x+1', 'x+1']);
 	}
+});
+
+test('"Nothing left" is a mark on the step word’s line, as tall as it; a box closed on its own line has the tick instead: Bertrand, lines 96 to 99', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/side/bertrand?view=picture&detail=steps');
+	await settled(page, 30_000);
+	const found = await page.evaluate(() =>
+		[...document.querySelectorAll<HTMLElement>('section.pair')]
+			.filter((sec) => +(sec.dataset.from ?? 0) >= 94 && +(sec.dataset.from ?? 0) <= 101)
+			.flatMap((sec) => {
+				const lean = sec.querySelector('.lean-cell')!.getBoundingClientRect();
+				return [...sec.querySelectorAll('.prow')].map((row) => {
+					const words = row.querySelector('.words')!.getBoundingClientRect();
+					const mark = row.querySelector('.pl > .done > span')?.getBoundingClientRect();
+					return {
+						from: sec.dataset.from,
+						ticks: row.querySelectorAll('.pl .pbox .tick[data-pid]').length,
+						marks: row.querySelectorAll('.pl > .done').length,
+						boxes: row.querySelectorAll('.pbox').length,
+						// the mark's words level with the step's words
+						off: mark ? Math.abs(mark.top - words.top) : null,
+						row: row.getBoundingClientRect(),
+						lean,
+						oneLine: words.height < 20
+					};
+				});
+			})
+	);
+	// line 96 (`rfl`): the mark alone; its row is no taller than its Lean line, and begins at its top
+	const alone = found.filter((r) => r.marks && !r.boxes && r.oneLine);
+	expect(alone.map((r) => r.from)).toContain('96');
+	for (const r of alone) {
+		expect(r.off, `line ${r.from}`).toBeLessThan(1);
+		expect(Math.abs(r.row.top - r.lean.top), `line ${r.from}`).toBeLessThan(1);
+		expect(r.row.height, `line ${r.from}`).toBeLessThanOrEqual(r.lean.height + 0.5);
+	}
+	// line 99: "Part 2 of 2" is drawn and closed by the same `exact`: a tick in its box, no second mark
+	expect(found.some((r) => r.ticks === 1 && r.marks === 0)).toBe(true);
+	// no box is drawn for "Nothing left" anywhere on the page
+	expect(await page.locator('.pbox.done').count()).toBe(0);
 });
 
 test('at "Steps" a small check inside a term is no row of the picture, and the reading still says it: Bertrand, line 98', async ({

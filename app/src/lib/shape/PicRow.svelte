@@ -59,6 +59,25 @@
 	const sentence = $derived(given && row && letters(given) === letters(row.step) ? null : given);
 
 	/**
+	 * A box this row draws and closes too (a claim proved on its own Lean line): its id to the
+	 * "Nothing left" that closes it. The tick goes into that box, and no second mark is drawn.
+	 */
+	const closes = $derived(
+		new Map(
+			left
+				.filter((b) => b.kind === 'done' && b.from && left.some((x) => x.id === b.from))
+				.map((b) => [b.from!, b.id] as const)
+		)
+	);
+	const closed = $derived(new Set(closes.values()));
+	/** A row with no box at all (its words, and "Nothing left" at most): as tall as its Lean line. */
+	const slim = $derived(
+		!(row?.known.length ?? 0) &&
+			left.every((b) => b.kind === 'done' && !closed.has(b.id)) &&
+			!waiting
+	);
+
+	/**
 	 * Whether the sentence would take more than two lines of the step's lane: its characters
 	 * against what two lines of the lane hold at its depth (a serif letter at 0.85rem is about
 	 * 0.4rem wide, a letter of code or a formula's sign about 0.5rem).
@@ -73,7 +92,10 @@
 	});
 </script>
 
-<div class={['prow', !row && 'bare', at === -1 && 'start']} style:--depth={row?.depth ?? 0}>
+<div
+	class={['prow', !row && 'bare', at === -1 && 'start', slim && 'slim']}
+	style:--depth={row?.depth ?? 0}
+>
 	<div class="pk">
 		{#each row?.known ?? [] as b (b.id)}
 			<div class={['pbox', b.kind]} data-pid="{decl}|{b.id}">
@@ -107,18 +129,28 @@
 	<div class="pl">
 		{#each left as b (b.id)}
 			{#if b.kind === 'done'}
-				<div class="pbox done" data-pid="{decl}|{b.id}">
-					<CircleCheck size={15} aria-hidden="true" />
-					<span>{SHAPE.nothingLeft}</span>
-				</div>
+				{#if !closed.has(b.id)}
+					<!-- no box: a mark on the step word's own line, as tall as it -->
+					<span class="done" data-pid="{decl}|{b.id}">
+						<CircleCheck size={14} aria-hidden="true" />
+						<span>{SHAPE.nothingLeft}</span>
+					</span>
+				{/if}
 			{:else}
+				{@const shut = closes.get(b.id)}
 				<div class={['pbox', b.kind]} data-pid="{decl}|{b.id}">
-					{#if b.label || b.title.length}
+					{#if b.label || b.title.length || shut}
 						<span class="note">
 							{#if b.kind === 'claim'}<Flag size={12} aria-hidden="true" />{/if}
 							{#if b.label}<span>{b.label}</span>{/if}
 							{#if b.code}<code class="name">{b.code}</code>{/if}
 							{#if b.title.length}<span><Say say={b.title} /></span>{/if}
+							{#if shut}
+								<span class="tick" data-pid="{decl}|{shut}" title={SHAPE.closedHere}>
+									<CircleCheck size={13} aria-hidden="true" />
+									<span class="sr">{SHAPE.closedHere}</span>
+								</span>
+							{/if}
 						</span>
 					{/if}
 					<span class="text"><Say say={withMarks(b.say, marks?.get(b.id))} /></span>
@@ -140,7 +172,13 @@
 		grid-template-columns: minmax(0, 1fr) 10.5rem minmax(0, 1fr);
 		column-gap: 2rem;
 		align-items: start;
-		padding: 0.2rem 0;
+		/* the step's words on their Lean line (LeanCode: 0.86rem at 1.55): half of what that line is taller than theirs */
+		--on-line: calc((0.86rem * 1.55 - 0.85rem * 1.35) / 2);
+		/* a row begins at its Lean line's top; under its boxes, room before the next row's */
+		padding: 0 0 0.35rem;
+	}
+	.prow.slim {
+		padding: 0;
 	}
 	.pk {
 		display: flex;
@@ -170,7 +208,7 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 0.4rem;
-		padding-top: 0.35rem;
+		padding-top: var(--on-line);
 	}
 	.ps .icon {
 		display: inline-flex;
@@ -208,7 +246,7 @@
 	}
 	.start-word {
 		display: block;
-		padding-top: 0.35rem;
+		padding-top: var(--on-line);
 		font-style: italic;
 	}
 	.pbox {
@@ -236,14 +274,38 @@
 	.pbox.claim {
 		border-color: var(--gold-line);
 	}
-	.pbox.done {
+	/* "Nothing left": the tick and two words on the step word's line, no box */
+	.done {
+		position: relative;
+		z-index: 1;
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
-		border-color: var(--green);
+		gap: 0.3rem;
+		padding: var(--on-line) 0.3rem 0 0;
+		background: var(--paper);
 		color: var(--green-ink);
 		font-family: var(--sans);
-		font-size: 0.82rem;
+		font-size: 0.85rem;
+		line-height: 1.35;
+	}
+	.done :global(svg),
+	.tick :global(svg) {
+		flex: none;
+		color: var(--green);
+	}
+	/* a box closed on the line that drew it: the tick in its corner */
+	.tick {
+		display: inline-flex;
+		margin-left: auto;
+		padding-left: 0.4rem;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.note {
 		display: flex;
