@@ -33,9 +33,15 @@ export function subtermIndex(data: LeanFile): Map<string, Term[]> {
 		for (const t of terms) {
 			if (t.e - t.s < 2) continue;
 			const sub = cps.slice(t.s, t.e).join('');
-			add(sub, within(terms, t.s, t.e));
+			// (a text met before keeps its first pieces: nothing is gathered for it again; the
+			// same part recurs throughout a file, and gathering is a pass over all its pieces)
+			if (!out.has(sub)) add(sub, within(terms, t.s, t.e));
 			// a part said without its brackets: the pieces that spanned the brackets now span the rest
-			if (sub.startsWith('(') && sub.endsWith(')'))
+			if (
+				sub.startsWith('(') &&
+				sub.endsWith(')') &&
+				!out.has(cps.slice(t.s + 1, t.e - 1).join(''))
+			)
 				add(
 					cps.slice(t.s + 1, t.e - 1).join(''),
 					terms
