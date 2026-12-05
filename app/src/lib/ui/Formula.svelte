@@ -43,6 +43,43 @@
 			});
 	}
 
+	/**
+	 * The block a formula's looks measure it in (its nearest ancestor that is not inline),
+	 * found for every formula together once the page has them: found one by one as each
+	 * mounts, each read of a display made the browser work out the page's styles again,
+	 * after what the formula before it had changed (a fifth of a long page's first drawing).
+	 * `setup` is given the block (null where there is none) and returns what ends it.
+	 */
+	type ColumnWait = {
+		node: HTMLElement;
+		setup: (column: HTMLElement | null) => (() => void) | void;
+		end?: (() => void) | void;
+		gone: boolean;
+	};
+	let columnWaits: ColumnWait[] = [];
+	function findColumns() {
+		const list = columnWaits.filter((w) => !w.gone);
+		columnWaits = [];
+		const columns = list.map((w) => {
+			let col = w.node.parentElement;
+			while (col && getComputedStyle(col).display.startsWith('inline')) col = col.parentElement;
+			return col;
+		});
+		list.forEach((w, i) => (w.end = w.setup(columns[i])));
+	}
+	function inColumn(
+		node: HTMLElement,
+		setup: (column: HTMLElement | null) => (() => void) | void
+	): () => void {
+		if (!columnWaits.length) queueMicrotask(findColumns);
+		const w: ColumnWait = { node, setup, gone: false };
+		columnWaits.push(w);
+		return () => {
+			w.gone = true;
+			w.end?.();
+		};
+	}
+
 	/** Copying a selection that holds typeset formulas yields their Lean text. */
 	function onCopy(e: ClipboardEvent) {
 		const sel = window.getSelection();
@@ -98,7 +135,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import { digitGroups, GROUP, mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
-	import { lookLater, touched, trimFor, watch } from './settle';
+	import { lookLater, together, touched, trimFor, watch } from './settle';
 	import { opensWithUnit, stretches } from './stretches';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
@@ -371,12 +408,13 @@
 	function limits(node: HTMLElement) {
 		void treeHtml;
 		if (!limitsBeside && !node.querySelector('munder')) return;
-		let col = node.parentElement;
-		while (col && getComputedStyle(col).display.startsWith('inline')) col = col.parentElement;
-		if (!col) return;
-		const column = col;
-		const check = () => {
+		return inColumn(node, (col) => (col ? limitsIn(node, col) : undefined));
+	}
+	function limitsIn(node: HTMLElement, column: HTMLElement) {
+		// (read, then written: settle.ts runs the looks of a pass together, turn by turn)
+		const check = function* () {
 			const width = column.clientWidth;
+			let beside = limitsBeside;
 			if (!limitsBeside) {
 				rangeWidth = Math.max(
 					0,
@@ -388,12 +426,14 @@
 				if (tooManyAt && width > tooManyAt) tooManyAt = 0;
 				// a column as wide as what it holds would widen with the range beside the sign and
 				// send it back under, and so on: twice moved, it stays under until the window changes
-				if (rangeWidth > width / 3 && !tooManyAt && limitMoves < 2) move(true);
-			} else if (rangeWidth <= width / 3) move(false);
+				if (rangeWidth > width / 3 && !tooManyAt && limitMoves < 2) beside = true;
+			} else if (rangeWidth <= width / 3) beside = false;
 			else if (linesOf(node) > linesUnder) {
 				tooManyAt = width;
-				move(false);
+				beside = false;
 			}
+			yield;
+			move(beside);
 		};
 		const look = lookLater(check);
 		const later = look.ask;
@@ -448,10 +488,9 @@
 		if (clip) return;
 		void treeHtml;
 		void fallbackHtml;
-		let col = node.parentElement;
-		while (col && getComputedStyle(col).display.startsWith('inline')) col = col.parentElement;
-		if (!col) return;
-		const column = col;
+		return inColumn(node, (col) => (col ? giveWayIn(node, col) : undefined));
+	}
+	function giveWayIn(node: HTMLElement, column: HTMLElement) {
 		const set = (f: number) => {
 			if (f === give) return;
 			touched(`the step of "${named()}": ${give} → ${f}`);
@@ -459,12 +498,17 @@
 			if (f === 1) node.style.removeProperty('--give');
 			else node.style.setProperty('--give', String(f));
 		};
-		const check = () => {
+		// (read, then written, then read again: settle.ts runs the looks of a pass together,
+		// turn by turn, so that the page is laid out once for all their reads)
+		const check = function* () {
 			const width = column.clientWidth;
 			// (a column as wide as what it holds narrows as the step does: the step comes back
 			// only when the window changes)
-			if (give < 1 && width > gaveAt && resizedSince) set(1);
+			const back = give < 1 && width > gaveAt && resizedSince;
 			resizedSince = false;
+			yield;
+			if (back) set(1);
+			yield;
 			if (width >= NARROW_COLUMN || give <= GIVE_MIN) return;
 			const style = getComputedStyle(column);
 			const room = width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -473,6 +517,7 @@
 				if (bands(rs) < 2) return false;
 				return rs.reduce((w, r) => w + r.width, 0) <= room - 1;
 			});
+			yield;
 			if (!split) return;
 			gaveAt = width;
 			set(give / 2);
@@ -509,17 +554,24 @@
 		void treeHtml;
 		void fallbackHtml;
 		if (!node.querySelector('mpadded.rt, .u')) return;
-		let col = node.parentElement;
-		while (col && getComputedStyle(col).display.startsWith('inline')) col = col.parentElement;
-		const check = () => {
+		return inColumn(node, (col) => hugIn(node, col));
+	}
+	function hugIn(node: HTMLElement, col: HTMLElement | null) {
+		// read, then written, in turns: settle.ts runs the looks of a pass together, turn by
+		// turn, so that the page is laid out once for each turn of all of their reads
+		const check = function* () {
 			// (each compared with what is set, to within half a pixel: changed only when it differs)
+			const roots: { pad: HTMLElement; text: string; r: DOMRect; room: number; em: number }[] = [];
 			for (const pad of node.querySelectorAll<HTMLElement>('mpadded.rt')) {
 				const root = pad.firstElementChild;
 				if (!root?.children.length) continue;
 				const r = root.getBoundingClientRect();
 				const held = Math.max(...[...root.children].map((c) => c.getBoundingClientRect().right));
-				const room = r.right - held;
 				const em = parseFloat(getComputedStyle(pad).fontSize);
+				roots.push({ pad, text: root.textContent ?? '', r, room: r.right - held, em });
+			}
+			yield;
+			for (const { pad, text, r, room, em } of roots) {
 				const was = pad.getAttribute('width');
 				const before = was ? parseFloat(was) * em : r.width;
 				const after = room > 0.5 ? r.width - room : r.width;
@@ -528,42 +580,60 @@
 				if (w) pad.setAttribute('width', w);
 				else pad.removeAttribute('width');
 				touched(
-					`a root's width in "${(root.textContent ?? '').trim().slice(0, 40)}" of "${named()}": ` +
+					`a root's width in "${text.trim().slice(0, 40)}" of "${named()}": ` +
 						`${before.toFixed(2)} px → ${after.toFixed(2)} px (its box ${r.width.toFixed(2)} px)`
 				);
 			}
 			// measured from the drawing with no unit trimmed, each time: measured with the trims
 			// in place, a unit inside another and the other moved room between them, pass after
 			// pass (Firefox, WebKit). Then inner units first: an outer one is measured with
-			// theirs taken back
-			const units = [...node.querySelectorAll<HTMLElement>('.u')].reverse();
+			// theirs taken back. The units are taken by depth, the deepest first: those of one
+			// depth hold none of each other, so all of them are measured, then all trimmed
+			const units = [...node.querySelectorAll<HTMLElement>('.u')];
 			const was = new Map(units.map((u) => [u, -(parseFloat(u.style.marginInlineEnd) || 0)]));
 			for (const u of units) u.style.marginInlineEnd = '';
+			yield;
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a look's own scratch, never drawn from
+			const depth = new Map<HTMLElement, number>();
 			for (const u of units) {
-				const rs = leaves(u);
-				let room = 0;
-				const lines = rs.length ? bands(rs) : 0;
-				if (lines === 1) {
-					const box = u.getBoundingClientRect();
-					const pad = parseFloat(getComputedStyle(u).paddingRight);
-					room = Math.max(0, box.right - pad - Math.max(...rs.map((r) => r.right)));
+				const up = u.parentElement?.closest<HTMLElement>('.u');
+				depth.set(u, up && node.contains(up) ? (depth.get(up) ?? 0) + 1 : 0);
+			}
+			const deepest = Math.max(-1, ...depth.values());
+			for (let d = deepest; d >= 0; d--) {
+				const level = units.filter((u) => depth.get(u) === d).reverse();
+				const measured = level.map((u) => {
+					const rs = leaves(u);
+					let room = 0;
+					const lines = rs.length ? bands(rs) : 0;
+					if (lines === 1) {
+						const box = u.getBoundingClientRect();
+						const pad = parseFloat(getComputedStyle(u).paddingRight);
+						room = Math.max(0, box.right - pad - Math.max(...rs.map((r) => r.right)));
+					}
+					return { u, room, lines };
+				});
+				yield;
+				for (const { u, room, lines } of measured) {
+					const before = was.get(u) ?? 0;
+					// (the rule, and why it gives way in one direction only: trimFor in settle.ts)
+					const after = trimFor(before, room);
+					if (after === before) {
+						u.style.marginInlineEnd = before ? `${(-before).toFixed(2)}px` : '';
+						continue;
+					}
+					u.style.marginInlineEnd = after ? `${(-after).toFixed(2)}px` : '';
+					touched(
+						`the room after "${(u.textContent ?? '').trim().slice(0, 40)}" of "${named()}" ` +
+							`(${lines} line${lines === 1 ? '' : 's'}): ${before.toFixed(2)} px → ${after.toFixed(2)} px`
+					);
 				}
-				const before = was.get(u) ?? 0;
-				// (the rule, and why it gives way in one direction only: trimFor in settle.ts)
-				const after = trimFor(before, room);
-				if (after === before) {
-					u.style.marginInlineEnd = before ? `${(-before).toFixed(2)}px` : '';
-					continue;
-				}
-				u.style.marginInlineEnd = after ? `${(-after).toFixed(2)}px` : '';
-				touched(
-					`the room after "${(u.textContent ?? '').trim().slice(0, 40)}" of "${named()}" ` +
-						`(${lines} line${lines === 1 ? '' : 's'}): ${before.toFixed(2)} px → ${after.toFixed(2)} px`
-				);
+				yield;
 			}
 		};
 		const look = lookLater(check);
-		check();
+		// (with a column, its observer's first call looks at it before it is first drawn)
+		if (!col) together([check()]);
 		const unwatch = col ? watch(col, look.now) : () => {};
 		document.fonts.addEventListener('loadingdone', look.ask);
 		return () => {

@@ -7,7 +7,7 @@
 <script lang="ts">
 	import Formula from '#lib/ui/Formula.svelte';
 	import { lens } from '#lib/ui/lens.svelte.js';
-	import { lookLater, touched, watch } from '#lib/ui/settle.js';
+	import { lookLater, together, touched, watch } from '#lib/ui/settle.js';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 	import type { Snippet } from 'svelte';
 
@@ -34,10 +34,12 @@
 	function fit(node: HTMLElement) {
 		const column = node.closest<HTMLElement>('p, li, div');
 		if (!column) return;
-		const check = () => {
+		// (read, then written: settle.ts runs the looks of a pass together, turn by turn)
+		const check = function* () {
 			const width = column.clientWidth;
 			if (tooWideAt) {
 				const was = tooWideAt;
+				yield;
 				if (width >= tooWideAt) {
 					tooWideAt = 0;
 					touched(
@@ -62,6 +64,7 @@
 			let past = 0;
 			for (const m of node.querySelectorAll('math, .stop'))
 				past = Math.max(past, m.getBoundingClientRect().right - right);
+			yield;
 			if (past > 1) {
 				tooWideAt = width + Math.ceil(past);
 				touched(
@@ -78,7 +81,7 @@
 		// and whenever the formula is drawn anew (typeset again, a range set beside its sign):
 		// its markup may come after the first look, and nothing else would say so. Looked at
 		// at once, before the page is drawn: a formula too wide is never shown past its column
-		const redrawn = new MutationObserver(check);
+		const redrawn = new MutationObserver(() => together([check()]));
 		redrawn.observe(node, { childList: true, subtree: true });
 		// the formula widens when its faces come in, the column staying as it was; and an
 		// inline box is never reported by the observer (it has no size of its own to watch)

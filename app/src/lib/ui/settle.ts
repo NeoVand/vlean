@@ -40,47 +40,98 @@ export function busy(): () => void {
 }
 
 /**
+ * A look is a function, or a generator that reads and writes in turns: it reads
+ * what it needs, yields, writes what it decided, yields, and so on, always in that
+ * order (a turn with nothing to do is an empty one). The looks of a pass are run
+ * together, turn by turn: every look's reads, then every look's writes. So the
+ * browser lays the page out once for each turn of reads, not once for each
+ * formula, as it must when one formula's writes come before the next one's reads.
+ */
+export type Look = () => Generator<void, void, void> | void;
+
+/** Looks begun (each the generator a look returned), run together turn by turn to their ends. */
+export function together(runs: (Generator<void, void, void> | void)[]): void {
+	let live = runs.filter((r): r is Generator<void, void, void> => !!r);
+	while (live.length) live = live.filter((g) => !g.next().done);
+}
+
+/** Looks asked for, run together in the next frame, and the waits they end. */
+const asked = new Map<Look, () => (() => void) | null>();
+let askedFrame = 0;
+function runAsked() {
+	askedFrame = 0;
+	const list = [...asked];
+	asked.clear();
+	// each wait taken before the looks run: a look asked for again while they run waits anew
+	const ends = list.map(([, take]) => take());
+	try {
+		together(list.map(([run]) => run()));
+	} finally {
+		for (const e of ends) e?.();
+	}
+}
+
+/**
  * A look in the next frame, waited for until it has run: `run` once per frame at
  * most, however often it is asked for; or at once (`now`). `stop` cancels it (and
- * ends the wait).
+ * ends the wait). The looks asked for in one frame are run there together.
  */
-export function lookLater(run: () => void): {
+export function lookLater(run: Look): {
 	ask: () => void;
-	now: () => void;
+	now: () => Generator<void, void, void> | void;
 	stop: () => void;
 } {
-	let id = 0;
 	let end: (() => void) | null = null;
+	const unask = () => {
+		if (!asked.delete(run)) return;
+		if (!asked.size && askedFrame) {
+			cancelAnimationFrame(askedFrame);
+			askedFrame = 0;
+		}
+	};
 	return {
 		/**
 		 * At once: from a ResizeObserver's callback, after layout and before paint, so the
 		 * form that fits is the one drawn (a look asked for a frame later is done now).
+		 * What it returns is run by the caller, with the other looks of its pass.
 		 */
 		now() {
-			cancelAnimationFrame(id);
+			unask();
 			const e = end;
 			end = null;
+			let r: Generator<void, void, void> | void;
 			try {
-				run();
-			} finally {
+				r = run();
+			} catch (err) {
 				e?.();
+				throw err;
 			}
+			if (!r) {
+				e?.();
+				return;
+			}
+			if (!e) return r;
+			const g = r;
+			// (the wait ends with the look)
+			return (function* () {
+				try {
+					yield* g;
+				} finally {
+					e();
+				}
+			})();
 		},
 		ask() {
 			end ??= busy();
-			cancelAnimationFrame(id);
-			id = requestAnimationFrame(() => {
+			asked.set(run, () => {
 				const e = end;
 				end = null;
-				try {
-					run();
-				} finally {
-					e?.();
-				}
+				return e;
 			});
+			askedFrame ||= requestAnimationFrame(runAsked);
 		},
 		stop() {
-			cancelAnimationFrame(id);
+			unask();
 			end?.();
 			end = null;
 		}
@@ -109,7 +160,7 @@ export function settleStart() {
  * not a page that never rests.
  */
 const MAX_PASSES = 4;
-const watched = new Map<Element, Set<() => void>>();
+const watched = new Map<Element, Set<Look>>();
 let observer: ResizeObserver | null = null;
 let changes: string[] = [];
 let paused = 0;
@@ -160,13 +211,9 @@ function wake() {
 
 function looks(entries: ResizeObserverEntry[]) {
 	changes = [];
-	const done = new Set<() => void>();
-	for (const e of entries)
-		for (const f of watched.get(e.target) ?? [])
-			if (!done.has(f)) {
-				done.add(f);
-				f();
-			}
+	const done = new Set<Look>();
+	for (const e of entries) for (const f of watched.get(e.target) ?? []) done.add(f);
+	together([...done].map((f) => f()));
 	if (!changes.length) {
 		if (!paused) streak = 0;
 		return;
@@ -200,7 +247,7 @@ function looks(entries: ResizeObserverEntry[]) {
 }
 
 /** Look at `column` whenever its size changes, and once now; the function returned stops it. */
-export function watch(column: Element, look: () => void): () => void {
+export function watch(column: Element, look: Look): () => void {
 	if (!observer) {
 		observer = new ResizeObserver(looks);
 		addEventListener('resize', wake);
