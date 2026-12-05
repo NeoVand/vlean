@@ -234,7 +234,9 @@ function tacticRow(
 	} else {
 		ls.forEach((lane, i) => {
 			const rows = tacticRows(cx, lane);
-			if (rows.length === 1 && !isCalc) {
+			// a case alone on its line (`| succ k ih =>`, its one step below it) is its own
+			// block: its header stands beside its line, the step beside the step's
+			if (rows.length === 1 && !isCalc && !armAbove(f, lane[0], rows[0])) {
 				rows[0].arm = tacticEffect(f, lane[0]).before?.caseTag;
 				row.children.push(rows[0]);
 			} else {
@@ -490,6 +492,13 @@ function altAbove(f: FileIndex, seq: TacticStep | undefined): TacticStep | null 
 		p = e?.parentTacticId ?? null;
 	}
 	return null;
+}
+
+/** Whether a case's one step is written below its alternative's line, not on it. */
+function armAbove(f: FileIndex, first: TacticStep, row: Row): boolean {
+	const seq = first.parentTacticId !== null ? f.tactics.get(first.parentTacticId) : undefined;
+	const alt = altAbove(f, seq);
+	return !!alt?.range && !!row.range && alt.range[0] < row.range[0];
 }
 
 function branchRow(
