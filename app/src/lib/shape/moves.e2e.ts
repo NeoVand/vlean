@@ -180,7 +180,10 @@ const linesOf = (root: Element) => {
 	return tops.length;
 };
 
-test('at 390 px the welcome page’s picture is drawn, its formula wrapped: a + b = k + m + (k + m) takes more than one line', async ({
+/** The welcome page's picture at 390 px: its frame is the window less the page's margins. */
+const FRAME_390 = 332;
+
+test('at 390 px the welcome page’s picture is drawn within its frame, and its formula a + b = k + m + (k + m) takes more than one line exactly when it does not fit its box on one', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -189,9 +192,13 @@ test('at 390 px the welcome page’s picture is drawn, its formula wrapped: a + 
 	await expect(moves).toHaveAttribute('data-drawn', '');
 	const f = moves.locator('.box [data-lean="a + b = k + m + (k + m)"]').first();
 	await expect(f).toBeVisible();
-	// the room its box gives it, and its width on one line (a copy, nothing allowed to wrap)
-	const { room, one, past } = await f.evaluate((f) => {
-		const text = f.closest('.text') ?? f.parentElement!;
+	// the frame, the box's lane and the box; the room the box gives the formula, and the
+	// formula's width on one line (a copy, nothing allowed to wrap). The lanes share the
+	// frame by what their boxes hold, so the box's width is not fixed: it is the engine's
+	// faces that decide whether the formula needs a second line
+	const m = await f.evaluate((f) => {
+		const text = f.closest('.text')!;
+		const box = f.closest('.box')!;
 		const cs = getComputedStyle(text);
 		const copy = f.cloneNode(true) as HTMLElement;
 		copy.style.cssText = 'position:absolute;visibility:hidden;width:max-content';
@@ -201,15 +208,20 @@ test('at 390 px the welcome page’s picture is drawn, its formula wrapped: a + 
 		const one = copy.getBoundingClientRect().width;
 		copy.remove();
 		return {
+			frame: box.closest('.frame')!.getBoundingClientRect().width,
+			lane: box.parentElement!.getBoundingClientRect().width,
+			box: box.getBoundingClientRect().width,
 			room: text.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
 			one,
 			past: text.scrollWidth - text.clientWidth
 		};
 	});
 	const lines = await f.evaluate(linesOf);
-	const widths = `${Math.round(one)} px on one line, ${Math.round(room)} px of room in its box, ${lines} lines, ${past} px past the box`;
-	expect(past, widths).toBeLessThanOrEqual(0);
-	expect(lines, widths).toBeGreaterThan(1);
+	const said = `frame ${Math.round(m.frame)} px, lane ${Math.round(m.lane)} px, box ${Math.round(m.box)} px; ${Math.round(m.one)} px on one line, ${Math.round(m.room)} px of room in its box, ${lines} lines, ${m.past} px past the box`;
+	expect(m.frame, said).toBeLessThanOrEqual(FRAME_390 + 0.5);
+	expect(m.box, said).toBeLessThanOrEqual(m.lane + 0.5);
+	expect(m.past, said).toBeLessThanOrEqual(0);
+	expect(lines > 1, said).toBe(m.one > m.room + 0.5);
 });
 
 // Euclid's reading has no formula wider than its column at 390 px (the widest, `(n ! + 1).minFac`,
