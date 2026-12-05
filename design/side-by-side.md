@@ -741,6 +741,19 @@ line at 280 px is fixed in both. Left that is the new reader's: Firefox's
 the Sensitivity page did not show its `main` within 30 s at 360 px, once:
 the page is heavy there, which is a fault of weight, not of width.
 
+**A page that looks ready and is dead (found on cc634f2).** WebKit
+failed on Sensitivity at 360 px a second time, and at 280 px, the same
+way: nothing on the page could be asked for 30 s. Measured here in
+Chromium with the processor slowed four times, about a mid-range phone:
+opening Sensitivity blocks the browser for 18.7 s, 15.3 s of it in one
+task; Bertrand 10 s, one task of 7; Euclid 2.5 s. Unslowed it is about a
+quarter of that, on a desk machine. The page is prerendered, so its words
+are on the screen all that time, and no press is answered. Nothing in
+the suite could see it: every test waits for the page to settle and then
+looks. It is the largest fault of the reader that no picture shows, and
+it has a round of its own: first where the time goes, then the largest
+part, then a test with the processor slowed that holds a bound.
+
 ## The owner's second look: the pictures are gone (2026-12-05)
 
 Their words: "it looks like all the visual stuff are gone". They are right
