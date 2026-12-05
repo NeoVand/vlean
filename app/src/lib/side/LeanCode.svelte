@@ -9,6 +9,7 @@
 	import { S, factSay, libraryOf } from '#lib/reading/sentences.js';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Say from './Say.svelte';
+	import { codeBreaks } from './wrap';
 
 	interface Props {
 		text: string;
@@ -30,12 +31,33 @@
 		if (open.has(k)) open.delete(k);
 		else open.add(k);
 	}
+	function press(e: KeyboardEvent, k: string) {
+		if (e.key !== 'Enter' && e.key !== ' ') return;
+		e.preventDefault();
+		toggle(k);
+	}
+	/**
+	 * A long name may end a line after a `.` or a `_`: its pieces are kept whole, with a break
+	 * between them, so that the rest continues at the line's hanging indent. The pieces are held
+	 * in boxes of their own because Firefox honours nothing else.
+	 */
+	const pieces = (p: { text: string; paint: string }) =>
+		p.paint !== 'comment' && p.paint !== 'doc' && p.paint !== 'string' && p.text.length > 16
+			? codeBreaks(p.text)
+			: [p.text];
 	/** Leading spaces of a line, for its hanging indent. */
 	const lead = (ps: { text: string }[]) => {
 		const first = ps[0]?.text ?? '';
 		return /^\s*$/u.test(first) ? first.length : 0;
 	};
 </script>
+
+{#snippet cut(p: { text: string; paint: string })}{@const qs =
+		pieces(p)}{#if qs.length < 2}{p.text}{:else}{#each qs as q, j (j)}{#if j}<wbr />{/if}<span
+				class="keep"
+			>
+				{q}
+			</span>{/each}{/if}{/snippet}
 
 <div class={['lean', !numbers && 'bare']}>
 	{#each lines as ps, i (i)}
@@ -44,16 +66,18 @@
 		<div class="line" id={numbers ? `L${n}` : undefined} hidden={blank(ps)}>
 			{#if numbers}<span class="no" aria-hidden="true">{n}</span>{/if}
 			<span class="text" style:--lead="{indent}ch">
-				{#each indent ? ps.slice(1) : ps as p, k (k)}{#if p.paint === 'library' && p.full}<button
-							type="button"
+				{#each indent ? ps.slice(1) : ps as p, k (k)}{#if p.paint === 'library' && p.full}<span
+							role="button"
+							tabindex="0"
 							class="p-library"
 							aria-expanded={open.has(key(n, p.full))}
 							title={open.has(key(n, p.full)) ? S.statementClose(p.full) : S.statementOpen(p.full)}
 							onclick={() => toggle(key(n, p.full!))}
+							onkeydown={(e) => press(e, key(n, p.full!))}
 						>
-							{p.text}
-						</button>{:else}<span class="p-{p.paint}">
-							{p.text}
+							{@render cut(p)}
+						</span>{:else}<span class="p-{p.paint}">
+							{@render cut(p)}
 						</span>{/if}{/each}{#if !ps.length}&#8203;{/if}
 			</span>
 		</div>
@@ -115,18 +139,21 @@
 		text-indent: -4ch;
 		min-width: 0;
 	}
-	button.p-library {
-		font: inherit;
+	.keep {
+		white-space: pre;
+	}
+	.p-library {
 		color: var(--teal);
-		background: none;
-		border: none;
-		padding: 0;
 		cursor: pointer;
 		text-decoration: underline dotted;
-		text-underline-offset: 3px;
-		text-indent: 0;
+		/* below an underscore, which a nearer line would hide */
+		text-underline-offset: 0.4em;
 	}
-	button.p-library[aria-expanded='true'] {
+	.p-library:focus-visible {
+		outline: 2px solid var(--teal);
+		outline-offset: 1px;
+	}
+	.p-library[aria-expanded='true'] {
 		text-decoration-style: solid;
 	}
 	.p-keyword {

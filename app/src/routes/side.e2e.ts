@@ -216,7 +216,7 @@ for (const scheme of ['light', 'dark'] as const) {
 		const border = await card.evaluate((n) => getComputedStyle(n).borderTopWidth);
 		expect(border).toBe('1px');
 		// a library name pressed in the Lean opens the same card
-		await pair.locator('button.p-library', { hasText: 'factorial_pos' }).click();
+		await pair.locator('.p-library[role="button"]', { hasText: 'factorial_pos' }).click();
 		const opened = pair.locator('.opened');
 		await expect(opened).toContainText('Nat.factorial_pos');
 		expect(await opened.evaluate((n) => getComputedStyle(n).borderTopWidth)).toBe('1px');

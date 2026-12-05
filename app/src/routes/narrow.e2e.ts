@@ -57,3 +57,37 @@ test('at 390 px the header keeps every control in view, on a line of its own whe
 	const crumb = (await header.locator('.crumb.here').boundingBox())!;
 	expect(crumb.width).toBeGreaterThan(40);
 });
+
+test('at 390 px a long name in the Lean breaks after a `.` or a `_` and goes on at the hanging indent', async ({
+	page
+}) => {
+	await page.goto('/side/two-squares');
+	const line = page.locator('#L38');
+	await line.scrollIntoViewIfNeeded();
+	const pieces = await line.evaluate((el) => {
+		const text = el.querySelector<HTMLElement>('.text')!;
+		const left = text.getBoundingClientRect().left + parseFloat(getComputedStyle(text).paddingLeft);
+		const name = [...text.querySelectorAll('.p-library')].find((n) =>
+			n.textContent.includes('irreducible')
+		)!;
+		return [...name.querySelectorAll('.keep')].map((k) => {
+			const r = k.getBoundingClientRect();
+			return {
+				text: k.textContent,
+				lines: k.getClientRects().length,
+				top: r.top,
+				at: r.left - left
+			};
+		});
+	});
+	// the name ends a line only between its pieces, each of which ends in `_` or `.`
+	expect(pieces.length).toBeGreaterThan(1);
+	expect(pieces.every((p) => p.lines === 1)).toBe(true);
+	const tops = [...new Set(pieces.map((p) => Math.round(p.top)))];
+	expect(tops.length).toBeGreaterThan(1);
+	// the first piece on each further line starts at the hanging indent
+	for (const t of tops.slice(1)) {
+		const first = pieces.find((p) => Math.round(p.top) === t)!;
+		expect(Math.abs(first.at)).toBeLessThan(1);
+	}
+});
