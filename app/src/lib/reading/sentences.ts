@@ -868,8 +868,7 @@ function listSemi(items: Say[]): Say {
 /** How a part of `⟨…⟩` is proved, after its statement: ", which is h", ", by F", "…, which Lean checks …". */
 function partReason(t: string, ctx: StepContext): Say {
 	const x = t.trim();
-	if (ctx.local?.(x) || /^[\p{L}_][\p{L}\p{N}_'!?.₀-₉]*$/u.test(x))
-		return [text(', which is '), code(x)];
+	if (ctx.local?.(x)) return [text(', which is '), code(x)];
 	const pm = /^(.+)\.(1|2|left|right)$/u.exec(x);
 	if (
 		pm &&
@@ -881,6 +880,8 @@ function partReason(t: string, ctx: StepContext): Say {
 			text(`, which is the ${pm[2] === '1' || pm[2] === 'left' ? 'first' : 'second'} part of `),
 			code(pm[1])
 		];
+	// a fact named alone: "which is prime_two"
+	if (/^[\p{L}_][\p{L}\p{N}_'!?.₀-₉]*$/u.test(x)) return [text(', which is '), code(x)];
 	const by = /^by\s+([\s\S]+)$/u.exec(x);
 	if (by) {
 		const tac = by[1].trim();
@@ -1192,6 +1193,11 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				const w = /^Lean\b/u.test(first.s) ? first.s : first.s[0].toLowerCase() + first.s.slice(1);
 				say.push(text(` ${S.itsReason} ${w}`), ...rest, ...inner.say);
 			}
+		} else if (reason) {
+			// a fact applied: "This is Nat.lt_add_one, used for c."
+			const ls = links(reason);
+			if (ls?.length === 1)
+				say.push(text(' This is '), ...linkSay(ls[0], undefined, false), text('.'));
 		}
 		return {
 			kind: 'calculation',

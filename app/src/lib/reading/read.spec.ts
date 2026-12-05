@@ -208,4 +208,135 @@ describe('the reading', () => {
 		);
 		expect(s.changed).toEqual([]);
 	});
+
+	// ---- round 6, part B: chapters 7 to 10 and the gallery
+	it('says the states between a rewrite’s rules, and when both sides are the same', () => {
+		const bs = ch('rewriting-and-calculating');
+		expect(said(at(bs, 26).steps[0])).toBe(
+			'Rewrite with h. Left to prove: b + b = b + b. Both sides are the same, so nothing is left to prove.'
+		);
+		expect(said(at(bs, 43).steps[0])).toBe(
+			'Rewrite with h₁. Left to prove: b + 1 = c + 1. Then with h₂: c + 1 = c + 1. Both sides are the same, so nothing is left to prove.'
+		);
+		expect(said(at(bs, 66).steps[0])).toMatch(
+			/^Rewrite with Nat\.two_mul, read from right to left\./u
+		);
+		expect(said(at(bs, 89).steps[0])).toBe('Rewrite h₂ with h₁. Now h₂ says b ≤ c.');
+	});
+
+	it('reads a calculation’s steps whole, each with its reason', () => {
+		const bs = ch('rewriting-and-calculating');
+		const steps = [...at(bs, 107).steps, ...at(bs, 108).steps].map(said);
+		expect(steps[1]).toBe('Step 1 of 2. a = b + 1. This is h₁.');
+		expect(steps[2]).toMatch(
+			/^Step 2 of 2\. b \+ 1 = 2 \* c \+ 1\. Its reason: rewrite with h₂\./u
+		);
+		const lt = bs.flatMap((b) => b.steps).map(said);
+		expect(lt).toContain('Step 3 of 3. c < c + 1. This is Nat.lt_add_one, used for c.');
+	});
+
+	it('says an induction on a number by its two cases and the induction hypothesis', () => {
+		const bs = ch('induction');
+		expect(said(at(bs, 23).steps[0])).toBe(
+			'Induction on n. Two cases: 0, and the step from a number to the next.'
+		);
+		expect(said(at(bs, 24).steps[0])).toMatch(/^Case 0\. Left to prove: 0 < 2 \^ 0\. /u);
+		expect(said(at(bs, 25).steps[0])).toBe(
+			'Step from k to k + 1. We know k and ih: k < 2 ^ k (the induction hypothesis). Left to prove: k + 1 < 2 ^ (k + 1).'
+		);
+	});
+
+	it('reads a definition by cases arm by arm, from Lean’s equations', () => {
+		const bs = ch('induction');
+		expect(said(at(bs, 58).statement!)).toBe(
+			'Definition.sumTo takes a natural number and gives a natural number.'
+		);
+		expect(said(at(bs, 59).steps[0])).toBe('For 0, the value is 0.');
+		expect(said(at(bs, 60).steps[0])).toBe('For n + 1, the value is sumTo n + (n + 1).');
+	});
+
+	it('reads a one-term proof: a blank, a chain of facts, a dotted fact by its full name', () => {
+		const bs = ch('one-expression');
+		const proof = (line: number) => said(at(bs, line).statement!.proof!);
+		expect(proof(86)).toBe('Conclusion. This is Nat.lt_add_one. Lean filled in the blank.');
+		expect(proof(36)).toBe(
+			'Conclusion. This is Nat.le_add_right_of_le, used for what Nat.le_trans proves. Nat.le_trans is used for h₁ and h₂.'
+		);
+		expect(proof(57)).toBe(proof(36));
+		expect(proof(69)).toBe('Conclusion. This is LE.le.trans, used for h₁ and h₂.');
+		expect(at(bs, 69).statement!.proof!.why.map((w) => w.name)).toEqual(['LE.le.trans']);
+		// past four links: the first two, then "and so on, inward" (none here is longer than three)
+		expect(proof(160)).toContain('Nat.le_of_lt is used for what Nat.lt_of_lt_of_le proves.');
+	});
+
+	it('reads pointed brackets part by part', () => {
+		const bs = ch('one-expression');
+		expect(said(at(bs, 129).steps[0])).toBe(
+			'Conclusion. Both parts: 0 < b, which is the second part of h, and 0 < a, which is the first part of h.'
+		);
+		expect(said(at(bs, 132).steps[0])).toBe(
+			'Conclusion. Take a + 1. Then a < a + 1, by Nat.lt_add_one, and a + 1 < b, which Lean checks by calculation (omega). This is what was to be proved.'
+		);
+	});
+
+	it('says an instance with its type, the variable line, and where a section ends', () => {
+		const bs = ch('the-library');
+		expect(flat(at(bs, 130).statement!.say)).toBe(
+			'For every type α with Preorder α, and all a, b and c of type α, if a < b and b ≤ c, then a < c.'
+		);
+		expect(flat(at(bs, 174).command!)).toBe(
+			'Said once for the theorems below: α is a type with Preorder α, and a, b and c are of type α. A theorem below that mentions them takes them as its own.'
+		);
+		expect(flat(at(bs, 179).command!)).toBe('The section that began on line 172 ends here.');
+		expect(flat(at(bs, 269).command!)).toBe('The namespace Learn ends here.');
+		const wilson = blocks('gallery/wilson', 'wilson').find((b) => b.statement)!;
+		expect(flat(wilson.statement!.say)).toContain('given Fact (Nat.Prime p),');
+	});
+
+	it('names a dotted fact by its full name, and says natural subtraction once in words', () => {
+		const bs = ch('the-library');
+		const two = at(bs, 204).statement!.proof!;
+		expect(said(two)).toBe('Conclusion. This is Nat.Prime.two_le, used for hp.');
+		expect(two.why.map((w) => w.name)).toEqual(['Nat.Prime.two_le']);
+		const sub = at(bs, 218);
+		expect(sub.words.map((w) => w.plain)).toContain(
+			'On the natural numbers, a − b is 0 when b is larger than a.'
+		);
+		const root = blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational');
+		expect(at(root, 140).steps[0].why.map((w) => w.full)).toContain('Nat.Prime.irrational_sqrt');
+	});
+
+	it('reads chapter 10: From a fact used for a number, a theorem of the file in words, an iff’s direction', () => {
+		const bs = ch('euclid-line-by-line');
+		expect(said(at(bs, 169).steps[0])).toBe(
+			'From exists_infinite_primes, used for n + 1, we get a natural number p, with hnp: n + 1 ≤ p and hp: p is prime.'
+		);
+		expect(flat(at(bs, 169).steps[0].why[0].say)).toBe(
+			'for every natural number n, there is a natural number p such that n ≤ p and p is prime.'
+		);
+		const h2 = at(bs, 98).steps[0].why[0];
+		expect(flat(h2.more)).toContain('Read from right to left: from p ∣ n ! + 1 to p ∣ 1.');
+		// `rfl` is said in the sentence; its library description is not shown
+		expect(at(bs, 53).docs.map((d) => d.full)).not.toContain('rfl');
+	});
+
+	it('reads Bertrand’s cases from a library fact, its fun, revert and run_tac', () => {
+		const bs = blocks('gallery/bertrand', 'bertrand');
+		expect(said(at(bs, 228).steps[0])).toBe(
+			'Cases. By lt_or_ge, either 511 < n or n ≤ 511, so there are two cases. In each, the same statement is left to prove.'
+		);
+		expect(said(at(bs, 231).steps[0])).toBe('First case. h: 511 < n.');
+		expect(said(at(bs, 232).steps[0])).toMatch(/^Second case\. h: n ≤ 511\. /u);
+		expect(said(at(bs, 233).steps[0])).toMatch(
+			/^Put h back into what is left to prove: if n < 521, then /u
+		);
+		expect(at(bs, 235).steps.map(said)).toEqual([
+			expect.stringMatching(
+				/^A small program writes the next steps\. After them, left to prove: if n < 2, then /u
+			)
+		]);
+		expect(said(at(bs, 241).steps[0])).toBe(
+			'Conclusion. Suppose h2: n < 2. Take 2. Then 2 is prime, which is prime_two; n < 2, which is h2; and 2 ≤ 2 * n, by Nat.mul_le_mul_left. This is what was to be proved.'
+		);
+	});
 });
