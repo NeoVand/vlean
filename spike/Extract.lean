@@ -1344,6 +1344,8 @@ structure Anatomy where
   prop? : Option String := none   -- then: the statement it proves, as Lean prints it
   propRel? : Option Json := none  -- a written proof node: the statement as a Relation (an index
                                   -- into the top-level `props` table once registered)
+  propAt? : Option Json := none   -- (round 11) every proof: `prop` with its pieces, a Relation
+                                  -- (an index into `props` once registered)
   deriving ToJson, Inhabited
 
 structure ConstInfo where
@@ -1352,6 +1354,8 @@ structure ConstInfo where
   doc? : Option String := none                 -- docstring, if any
   module? : Option String := none              -- home module (absent: declared in this file)
   kind : String := ""                          -- see `constKind`
+  typeSpans? : Option (Array Span) := none       -- (round 11) the pieces of `type`, as a goal's
+  typeTerms? : Option (Array TermSpan) := none   -- `targetSpans` / `targetTerms` index its text
   deriving ToJson
 
 /-- Follow a delayed assignment and plain mvar-to-mvar assignments to the goal it stands for. -/
@@ -1541,6 +1545,26 @@ def propOf? (e : Expr) : MetaM (Option (String × Expr)) := do
     if ← isProp ty then return some (← ppCached ty, ty) else return none
   catch _ => return none
 
+/-- (round 11) A statement already printed as `txt` (by `ppCached`), as a Relation with its
+pieces: the same text (a different one is counted in `stats.termsMismatched`). Absent when typed
+spans are off. -/
+def statementRel (root : LocalContext) (txt : String) (ty : Expr) : MetaM (Option Json) := do
+  unless (← configRef.get).tagged do return none
+  let (j, _) ← timed "statementRel" <| relationJson root ty
+  if (j.getObjValAs? String "text").toOption != some txt then mismatchRef.modify (· + 1)
+  return some j
+
+/-- `propAt` (and `expectedAt`) for a proof's statement (and the statement expected there). -/
+def statementFields (root : LocalContext) (p? : Option (String × Expr))
+    (exp? : Option (String × Expr) := none) : MetaM (List (String × Option Json)) := do
+  let p ← match p? with
+    | some (s, ty) => pure [("propAt", ← statementRel root s ty)]
+    | none => pure []
+  let x ← match exp? with
+    | some (s, ty) => pure [("expectedAt", ← statementRel root s ty)]
+    | none => pure []
+  return p ++ x
+
 def proofFields (p? : Option (String × Expr)) : List (String × Option Json) :=
   match p? with
   | some (p, _) => [("isProof", some (toJson true)), ("prop", some (toJson p))]
@@ -1626,6 +1650,7 @@ partial def argsJson (outer : LocalContext) (fn : Expr) (args : Array Expr) (pro
     let base := [("idx", some (toJson i)), ("binder", some (toJson binder)), ("kind", some (toJson kind)),
                  ("ref", ref?.map toJson), ("text", text?.map toJson), ("size", some (toJson sz))] ++
                 proofFields pr ++ [("expected", exp?.map (toJson ·.1))] ++
+                (← statementFields outer pr exp?) ++
                 (← if isWritten then propRelField outer written a pr else pure []) ++
                 (← match isWritten, exp? with
                   | true, some (_, d) => do
@@ -1657,6 +1682,7 @@ partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId)
       -- and whether it is a proof (`Suppose hi : x ∈ range n`) or a value (`Take any x`)
       let binders ← xs.mapM fun x => binderJson x
       let b := body.consumeMData
+      let pb ← propOf? b
       let fn := b.getAppFn.consumeMData
       let (hk, h) ← headOf outer fn
       if let .const n _ := fn then modify (n :: ·)
@@ -1664,7 +1690,7 @@ partial def termParts (outer : LocalContext) (a : Expr) (produced : List MVarId)
       return common ++ [("lambda", some (toJson names)), ("lambdaBinders", some (toJson binders)),
         ("body", some (objOpt ([("headKind", some (toJson hk)), ("head", h.map toJson),
                                ("args", args.map toJson), ("text", (← ppSmall b).map toJson)] ++
-                               proofFields (← propOf? b))))]
+                               proofFields pb ++ (← statementFields outer pb))))]
   else if a.isApp then
     let fn := a.getAppFn.consumeMData
     let (hk, h) ← headOf outer fn
@@ -1700,11 +1726,14 @@ def anatomyOf (e : Expr) (produced : List MVarId) (goal? : Option String)
         else pure #[]
       let rootRel ← if e.isFVar then pure [] else propRelField outer written e prop?
       return (args, rootRel)).run (match fn with | .const n _ => [n] | _ => [])
+  let propAt? ← match prop? with
+    | some (s, ty) => statementRel outer s ty
+    | none => pure none
   let derived ← timed "ana.derived" <| collectDerived e
   let text? ← timed "ana.text" <| ppSmall e 300 300
   return ({ goal?, headKind, head?, lambdaBinders?, args, usedFVars, constants := #[]
             size, text?, derived, isProof? := prop?.map fun _ => true, prop? := prop?.map (·.1)
-            propRel? := rootRel.head?.bind (·.2) },
+            propRel? := rootRel.head?.bind (·.2), propAt? },
           (← expandAux heads.toArray).toList, consts)
 
 /-! ## Eliminators applied (`induction`, `cases`, …): the claim with a slot
@@ -2474,6 +2503,12 @@ def constInfoOf (n : Name) : MetaM ConstInfo := do
   let ci ← getConstInfo n
   let ty := ci.type
   let tyStr ← ppE ty
+  -- (round 11) the same text with its pieces
+  let pieces ← if (← configRef.get).tagged then do
+      let (t, pos, terms, _) ← timed "constPieces" <| termsOf {} ty
+      if t != tyStr then mismatchRef.modify (· + 1)
+      pure (some pos, some terms)
+    else pure (none, none)
   let binders ← forallTelescope ty fun xs _ => xs.mapM fun x => do
     let d ← x.fvarId!.getDecl
     return ((displayName d.userName), binderStr d.binderInfo, ← ppE d.type)
@@ -2488,7 +2523,8 @@ def constInfoOf (n : Name) : MetaM ConstInfo := do
   let ci' ← match ci, full? with
     | .axiomInfo _, some full => pure ((full.find? n).getD ci)
     | _, _ => pure ci
-  return { type := tyStr, binders, doc?, module?, kind := constKind env ci' }
+  return { type := tyStr, binders, doc?, module?, kind := constKind env ci'
+           typeSpans? := pieces.1, typeTerms? := pieces.2 }
 
 /-! ## Goal diffs (the infoview's own machinery) -/
 
@@ -2788,7 +2824,8 @@ partial def indexProps (keep : Bool) (j : Json) : M Json := do
   | .obj kvs =>
     let mut out : Array (String × Json) := #[]
     for (k, v) in kvs.toArray do
-      if k == "propRel" || k == "expectedRel" then
+      if k == "propAt" || k == "expectedAt" then out := out.push (k, toJson (← propIndex v))
+      else if k == "propRel" || k == "expectedRel" then
         if keep then out := out.push (k, toJson (← propIndex v))
       else out := out.push (k, ← indexProps keep v)
     return Json.mkObj out.toList
@@ -2803,7 +2840,8 @@ def registerAnatomy (a : Anatomy) (consts : Array Name) : M Nat := do
   let keep := n ≥ 2
   let a := { a with args := ← a.args.mapM (indexProps keep)
                     propRel? := ← if keep then a.propRel?.mapM fun p => do return toJson (← propIndex p)
-                                   else pure none }
+                                   else pure none
+                    propAt? := ← a.propAt?.mapM fun p => do return toJson (← propIndex p) }
   let consts := consts.map toString
   let mut ids := #[]
   for c in consts do
@@ -3498,15 +3536,27 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                   let ip ← try isProof e catch _ => pure false
                   let (pj, cs) ← if ip then pure (Json.null, #[]) else printedJson san e
                   let cs ← expandAux cs
-                  let ty ← try some <$> ppE (← inferType e) catch _ => pure none
-                  return some (pj, cs, ty, e.hasExprMVar, ip)
+                  let tyE ← try some <$> instantiateMVars (← inferType e) catch _ => pure none
+                  let ty ← match tyE with
+                    | some t => try some <$> ppE t catch _ => pure none
+                    | none => pure none
+                  -- (round 11) its type's pieces, as a goal's: the same text
+                  let typeP ← match tyE, ty, (← configRef.get).tagged with
+                    | some t, some txt, true => do
+                      try
+                        let (t', pos, terms, _) ← termsOf san t
+                        if t' != txt then mismatchRef.modify (· + 1)
+                        pure [("typeSpans", toJson pos), ("typeTerms", toJson terms)]
+                      catch _ => pure []
+                    | _, _, _ => pure []
+                  return some (pj, cs, ty, e.hasExprMVar, ip, typeP)
                 catch _ => return none
-            if let some (pj, cs, ty, open?, ip) := res then
+            if let some (pj, cs, ty, open?, ip, typeP) := res then
               registerConsts ci cs.toList
-              modify fun s => { s with placeholders := s.placeholders.push (ir.sb, Json.mkObj [
-                ("range", toJson ir), ("term", pj), ("type", toJson ty), ("isProof", toJson ip),
+              modify fun s => { s with placeholders := s.placeholders.push (ir.sb, Json.mkObj ([
+                ("range", toJson ir), ("term", pj), ("type", toJson ty)] ++ typeP ++ [("isProof", toJson ip),
                 ("filled", toJson !open?),
-                ("parent", toJson d.parent), ("parentTactic", toJson d.parentTactic)]) }
+                ("parent", toJson d.parent), ("parentTactic", toJson d.parentTactic)])) }
       let bodies := (← get).bodyRanges
       -- the outermost term node at the body's range (a `<|` before the application it expands to)
       let isBody := d.parent.isNone && rr.any bodies.contains && !te.isBinder &&

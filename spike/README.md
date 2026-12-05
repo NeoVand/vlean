@@ -145,7 +145,12 @@ refer to it by id. One table entry or array element per line.
   goals:        { key: Goal }       key = mvar id, or "mvarId#k" if the same mvar was later
                                     rendered differently (in practice: its case tag changed)
   hyps:         { fvarId: Hyp }
-  constants:    { name: { type, binders: [[name, binderInfo, type]], kind, doc?, module? } }
+  constants:    { name: { type, typeSpans?, typeTerms?, binders: [[name, binderInfo, type]], kind,
+                          doc?, module? } }
+                -- typeSpans / typeTerms (round 11): the pieces of `type`, as a goal's
+                --   targetSpans / targetTerms are of its `type` (the same printer, the same
+                --   text). The constants they name are not added to this table (that would
+                --   be a closure over the library); the binders' types stay text
                 -- every constant an anatomy uses (its `constants`, not only its heads), every
                 -- constant named in a typed span, and every `impl`
                 -- doc: a `module` file's exported view of its imports carries no docstrings,
@@ -185,7 +190,8 @@ own tactic code (`Lean.Parser.Tactic._aux_Init_Tactics___macroRules_…`,
                                         -- as a term (`:= t`) is a root term step whatever its
                                         -- kind (`f a b`, `f <| g x`, `h.trans h₂`, a name),
                                         -- with the anatomy a term after `exact` has
-  placeholders: [ { range, term, type, isProof, filled, parent, parentTactic } ]   (round 10c) every `_`
+  placeholders: [ { range, term, type, typeSpans?, typeTerms?, isProof, filled, parent, parentTactic } ]
+                                        -- (round 10c) every `_`
                                         -- the source writes as a term (not a binder, not in a
                                         -- `match` pattern), sorted by position: term is what
                                         -- Lean put there (printed, with terms; null for a
@@ -197,7 +203,8 @@ own tactic code (`Lean.Parser.Tactic._aux_Init_Tactics___macroRules_…`,
                                         -- written there; also the `altOf` target of each
   syntaxDocs:   { kind: SyntaxDoc }     -- one entry per distinct termSteps[].kind
   props:        [ Relation ]            -- the statements of written proof nodes (Anatomy
-                                        -- propRel / expectedRel), stored once
+                                        -- propRel / expectedRel), and (round 11) of every
+                                        -- proof node (propAt / expectedAt), stored once
 }
 
 SyntaxDoc -- Lean's documentation of a term syntax kind (`⟨…⟩`, `fun`, `<|`, `calc`, …)
@@ -463,6 +470,10 @@ Anatomy  -- the term assigned to a goal, instantiated in the step's own mctxAfte
                  `(a ∈ f a) = (a ∉ f a)`. Implicit arguments are already unified with what was
                  expected, so an application's own prop is in the expected form (Iff.of_eq
                  proves `a ∈ f a ↔ a ∉ f a`)
+  propAt?, expectedAt?  (round 11) wherever prop / expected is: an index into `props`, the
+                 same statement as a Relation (text byte-identical to prop / expected, with
+                 typed spans), printed in the same local context; the root of the anatomy
+                 for these spans is the step's context (a lambda's binders are `bound`)
   propRel?, expectedRel?  on written proof nodes: indices into `props`, the same statement
                  (and expected statement) as full Relations with typed spans, printed in the
                  same local context. A written proof node is one whose expression is what a
