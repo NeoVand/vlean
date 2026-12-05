@@ -433,6 +433,49 @@ chapter 7 2.9, Schröder–Bernstein 3.2, the IMO problem 3.3, Bertrand 3.4,
 four squares 3.4, Königsberg 3.5, Fermat 4.0, two squares 4.1, Euclid 4.3,
 Wilson 4.5, √2 4.6, Sensitivity 4.7, Cantor 5.4, the birthday problem 6.8.
 
+## Every page scanned, not sampled (2026-12-05)
+
+Until today a round was checked by reading the sentences it was meant to
+change. That misses classes of fault nobody was looking for. `/side/Kinds`
+showed "500" for a day (one step listed twice in a block; no test opened the
+page). Königsberg, on the welcome shelf, said of `inductive Verts` "The proof
+of this statement is not read yet", and of a definition by cases
+"Conclusion. This is 2." Six sentences on the shelf ended "it is enough to
+prove ." with nothing after.
+
+So the reading of all 47 pages (5,514 sentences) was scanned for classes of
+faulty text. What it found, by class:
+
+- **Lean that is not a proof read as a proof.** A type, a definition, a
+  notation, an instance read with "Conclusion", "used for", or "the proof is
+  not read yet"; a notation named `«term√»` of type `Lean.ParserDescr`. The
+  model for these kinds exists from the old pages (`derive/defn.ts`); the
+  side-by-side reader did not use it. Each kind now has its sentence: a
+  definition says what its name applied to its arguments is defined as; a
+  type says how many forms it has and each form; a statement defined by rules
+  says each rule as a statement; a record its fields and laws; an instance
+  what it gives and its fields; a notation what is written for what, from
+  where on.
+- **A sentence that says nothing.** An empty list after "it is enough to
+  prove"; 60 Lean lines with no reading (`section`, `#check`, some
+  `namespace`, `set_option … in`).
+- **Names that are Lean's, not the author's.** Made-up names (`h✝`), tags
+  Lean made for parts (`Case succ.true.true`), `⋯` with no word on what it
+  stands for.
+- **Wrong words.** `simp [-foo]` read as "using -foo"; "This is assumption".
+- **Too long.** 31 sentences over 400 characters. A sentence that lists more
+  than three statements sets them one under another.
+- **Said again and again.** 101 sentences repeat the one above them in the
+  same row.
+
+Two rules follow, for every round from here:
+
+1. A class of fault is closed when a check over every data file counts none
+   of it, not when the examples that showed it are fixed.
+2. Every page of the reader is opened by a test (`opens.e2e.ts`), and the
+   scan (`sloppy.mjs` in the scratch folder, to become a spec) is run before
+   a round is called done.
+
 ## Pictures: none yet, and one under trial
 
 The first version has no picture. That is a gap against the goal (a
