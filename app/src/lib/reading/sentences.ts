@@ -1642,6 +1642,12 @@ const KNOWN_PARTS: Record<string, string> = {
 	right: 'Second part.'
 };
 
+/** The lead of a part that has no header of its own: by Lean's name for it where that says what it is, else its place. */
+export function partLead(tag: string | undefined, k: number, n: number): Say {
+	const last = tag?.split('.').pop() ?? '';
+	return [text(KNOWN_PARTS[last] ?? `Part ${k} of ${n}.`)];
+}
+
 /** The reading of one step, from what the model knows of it. */
 export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): StepSay {
 	const e = exprs(r);

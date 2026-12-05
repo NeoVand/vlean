@@ -4,7 +4,7 @@
  * what goes where (which facts a step uses, where a library name or a Lean
  * word is first met, which lines fold away).
  */
-import { blocksOf, type Block } from '#lib/derive/blocks.js';
+import { blocksOf, stepsOf, type Block } from '#lib/derive/blocks.js';
 import { boardAfter, boardAtStart, boardAtStep, pieceOf, termIndex } from '#lib/derive/index.js';
 import type { ChainReason } from '#lib/derive/chain.js';
 import { goalTerms } from '#lib/derive/file.js';
@@ -55,6 +55,7 @@ import {
 	orCaseLead,
 	type OrCase,
 	stepSay,
+	partLead,
 	type StepContext,
 	alone,
 	localConclusion,
@@ -674,6 +675,11 @@ function firstStep(model: ProofModel, r: Row): TacticStepLike | undefined {
 }
 type TacticStepLike = ProofModel['data']['tacticSteps'][number];
 
+/** The key of the first goal a step row works on, in Lean's record. */
+function goalKey(model: ProofModel, r: Row): string {
+	return firstStep(model, r)?.goalsBefore[0] ?? '';
+}
+
 /**
  * The goal a row works on, by Lean's name for it. A header (`·`, `case … =>`) is Lean's step for
  * the goal it closes; otherwise the first goal of its first step, or a case's own.
@@ -772,6 +778,82 @@ function madeBy(model: ProofModel, by: TacticStepLike): string[] {
 }
 
 /**
+ * Every split of a proof by Lean's record, for checking the reading: the step that made it, and
+ * for each of its parts the first row that works on it, and whether that row is one done for
+ * several parts at once (`<;>`, `all_goals`).
+ */
+export function splitsOf(
+	model: ProofModel
+): { by: number; n: number; parts: { k: number; row?: Row; together: boolean }[] }[] {
+	const together = togetherRows(model);
+	const order = stepsOf(model.rows);
+	const out: ReturnType<typeof splitsOf> = [];
+	for (const t of declSteps(model)) {
+		if (!rowSteps(model).has(t.id)) continue;
+		const made = madeBy(model, t);
+		if (made.length < 2) continue;
+		// (a goal is a part of the step that made it as the reading finds it)
+		const parts = made.map((mv, i) => {
+			const row = order.find((r) => goalOfRow(model, r) === mv);
+			const each =
+				!!row &&
+				(together.has(row) ||
+					(row.role === 'header' && /^(?:<;>|all_goals|any_goals)$/u.test(row.tag)) ||
+					closesSeveral(model, row, t.id));
+			return { k: i + 1, row, together: each };
+		});
+		if (parts.every((p) => !p.row || splitOf(model, made[p.k - 1], p.row.range![2])?.by === t.id))
+			out.push({ by: t.id, n: made.length, parts });
+	}
+	return out;
+}
+
+/** The model's row for a tactic step. */
+function rowOfStep(model: ProofModel, id: number): Row | undefined {
+	let found: Row | undefined;
+	const walk = (rs: Row[]) => {
+		for (const r of rs) {
+			if (found) return;
+			if (r.origin === 'tactic' && r.stepId === id) found = r;
+			walk(r.children);
+			for (const x of r.side ?? []) walk(x.children);
+		}
+	};
+	walk(model.rows);
+	return found;
+}
+
+/** Whether a row's step closes several of the parts a split made at once (`exacts [a, b]`). */
+function closesSeveral(model: ProofModel, r: Row, by: number): boolean {
+	const data = model.data;
+	const t = firstStep(model, r);
+	const opener = data.tacticSteps.find((x) => x.id === by);
+	if (!t || !opener) return false;
+	const made = new Set(madeBy(model, opener));
+	const after = new Set(t.goalsAfter.map((k) => data.goals[k]?.mvarId));
+	return (
+		t.goalsBefore.map((k) => data.goals[k]?.mvarId).filter((m) => m && made.has(m) && !after.has(m))
+			.length > 1
+	);
+}
+
+/** The rows done for several parts at once: under `t <;> u` (u) and `all_goals`, `any_goals`. */
+function togetherRows(model: ProofModel): Set<Row> {
+	const together = new Set<Row>();
+	const walk = (rs: Row[], inside: boolean) => {
+		for (const r of rs) {
+			if (inside) together.add(r);
+			const each =
+				r.role === 'header' && (r.tag === '<;>' || /^(?:all_goals|any_goals)$/u.test(r.tag));
+			r.children.forEach((c, i) => walk([c], inside || (each && !(r.tag === '<;>' && i === 0))));
+			for (const x of r.side ?? []) walk(x.children, inside);
+		}
+	};
+	walk(model.rows, false);
+	return together;
+}
+
+/**
  * A part's place among the goals the step that made it left (`apply ConcaveOn.sub` leaves 2).
  * `{ k: 0, n: 0 }` where the record says the block is no part of a split: it works on the goal
  * its own part, or a part before it, already works on (each `repeat` inside an `all_goals`), or
@@ -802,6 +884,84 @@ function partsByRecord(model: ProofModel, r: Row): { k: number; n: number } | un
 		return notPart;
 	const split = splitOf(model, mv, at);
 	return split && split.n < 2 ? notPart : split;
+}
+
+/**
+ * The lead of a part's first step when the part has no header: what its header would say (a
+ * direction, a case of an "or", a step of an induction, its place), from Lean's name for the goal.
+ * The part a `wlog` leaves after its "why that is enough" is the proof itself, under the assumption.
+ */
+function untitledLead(
+	r: Row,
+	u: { k: number; n: number; tag?: string; wlog?: string },
+	ctx: StepContext
+): Say {
+	if (u.wlog)
+		return [text('Now the proof itself, where '), math({ text: u.wlog }), text(' holds.')];
+	const head = stepSay(
+		{ ...r, role: 'header', caseTag: u.tag, arm: undefined, lean: '', children: [], side: [] },
+		[],
+		{ ...ctx, partOf: { k: u.k, n: u.n } }
+	);
+	return head.kind === 'part' ? head.lead : partLead(u.tag, u.k, u.n);
+}
+
+const untitledCache = new WeakMap<
+	ProofModel,
+	Map<Row, { k: number; n: number; tag?: string; wlog?: string }>
+>();
+function untitledOf(
+	model: ProofModel
+): Map<Row, { k: number; n: number; tag?: string; wlog?: string }> {
+	let out = untitledCache.get(model);
+	if (!out) untitledCache.set(model, (out = partsUntitled(model)));
+	return out;
+}
+
+/**
+ * The steps that take up a part of a split with no header of their own (`constructor`, `· …` for
+ * the first goal, then the rest of the proof for the second): the first row that works on each
+ * such goal, with its place. A part done together with others (`<;>`, `all_goals`) has none.
+ */
+function partsUntitled(
+	model: ProofModel
+): Map<Row, { k: number; n: number; tag?: string; wlog?: string }> {
+	const out = new Map<Row, { k: number; n: number; tag?: string; wlog?: string }>();
+	const seen = new Set<string>();
+	const together = togetherRows(model);
+	// a term put together from parts (`⟨…, …⟩`): a part that is one row has no header, its row
+	// carries the count
+	const terms = (rs: Row[]) => {
+		for (const r of rs) {
+			if (r.children.some((c) => c.id.startsWith('eb')))
+				r.children.forEach((c, i) => {
+					if (!c.id.startsWith('eb')) out.set(c, { k: i + 1, n: r.children.length });
+				});
+			terms(r.children);
+			for (const x of r.side ?? []) terms(x.children);
+		}
+	};
+	terms(model.rows);
+	for (const r of stepsOf(model.rows)) {
+		const mv = goalOfRow(model, r);
+		if (!mv || seen.has(mv)) continue;
+		seen.add(mv);
+		if (r.role !== 'step' || r.origin !== 'tactic' || together.has(r)) continue;
+		const split = splitOf(model, mv, r.range![2]);
+		if (split && split.n >= 2 && !closesSeveral(model, r, split.by)) {
+			const opener = rowOfStep(model, split.by);
+			const wlog = opener
+				? /^wlog\s+[^\s:]+\s*:\s*([\s\S]+?)(?:\s+generalizing\b[\s\S]*)?$/u.exec(opener.lean.trim())
+				: null;
+			out.set(r, {
+				k: split.k,
+				n: split.n,
+				tag: model.data.goals[goalKey(model, r)]?.caseTag,
+				...(wlog && split.k > 1 ? { wlog: wlog[1].trim() } : {})
+			});
+		}
+	}
+	return out;
 }
 
 /**
@@ -2559,8 +2719,16 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					s.lead = [text(`In each of the ${n} parts:`)];
 				}
 			}
+			// the first step of a part that has no header of its own carries the part's count
+			// (a case of an "or" or of an induction said so above is led already)
+			const untitled = model && !one && s.kind !== 'part' ? untitledOf(model).get(r) : undefined;
+			if (untitled) {
+				s.say = [text(' '), ...s.lead, ...s.say];
+				s.lead = untitledLead(r, untitled, ctx);
+			}
 			leads.set(r, s.lead);
-			leadKinds.set(r, one?.lead ? 'in each' : s.kind);
+			// (the part's first step stands for the part, in the picture too)
+			leadKinds.set(r, one?.lead ? 'in each' : untitled ? 'part' : s.kind);
 			const at = r.range![0];
 			const st: StepReading = {
 				row: r,
