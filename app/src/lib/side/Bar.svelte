@@ -1,10 +1,15 @@
-<!-- The bar above the page: each control is words, the choice remembered between visits. -->
+<!--
+	The bar above the page: each control is words, the choice remembered between visits.
+	Below 720 pixels it is one row: the way back, and one button that shows the four
+	groups in a panel under the bar.
+-->
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import Columns2 from '@lucide/svelte/icons/columns-2';
 	import BookOpenText from '@lucide/svelte/icons/book-open-text';
 	import Code from '@lucide/svelte/icons/code';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import { S } from '#lib/reading/sentences.js';
 	import { prefs, type Theme, type View } from './prefs.svelte.js';
 
@@ -18,6 +23,19 @@
 		{ t: 'light', word: S.themeLight },
 		{ t: 'dark', word: S.themeDark }
 	];
+
+	/** The panel of settings on a narrow screen; on a wide one the groups are always in the bar. */
+	let open = $state(false);
+	let bar = $state<HTMLElement>();
+	function outside(e: PointerEvent) {
+		if (open && bar && !bar.contains(e.target as Node)) open = false;
+	}
+	function escape(e: KeyboardEvent) {
+		if (open && e.key === 'Escape') {
+			open = false;
+			bar?.querySelector<HTMLElement>('.settings')?.focus();
+		}
+	}
 
 	/** The bar's height, for the page: a block scrolled to stands below the bar, not under it. */
 	function measure(node: HTMLElement) {
@@ -33,56 +51,81 @@
 	}
 </script>
 
-<div class="bar" {@attach measure}>
-	<a class="home" href={resolve('/')}><ArrowLeft size={15} aria-hidden="true" /> {S.back}</a>
-	<div class="group" role="group" aria-label={S.view}>
-		<span class="label">{S.view}</span>
-		{#each views as x (x.v)}
-			{@const I = x.icon}
-			<button
-				type="button"
-				aria-pressed={prefs.view === x.v}
-				onclick={() => {
-					prefs.view = x.v;
-					prefs.save();
-				}}
-			>
-				<I size={15} aria-hidden="true" />
-				{x.word}
+<svelte:window onpointerdown={outside} onkeydown={escape} />
+
+<div class="bar" bind:this={bar} {@attach measure}>
+	<a class="home" href={resolve('/')}>
+		<ArrowLeft size={15} aria-hidden="true" /><span class="wide">{S.back}</span><span
+			class="narrow"
+		>
+			{S.backShort}
+		</span>
+	</a>
+	<button
+		type="button"
+		class="settings"
+		aria-expanded={open}
+		aria-controls="bar-groups"
+		aria-label={open ? S.settingsOpen : S.settingsClosed}
+		onclick={() => (open = !open)}
+	>
+		<SlidersHorizontal size={15} aria-hidden="true" />
+		{S.settings}
+	</button>
+	<div class={['groups', open && 'open']} id="bar-groups">
+		<div class="group" role="group" aria-label={S.view}>
+			<span class="label">{S.view}</span>
+			{#each views as x (x.v)}
+				{@const I = x.icon}
+				<button
+					type="button"
+					aria-pressed={prefs.view === x.v}
+					onclick={() => {
+						prefs.view = x.v;
+						prefs.save();
+					}}
+				>
+					<I size={15} aria-hidden="true" />
+					{x.word}
+				</button>
+			{/each}
+		</div>
+		<div class="group" role="group" aria-label={S.explain}>
+			<span class="label">{S.explain}</span>
+			{#each [true, false] as on (on)}
+				<button
+					type="button"
+					aria-pressed={prefs.explain === on}
+					onclick={() => {
+						prefs.explain = on;
+						prefs.save();
+					}}
+				>
+					{on ? S.on : S.off}
+				</button>
+			{/each}
+		</div>
+		<div class="group" role="group" aria-label={S.symbols}>
+			<span class="label">{S.symbols}</span>
+			<button type="button" aria-pressed={prefs.typeset} onclick={() => prefs.setTypeset(true)}>
+				{S.typeset}
 			</button>
-		{/each}
-	</div>
-	<div class="group" role="group" aria-label={S.explain}>
-		<span class="label">{S.explain}</span>
-		{#each [true, false] as on (on)}
-			<button
-				type="button"
-				aria-pressed={prefs.explain === on}
-				onclick={() => {
-					prefs.explain = on;
-					prefs.save();
-				}}
-			>
-				{on ? S.on : S.off}
+			<button type="button" aria-pressed={!prefs.typeset} onclick={() => prefs.setTypeset(false)}>
+				{S.asTyped}
 			</button>
-		{/each}
-	</div>
-	<div class="group" role="group" aria-label={S.symbols}>
-		<span class="label">{S.symbols}</span>
-		<button type="button" aria-pressed={prefs.typeset} onclick={() => prefs.setTypeset(true)}>
-			{S.typeset}
-		</button>
-		<button type="button" aria-pressed={!prefs.typeset} onclick={() => prefs.setTypeset(false)}>
-			{S.asTyped}
-		</button>
-	</div>
-	<div class="group" role="group" aria-label={S.theme}>
-		<span class="label">{S.theme}</span>
-		{#each themes as x (x.t)}
-			<button type="button" aria-pressed={prefs.theme === x.t} onclick={() => prefs.setTheme(x.t)}>
-				{x.word}
-			</button>
-		{/each}
+		</div>
+		<div class="group" role="group" aria-label={S.theme}>
+			<span class="label">{S.theme}</span>
+			{#each themes as x (x.t)}
+				<button
+					type="button"
+					aria-pressed={prefs.theme === x.t}
+					onclick={() => prefs.setTheme(x.t)}
+				>
+					{x.word}
+				</button>
+			{/each}
+		</div>
 	</div>
 </div>
 
@@ -99,6 +142,13 @@
 		background: var(--paper);
 		border-bottom: var(--line, 1px) solid var(--hairline);
 		font-size: 0.84rem;
+	}
+	.groups {
+		display: contents;
+	}
+	.settings,
+	.narrow {
+		display: none;
 	}
 	.home {
 		display: inline-flex;
@@ -141,5 +191,44 @@
 		background: var(--paper-2);
 		border-color: var(--hairline-strong);
 		font-weight: 600;
+	}
+	/* a phone: one row of about 44 pixels; the groups in a panel under it, each on its line */
+	@media (max-width: 719px) {
+		.bar {
+			flex-wrap: nowrap;
+			justify-content: space-between;
+			min-height: 2.75rem;
+			box-sizing: border-box;
+			padding: 0.4rem 1rem;
+		}
+		.wide {
+			display: none;
+		}
+		.narrow {
+			display: inline;
+		}
+		.settings {
+			display: inline-flex;
+			padding: 0.3rem 0.65rem;
+		}
+		.groups {
+			display: none;
+		}
+		.groups.open {
+			display: flex;
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 0.7rem;
+			position: absolute;
+			top: 100%;
+			left: 0;
+			right: 0;
+			padding: 0.8rem 1rem 1rem;
+			background: var(--paper);
+			border-bottom: var(--line, 1px) solid var(--hairline-strong);
+		}
+		.groups.open .label {
+			flex-basis: 100%;
+		}
 	}
 </style>

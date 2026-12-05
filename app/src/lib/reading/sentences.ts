@@ -116,6 +116,11 @@ export const S = {
 	themeLight: 'Light',
 	themeDark: 'Dark',
 	back: 'Back to the welcome page',
+	backShort: 'Welcome page',
+	// on a narrow screen the four groups are behind one button
+	settings: 'Reading settings',
+	settingsOpen: 'Reading settings, shown: press to hide them',
+	settingsClosed: 'Reading settings, hidden: press to show them',
 	// a block
 	noReading: 'No reading for this piece yet.',
 	why: 'Why',
