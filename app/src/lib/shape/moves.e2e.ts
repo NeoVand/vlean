@@ -263,3 +263,33 @@ test('copying a page of typeset formulas yields Lean’s text, with no zero-widt
 	expect(copied).toContain('n ≤ p');
 	expect(copied).not.toContain('\u200B');
 });
+
+test('the welcome page as first served keeps the picture’s room: nothing below it moves when the script draws it', async ({
+	browser
+}) => {
+	// where the first thing after the picture stands, in the page as served and once drawn
+	const below = async (js: boolean) => {
+		const ctx = await browser.newContext({
+			javaScriptEnabled: js,
+			viewport: { width: 1440, height: 900 }
+		});
+		const page = await ctx.newPage();
+		await page.goto('/');
+		const moves = page.locator('section.moves').first();
+		await expect(moves).toBeAttached();
+		if (js) await expect(moves).toHaveAttribute('data-drawn', '');
+		await page.evaluate(() => document.fonts.ready);
+		const y = await moves.evaluate((s) => {
+			let n: Element | null = s;
+			while (n && !n.nextElementSibling) n = n.parentElement;
+			return n!.nextElementSibling!.getBoundingClientRect().top + window.scrollY;
+		});
+		await ctx.close();
+		return y;
+	};
+	const served = await below(false);
+	const drawn = await below(true);
+	expect(Math.abs(drawn - served), `${served} px as served, ${drawn} px drawn`).toBeLessThanOrEqual(
+		1
+	);
+});

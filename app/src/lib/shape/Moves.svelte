@@ -264,7 +264,8 @@
 	data-drawn={fits ? '' : undefined}
 >
 	<h3>{SHAPE.title}</h3>
-	{#if fits}
+	{#if fits !== false}
+		<!-- until measured, the caption of a picture that fits: most do, and nothing then moves -->
 		<p class="caption">
 			{[again && afterOne ? SHAPE.again : SHAPE.caption, crosses ? SHAPE.crossing : '']
 				.join(' ')
@@ -273,7 +274,7 @@
 	{:else if fits === false}
 		<p class="caption">{SHAPE.narrow}</p>
 	{/if}
-	<div class={['frame', !fits && 'unseen']}>
+	<div class={['frame', fits === null && 'pending', fits === false && 'unseen']}>
 		<div class="grid" bind:this={grid} style:--cols={moves.cols}>
 			<div class="head known-head">{SHAPE.known}</div>
 			<div class="head step-head">{SHAPE.step}</div>
@@ -382,8 +383,14 @@
 	.moves {
 		margin: 0;
 	}
-	/* until measured, and when it does not fit: laid out, so that it can be measured, but unseen,
-	   taking no room, and clipped, so that nothing of it passes the page's edge */
+	/* until measured: laid out and taking its room, so that nothing below it moves when it shows
+	   (in the page as first served, before the script runs), but unseen, and clipped at the
+	   sides, so that nothing half-drawn shows and nothing of it passes the page's edge */
+	.frame.pending {
+		overflow: hidden;
+		visibility: hidden;
+	}
+	/* when it does not fit: still laid out, so that it can be measured again, but taking no room */
 	.frame.unseen {
 		height: 0;
 		overflow: hidden;

@@ -5,7 +5,10 @@
  * Everything is read from the model and Lean's data:
  * - rows: `allRows` in page order, steps only (a header that only opens a
  *   block is not a row), with a first row for the start;
- * - facts and their uses: `threadsOf` (a named use draws a line);
+ * - facts and their uses: `threadsOf`; a use draws a line when the row names
+ *   the fact, or when the reading of a step Lean checks by itself names it as
+ *   a fact the proof used (Lean's `directFVars` that are statements with a
+ *   name the reader sees: "Lean checks this by calculation (omega), using h.");
  * - what is left to prove, in a tactic proof: the goals each step worked on
  *   and produced (`goalMvar`, `producedMvars`, the goals' printed types); in a
  *   term proof, which has no goals, the expected type Lean recorded for the
@@ -74,7 +77,7 @@ export interface MoveRow {
 	depth: number;
 	known: KnownBox[];
 	left: LeftBox[];
-	/** Fact boxes this step names (a line from each to the step). */
+	/** Fact boxes this step names, or its reading names as used (a line from each to the step). */
 	uses: string[];
 }
 
@@ -495,6 +498,25 @@ export function movesOf(model: ProofModel): Moves {
 			const id = factBox.get(t.vars[v].fvarId);
 			if (id && !host.uses.includes(id)) host.uses.push(id);
 		}
+
+	// the facts a step's proof used, where its reading names them: a step Lean checks by itself
+	// (`omega`, `linarith`, `simp` with no facts given) says "using h" from Lean's record
+	// (`usedFactsIn` in read.ts, `machineSay` in sentences.ts): the statements among `directFVars`
+	// whose name the reader sees, each the variable in force. A step given its facts (`simp [h]`)
+	// names those, and their lines are the named uses above.
+	const hyps = model.data.hyps;
+	for (const r of all) {
+		if (r.origin !== 'tactic' || r.stepId == null) continue;
+		if (r.hints.some((h) => !/^using!?\s/u.test(h)) || stepSay(r).kind !== 'checks') continue;
+		const host = rowOf.get(r.id);
+		if (!host) continue;
+		for (const fv of (f.tactics.get(r.stepId)?.directFVars as string[] | undefined) ?? []) {
+			const h = hyps[fv];
+			if (!h?.isProp || h.isImplementationDetail || h.inaccessible) continue;
+			const id = factBox.get(fv);
+			if (id && !host.uses.includes(id)) host.uses.push(id);
+		}
+	}
 
 	// the start's facts in the order the statement gives them: Lean's context at the start, else
 	// the order Lean made them in (`_uniq.1129` before `_uniq.1130`)
