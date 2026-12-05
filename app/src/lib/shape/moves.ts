@@ -523,6 +523,36 @@ export function movesOf(model: ProofModel): Moves {
 	return { rows: out, cols: Math.max(1, taken.length), gaps };
 }
 
+/**
+ * The proof has a calculation in it (a `calc` block or one of its steps). The
+ * picture has no form for a chain yet: a `calc`'s steps are terms with no goal
+ * of their own, so the picture read each as the claim of the whole block and
+ * drew the same claim once per step, which is untrue of the proof.
+ */
+export function hasChain(model: ProofModel): boolean {
+	return allRows(model).some(
+		(r) => !!r.calc || !!r.link || r.move === 'chain' || stepSay(r).kind === 'calculation'
+	);
+}
+
+/**
+ * A guard for what the derivation did not foresee: two boxes in the right lane,
+ * one directly under the other in the same column, of the same kind and with
+ * the same statement. The picture would say the same thing twice, as if a step
+ * had changed nothing, or had been taken twice.
+ */
+export function repeats(m: Moves): boolean {
+	const last = new Map<number, string>();
+	const textOf = (s: Say) => s.map((p) => (p.t === 'math' ? p.f.text : p.s)).join('');
+	for (const r of m.rows)
+		for (const b of r.left) {
+			const key = `${b.kind}|${b.label}|${b.code}|${textOf(b.title)}|${textOf(b.say)}`;
+			if (last.get(b.col) === key) return true;
+			last.set(b.col, key);
+		}
+	return false;
+}
+
 /** Below this width (CSS pixels) the right lane has room for two columns only. */
 export const NARROW = 640;
 
@@ -530,8 +560,10 @@ export const NARROW = 640;
  * Whether the picture is worth drawing: 4 to 30 rows, at most 3 columns on the
  * right (2 on a page narrower than `NARROW`: no picture is better than a
  * cramped one), and something to see (a line from a fact to a step, or what
- * is left to prove changing at least twice). The page asks with its own width;
- * without one, the wide rule.
+ * is left to prove changing at least twice). Not for a proof with a
+ * calculation in it (`hasChain`: no form for a chain yet), nor when the picture
+ * would draw the same box twice, one under the other (`repeats`). The page asks
+ * with its own width; without one, the wide rule.
  */
 export function movesWorth(
 	model: ProofModel,
@@ -542,6 +574,7 @@ export function movesWorth(
 	// at least the start and three steps: a picture of two steps restates two lines of the
 	// reading beside it and pushes the prose apart, showing no shape the reading does not
 	if (m.rows.length < 4 || m.rows.length > 30 || m.cols > most) return false;
+	if (hasChain(model) || repeats(m)) return false;
 	const uses = m.rows.some((r) => r.uses.length > 0);
 	const changes = m.rows.reduce(
 		(n, r) => n + r.left.filter((b) => b.kind !== 'done' && b.from !== null).length,

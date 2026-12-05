@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
 import type { Say } from '#lib/reading/sentences.js';
-import { movesOf, movesWorth } from './moves';
+import { hasChain, movesOf, movesWorth, repeats } from './moves';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const model = (file: string, name: string) => {
@@ -135,6 +135,39 @@ describe('how a proof moves', () => {
 	it('the start: facts in the order the statement gives them', () => {
 		const m = moves('learn/why-lean', 'Learn.even_add_even');
 		expect(m.rows[0].known.map((k) => k.name)).toEqual(['ha', 'hb']);
+	});
+
+	it('no picture for a proof with a calculation in it: no form for a chain yet', () => {
+		for (const name of ['Learn.lt_by_calc', 'Learn.eq_by_calc', 'Learn.lt_add_one_chain']) {
+			const m = model('learn/rewriting-and-calculating', name);
+			expect(hasChain(m), name).toBe(true);
+			// what it drew: the block's claim once per step, one under another
+			expect(repeats(movesOf(m)), name).toBe(true);
+			expect(movesWorth(m), name).toBe(false);
+		}
+		// a shelf proof with a calculation that had a picture before
+		const fermat = model('gallery/fermat-little', 'FiniteField.pow_card_sub_one_eq_one');
+		expect(hasChain(fermat)).toBe(true);
+		expect(movesWorth(fermat)).toBe(false);
+		// none of the trial proofs has one
+		expect(hasChain(model('gallery/infinitely-many-primes', 'Nat.exists_infinite_primes'))).toBe(
+			false
+		);
+	});
+
+	it('no picture where it would draw the same box twice, one under the other', () => {
+		// no calculation: two "Nothing left" one under the other in the same column
+		const m = model('gallery/four-squares', 'Nat.sum_four_squares');
+		expect(hasChain(m)).toBe(false);
+		expect(repeats(movesOf(m))).toBe(true);
+		expect(movesWorth(m)).toBe(false);
+		for (const [file, name] of [
+			['learn/known-and-left-to-prove', 'Learn.le_three_steps'],
+			['gallery/infinitely-many-primes', 'Nat.exists_infinite_primes'],
+			['gallery/sqrt-two-irrational', 'irrational_sqrt_ratCast_iff_of_nonneg'],
+			['learn/why-lean', 'Learn.even_add_even']
+		])
+			expect(repeats(moves(file, name)), name).toBe(false);
 	});
 
 	it('drawn only where it is worth it', () => {
