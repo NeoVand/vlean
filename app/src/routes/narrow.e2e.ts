@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { pastTheEdge } from './past-edge';
 
 const DATA = resolve(import.meta.dirname, '../../static/data');
 const gallery = JSON.parse(readFileSync(resolve(DATA, 'gallery/index.json'), 'utf8')) as {
@@ -37,7 +38,7 @@ test('at 390 px no page scrolls sideways', async ({ page }) => {
 			document.documentElement.scrollWidth,
 			document.documentElement.clientWidth
 		]);
-		if (sw > cw) wide.push(`${url}: ${sw} > ${cw}`);
+		if (sw > cw) wide.push(`${url}: ${sw} > ${cw}: ${(await pastTheEdge(page)).join('; ')}`);
 	}
 	expect(wide).toEqual([]);
 });

@@ -5,6 +5,7 @@
  * opens on a press without moving the Lean beside it.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { pastTheEdge } from './past-edge';
 
 const SIDE = ['infinitely-many-primes', 'cantor', 'sqrt-two-irrational'];
 const LEARN = ['why-lean', 'a-first-theorem', 'known-and-left-to-prove'];
@@ -37,28 +38,7 @@ for (const url of PAGES) {
 		const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
 		// Which pieces pass the right edge is said with the failure: an engine that is not on
 		// this machine (Firefox, Safari's) can then be read from the log of its run.
-		const past =
-			sw <= w
-				? []
-				: await page.evaluate(() => {
-						const out: string[] = [];
-						for (const el of document.querySelectorAll('body *')) {
-							const r = el.getBoundingClientRect();
-							if (r.width === 0 || r.right <= innerWidth + 0.5) continue;
-							// the innermost pieces only: one that holds another piece past the edge is left out
-							const inner = [...el.children].some(
-								(c) => c.getBoundingClientRect().right > innerWidth + 0.5
-							);
-							if (inner) continue;
-							const cls = typeof el.className === 'string' ? el.className : '';
-							const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
-							out.push(
-								`<${el.tagName.toLowerCase()} class="${cls}"> ${Math.round(r.left)}–${Math.round(r.right)} px "${text}"`
-							);
-							if (out.length === 8) break;
-						}
-						return out;
-					});
+		const past = sw <= w ? [] : await pastTheEdge(page);
 		expect(past, `the page is ${sw} px wide in a window of ${w} px`).toEqual([]);
 		expect(sw).toBeLessThanOrEqual(w);
 	});
