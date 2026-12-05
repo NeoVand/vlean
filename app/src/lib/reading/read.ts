@@ -25,6 +25,7 @@ import {
 	libraryOf,
 	startSay,
 	statementSay,
+	orSplit,
 	stepSay,
 	localConclusion,
 	termSay,
@@ -203,6 +204,43 @@ function printed(r: ReadBlock): string {
 const LOGIC = new Set(['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq', 'True', 'False']);
 
 /** The local facts known just before a row, by name, from Lean's record of the state. */
+/** What was left to prove just before a row, and just after it, when one goal is left. */
+function goalsAround(
+	model: ProofModel,
+	r: Row
+): { before?: Formula; after?: Formula; added: { name: string; type: Formula }[] } {
+	const k = model.rows.indexOf(r);
+	const one = (b: () => { goals: { target: Formula }[] }) => {
+		try {
+			const g = b().goals;
+			return g.length ? g[0].target : undefined;
+		} catch {
+			return undefined;
+		}
+	};
+	const facts = (
+		b: () => { goals: { facts: { name: string; type: Formula; inst?: boolean }[] }[] }
+	) => {
+		try {
+			return b().goals[0]?.facts.filter((f) => !f.inst) ?? [];
+		} catch {
+			return [];
+		}
+	};
+	const was = new Set(
+		facts(() => (k > 0 ? boardAfter(model, model.rows[k - 1]) : boardAtStart(model))).map(
+			(f) => f.name
+		)
+	);
+	return {
+		before: one(() => (k > 0 ? boardAfter(model, model.rows[k - 1]) : boardAtStart(model))),
+		after: one(() => boardAfter(model, r)),
+		added: facts(() => boardAfter(model, r))
+			.filter((f) => !was.has(f.name))
+			.map((f) => ({ name: f.name, type: f.type }))
+	};
+}
+
 function factsBefore(model: ProofModel, r: Row): Map<string, Formula> | undefined {
 	const k = model.rows.indexOf(r);
 	try {
@@ -407,7 +445,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				out.command = c.say;
 			}
 		}
-		if (b.kind === 'statement') lastLeft = null;
+		if (b.kind === 'statement') {
+			lastLeft = null;
+			orCases.clear();
+		}
 		if (b.kind === 'statement' && decl) {
 			const st = statementSay(decl);
 			out.statement = { ...st };
@@ -464,13 +505,33 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 		}
 		for (const r of b.rows) {
+			const facts = model ? factsBefore(model, r) : undefined;
+			// a known "or" split: its cases are said by their place, each with what it knows
+			if (r.move === 'split') {
+				const or = orSplit(r.lean, facts);
+				const parts = model ? partsAfter(model, r) : [];
+				if (or) {
+					const same = parts.length > 0 && parts.every((c) => c.text === parts[0].text);
+					// Lean's tags for the alternatives of an "or": inl, inr; inl, inr.inl, inr.inr; …
+					const pre = r.caseTag ? `${r.caseTag}.` : '';
+					for (let i = 0; i < or.n; i++) {
+						const tag: string[] = [
+							...Array<string>(i).fill('inr'),
+							...(i < or.n - 1 ? ['inl'] : [])
+						];
+						orCases.set(pre + tag.join('.'), { at: i, said: same });
+					}
+				}
+			}
 			const lone = /^exact\s+([^\s()]+)$/u.exec(r.lean.trim())?.[1];
 			const s =
 				lone && r.closes && painter.isLocal(lone) && !painter.resolve(lone, decl)
 					? localConclusion(lone)
 					: stepSay(r, model ? partsAfter(model, r) : [], {
 							decl,
-							facts: model ? factsBefore(model, r) : undefined
+							facts,
+							orCases,
+							...(model ? goalsAround(model, r) : {})
 						});
 			// the row's own text in the block: from where it starts to where the next row starts
 			const k = b.rows.indexOf(r);
@@ -655,6 +716,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	let currentDecl: Declaration | undefined;
 	/** What is left to prove as the reading last said it (the goal's text), in the declaration being read. */
 	let lastLeft: string | null = null;
+	/** The cases of the known "or"s split in the declaration being read, by case tag. */
+	const orCases = new Map<string, { at: number; said: boolean }>();
 	const readOne = (b: Block) => {
 		currentDecl = b.decl ? declOf.get(b.decl) : undefined;
 		return readBlock(b);

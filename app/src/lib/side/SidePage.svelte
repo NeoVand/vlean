@@ -72,6 +72,12 @@
 		}
 		return out;
 	});
+	/** Only a file's first module doc is its introduction; a later one is the author's words. */
+	const firstModuleDoc = $derived(
+		items
+			.flatMap((it) => ('fold' in it ? it.inner : [it]))
+			.find((it) => it.block.kind === 'moduleDoc')?.block.from
+	);
 	/** The first picture the page shows; each one after it says only that it is the same kind of picture. */
 	const firstPicture = $derived(
 		Math.min(
@@ -196,7 +202,7 @@
 			{#if authors}
 				<p class="who">
 					<MessageSquareText size={14} strokeWidth={1.75} aria-hidden="true" />
-					{S.authorsIntro}
+					{it.block.from === firstModuleDoc ? S.authorsIntro : S.authorsWords}
 				</p>
 			{/if}
 			<Prose text={commentWords(it.block.comment?.text ?? it.block.text)} />

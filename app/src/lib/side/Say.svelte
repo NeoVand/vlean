@@ -1,17 +1,31 @@
 <!-- A sentence of the reading: words, Lean's text in the code face, mathematics typeset. -->
 <script lang="ts">
 	import Formula from '#lib/ui/Formula.svelte';
-	import type { Say } from '#lib/reading/sentences.js';
+	import { S, type Say } from '#lib/reading/sentences.js';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 
 	import type { Snippet } from 'svelte';
+	import { lens } from '#lib/ui/lens.svelte.js';
 
 	/**
 	 * `tail`: what must not part from the sentence's end (a control). When the
 	 * sentence ends in a formula and words without a space (its full stop), those
 	 * words and the tail are set inside the formula's last piece: no line ends between.
 	 */
-	let { say, tail }: { say: Say; tail?: Snippet } = $props();
+	let { say: given, tail }: { say: Say; tail?: Snippet } = $props();
+	/** A "not" typeset is said in words: "x < y does not hold"; as typed, Lean's `¬`. */
+	const say = $derived(
+		lens.typeset
+			? given.flatMap((p): Say =>
+					p.t === 'math' && p.not
+						? [
+								{ t: 'math', f: p.not },
+								{ t: 'text', s: ` ${S.doesNotHold}` }
+							]
+						: [p]
+				)
+			: given
+	);
 	/** Where the formula that takes the tail stands: the last formula, followed only by unspaced words. */
 	const holder = $derived.by(() => {
 		if (!tail) return -1;

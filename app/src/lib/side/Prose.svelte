@@ -93,6 +93,8 @@
 		font-family: var(--mono);
 		font-size: 0.9em;
 		overflow-wrap: anywhere;
+		/* a code face's space is as wide as a letter: in running text, `a = 2 * k` keeps the gaps of prose (as in the reading) */
+		word-spacing: -0.3em;
 	}
 	pre {
 		font-family: var(--mono);

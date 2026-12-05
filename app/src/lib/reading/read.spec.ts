@@ -128,4 +128,73 @@ describe('the reading', () => {
 			}
 		]);
 	});
+
+	// ---- round 6, part A: chapters 5 and 6
+	const ch = (slug: string) => blocks(`learn/${slug}`, `learn-${slug}`);
+	const at = (bs: ReadBlock[], line: number) =>
+		bs.find((b) => b.block.from <= line && b.block.to >= line)!;
+	const said = (r: { lead: Say; say: Say }) => flat(r.lead) + flat(r.say);
+
+	it('keeps a bounded condition: `∀ a < 3, ¬5 < a` says “if a < 3”', () => {
+		const st = at(ch('facts-along-the-way'), 72).statement!;
+		expect(flat(st.say)).toBe('For every natural number a, if a < 3, then ¬5 < a.');
+		// the "not" is said in words when typeset
+		const not = st.say.find((p) => p.t === 'math' && p.not);
+		expect(not && not.t === 'math' && not.not?.text).toBe('5 < a');
+	});
+
+	it('takes a known “and” apart with “From”, as a witness is taken', () => {
+		const bs = ch('the-words-of-logic');
+		const s = at(bs, 33).steps[0];
+		expect(said(s)).toBe('From h we get h₁: 2 < a and h₂: a < 4.');
+		expect(s.changed).toEqual([]);
+		// the nested pattern with an object keeps its "From"
+		const e = blocks('Euclid', 'Euclid');
+		expect(said(at(e, 39).steps[0])).toMatch(
+			/^From .* we get natural number p, hi: .* and hp: p is prime\.$/u
+		);
+	});
+
+	it('says the cases of a known “or” by their place, each with what it knows', () => {
+		const bs = ch('the-words-of-logic');
+		expect(said(at(bs, 67).steps[0])).toBe(
+			'Cases. h says one of two things, so there are two cases. In each, a ≤ b is left to prove.'
+		);
+		expect(said(at(bs, 68).steps[0])).toBe('First case. h₁: a < b.');
+		expect(said(at(bs, 69).steps[0])).toBe('Second case. h₂: a = b.');
+		expect(at(bs, 68).steps[0].changed).toEqual([]);
+	});
+
+	it('gives `left` and `right` on an “or” their own sentence', () => {
+		const bs = ch('the-words-of-logic');
+		const r = at(bs, 82).steps[0];
+		expect(r.kind).toBe('side');
+		expect(said(r)).toBe('Right side. It is enough to prove the right side of the “or”: 0 < a.');
+		expect(said(at(bs, 218).steps.find((s) => /^left/u.test(s.row.lean))!)).toBe(
+			'Left side. It is enough to prove the left side of the “or”: b = 0.'
+		);
+	});
+
+	it('sets the parts of a split as a sentence', () => {
+		expect(said(at(ch('the-words-of-logic'), 46).steps[0])).toBe(
+			'Cases. What is left to prove splits into two parts, each proved below: first 0 < a, then 0 < b.'
+		);
+	});
+
+	it('says what `by_contra` supposes, and a contradiction for `False`', () => {
+		const bs = ch('facts-along-the-way');
+		expect(said(at(bs, 105).steps[0])).toBe(
+			"Suppose the opposite, h': ¬a ≤ b. Left to prove: a contradiction."
+		);
+		expect(at(bs, 73).steps[0].changed.map(flat)).toEqual(['Left to prove: a contradiction.']);
+	});
+
+	it('reads `contradiction` as a contradiction', () => {
+		const s = at(ch('facts-along-the-way'), 126).steps[0];
+		expect(s.kind).toBe('contradiction');
+		expect(said(s)).toBe(
+			'Contradiction. Two of the known facts cannot both be true, so nothing is left to prove.'
+		);
+		expect(s.changed).toEqual([]);
+	});
 });

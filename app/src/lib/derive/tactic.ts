@@ -779,7 +779,8 @@ function classify(
 			row.flags.push('claim');
 			return;
 		}
-		if (objects.length) {
+		// a fact taken apart into facts (`obtain ⟨h₁, h₂⟩ := h`) is taken from it, as a witness is
+		if (objects.length || props.length > 1) {
 			move('take', phrase.obtain(objects));
 			row.lines = props;
 		} else {

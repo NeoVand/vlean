@@ -14,8 +14,11 @@ import type { Board, Row, Skeleton, SkeletonBinder } from '#lib/derive/index.js'
 /** A piece of a sentence. */
 export type Part =
 	| { t: 'text'; s: string }
-	/** Mathematics, as Lean prints it: typeset by `Formula`. */
-	| { t: 'math'; f: Formula }
+	/**
+	 * Mathematics, as Lean prints it: typeset by `Formula`. `not`: the formula is
+	 * `¬ not`; typeset, it is said "not does not hold" (as typed, as Lean prints it).
+	 */
+	| { t: 'math'; f: Formula; not?: Formula }
 	/** Lean's own text, in the code face. */
 	| { t: 'code'; s: string };
 
@@ -42,6 +45,7 @@ export type ReadKind =
 	| 'opposite'
 	| 'contradiction'
 	| 'cases'
+	| 'side'
 	| 'part'
 	| 'induction'
 	| 'calculation'
@@ -78,6 +82,7 @@ export const KIND_WORDS: Record<ReadKind, string> = {
 	opposite: 'Suppose the opposite',
 	contradiction: 'Contradiction',
 	cases: 'Cases',
+	side: 'One side of an “or”',
 	part: 'Part',
 	induction: 'Induction',
 	calculation: 'Calculation',
@@ -117,6 +122,8 @@ export const S = {
 	themeDark: 'Dark',
 	back: 'Back to the welcome page',
 	backShort: 'Welcome page',
+	doesNotHold: 'does not hold',
+	aContradiction: 'a contradiction',
 	// on a narrow screen the four groups are behind one button
 	settings: 'Reading settings',
 	settingsOpen: 'Reading settings, shown: press to hide them',
@@ -340,6 +347,14 @@ export function prop(s: string | Formula): Say {
 			math(bare(words[1])),
 			text(` ${PREDICATES2.Coprime[k]}`)
 		];
+	if (neg) {
+		// Lean's own signs for a negated membership and equation; any other "not" in words
+		const b = bare(body);
+		const top = (sep: string) => splitTop(b, sep);
+		if (top(' ∈ ').length === 2) return [math(top(' ∈ ').join(' ∉ '))];
+		if (top(' = ').length === 2) return [math(top(' = ').join(' ≠ '))];
+		return [{ t: 'math', f: { text: t }, not: { text: b } }];
+	}
 	return [math(f)];
 }
 
@@ -423,10 +438,19 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[] } {
 		}
 		// objects of one type in a row: "every m, n : ℕ"
 		let j = i;
-		while (j < bs.length && !bs[j].prop && bs[j].binder !== 'instImplicit' && bs[j].type === b.type)
+		while (
+			j < bs.length &&
+			!bs[j].prop &&
+			!bs[j].bound &&
+			bs[j].binder !== 'instImplicit' &&
+			bs[j].type === b.type
+		)
 			j++;
+		// a bounded binder (`∀ a < 3,`, `∀ x ∈ s,`) stands alone: its bound is a condition
+		if (b.bound) j = i + 1;
 		const group = bs.slice(i, j).map((x) => x.name);
 		objects.push([text(group.length > 1 ? 'all ' : 'every '), ...objectsOf(group, b.type)]);
+		if (b.bound) ifs.push(prop(b.bound));
 		i = j;
 	}
 	return { objects, ifs };
@@ -475,7 +499,15 @@ function propWords(sk: Skeleton, src = ''): Say {
 					)
 				),
 				text(' such that '),
-				...(props.length ? [...list(props.map((b) => prop(b.type))), text(' and ')] : []),
+				...(props.length || shown.some((b) => b.bound)
+					? [
+							...list([
+								...shown.filter((b) => b.bound).map((b) => prop(b.bound!)),
+								...props.map((b) => prop(b.type))
+							]),
+							text(' and ')
+						]
+					: []),
 				...body
 			];
 		}
@@ -622,10 +654,7 @@ function partsSay(parts: Formula[]): Say {
 		text(
 			` What is left to prove splits into ${parts.length === 2 ? 'two parts' : parts.length === 3 ? 'three parts' : `${parts.length} parts`}, each proved below: `
 		),
-		...list(
-			parts.map((p, i) => [text(`(${i + 1}) `), math(p)]),
-			';'
-		),
+		...parts.flatMap((p, i) => [text(i === 0 ? 'first ' : ', then '), math(p)]),
 		text('.')
 	];
 }
@@ -635,6 +664,41 @@ export interface StepContext {
 	decl?: { type: string; skeleton?: Skeleton };
 	/** The local facts known before the step, by name. */
 	facts?: Map<string, Formula>;
+	/**
+	 * The cases of a known "or" split earlier in the proof: case tag to its place
+	 * (0, 1, …), and whether the split's sentence said what is left in each.
+	 */
+	orCases?: Map<string, { at: number; said: boolean }>;
+	/** What was left to prove before the step and after it (the first goal), from Lean's record. */
+	before?: Formula;
+	after?: Formula;
+	/** The facts known after the step that were not known before it, from Lean's record. */
+	added?: { name: string; type: Formula }[];
+}
+
+const ORDINALS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
+const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+/** "First case", "Second case", …; "Case 7" past the words. */
+export function caseWord(i: number): string {
+	return ORDINALS[i] ? `${ORDINALS[i]} case` : `Case ${i + 1}`;
+}
+
+/**
+ * The fact a destructuring step splits, when it is a known "or": its name and
+ * its alternatives. `rcases h with h₁ | h₂`, `cases h with`, `obtain h₁ | h₂ := h`.
+ */
+export function orSplit(
+	lean: string,
+	facts?: Map<string, Formula>
+): { name: string; n: number } | null {
+	const m =
+		/^(?:rcases|cases'?|obtain\s.*?:=)\s*(\S+)/u.exec(lean.trim()) ??
+		/^obtain\b[^:]*:=\s*(\S+)/u.exec(lean.trim());
+	const name = m?.[1];
+	const f = name ? facts?.get(name) : undefined;
+	if (!name || !f) return null;
+	const n = splitTop(f.text, ' ∨ ').length;
+	return n >= 2 ? { name, n } : null;
 }
 
 /**
@@ -642,6 +706,8 @@ export interface StepContext {
  * reader as the theorem's sentence), else as Lean prints it.
  */
 export function goalWords(f: Formula, decl?: StepContext['decl']): Say {
+	// the chapter explains `False` once; the reading says what it means here
+	if (f.text.trim() === 'False') return [text(S.aContradiction)];
 	if (decl?.skeleton) {
 		const cps = Array.from(decl.type);
 		const find = (sk: Skeleton): Skeleton | null => {
@@ -705,6 +771,23 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				saidGoal: true
 			};
 		const name = r.caseTag ?? r.arm;
+		// a case of a known "or": its place, then what it knows
+		const oc = name != null ? ctx.orCases?.get(name) : undefined;
+		if (oc) {
+			const added = r.lines.filter((l) => l.isProp);
+			return {
+				kind: 'part',
+				lead: [text(`${caseWord(oc.at)}.`)],
+				say: [
+					...(added.length
+						? [text(' '), ...list(added.map((l) => fact(`${l.name} : ${l.type.text}`))), text('.')]
+						: []),
+					...(!oc.said && label.length ? [text(' Left to prove: '), ...label, text('.')] : [])
+				],
+				saidGoal: true,
+				saidAdded: true
+			};
+		}
 		const known: Record<string, string> = {
 			mp: 'First direction, left to right.',
 			mpr: 'Second direction, right to left.',
@@ -714,8 +797,8 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		return {
 			kind: 'part',
 			lead: name
-				? known[name]
-					? [text(known[name])]
+				? known[name.split('.').pop()!]
+					? [text(known[name.split('.').pop()!])]
 					: [text('Case '), code(name), text('.')]
 				: [text('Part.')],
 			say: label.length ? end([text(' Left to prove in this part: '), ...label]) : [],
@@ -731,16 +814,54 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			saidGoal: true
 		};
 
+	// `left` / `right` on an "or": one side is enough
+	const side = /^(left|right)$/u.exec(lean)?.[1];
+	if (side && ctx.before && splitTop(ctx.before.text, ' ∨ ').length >= 2)
+		return {
+			kind: 'side',
+			lead: [text(side === 'left' ? 'Left side.' : 'Right side.')],
+			say: [
+				text(` It is enough to prove the ${side} side of the “or”`),
+				...(ctx.after ? [text(': '), ...goalWords(ctx.after, ctx.decl), text('.')] : [text('.')])
+			],
+			saidGoal: true
+		};
+
 	if (r.move === 'sorry' || /^sorry\b/u.test(lean))
 		return { kind: 'unproved', lead: [text('Not proved.')], say: [text(' '), text(S.unproved)] };
 
 	if (/^by_contra/u.test(tag) || /^by_contra/u.test(lean)) {
-		const added = r.lines[0];
+		const added = r.lines[0] ?? ctx.added?.[0];
 		return {
 			kind: 'opposite',
-			lead: [text('Suppose the opposite:')],
-			say: added ? end([text(' '), ...fact(`${added.name} : ${added.type.text}`)]) : [],
-			saidAdded: true
+			lead: [text(added ? 'Suppose the opposite,' : 'Suppose the opposite.')],
+			say: [
+				...(added ? end([text(' '), ...fact(`${added.name} : ${added.type.text}`)]) : []),
+				...(ctx.after
+					? [text(' Left to prove: '), ...goalWords(ctx.after, ctx.decl), text('.')]
+					: [])
+			],
+			saidAdded: true,
+			saidGoal: !!ctx.after
+		};
+	}
+
+	if (lean === 'contradiction') {
+		const two = r.using.length === 2 ? r.using : null;
+		return {
+			kind: 'contradiction',
+			lead: [text('Contradiction.')],
+			say: two
+				? [
+						text(' '),
+						code(two[0]),
+						text(' and '),
+						code(two[1]),
+						text(' cannot both be true, so nothing is left to prove.')
+					]
+				: [text(' Two of the known facts cannot both be true, so nothing is left to prove.')],
+			saidGoal: true,
+			saidUsing: !!two
 		};
 	}
 
@@ -965,6 +1086,25 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		case 'split': {
 			const word = tag === 'induction' || /^induction\b/u.test(lean) ? 'induction' : 'cases';
 			const cases = r.cases.length ? r.cases.map((c) => c.target) : parts;
+			const or = word === 'cases' ? orSplit(lean, ctx.facts) : null;
+			if (or) {
+				const same = cases.length > 0 && cases.every((c) => c.text === cases[0].text);
+				return {
+					kind: 'cases',
+					lead: [text('Cases.')],
+					say: [
+						text(' '),
+						code(or.name),
+						text(
+							` says one of ${COUNTS[or.n] ?? or.n} things, so there are ${COUNTS[or.n] ?? or.n} cases.`
+						),
+						...(same
+							? [text(' In each, '), ...goalWords(cases[0], ctx.decl), text(' is left to prove.')]
+							: [])
+					],
+					saidGoal: true
+				};
+			}
 			const on = word === 'induction' ? (/^induction\s+(\S+)/u.exec(lean)?.[1] ?? null) : null;
 			return {
 				kind: word,

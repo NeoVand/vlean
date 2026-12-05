@@ -22,6 +22,7 @@ import SquareCheckBig from '@lucide/svelte/icons/square-check-big';
 import Contrast from '@lucide/svelte/icons/contrast';
 import Zap from '@lucide/svelte/icons/zap';
 import GitFork from '@lucide/svelte/icons/git-fork';
+import Signpost from '@lucide/svelte/icons/signpost';
 import GitBranch from '@lucide/svelte/icons/git-branch';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Equal from '@lucide/svelte/icons/equal';
@@ -56,6 +57,7 @@ export const KIND_ICONS: Record<ReadKind, Component> = {
 	opposite: Contrast,
 	contradiction: Zap,
 	cases: GitFork,
+	side: Signpost,
 	part: GitBranch,
 	induction: Repeat,
 	calculation: Equal,
