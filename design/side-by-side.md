@@ -712,6 +712,35 @@ to measuring is not known to work until those two engines have run it,
 and today only a push to main runs them, which also publishes. That has
 no remedy yet.
 
+**The trim, three more times (d007b48, 9ad94b3, 5710f77, 0949f04).** A
+unit's trim is now measured with every trim of its formula taken off, so
+it is a function of the untrimmed drawing, and a press that changes what
+is on the page wakes the looks again, with the bound. On that (d007b48)
+no page reaches the bound in WebKit at any width. Firefox still did on
+Euclid at 1440 px: after `{p | Prime p}` it measures a room of 1.15 px on
+one pass and none on the next. On the run after (02d07b1) it did not: the
+flip comes and goes, which is worse than one that stays. The rule that
+ends it is `trimFor` in `ui/settle.ts`, and it took three tries to state:
+no trim is begun for a room under 2 px; a trim that is set is compared
+with the room measured, not with what would be set; and it gives way
+downward only, coming down at once to a smaller room and staying put when
+the room then measures larger by no more than 1.5 px. A room that measures
+now one value and now another moves its trim twice at most. Each of the
+first two statements had a hole a second reader found in an hour (a room
+wobbling about 2 px; a trim left standing 1.5 px past a room that shrank),
+so the rule is a function with unit tests of the sequences Firefox gave,
+not lines inside a component.
+
+GitHub on 02d07b1: Firefox 14 failed, WebKit 14, none of them a page that
+does not rest, and every pictured page rests with nothing to note. The
+view "Lean and picture" is drawn right in both (its five tests, and the
+engine's own pictures of Euclid, √2 and Bertrand). The dagger alone on a
+line at 280 px is fixed in both. Left that is the new reader's: Firefox's
+14 relations, one box of √2's picture cut sideways at 390 px in Firefox
+(it failed with no flip in the run, so it is its own fault), and in WebKit
+the Sensitivity page did not show its `main` within 30 s at 360 px, once:
+the page is heavy there, which is a fault of weight, not of width.
+
 ## The owner's second look: the pictures are gone (2026-12-05)
 
 Their words: "it looks like all the visual stuff are gone". They are right
@@ -818,6 +847,59 @@ them).** Seen on the three pages:
 - The caption over the first proof has grown to six lines with the
   sentence about the marks. It should become a key that draws each mark
   beside its word, not a longer paragraph.
+
+**What a step starts from is Lean's record of that step (96a3b78).** The
+reader's builder found that the state before a step was taken from the
+row written above it, which can stand in another branch: IMO 2019's line
+221 printed two formulas of the sibling branch ("if 1 ^ 2 = 0 + 1 does not
+hold"). That is the one thing this reader may never do. Now every sentence
+takes its before-state from the step's own `goalsBefore`; a part (`· …`)
+starts where the step that made its goal started, found by Lean's own
+name for the goal. Nineteen sentences read differently, five of them were
+wrong before. A guard over the whole shelf and the tutorial counts the
+formulas a sentence says that Lean's record of its step lacks: 5 before,
+0 now, pinned. The picture was checked for the same fault: its tactic
+rows thread by Lean's goal names and are right; its term rows thread by
+source order, and one line on the shelf is wrong for it (Sensitivity 185
+joins to the other arm of a match). With the picture's builder.
+
+**A step's reason is a field of its own (2f2c71e).** At "Steps and
+reasons" the picture's row printed the whole sentence under the step
+word, in a lane ten rem wide, and it said the boxes again. The reading
+now gives each step its reason apart from the fact it adds and what it
+leaves: "By `minFac_prime` from `f1`.", "p, with `np` and `pp`.", nothing
+at all for a take or a suppose. It is built where the sentence is built,
+not cut out of its text. The picture's rows take it next.
+
+**The first trial of 3: the file as a map (d77cc16, 70c5b02, live,
+rough).** In the view "Lean and picture" the list "In this file" gives
+way to a map: one row for each declaration in the file's order, its
+kind's icon, its name, a bar for the steps of its proof; to the left, a
+line from each result down to every later row whose proof uses it, with a
+dot where it turns off, ending at its last use. It is Lean's record of
+what each declaration's term uses, nothing else.
+
+- On Bertrand the map says at a glance what the list never did: eight
+  rows climbing to one. On Euclid and √2 it is three and four rows and
+  says which theorem the file ends in.
+- "What the file is for" was a guess, and it was struck before the owner
+  saw it. A name was bold when nothing later used it, which on
+  Sensitivity made four small lemmas bold that use nothing and are used
+  by nothing. Now bold is a theorem a line reaches and nothing later
+  uses, and the sentence says exactly that: "where the lines end".
+- Scale. Sensitivity is 43 declarations. Runs of three or more
+  definitions fold into one row that names them (35 rows), and a map of
+  more than sixteen rows is drawn with lower rows where the window is
+  wide: 35 rows end at 776 px, above the first line of Lean on one
+  screen. Two columns were not tried: the lines would have to cross.
+- A file in which no result is used later (an exercise set of 42
+  examples) has no lines to show. A map of it would be the list, longer.
+  There the list stays.
+- Faults that stand: on Sensitivity ten lines run side by side, most of
+  them long, and read as a comb, not as a shape; a run's row is cut at the
+  window's edge when it is longer than its line; names keep their full
+  namespace; a phone cuts a long name with an ellipsis and drops the
+  lines when they need more than 3 rem.
 
 ## Pictures: none yet, and one under trial
 
