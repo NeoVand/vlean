@@ -4,6 +4,11 @@
  * and the three benchmark files. A long Lean term in a sentence, a long name, a
  * long number, a formula too wide to typeset in its column, and "Known here"
  * all stay inside it. When one does not, the pieces past the edge are named.
+ *
+ * A page opens at the level "Steps", which shows the least. The rule is tested
+ * where the page shows the most ("Everything": the reasons, what changed, the
+ * notes), and at 390 px also as the page opens, where each sentence ends in its
+ * "Explain" control.
  */
 import { expect, test } from '@playwright/test';
 import { pastTheEdge } from './past-edge';
@@ -58,12 +63,23 @@ test('the welcome page links every proof on the shelf tested here', async ({ pag
 		).toBe(true);
 });
 
-for (const width of [1440, 390])
-	for (const url of PAGES)
-		test(`no wider than the window at ${width} px: ${url}`, async ({ page }) => {
+/** The page with everything it can say on it. The welcome page has no levels. */
+const full = (url: string) => (url === '/' ? url : `${url}?detail=everything`);
+
+const FACES = [
+	{ width: 1440, opens: false },
+	{ width: 390, opens: false },
+	{ width: 390, opens: true }
+];
+
+for (const { width, opens } of FACES)
+	for (const url of PAGES.filter((u) => !opens || u !== '/'))
+		test(`no wider than the window at ${width} px${opens ? ', as the page opens' : ''}: ${url}`, async ({
+			page
+		}) => {
 			test.slow();
 			await page.setViewportSize({ width, height: 900 });
-			await page.goto(url);
+			await page.goto(opens ? url : full(url));
 			await expect(page.locator('main')).toBeVisible({ timeout: 30000 });
 			await page.waitForLoadState('networkidle');
 			// a formula too wide to typeset in its column is drawn again as Lean prints it, once measured
@@ -87,7 +103,7 @@ for (const url of PAGES.filter((u) => u !== '/'))
 	}) => {
 		test.slow();
 		await page.setViewportSize({ width: 280, height: 900 });
-		await page.goto(url);
+		await page.goto(full(url));
 		await expect(page.locator('main')).toBeVisible({ timeout: 30000 });
 		await page.waitForLoadState('networkidle');
 		await page.waitForTimeout(600);

@@ -40,7 +40,8 @@ for (const { width, typeset } of FACES)
 				await page.addInitScript(() =>
 					localStorage.setItem('vlean.side', JSON.stringify({ typeset: false }))
 				);
-			await page.goto(url);
+			// with everything the page can say on it: the reasons and what changed hold most of the formulas
+			await page.goto(`${url}?detail=everything`);
 			await expect(page.locator('main .formula').first()).toBeVisible({ timeout: 20_000 });
 			await page.evaluate(() => document.fonts.ready);
 			await page.waitForTimeout(800);
