@@ -32,11 +32,6 @@ CHAPTERS = [
      "have, not, by_contra and contradiction."),
     (7, "induction", "Learn/C07_Induction.lean", "Induction",
      "Proving something for every number, and definitions that go step by step."),
-]
-# Chapters that are written and checked by Lean but held back from the contents: the reading
-# beside them is not yet right (design/side-by-side.md, "How the teaching is made"). Their
-# data is written, for the reader's tests, and the index lists them as planned.
-HELD = [
     (8, "one-expression", "Learn/C08_OneExpression.lean",
      "Proofs written as one expression",
      "Facts given what they need, the dot, the blank, fun and the pointed brackets."),
@@ -47,6 +42,12 @@ HELD = [
      "A real proof, line by line: Euclid's theorem",
      "The library's own proof that the prime numbers never run out, read twice."),
 ]
+# Chapters that are written and checked by Lean but held back from the contents: the reading
+# beside them is not yet right (design/side-by-side.md, "How the teaching is made"). Their
+# data is written, for the reader's tests, and the index lists them as planned.
+# None today: chapters 8 to 10 were held until the reading said what each part of a
+# one-expression proof proves (2026-12-05).
+HELD = []
 # What the contents lists as still to come: today, exactly the chapters held back.
 PLANNED = [(n, t) for n, _, _, t, _ in HELD]
 

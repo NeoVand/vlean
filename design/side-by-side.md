@@ -306,10 +306,16 @@ for. To be shown to the owner on one proof before any more are written.
   if" has no direction (10). The contents says of a held chapter that it
   is written and opens once its reading has been checked. Chapter 7 was
   listed the same day, once its reading named the cases of an induction
-  with their hypothesis. Chapter 8 waits for data: a proof written as
-  one application has no record of what each of its parts proves, so
-  its reading is true and says less than its prose promises. Chapters 9
-  and 10 read right and wait behind it, since they build on it.
+  with their hypothesis. Chapter 8 waited for data: a proof written as
+  one application had no record of what each of its parts proves, so
+  its reading was true and said less than its prose promised. Chapters 9
+  and 10 read right and waited behind it, since they build on it.
+- **All ten are listed (2026-12-05, later).** With Lean's record of each
+  part of a term, the reading says a one-expression proof from the
+  outside in, one statement at a time ("This is `Nat.le_add_right_of_le`,
+  used for a ≤ c. And a ≤ c is `Nat.le_trans`, used for h₁ and h₂."),
+  what Lean put in a blank, and, once, what the dot does. I read chapters
+  8, 9 and 10 line by line against their prose before listing them.
 - **A function is printed the way the file writes it** (decided
   2026-12-05; the data round that builds it is running). Lean prints
   `(2 * n).sqrt` where Bertrand's file writes `sqrt (2 * n)`, and the

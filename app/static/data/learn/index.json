@@ -86,20 +86,43 @@
    "declarations": 6,
    "errors": 0,
    "bytes": 354262
-  }
- ],
- "planned": [
+  },
   {
    "number": 8,
-   "title": "Proofs written as one expression"
+   "slug": "one-expression",
+   "title": "Proofs written as one expression",
+   "about": "Facts given what they need, the dot, the blank, fun and the pointed brackets.",
+   "file": "spike/Learn/C08_OneExpression.lean",
+   "json": "one-expression.json",
+   "textFrom": 9,
+   "declarations": 11,
+   "errors": 0,
+   "bytes": 125421
   },
   {
    "number": 9,
-   "title": "The library, and how to read its names"
+   "slug": "the-library",
+   "title": "The library, and how to read its names",
+   "about": "How facts are named, and the three kinds of brackets in a statement.",
+   "file": "spike/Learn/C09_TheLibrary.lean",
+   "json": "the-library.json",
+   "textFrom": 9,
+   "declarations": 16,
+   "errors": 0,
+   "bytes": 104284
   },
   {
    "number": 10,
-   "title": "A real proof, line by line: Euclid's theorem"
+   "slug": "euclid-line-by-line",
+   "title": "A real proof, line by line: Euclid's theorem",
+   "about": "The library's own proof that the prime numbers never run out, read twice.",
+   "file": "spike/Learn/C10_EuclidLineByLine.lean",
+   "json": "euclid-line-by-line.json",
+   "textFrom": 15,
+   "declarations": 5,
+   "errors": 0,
+   "bytes": 140472
   }
- ]
+ ],
+ "planned": []
 }
