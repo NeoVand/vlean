@@ -65,6 +65,8 @@ export interface KnownBox {
 	from: string | null;
 	/** A claim proved inside: the goal box whose thread closed here. */
 	proved: string | null;
+	/** The induction hypothesis of a case of an induction (`isHypothesis`): labelled so. */
+	hypothesis?: boolean;
 }
 
 /** A box of the right lane: what is left to prove, a part of a split, or "nothing left". */
@@ -154,6 +156,58 @@ const formulaOfGoal = (g: {
 		? { text: g.type, terms: g.targetTerms }
 		: { text: g.type };
 
+/** A statement's tokens: names whole, every other mark alone, spaces left out. */
+const tokensOf = (s: string) => s.match(/[\p{L}_][\p{L}\p{N}_'.!?₀-₉]*|\S/gu) ?? [];
+
+/** The same statement but for its names, renamed one for one (`k < 2 ^ k`, `n < 2 ^ n`). */
+function sameUpToNames(a: string, b: string): boolean {
+	const x = tokensOf(a);
+	const y = tokensOf(b);
+	if (x.length !== y.length) return false;
+	const to = new Map<string, string>();
+	const from = new Map<string, string>();
+	const name = /^[\p{L}_]/u;
+	return x.every((t, i) => {
+		const u = y[i];
+		if (!name.test(t) || !name.test(u)) return t === u;
+		if ((to.get(t) ?? u) !== u || (from.get(u) ?? t) !== t) return false;
+		to.set(t, u);
+		from.set(u, t);
+		return true;
+	});
+}
+
+/**
+ * Whether a fact an induction brings into a case is its induction hypothesis: the
+ * statement the induction proves, for another value, as Lean prints the two. Read
+ * after the fact's own leading quantifiers and premises (a strong induction's
+ * `∀ m < n, …`, the premises an induction carries along, `(∀ n ∈ s, …) → …`).
+ */
+export function isHypothesis(fact: string, proves: string): boolean {
+	// where the statement may be cut: after a top-level `→` or after a quantifier's `,`
+	const cuts = [0];
+	let depth = 0;
+	for (let i = 0; i < fact.length; i++) {
+		const c = fact[i];
+		if ('([{⟨'.includes(c)) depth++;
+		else if (')]}⟩'.includes(c)) depth--;
+		else if (depth === 0 && (c === '→' || c === ',')) cuts.push(i + 1);
+	}
+	return cuts.some((at) => sameUpToNames(fact.slice(at).trim(), proves));
+}
+
+/**
+ * The cases a structured induction opens (`induction n with | zero => … | succ k ih => …`):
+ * Lean records no goals made by the step itself, each arm working on a goal of its own.
+ * The arm's first row (its header, or its one step) and that goal, in the order written.
+ */
+function armsOf(r: Row): { row: Row; goal: string }[] {
+	if (stepSay(r).kind !== 'induction' || r.producedMvars?.length) return [];
+	return r.children.flatMap((c) =>
+		c.goalMvar && c.goalMvar !== r.goalMvar && c.caseTag ? [{ row: c, goal: c.goalMvar }] : []
+	);
+}
+
 export function movesOf(model: ProofModel): Moves {
 	const f = indexOf(model.data);
 	const threads = threadsOf(model);
@@ -241,6 +295,14 @@ export function movesOf(model: ProofModel): Moves {
 	const deferred = new Map<string, string>(); // claim row id -> its thread key
 	const headerOf = new Map<string, Row>(); // goal mvar -> the header that takes it up
 	for (const r of all) if (r.role === 'header' && r.goalMvar) headerOf.set(r.goalMvar, r);
+	// a part with no header: the first row that works on it and names its case (`caseTag`)
+	const caseRowOf = new Map<string, Row>();
+	for (const r of all)
+		if (r.goalMvar && r.caseTag && !caseRowOf.has(r.goalMvar)) caseRowOf.set(r.goalMvar, r);
+	// the row a part was opened at, for each part's first row: what its header brings in is known there
+	const caseHost = new Map<string, MoveRow>();
+	// what an induction proves, at its row and at its parts' first rows (`isHypothesis`)
+	const proves = new Map<string, string>();
 
 	/** A claim's box: its name, if it has one, and its statement ("np: n ≤ p"). */
 	const claimSay = (parent: Row | undefined, statement: Formula): Say => {
@@ -250,12 +312,31 @@ export function movesOf(model: ProofModel): Moves {
 			: prop(statement);
 	};
 	/** A part's title: the reading's words, or "Case" and the tag Lean gave it. */
-	const partTitle = (h: Row | undefined): Pick<LeftBox, 'label' | 'code' | 'title'> => {
-		if (!h) return { label: '', code: '', title: [] };
-		const lead = readLead(h) ?? stepSay(h).lead;
-		const tag = lead.find((p) => p.t === 'code');
-		return tag && tag.t === 'code'
-			? { label: SHAPE.caseWord, code: tag.s, title: [] }
+	const partTitle = (
+		h: Row | undefined,
+		tag?: string
+	): Pick<LeftBox, 'label' | 'code' | 'title'> => {
+		const flat = (x: Say) =>
+			x
+				.map((p) => (p.t === 'math' ? p.f.text : p.s))
+				.join('')
+				.trim()
+				.replace(/\.$/u, '');
+		// a header's lead; for a case that is one step (`| zero => norm_num`), the words the
+		// reading gave the case ("Case 0."), not the step's own ("Lean checks"); else "Case"
+		// and Lean's tag
+		const read = h ? readLead(h) : undefined;
+		const own = h ? [flat(stepSay(h).lead), KIND_WORDS[stepSay(h).kind]] : [];
+		const lead =
+			h?.role === 'header'
+				? (read ?? stepSay(h).lead)
+				: read && !own.includes(flat(read))
+					? read
+					: null;
+		if (!lead) return { label: tag ? SHAPE.caseWord : '', code: tag ?? '', title: [] };
+		const named = lead.find((p) => p.t === 'code');
+		return named && named.t === 'code'
+			? { label: SHAPE.caseWord, code: named.s, title: [] }
 			: { label: '', code: '', title: lead };
 	};
 
@@ -333,8 +414,17 @@ export function movesOf(model: ProofModel): Moves {
 			if (!g) gaps.push({ row: r.id, what: 'a tactic step without the goal it worked on' });
 			if (th && g) {
 				const produced = r.producedMvars ?? [];
-				if (!produced.length) close(g, th, mr);
-				else if (produced.length === 1) {
+				const arms = armsOf(r);
+				if (stepSay(r).kind === 'induction' && f.goal(g))
+					for (const id of [r.id, ...arms.map((a) => a.row.id)]) proves.set(id, f.goal(g)!.type);
+				if (!produced.length && !arms.length) {
+					// a step left unproved (`sorry`) closes its goal for Lean, but proves nothing:
+					// no "Nothing left" there, the thread just ends
+					if (s.kind === 'unproved') {
+						open.delete(g);
+						free(th.col);
+					} else close(g, th, mr);
+				} else if (produced.length === 1) {
 					const p = produced[0];
 					const goal = f.goal(p);
 					open.delete(g);
@@ -357,26 +447,32 @@ export function movesOf(model: ProofModel): Moves {
 				} else {
 					open.delete(g);
 					free(th.col);
-					produced.forEach((p, i) => {
+					// the parts side by side: the goals the step made, or the arms of a structured
+					// induction, each with the first row that takes it up (its header, or its one step)
+					const parts = arms.length
+						? arms
+						: produced.map((p) => ({ goal: p, row: headerOf.get(p) ?? caseRowOf.get(p) }));
+					for (const { goal: p, row: h } of parts) {
 						const goal = f.goal(p);
 						if (!goal) {
 							gaps.push({ row: r.id, what: `goal ${p} not in the data` });
-							return;
+							continue;
 						}
-						const col = i === 0 ? take(th!.col) : take(th!.col);
+						const col = take(th.col);
 						const id = box('g');
 						const f1 = formulaOfGoal(goal);
-						const h = headerOf.get(p);
 						mr.left.push({
 							id,
 							kind: 'goal',
 							col,
-							...partTitle(h),
+							...partTitle(h, h?.caseTag),
 							say: prop(f1),
-							from: th!.last
+							from: th.last
 						});
-						open.set(p, { col, last: id, text: f1.text, claim: th!.claim });
-					});
+						open.set(p, { col, last: id, text: f1.text, claim: th.claim });
+						// a fact the part's header brings in (an induction's hypothesis) is known from here
+						if (h) caseHost.set(h.id, mr);
+					}
 				}
 			}
 		} else {
@@ -476,7 +572,7 @@ export function movesOf(model: ProofModel): Moves {
 		const closedAt = made && made.children.length ? deferred.get(made.id) : undefined;
 		const host = closedAt
 			? out.find((m) => m.left.some((b) => b.id === closedAt))
-			: rowOf.get(t.made);
+			: (rowOf.get(t.made) ?? caseHost.get(t.made));
 		if (!host) {
 			gaps.push({
 				row: t.made,
@@ -485,6 +581,11 @@ export function movesOf(model: ProofModel): Moves {
 			continue;
 		}
 		known(t, 0, host, closedAt ?? null);
+		const goal = proves.get(t.made);
+		if (goal && isHypothesis(t.vars[0].type, goal)) {
+			const k = host.known.find((b) => b.id === factBox.get(t.vars[0].fvarId));
+			if (k) k.hypothesis = true;
+		}
 	}
 	// order: page order of the rows; successors after their first box
 	for (const t of threads.list)

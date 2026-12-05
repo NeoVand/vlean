@@ -3471,6 +3471,8 @@ export const SHAPE = {
 	claim: 'Claim',
 	caseWord: 'Case',
 	provedHere: 'Proved here, so now known.',
+	/** Over the fact a case of an induction may use: the statement for a smaller value. */
+	hypothesis: 'Induction hypothesis',
 	showWhole: 'Show the whole statement',
 	notice:
 		'A trial picture, not linked from the site: it is here to be judged on real proofs. It is drawn from Lean’s record of each step.',

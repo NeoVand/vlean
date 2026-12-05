@@ -7,7 +7,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
 import type { Say } from '#lib/reading/sentences.js';
-import { hasChain, hasInduction, movesOf, movesWorth, repeats } from './moves';
+import { readFile } from '#lib/reading/read.js';
+import { hasChain, hasInduction, isHypothesis, movesOf, movesWorth, repeats } from './moves';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const model = (file: string, name: string) => {
@@ -156,11 +157,14 @@ describe('how a proof moves', () => {
 	});
 
 	it('no picture where it would draw the same box twice, one under the other', () => {
-		// no calculation: two "Nothing left" one under the other in the same column
-		const m = model('gallery/four-squares', 'Nat.sum_four_squares');
-		expect(hasChain(m)).toBe(false);
+		// no calculation, no induction: the same box twice, one under the other in the same column
+		const m = model('books/mil/sets-and-functions-sets', 'example@75');
+		expect(hasChain(m) || hasInduction(m)).toBe(false);
 		expect(repeats(movesOf(m))).toBe(true);
 		expect(movesWorth(m)).toBe(false);
+		// (four squares drew two "Nothing left" one under the other while an induction's cases
+		// had no form: they are its two cases now, side by side)
+		expect(repeats(moves('gallery/four-squares', 'Nat.sum_four_squares'))).toBe(false);
 		for (const [file, name] of [
 			['learn/known-and-left-to-prove', 'Learn.le_three_steps'],
 			['gallery/infinitely-many-primes', 'Nat.exists_infinite_primes'],
@@ -170,12 +174,47 @@ describe('how a proof moves', () => {
 			expect(repeats(moves(file, name)), name).toBe(false);
 	});
 
+	it('an induction: its cases side by side, in the reading’s words; the hypothesis labelled; nothing left only where a case closes', () => {
+		const data = asLeanFile(
+			JSON.parse(readFileSync(resolve(DATA, 'learn/induction.json'), 'utf8'))
+		);
+		const ms = buildFile(data);
+		readFile(data, ms, { file: 'learn-induction', foldHeader: true });
+		const m = movesOf(ms.find((x) => x.decl.name === 'Learn.lt_two_pow')!);
+		const ind = m.rows[1];
+		expect(ind.kind).toBe('induction');
+		// no "nothing left" at the induction: its two cases, side by side, from the goal above
+		expect(ind.left.map((b) => b.kind)).toEqual(['goal', 'goal']);
+		expect(ind.left.map((b) => b.col)).toEqual([0, 1]);
+		expect(ind.left.map((b) => text(b.title))).toEqual(['Case 0.', 'Step from k to k + 1.']);
+		expect(ind.left.map((b) => text(b.say))).toEqual(['0 < 2 ^ 0', 'k + 1 < 2 ^ (k + 1)']);
+		expect(ind.left.every((b) => b.from === m.rows[0].left[0].id)).toBe(true);
+		// the hypothesis, known from the induction on, and labelled
+		expect(ind.known).toMatchObject([{ name: 'ih', hypothesis: true, proved: null }]);
+		// nothing left where each case closes, in its own column
+		const done = m.rows.flatMap((r) => r.left.filter((b) => b.kind === 'done').map((b) => b.col));
+		expect(done).toEqual([0, 1]);
+		expect(m.gaps).toEqual([]);
+	});
+
+	it('an induction hypothesis is the statement proved, for another value', () => {
+		expect(isHypothesis('k < 2 ^ k', 'n < 2 ^ n')).toBe(true);
+		expect(
+			isHypothesis('map g (map f as) = map (g ∘ f) as', 'map g (map f as) = map (g ∘ f) as')
+		).toBe(true);
+		expect(isHypothesis('(∀ n ∈ s, Nat.Prime n) → p ∣ ∏ n ∈ s, n → p ∈ s', 'p ∈ s')).toBe(true);
+		expect(isHypothesis('∀ m < n, 2 ≤ m → ∃ p, p ∣ m', '2 ≤ n → ∃ p, p ∣ n')).toBe(true);
+		expect(isHypothesis('a ∉ s', 'p ∈ s')).toBe(false);
+		expect(isHypothesis('k < 2 ^ n', 'n < 2 ^ n')).toBe(false);
+	});
+
 	it('drawn only where it is worth it', () => {
 		// the start and two steps restate the reading: no picture
 		for (const name of ['Learn.le_add_one_every', 'Learn.sq_le_sq_of_le'])
 			expect(movesWorth(model('learn/known-and-left-to-prove', name))).toBe(false);
 		expect(movesWorth(model('learn/why-lean', 'Learn.even_add_even'))).toBe(true);
-		// a proof by induction: the picture has no form for its cases yet, so none is drawn
+		// a proof by induction: its form is drawn on the trial page, not yet on the reading's
+		// (the sixteen such proofs are looked at before the gate is lifted)
 		expect(hasInduction(model('learn/induction', 'Learn.lt_two_pow'))).toBe(true);
 		expect(movesWorth(model('learn/induction', 'Learn.lt_two_pow'))).toBe(false);
 		expect(movesWorth(model('learn/known-and-left-to-prove', 'Learn.le_three_steps'))).toBe(true);
