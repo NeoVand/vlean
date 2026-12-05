@@ -505,6 +505,27 @@ Still open:
   theorem, "(Lean calls it this.)" said 106 times, a `by` inside a term
   that says "Lean checks this" with nothing for "this" to point at, a
   note on the tactic `ext` shown for a theorem that is named `ext`.
+- **What reading all 47 pages found, built (round 11).** Glue such as
+  `Iff.mpr` is left out of a sentence and said in the reasons by what it
+  does ("read from right to left"; the list is `lean-glue.json`, 14
+  names). A fact stated without a name is "Fact `this`", and why is said
+  once a page (it was "(Lean calls it this.)" 106 times). A check inside
+  a term says what it checks ("Lean checks 0 < 512 by calculation"; 299
+  sentences no longer say "Lean checks this"). `conv` names the part it
+  works on. No hole's name reaches the page. After "This is" stands one
+  name. A note on a Lean word is shown where the word is used as that
+  word (a theorem named `ext` no longer shows the tactic's note).
+- **Tried and not built: a stated fact said as a theorem's statement
+  is.** "Claim A. ∀ a ∈ t', r a ≤ 1." against "Theorem. For every natural
+  number n, there is …". On a sample of 23 stated facts it read better
+  for one ∀ over a plain binder, worse for ∃ and for nested statements
+  ("there is a natural number m such that m < p and 0 < m and there is a
+  natural number a, a natural number b, …"), and for 5 of the 23 the
+  data has no shape to read from, so the page would say some facts in
+  words and some not. The formulas stay. What the newcomer lacks is not
+  the rewording but the symbols: nothing on the page says what ∀, ∣, !
+  or ↑ mean. Notes on symbols, where first met, as for Lean's words:
+  the table is being written and checked against Lean's sources.
 - **The tests had come to see less.** With the shelf opening at "Steps",
   the width and line-break tests opened pages that showed only the step
   sentences. They now open each page at "Everything", and the width test
