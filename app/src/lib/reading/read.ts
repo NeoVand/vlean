@@ -762,6 +762,28 @@ function splitOf(
 	return k >= 0 ? { k: k + 1, n: made.length, by: by.id } : undefined;
 }
 
+/**
+ * The split a row's goal is a part of, and whether Lean's name for the goal is one that split
+ * gave it: the goal's tag differs from that of the goal the split's step worked on. A `rw` whose
+ * rule has a condition keeps the goal's name on the rewritten goal; the parts after a
+ * `rsuffices` in a `by_cases`'s second case keep `neg`; neither name says anything of the split.
+ */
+export function nameOfSplit(model: ProofModel, r: Row): { by: number; given: boolean } | undefined {
+	const data = model.data;
+	const mv = goalOfRow(model, r);
+	const at = r.range?.[2];
+	if (!mv || at == null) return undefined;
+	const split = splitOf(model, mv, at);
+	const opener = split ? data.tacticSteps.find((t) => t.id === split.by) : undefined;
+	if (!split || !opener) return undefined;
+	const mine = opener.goalsAfter.map((k) => data.goals[k]).find((g) => g?.mvarId === mv)?.caseTag;
+	const before = data.goals[opener.goalsBefore[0]]?.caseTag;
+	// a step that leaves one goal makes no parts: a name it gave (`use xs` leaves `right` of
+	// `x ∈ s \ t`) names no part; one it carried on came from further up, where the record is not read
+	if (split.n < 2) return mine && mine !== before ? { by: split.by, given: false } : undefined;
+	return { by: split.by, given: !!mine && mine !== before };
+}
+
 /** The goals a step made that a later step works on (its parts), by Lean's names, in its order. */
 function madeBy(model: ProofModel, by: TacticStepLike): string[] {
 	const data = model.data;
@@ -903,16 +925,18 @@ function untitledLead(
 		[],
 		{ ...ctx, partOf: { k: u.k, n: u.n } }
 	);
-	return head.kind === 'part' ? head.lead : partLead(u.tag, u.k, u.n);
+	return head.kind === 'part'
+		? head.lead
+		: partLead(ctx.tagGiven === false ? undefined : u.tag, u.k, u.n);
 }
 
 const untitledCache = new WeakMap<
 	ProofModel,
-	Map<Row, { k: number; n: number; tag?: string; wlog?: string }>
+	Map<Row, { k: number; n: number; tag?: string; wlog?: string; by?: number }>
 >();
 function untitledOf(
 	model: ProofModel
-): Map<Row, { k: number; n: number; tag?: string; wlog?: string }> {
+): Map<Row, { k: number; n: number; tag?: string; wlog?: string; by?: number }> {
 	let out = untitledCache.get(model);
 	if (!out) untitledCache.set(model, (out = partsUntitled(model)));
 	return out;
@@ -2415,6 +2439,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						const nm = names[i];
 						orCases.set(pre + tag.join('.'), {
 							at: i,
+							...(r.origin === 'tactic' && r.stepId != null ? { by: r.stepId } : {}),
 							said: same,
 							...(or.alts &&
 							nm &&
@@ -2443,7 +2468,12 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				['pos', 'neg'].forEach((tag, at) => {
 					const type = typeIn(at);
 					const not = at === 1 && p ? { not: p } : {};
-					orCases.set(tag, { at, said: false, ...(type ? { knows: { name, type, ...not } } : {}) });
+					orCases.set(tag, {
+						at,
+						said: false,
+						...(r.stepId != null ? { by: r.stepId } : {}),
+						...(type ? { knows: { name, type, ...not } } : {})
+					});
 				});
 			}
 			// `wlog h : P`: the part Lean asks for first (tagged `isFalse`) proves why P may be assumed
@@ -2459,8 +2489,17 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				calc.k = r.link?.k ?? calc.k + 1;
 				calcStep = { k: calc.k, of: calc.of };
 			} else if (r.link && calc) calc.k = r.link.k;
+			// the split the row's goal is a part of: a name Lean gave the goal is read as a case or a
+			// direction only where that split gave it (and an "or"'s case only where it is that "or"'s)
+			const named = model && r.caseTag ? nameOfSplit(model, r) : undefined;
+			const given = !named || named.given;
+			const ocOwn = r.caseTag ? orCases.get(r.caseTag) : undefined;
+			const ocFits = !!ocOwn && given && (!named || ocOwn.by == null || ocOwn.by === named.by);
+			const cases =
+				ocOwn && !ocFits ? new Map([...orCases].filter(([t]) => t !== r.caseTag)) : orCases;
 			// an induction on a natural number: its cases are `zero` and `succ`
 			const nat =
+				given &&
 				model &&
 				(r.caseTag === 'zero' ||
 					r.caseTag === 'succ' ||
@@ -2480,7 +2519,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				!!model &&
 				r.role === 'step' &&
 				!!r.caseTag &&
-				orCases.has(r.caseTag) &&
+				ocFits &&
 				!casesMet.has(r.caseTag) &&
 				!flatRows(model).some((x) => x.role === 'header' && x.caseTag === r.caseTag);
 			if (r.caseTag) casesMet.add(r.caseTag);
@@ -2488,7 +2527,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const ctx: StepContext = {
 				decl,
 				facts,
-				orCases,
+				orCases: cases,
 				calcStep,
 				nat,
 				anatomy: anatomyOf(r),
@@ -2502,6 +2541,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				tagsAfter: tagsAfter(r),
 				witnesses: witnessesOf(r),
 				partOf: partOf(r),
+				...(given ? {} : { tagGiven: false }),
 				...(model ? goalsAround(model, r) : {}),
 				addedEach: model ? addedEach(model, r) : undefined
 			};
@@ -2574,7 +2614,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				s.saidAdded = true;
 				s.reason = null;
 			}
-			const oc = r.caseTag ? orCases.get(r.caseTag) : undefined;
+			const oc = r.caseTag ? cases.get(r.caseTag) : undefined;
 			if (oc && orFirst) {
 				const w = orCaseLead(oc);
 				s.say = [...w.knows, { t: 'text', s: ' ' }, ...s.lead, ...s.say];

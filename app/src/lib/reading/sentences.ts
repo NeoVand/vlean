@@ -1254,6 +1254,12 @@ export interface StepContext {
 	built?: TermRecord;
 	/** A part's place among the parts it is one of (Part 2 of 4). */
 	partOf?: { k: number; n: number };
+	/**
+	 * Whether the part's name is one its split gave it, from Lean's record. False where the part
+	 * only carries on the name of the goal it came from (a `rw`'s main goal, the parts after a
+	 * `rsuffices` under a `by_cases`'s `neg`): such a name says nothing of this split.
+	 */
+	tagGiven?: boolean;
 	/** What a `refine ⟨…⟩` on a "there is" puts for each object, from Lean's record, outermost first. */
 	witnesses?: string[];
 	/** A library fact's statement in words, as its Why line says it. */
@@ -1383,6 +1389,8 @@ export function goalLine(f: Formula, decl?: StepContext['decl']): Say {
 /** A case of a known "or": its place, whether the split said what is left, the fact it knows. */
 export interface OrCase {
 	at: number;
+	/** The step that made the cases, in Lean's record. */
+	by?: number;
 	said: boolean;
 	/** The fact the case knows, when the split names it and its statement is Lean's record. */
 	knows?: { name: string; type: string; not?: string };
@@ -1674,7 +1682,9 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				reason: [text(S.reasonBelow)],
 				saidGoal: true
 			};
-		const name = r.caseTag ?? r.arm;
+		// (a name the part only carries on from the goal it came from names nothing here)
+		const raw = r.caseTag ?? r.arm;
+		const name = ctx.tagGiven === false ? undefined : raw;
 		// the two cases of an induction on a natural number
 		if (ctx.nat && (name === 'zero' || name === 'succ')) {
 			if (name === 'zero')
@@ -1730,19 +1740,22 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		const known = KNOWN_PARTS;
 		// a tag Lean made (`succ.true.true`, `«2»`) is said only where it stands in the Lean on the row
 		const last = name?.split('.').pop() ?? '';
-		// (a reader that does not count the parts, `partOf` unset, names them by the tag as before)
+		// (a reader that does not count the parts, `partOf` unset, names them by the tag as before;
+		// a name written in the Lean, `case h =>`, is said as written)
+		const rawLast = raw?.split('.').pop() ?? '';
 		const written =
-			!!name &&
-			(!ctx.partOf ||
-				(/^(?:case|next|\|)\s/u.test(lean.trim()) &&
-					lean.includes(last.replace(/^«(.*)»$/u, '$1'))));
+			!!raw &&
+			(!ctx.partOf
+				? !!name
+				: /^(?:case|next|\|)\s/u.test(lean.trim()) &&
+					lean.includes(rawLast.replace(/^«(.*)»$/u, '$1')));
 		const counted =
 			ctx.partOf && ctx.partOf.n > 1 ? `Part ${ctx.partOf.k} of ${ctx.partOf.n}.` : null;
 		const lead =
 			name && known[last]
 				? [text(known[last])]
-				: name && written
-					? [text('Case '), code(name), text('.')]
+				: raw && written
+					? [text('Case '), code(raw), text('.')]
 					: counted
 						? [text(counted)]
 						: null;
@@ -1753,6 +1766,16 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				kind: 'part',
 				lead,
 				say: label.length ? end([text(' Left to prove in this part: '), ...label]) : [],
+				reason: null,
+				saidGoal: true
+			};
+		// a `·` on a goal that is no part of a split (`use xs` filled one half of an "and"; the
+		// bullet proves the other): what it proves, and no part is named
+		if (tag === '·' && label.length)
+			return {
+				kind: 'step',
+				lead: [text('Left to prove')],
+				say: end([text(' here: '), ...label]),
 				reason: null,
 				saidGoal: true
 			};
