@@ -4,6 +4,8 @@ name: tests
 #
 # Reference pictures are compared only on the machine where they were made
 # (--ignore-snapshots here): another machine draws type a hair differently.
+# The same holds for the list of measured findings on the earlier pages
+# (app/audit/known.txt, which holds widths in pixels): VLEAN_AUDIT_LIST=off.
 # Firefox's and Safari's engines are being brought up: their jobs report what
 # fails without failing the run. Remove continue-on-error once they are green.
 
@@ -75,6 +77,8 @@ jobs:
         env:
           # also save pictures of the pages in this engine (src/routes/shots.e2e.ts)
           VLEAN_SHOTS: '1'
+          # the earlier pages are measured, not compared with this list's pixel widths
+          VLEAN_AUDIT_LIST: 'off'
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

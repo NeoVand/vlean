@@ -110,6 +110,17 @@ for (const face of FACES) {
 		// VLEAN_KNOWN_OUT=<file>: write what is found in the list's form, to compare with it by hand
 		const out = process.env.VLEAN_KNOWN_OUT;
 		if (out) appendFileSync(out, said.map((f) => `${faceKey(face)} | ${f}\n`).join(''));
+		// The list holds widths in pixels as this list's own machine measured them. Another
+		// machine sets type a hair differently (479 px here is 482 px there), so, like the
+		// reference pictures, the list is compared only where it was made. Elsewhere
+		// (VLEAN_AUDIT_LIST=off) the pages are still opened and measured, and the count is noted.
+		if (process.env.VLEAN_AUDIT_LIST === 'off') {
+			test.info().annotations.push({
+				type: 'audit',
+				description: `${said.length} findings measured; not compared with audit/known.txt on this machine`
+			});
+			return;
+		}
 		const known = KNOWN.filter((k) => k.face === faceKey(face)).map((k) => k.finding);
 		// as many times as each is found: the same finding on two lines is two
 		const left = [...known];
