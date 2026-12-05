@@ -25,7 +25,11 @@
 	import Prose from './Prose.svelte';
 	import { prefs, SHELF_LEVEL } from './prefs.svelte.js';
 	import Moves from '#lib/shape/Moves.svelte';
-	import { movesWorth } from '#lib/shape/moves.js';
+	import { movesOf, movesWorth, type Moves as MovesT } from '#lib/shape/moves.js';
+	import { columnOf, type Column } from '#lib/shape/column.js';
+	import PicRow from '#lib/shape/PicRow.svelte';
+	import PicLines from '#lib/shape/PicLines.svelte';
+	import { SHAPE } from '#lib/reading/sentences.js';
 	import type { ProofModel } from '#lib/derive/index.js';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import GuideNote from './GuideNote.svelte';
@@ -79,6 +83,28 @@
 		});
 		return out;
 	});
+
+	/**
+	 * "Lean and picture" (a trial): each proof's picture, as the column beside its Lean.
+	 * A proof the picture cannot be drawn for keeps its reading.
+	 */
+	const picturing = $derived(prefs.view === 'picture' && !embedded);
+	const pictures = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
+		const out = new Map<string, { decl: string; moves: MovesT; column: Column }>();
+		if (!picturing) return out;
+		for (const it of items) {
+			if ('fold' in it || !it.model || !it.block.decl || out.has(it.block.decl)) continue;
+			try {
+				const moves = movesOf(it.model);
+				out.set(it.block.decl, { decl: it.block.decl, moves, column: columnOf(moves) });
+			} catch {
+				// no picture: the reading stands
+			}
+		}
+		return out;
+	});
+	let sheet: HTMLElement | undefined = $state();
 
 	/** The width of the sheet the picture stands in: the picture's rule depends on it. */
 	let sheetWidth = $state(0);
@@ -188,7 +214,8 @@
 	{#if head}<div class="edge">{@render head()}</div>{/if}
 	<!-- a press on a line's link is handled here, for the links of every note below -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class="sheet" onclick={toLine}>
+	<div class="sheet" onclick={toLine} bind:this={sheet}>
+		{#if picturing && sheet}<PicLines {sheet} pictures={[...pictures.values()]} />{/if}
 		<!-- the sheet's width, read from a box of no height: a change of the page's height
 		     (a formula set in the form that fits, at once, before it is drawn) is no change
 		     of this box, so the observer behind the binding has nothing it cannot report -->
@@ -244,7 +271,7 @@
 				{/if}
 				{@render one(it)}
 				{@const m = ends.get(i)}
-				{#if m && it.block.decl && movesShown(it.block.decl) && (embedded || prefs.view !== 'lean')}
+				{#if m && it.block.decl && movesShown(it.block.decl) && (embedded || (prefs.view !== 'lean' && !picturing))}
 					<section class="moves-row" data-moves={it.block.decl}>
 						<Moves model={m} onpick={pick} again={i > firstPicture} />
 					</section>
@@ -254,6 +281,32 @@
 	</div>
 	{#if foot}<div class="edge">{@render foot()}</div>{/if}
 </svelte:element>
+
+{#snippet picRows(it: ReadBlock, pic: { decl: string; moves: MovesT; column: Column })}
+	{@const said = new Map(it.steps.map((s) => [s.row.id, s]))}
+	{#each it.block.rows as r (r.id)}
+		{@const mr = pic.column.byRow.get(r.id)}
+		{@const s = said.get(r.id)}
+		{#if mr}
+			<PicRow
+				decl={pic.decl}
+				row={mr}
+				left={pic.column.place.get(mr.at) ?? []}
+				waiting={pic.column.waiting.get(mr.at) ?? 0}
+				sentence={prefs.level !== 'steps' && s ? [...s.lead, ...s.say] : null}
+			/>
+		{:else if s && !s.part}
+			<!-- a step the picture has no row for: its word alone -->
+			<PicRow
+				decl={pic.decl}
+				row={null}
+				left={[]}
+				kind={s.kind}
+				sentence={prefs.level !== 'steps' ? [...s.lead, ...s.say] : null}
+			/>
+		{/if}
+	{/each}
+{/snippet}
 
 {#snippet one(it: ReadBlock)}
 	{#if it.block.kind === 'moduleDoc' && prefs.view !== 'lean'}
@@ -268,6 +321,7 @@
 		</section>
 	{:else}
 		{@const b = it.block}
+		{@const pic = picturing && b.decl ? pictures.get(b.decl) : undefined}
 		<section
 			class={['pair', picked === b.from && 'picked']}
 			id={b.kind === 'statement' && b.decl ? `decl-${b.decl}` : undefined}
@@ -285,13 +339,23 @@
 					numbers={!embedded}
 				/>
 			</div>
-			<div class="read-cell">
-				{#if reading}{@render reading(it)}{:else}<Reading
+			<div class={['read-cell', pic && 'pic-cell']}>
+				{#if pic && b.kind !== 'statement'}
+					{@render picRows(it, pic)}
+				{:else if reading}{@render reading(it)}{:else}<Reading
 						r={it}
 						docs={!learn}
 						words={!embedded}
 						level={embedded ? SHELF_LEVEL : undefined}
 					/>{/if}
+				{#if pic && b.kind === 'statement'}
+					<div class="pic-head" data-pic-head>
+						<span class="known-head">{SHAPE.known}</span>
+						<span>{SHAPE.step}</span>
+						<span>{SHAPE.left}</span>
+					</div>
+					<PicRow decl={pic.decl} row={pic.moves.rows[0]} left={pic.column.place.get(-1) ?? []} />
+				{/if}
 			</div>
 		</section>
 	{/if}
@@ -349,6 +413,7 @@
 		font-size: 1.04rem;
 	}
 	.sheet {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 	}
@@ -402,6 +467,28 @@
 	}
 	[data-view='lean'] .pair[data-kind='statement'] {
 		margin-top: 0;
+	}
+	/* "Lean and picture": the picture's lanes line up from row to row, at no depth */
+	.read-cell.pic-cell {
+		padding-left: 0;
+	}
+	[data-view='picture'] .pair {
+		grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
+	}
+	.pic-head {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 10.5rem minmax(0, 1fr);
+		column-gap: 2rem;
+		margin-top: 0.75rem;
+		padding-bottom: 0.3rem;
+		border-bottom: 1px solid var(--hairline);
+		font-family: var(--sans);
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--ink-2);
+	}
+	.pic-head .known-head {
+		text-align: right;
 	}
 	.prose-row {
 		max-width: 46rem;
@@ -467,6 +554,12 @@
 		}
 		.intro-row.one > :global(.guide) {
 			grid-column: auto;
+		}
+		[data-view='picture'] .pair {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.pic-head {
+			display: none;
 		}
 		/* on a phone, half a step per level, six levels at most: the reading keeps its width */
 		.read-cell {

@@ -120,6 +120,7 @@ export const S = {
 	viewSide: 'Side by side',
 	viewReading: 'Reading only',
 	viewLean: 'Lean only',
+	viewPicture: 'Lean and picture',
 	detail: 'Detail',
 	levelSteps: 'Steps',
 	levelReasons: 'Steps and reasons',
@@ -3472,6 +3473,8 @@ export const SHAPE = {
 	caseWord: 'Case',
 	/** A part of a split that neither the reading nor Lean names: its place. */
 	partOf: (k: number, n: number) => `Part ${k} of ${n}`,
+	/** At the top of a waiting part's rail, beside the Lean (the view "Lean and picture"). */
+	waiting: (n: number) => (n === 1 ? '1 part waits' : `${n} parts wait`),
 	provedHere: 'Proved here, so now known.',
 	/** Over the fact a case of an induction may use: the statement for a smaller value. */
 	hypothesis: 'Induction hypothesis',

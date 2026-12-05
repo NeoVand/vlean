@@ -84,6 +84,8 @@ export interface LeftBox {
 	say: Say;
 	/** The box above it in the same thread, joined by a line. */
 	from: string | null;
+	/** The goal it shows (Lean's metavariable), where it is one: the rows that work on it name it too. */
+	goal?: string;
 }
 
 export interface MoveRow {
@@ -294,7 +296,8 @@ export function movesOf(model: ProofModel): Moves {
 			code: '',
 			title: [],
 			say: prop(claim0),
-			from: null
+			from: null,
+			goal: model.start?.goal
 		});
 		open.set(model.start?.goal ?? 'root', { col: 0, last: id, text: claim0.text, claim: null });
 	} else gaps.push({ row: 'start', what: 'no initial goal and no conclusion' });
@@ -443,7 +446,8 @@ export function movesOf(model: ProofModel): Moves {
 						code: '',
 						title: [],
 						say: claimSay(parent, f1),
-						from: null
+						from: null,
+						goal: g
 					});
 					th = { col, last: id, text: f1.text, claim: parent ?? null };
 					open.set(g, th);
@@ -477,7 +481,8 @@ export function movesOf(model: ProofModel): Moves {
 							code: '',
 							title: [],
 							say: prop(f1),
-							from: th.last
+							from: th.last,
+							goal: p
 						});
 						th = { ...th, last: id, text: f1.text };
 					} else if (!goal) gaps.push({ row: r.id, what: `goal ${p} not in the data` });
@@ -506,7 +511,8 @@ export function movesOf(model: ProofModel): Moves {
 							col,
 							...titles[i],
 							say: prop(f1),
-							from: th.last
+							from: th.last,
+							goal: p
 						});
 						open.set(p, { col, last: id, text: f1.text, claim: th.claim });
 						// a fact the part's header brings in (an induction's hypothesis) is known from here

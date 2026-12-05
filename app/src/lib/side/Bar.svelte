@@ -8,6 +8,7 @@
 	import Columns2 from '@lucide/svelte/icons/columns-2';
 	import BookOpenText from '@lucide/svelte/icons/book-open-text';
 	import Code from '@lucide/svelte/icons/code';
+	import Waypoints from '@lucide/svelte/icons/waypoints';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import { S } from '#lib/reading/sentences.js';
@@ -16,7 +17,8 @@
 	const views: { v: View; word: string; icon: typeof Code }[] = [
 		{ v: 'side', word: S.viewSide, icon: Columns2 },
 		{ v: 'reading', word: S.viewReading, icon: BookOpenText },
-		{ v: 'lean', word: S.viewLean, icon: Code }
+		{ v: 'lean', word: S.viewLean, icon: Code },
+		{ v: 'picture', word: S.viewPicture, icon: Waypoints }
 	];
 	const levels: { l: Level; word: string }[] = [
 		{ l: 'steps', word: S.levelSteps },
@@ -85,10 +87,7 @@
 				<button
 					type="button"
 					aria-pressed={prefs.view === x.v}
-					onclick={() => {
-						prefs.view = x.v;
-						prefs.save();
-					}}
+					onclick={() => prefs.chooseView(x.v)}
 				>
 					<I size={15} aria-hidden="true" />
 					{x.word}

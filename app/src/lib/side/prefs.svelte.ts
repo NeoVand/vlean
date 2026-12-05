@@ -3,14 +3,17 @@
  * much the reading says (steps on the shelf, steps and reasons in the
  * tutorial, each remembered apart, and only once the reader chose it), symbols
  * (typeset unless the reader chose otherwise), the theme. A level asked for
- * in the address (`?detail=`) is for that page while it is open: not saved.
+ * in the address (`?detail=`), and a view (`?view=`), is for that page while it is open: not saved.
  */
 import { lens } from '#lib/ui/lens.svelte.js';
 
 const KEY = 'vlean.side';
 const THEME_KEY = 'vlean.theme';
 
-export type View = 'side' | 'reading' | 'lean';
+/** `picture`: the Lean, and beside it the picture of how each proof moves, row for row (a trial). */
+export type View = 'side' | 'reading' | 'lean' | 'picture';
+const isView = (x: unknown): x is View =>
+	x === 'side' || x === 'reading' || x === 'lean' || x === 'picture';
 export type Theme = 'system' | 'light' | 'dark';
 /**
  * How much the reading says: each step's sentence; and its reasons and what
@@ -58,6 +61,8 @@ interface Saved {
 
 class Prefs {
 	view = $state<View>('side');
+	/** The view the reader chose with a press: the one saved (`?view=` is not). */
+	chosenView: View = 'side';
 	levelShelf = $state<Level>(SHELF);
 	levelLearn = $state<Level>(LEARN);
 	/** The levels the reader chose with a press: only these are saved. */
@@ -83,7 +88,7 @@ class Prefs {
 			this.loaded = true;
 			try {
 				const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved;
-				if (s.view === 'side' || s.view === 'reading' || s.view === 'lean') this.view = s.view;
+				if (isView(s.view)) this.chosenView = s.view;
 				this.chosenShelf = isLevel(s.detail) ? s.detail : oldChoice(s.level, s.explain, 'all');
 				this.chosenLearn = isLevel(s.detailLearn)
 					? s.detailLearn
@@ -99,6 +104,9 @@ class Prefs {
 		// sets the level for this page while it is open, and is not saved (a press is)
 		this.levelShelf = this.chosenShelf ?? SHELF;
 		this.levelLearn = this.chosenLearn ?? LEARN;
+		const params = new URLSearchParams(location.search);
+		const view = params.get('view');
+		this.view = isView(view) ? view : this.chosenView;
 		const asked = ADDRESS[new URLSearchParams(location.search).get('detail') ?? ''];
 		if (asked) this.level = asked;
 		// these pages' own choice of symbols, laid over the reader's lens for as long as they are open
@@ -108,7 +116,7 @@ class Prefs {
 	save() {
 		try {
 			const s: Saved = {
-				view: this.view,
+				view: this.chosenView,
 				detail: this.chosenShelf,
 				detailLearn: this.chosenLearn,
 				typeset: this.typeset
@@ -117,6 +125,13 @@ class Prefs {
 		} catch {
 			// not remembered: this page keeps it
 		}
+	}
+
+	/** The reader's choice of view: kept and saved. */
+	chooseView(v: View) {
+		this.view = v;
+		this.chosenView = v;
+		this.save();
 	}
 
 	/** The reader's choice of level, for the kind of page open (shelf or tutorial): kept and saved. */
