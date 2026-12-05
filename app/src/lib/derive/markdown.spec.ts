@@ -9,7 +9,14 @@ describe('the authors’ Markdown', () => {
 			{ t: 'text', s: ' comes first.' }
 		]);
 		expect(inline('*a `b` c* and `**d**`')).toEqual([
-			{ t: 'em', kids: [{ t: 'text', s: 'a ' }, { t: 'code', s: 'b' }, { t: 'text', s: ' c' }] },
+			{
+				t: 'em',
+				kids: [
+					{ t: 'text', s: 'a ' },
+					{ t: 'code', s: 'b' },
+					{ t: 'text', s: ' c' }
+				]
+			},
 			{ t: 'text', s: ' and ' },
 			{ t: 'code', s: '**d**' }
 		]);

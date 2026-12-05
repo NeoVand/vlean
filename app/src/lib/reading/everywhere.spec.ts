@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
-import { readFile, type ReadBlock } from './read';
+import { readFile } from './read';
 import type { Say } from './sentences';
 
 /** Checks over every sentence the site says, in every file it reads. */
