@@ -43,11 +43,12 @@ HELD = [
     (9, "the-library", "Learn/C09_TheLibrary.lean",
      "The library, and how to read its names",
      "How facts are named, and the three kinds of brackets in a statement."),
+    (10, "euclid-line-by-line", "Learn/C10_EuclidLineByLine.lean",
+     "A real proof, line by line: Euclid's theorem",
+     "The library's own proof that the prime numbers never run out, read twice."),
 ]
-# Chapters that are planned and not written. The index lists them so the contents can say so.
-PLANNED = [(n, t) for n, _, _, t, _ in HELD] + [
-    (10, "A real proof, line by line: Euclid's theorem"),
-]
+# What the contents lists as still to come: today, exactly the chapters held back.
+PLANNED = [(n, t) for n, _, _, t, _ in HELD]
 
 
 def text_from(path):
