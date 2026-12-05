@@ -3493,15 +3493,19 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
               withLCtx san (← localInstancesOf san) do
                 try
                   let e ← instantiateMVars te.expr
-                  let (pj, cs) ← printedJson san e
+                  -- a proof Lean put there (by unification, or a whole `by` block's term) is
+                  -- not printed: what it proves is its type
+                  let ip ← try isProof e catch _ => pure false
+                  let (pj, cs) ← if ip then pure (Json.null, #[]) else printedJson san e
                   let cs ← expandAux cs
                   let ty ← try some <$> ppE (← inferType e) catch _ => pure none
-                  return some (pj, cs, ty, e.hasExprMVar)
+                  return some (pj, cs, ty, e.hasExprMVar, ip)
                 catch _ => return none
-            if let some (pj, cs, ty, open?) := res then
+            if let some (pj, cs, ty, open?, ip) := res then
               registerConsts ci cs.toList
               modify fun s => { s with placeholders := s.placeholders.push (ir.sb, Json.mkObj [
-                ("range", toJson ir), ("term", pj), ("type", toJson ty), ("filled", toJson !open?),
+                ("range", toJson ir), ("term", pj), ("type", toJson ty), ("isProof", toJson ip),
+                ("filled", toJson !open?),
                 ("parent", toJson d.parent), ("parentTactic", toJson d.parentTactic)]) }
       let bodies := (← get).bodyRanges
       -- the outermost term node at the body's range (a `<|` before the application it expands to)

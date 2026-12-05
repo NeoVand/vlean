@@ -1071,7 +1071,7 @@ last = -1; nph = 0
 for p_ in d.get("placeholders", []):
     nph += 1
     r = p_["range"]
-    if r[2] < last or at_bytes(r) != "_" or not isinstance(p_["term"].get("text"), str):
+    if r[2] < last or at_bytes(r) != "_" or not (p_["isProof"] and p_["term"] is None or isinstance((p_["term"] or {}).get("text"), str)):
         problems += 1; print("placeholder:", p_)
     last = r[2]
 roots = {(t["range"][2], t["range"][5]) for t in d["termSteps"] if t["parentId"] is None and t["range"]}

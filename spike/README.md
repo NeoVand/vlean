@@ -185,10 +185,11 @@ own tactic code (`Lean.Parser.Tactic._aux_Init_Tactics___macroRules_…`,
                                         -- as a term (`:= t`) is a root term step whatever its
                                         -- kind (`f a b`, `f <| g x`, `h.trans h₂`, a name),
                                         -- with the anatomy a term after `exact` has
-  placeholders: [ { range, term, type, filled, parent, parentTactic } ]   (round 10c) every `_`
+  placeholders: [ { range, term, type, isProof, filled, parent, parentTactic } ]   (round 10c) every `_`
                                         -- the source writes as a term (not a binder, not in a
                                         -- `match` pattern), sorted by position: term is what
-                                        -- Lean put there (printed, with terms), type its type,
+                                        -- Lean put there (printed, with terms; null for a
+                                        -- proof, whose type says what it proves), type its type,
                                         -- filled false if it is still a metavariable; parent the
                                         -- nearest step above (`holes` is another table: the
                                         -- holes of a step's shape key)
