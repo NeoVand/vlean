@@ -69,6 +69,10 @@
 		if (last < t.length) out.push(t.slice(last));
 		return out;
 	}
+	/** Words after a lead that begin with a stop (`For 0, the value …`) follow it with no gap. */
+	/** The space between a lead and the words after it, left out before a comma or a full stop. */
+	const SPACE = ' ';
+	const tight = (say: SayT) => say[0]?.t === 'text' && /^[,.;:]/u.test(say[0].s);
 	/** How many facts a Why list shows before its button: up to six, all of them. */
 	const WHY_SHOWN = 6;
 </script>
@@ -128,8 +132,9 @@
 	{#if r.statement}
 		<p class="head">
 			<span class="sentence">
-				{@render icon(r.statement.kind)}<strong><Say say={r.statement.lead} /></strong>
-				<Say say={r.statement.say} />
+				{@render icon(r.statement.kind)}<strong class:tight={tight(r.statement.say)}>
+					<Say say={r.statement.lead} />
+				</strong>{#if !tight(r.statement.say)}{SPACE}{/if}<Say say={r.statement.say} />
 			</span>
 		</p>
 		{#each r.statement.start ?? [] as s, i (i)}
@@ -139,7 +144,9 @@
 			{@const p = r.statement.proof}
 			<p class="head">
 				<span class="sentence">
-					{@render icon(p.kind)}<strong><Say say={p.lead} /></strong><Say say={p.say} />
+					{@render icon(p.kind)}<strong class:tight={tight(p.say)}><Say say={p.lead} /></strong><Say
+						say={p.say}
+					/>
 				</span>
 			</p>
 			{@render why(p.why, `why:${b.from}`)}
@@ -168,7 +175,9 @@
 		<div class="step">
 			<p class="head step-head">
 				<span class="sentence">
-					{@render icon(s.kind)}<strong><Say say={s.lead} /></strong><Say say={said} />
+					{@render icon(s.kind)}<strong class:tight={tight(said)}><Say say={s.lead} /></strong><Say
+						say={said}
+					/>
 				</span><span class="keep">
 					<span class="sentence"><Say say={last} tail={r.model ? toggle : undefined} /></span>
 				</span>
@@ -267,6 +276,9 @@
 	.sentence strong {
 		font-weight: 650;
 		margin-right: 0.3em;
+	}
+	.sentence strong.tight {
+		margin-right: 0;
 	}
 	.icon {
 		display: inline-flex;
