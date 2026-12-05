@@ -77,8 +77,13 @@ structure Config where
   tower : Bool := false
   decls : Array Name := #[]      -- `--decl` filter (empty: everything)
   cache : Bool := true           -- print each goal/hypothesis/term once (env `VLEAN_NOCACHE` turns off)
-  dotForm : Bool := false        -- generalized field notation, `(n ! + 1).minFac` (env `VLEAN_DOT_FORM`)
-  libraryScope : Bool := true    -- library statements in their own namespace (env `VLEAN_NO_LIBRARY_SCOPE` turns off)
+  -- how a function applied to its argument prints (round 10b): `short` (the default): `f x`
+  -- where `f`'s name then prints without a namespace (`sumTo n`, `minFac n` under `open Nat`),
+  -- Lean's field notation `x.f` elsewhere (`graph.degree v`, not `SimpleGraph.degree graph v`);
+  -- `dot` (env `VLEAN_DOT_FORM`, and under `VLEAN_INFOVIEW_CHECK`): Lean's default everywhere;
+  -- `function` (env `VLEAN_FUNCTION_FORM`): `pp.fieldNotation.generalized` off everywhere
+  form : String := "short"
+  libraryScope : Bool := true    -- library statements: the file's scope with their namespace opened (env `VLEAN_NO_LIBRARY_SCOPE` turns off)
   deriving Inhabited
 
 initialize configRef : IO.Ref Config ← IO.mkRef {}
@@ -93,12 +98,94 @@ def lookup {κ α} [BEq κ] [Hashable κ] (r : IO.Ref (PersistentHashMap κ α))
 def displayName (n : Name) : String :=
   if n.hasMacroScopes then toString n.eraseMacroScopes ++ "✝" else toString n
 
+/-- Round 10b. The positions of `e` at which a function applied prints as a function
+(`pp.fieldNotation.generalized` false there): applications whose head constant's name prints
+without a namespace in this context (Lean's own `unresolveNameGlobalAvoidingLocals?` gives a
+one-component name) and is not the name of a binder around the position. Everywhere else Lean's
+default (`x.f`) stays. Positions are those of the delaborator (`SubExpr.Pos`: function 0,
+argument 1, binder domain 0, body 1, let type, value, body 0, 1, 2, a projection's structure 0,
+metadata transparent). Past `limit` nodes the rest keeps the default. -/
+partial def shortHeadPositions (e : Expr) : MetaM PrettyPrinter.Delaborator.OptionsPerPos := do
+  let limit := 200000
+  let memo ← IO.mkRef ({} : Std.HashMap Name (Option Name))
+  let count ← IO.mkRef 0
+  let off : Options := ({} : Options).set `pp.fieldNotation.generalized false
+  let rec go (e : Expr) (pos : SubExpr.Pos) (bound : List Name)
+      (acc : PrettyPrinter.Delaborator.OptionsPerPos) : MetaM PrettyPrinter.Delaborator.OptionsPerPos := do
+    count.modify (· + 1)
+    if (← count.get) > limit then return acc
+    match e with
+    | .app f a =>
+      let mut acc1 := acc
+      if let .const c _ := e.getAppFn.consumeMData then
+        let short ← match (← memo.get)[c]? with
+          | some b => pure b
+          | none =>
+            let b := match ← unresolveNameGlobalAvoidingLocals? c with
+              | some n => if n.isAtomic && !n.hasMacroScopes then some n else none
+              | none => none
+            memo.modify (·.insert c b)
+            pure b
+        if let some n := short then
+          if !bound.contains n then
+            acc1 := acc1.insert pos off
+      let acc2 ← go f pos.pushAppFn bound acc1
+      go a pos.pushAppArg bound acc2
+    | .lam n t b _ | .forallE n t b _ =>
+      let acc ← go t pos.pushBindingDomain bound acc
+      go b pos.pushBindingBody (n.eraseMacroScopes :: bound) acc
+    | .letE n t v b _ =>
+      let acc ← go t (pos.push 0) bound acc
+      let acc ← go v (pos.push 1) bound acc
+      go b (pos.push 2) (n.eraseMacroScopes :: bound) acc
+    | .mdata _ b => go b pos bound acc
+    | .proj _ _ b => go b (pos.push 0) bound acc
+    | _ => return acc
+  go e .root [] {}
+
+/-- The delaborator with the round 10b per-position rule (`shortHeadPositions`), on the
+expression exactly as the delaborator starts from it. -/
+def delabForm : PrettyPrinter.Delaborator.Delab := do
+  if (← configRef.get).form != "short" then return ← PrettyPrinter.Delaborator.delab
+  let m ← shortHeadPositions (← PrettyPrinter.Delaborator.SubExpr.getExpr)
+  withReader (fun ctx => { ctx with optionsPerPos := ctx.optionsPerPos.mergeWith (fun _ a _ => a) m })
+    PrettyPrinter.Delaborator.delab
+
+/-- `Widget.ppExprTagged` with `delabForm`. -/
+def ppTagged (e : Expr) : MetaM Widget.CodeWithInfos := Widget.ppExprTagged e delabForm
+
+/-- `Widget.addInteractiveHypothesisBundle` (Lean v4.36), line for line, printing with
+`ppTagged`. -/
+def addHypBundle (hyps : Array Widget.InteractiveHypothesisBundle) (ids : Array (String × FVarId))
+    (type : Expr) (value? : Option Expr := none) (tactic := false) :
+    MetaM (Array Widget.InteractiveHypothesisBundle) := do
+  if ids.size == 0 then
+    throwError "Can only add a nonzero number of ids as an InteractiveHypothesisBundle."
+  let ppLet (value : Expr) : MetaM Widget.CodeWithInfos := do
+    if ← ppGoal.shouldShowLetValue tactic value then ppTagged value
+    else
+      Widget.ppExprTagged value do PrettyPrinter.Delaborator.omission <| .string <|
+        if tactic then
+          "Value omitted since `pp.showLetValues` is false and \
+          the expression's depth exceeds both `pp.showLetValues.tactic.threshold` and `pp.showLetValues.threshold`."
+        else
+          "Value omitted since `pp.showLetValues` is false and \
+          the expression's depth exceeds `pp.showLetValues.threshold`."
+  return hyps.push {
+    names := ids.map Prod.fst
+    fvarIds := ids.map Prod.snd
+    type := (← ppTagged type)
+    val? := (← value?.mapM ppLet)
+    isInstance? := if (← isClass? type).isSome then true else none
+    isType? := if (← instantiateMVars type).isSort then true else none
+  }
+
 /-- A formula as the infoview prints it: the text of the tagged printer (`Widget.ppExprTagged`),
 in the current context with its local instances. The plain printer (`ppExpr`) is never used for
 what is stored: it runs without local instances (`PPContext` has none), so instance arguments
 can print differently (`IsClosed[t] s` where the infoview prints `IsClosed s`). -/
 def ppE (e : Expr) : MetaM String := timed "ppE" do
-  return (← Widget.ppExprTagged (← instantiateMVars e)).stripTags
+  return (← ppTagged (← instantiateMVars e)).stripTags
 
 /-- The local instances of a context, as Lean records them when it adds each local
 (`withLocalDecl`, `intro`: the local's type `isClass?`), in context order. A term's context
@@ -449,7 +536,7 @@ def termsOfFull (root : LocalContext) (e : Expr) :
     MetaM (String × Array Span × Array TermSpan × Array Name × Std.HashMap String (Nat × Nat × LocalContext)) := do
   let cfg ← configRef.get
   let lis ← getLocalInstances
-  let c ← timed "ppExprTagged" <| Widget.ppExprTagged e
+  let c ← timed "ppExprTagged" <| ppTagged e
   let (txt, _, infos) := ((flattenInfos c 0).run ("", 0, #[])).2
   let mut out := #[]
   let mut consts := #[]
@@ -2375,33 +2462,23 @@ def constKind (env : Environment) (ci : ConstantInfo) : String :=
     else if Meta.isInstanceCore env n then "instance"
     else "definition"
 
-/-- The environment as imported (before the file's first command): no scope of the file's. -/
-initialize importEnvRef : IO.Ref (Option Environment) ← IO.mkRef none
-initialize libScopeEnvs : IO.Ref (Std.HashMap Name Environment) ← IO.mkRef {}
-
-/-- Where a library constant's statement is printed (round 10): inside its own namespace
-(`Nat` for `Nat.minFac_prime`: the current namespace, so `minFac n` and not `Nat.minFac n`;
-the scoped notation of that namespace and its parents active, as `namespace Nat` would), over
-the environment as imported, with nothing of the file open. A constant of this file, a private
-one, or one in the root namespace keeps `ci`. -/
+/-- Where a library constant's statement is printed (round 10b): in the scope of the file where
+it is used (namespace, opens, notation), with the constant's own namespace opened (`open Nat` for
+`Nat.minFac_prime`: `minFac n`). A constant of this file, a private one, or one in the root
+namespace keeps `ci`. -/
 def libraryCtx (ci : ContextInfo) (n : Name) : IO ContextInfo := do
   unless (← configRef.get).libraryScope do return ci
   if (ci.env.getModuleIdxFor? n).isNone || isPrivateName n then return ci
   let ns := n.getPrefix
-  let some base ← importEnvRef.get | return ci
-  let env ← match (← libScopeEnvs.get)[ns]? with
-    | some e => pure e
-    | none =>
-      let mut e := base
-      -- `namespace A.B` activates the scoped entries of `A` and of `A.B`
-      let prefixes := ns.components.foldl (init := (#[] : Array Name)) fun acc c =>
-        acc.push ((acc.back?.getD .anonymous) ++ c)
-      for p in prefixes do
-        for ext in ← scopedEnvExtensionsRef.get do
-          e := ext.activateScoped e p
-      libScopeEnvs.modify (·.insert ns e)
-      pure e
-  return { ci with env, currNamespace := ns, openDecls := [] }
+  if ns.isAnonymous then return ci
+  -- round 10b: the file's scope (its namespace, opens and notation) with the constant's own
+  -- namespace opened, as `open ns` does: its scoped entries activated, its names resolvable.
+  -- Lean prints a short name only where it resolves to the constant alone (`Nat.Prime` stays
+  -- whole where the root `Prime` is also in reach)
+  let mut env := ci.env
+  for ext in ← scopedEnvExtensionsRef.get do
+    env := ext.activateScoped env ns
+  return { ci with env, openDecls := .simple ns [] :: ci.openDecls }
 
 def constInfoOf (n : Name) : MetaM ConstInfo := do
   let ci ← getConstInfo n
@@ -2489,7 +2566,7 @@ def goalToInteractiveCached (mvarId : MVarId) : MetaM Widget.InteractiveGoal := 
                             tagged := true, insts }
       let k := (ids.map fun (n, f) => (n, f.name), key)
       if let some b := (← lookup bundleCache k) then return hyps.push b
-      let hs ← Widget.addInteractiveHypothesisBundle #[] ids type value? tactic
+      let hs ← addHypBundle #[] ids type value? tactic
       let some b := hs[0]? | return hyps
       bundleCache.modify (·.insert k b)
       return hyps.push b
@@ -2529,7 +2606,7 @@ def goalToInteractiveCached (mvarId : MVarId) : MetaM Widget.InteractiveGoal := 
           prevType? := none
     hyps ← pushPending varNames prevType? hyps
     let goalTp ← instantiateMVars mvarDecl.type
-    let goalFmt ← Widget.ppExprTagged goalTp
+    let goalFmt ← ppTagged goalTp
     let userName? := match mvarDecl.userName with
       | Name.anonymous => none
       | name           => some <| toString name.eraseMacroScopes
@@ -4414,13 +4491,12 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let input ← IO.FS.readFile path
   let inputCtx := Parser.mkInputContext input path.toString
   let (header, parserState, messages) ← timed "header" <| Parser.parseHeader inputCtx
-  -- round 10: a function applied prints as written in mathematics, `minFac (n ! + 1)`, not
-  -- `(n ! + 1).minFac` (generalized field notation off; structure projections keep `p.1`)
+  -- round 10: `VLEAN_FUNCTION_FORM` prints every function applied as `f x` (generalized field
+  -- notation off); otherwise Lean's default, with round 10b's per-position rule (`delabForm`)
   let opts : Options := ({} : Options) |>.set `Elab.async false |>.set `maxHeartbeats (400000 : Nat)
-    |>.set `pp.fieldNotation.generalized (cfg.dotForm)
+    |>.set `pp.fieldNotation.generalized (cfg.form != "function")
   let (env, messages) ← timed "import" <| processHeader header opts messages inputCtx (trustLevel := 1024)
     (mainModule := mainModuleName)
-  importEnvRef.set (some env)
   let cmdState := { Command.mkState env messages opts with infoState.enabled := true }
   let s ← timed "elab" <| IO.processCommands inputCtx parserState cmdState
   let finalEnv := s.commandState.env
@@ -4873,7 +4949,10 @@ unsafe def main (args : List String) : IO UInt32 := do
       pos := pos.push a; rest := r
     | [] => rest := []
   if (← IO.getEnv "VLEAN_NOCACHE").isSome then cfg := { cfg with cache := false }
-  if (← IO.getEnv "VLEAN_DOT_FORM").isSome then cfg := { cfg with dotForm := true }
+  if (← IO.getEnv "VLEAN_FUNCTION_FORM").isSome then cfg := { cfg with form := "function" }
+  -- the infoview check compares with Lean's own printing, which has no per-position rule
+  if (← IO.getEnv "VLEAN_DOT_FORM").isSome || (← IO.getEnv "VLEAN_INFOVIEW_CHECK").isSome then
+    cfg := { cfg with form := "dot" }
   if (← IO.getEnv "VLEAN_NO_LIBRARY_SCOPE").isSome then cfg := { cfg with libraryScope := false }
   VLean.configRef.set cfg
   match pos.toList with

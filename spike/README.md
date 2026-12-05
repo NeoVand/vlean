@@ -53,11 +53,18 @@ infoview's (see "One printer"); `VLEAN_EXTRACT_BIN=<path>` makes `tools/gallery.
 binary (through `lake env`) instead of `lake exe extract`, so that editing `Extract.lean`
 during a long run does not rebuild it halfway.
 
-Function application (round 10). Everything is printed with `pp.fieldNotation.generalized`
-off: a function applied reads `minFac (n ! + 1)`, `Finset.card s`, not `(n ! + 1).minFac`,
-`s.card`. Structure projections keep Lean's default (`p.1`, `x.val`). The option is set in the
-file's elaboration options, so the infoview comparison runs on the same options.
-`VLEAN_DOT_FORM=1` turns it back on.
+Function application (round 10b). A function applied prints as `f x` where its name then prints
+without a namespace (the namespace is current or open: `sumTo n`, `adjacent p` in `Sensitivity`,
+`minFac n` under `open Nat`), and as Lean's field notation `x.f` everywhere else
+(`graph.degree v`, not `SimpleGraph.degree graph v`). Both are Lean's own printing: the
+option `pp.fieldNotation.generalized` is set to false at those positions only, through the
+delaborator's per-position options (`shortHeadPositions`, `delabForm`); whether the name prints
+short is Lean's `unresolveNameGlobalAvoidingLocals?` (a one-component name) and the name is not a
+binder's around the position. Structure projections keep `p.1`, `x.val`. `VLEAN_DOT_FORM=1`:
+Lean's default everywhere; `VLEAN_FUNCTION_FORM=1`: `f x` everywhere (round 10).
+`VLEAN_INFOVIEW_CHECK=1` prints in the dot form, since the infoview has no per-position rule:
+the check then compares everything else (context, caches) with Lean, and `VLEAN_NOCACHE=1`
+checks that the rule's prints are cached exactly.
 
 ## Files
 
@@ -138,12 +145,14 @@ refer to it by id. One table entry or array element per line.
                 -- also an entry for every axiom a declaration's tower reaches
                 --   (tower.all.axioms: propext, Classical.choice, Quot.sound, sorryAx, …),
                 --   with its docstring
-                -- type and binders of a constant from the library (round 10) are printed
-                --   where it lives: its own namespace current (with the scoped notation of
-                --   that namespace and its prefixes), nothing opened, so `Nat.minFac_prime`
-                --   reads `∀ {n : ℕ}, n ≠ 1 → Prime (minFac n)`; `Prime` there is `Nat.Prime`,
-                --   as Lean resolves it in that namespace. A constant of the file keeps the
-                --   file's context. `VLEAN_NO_LIBRARY_SCOPE=1` prints both in the file's context
+                -- type and binders of a constant from the library (round 10b) are printed in
+                --   the scope of the file where it is first used (namespace, opens, notation:
+                --   `𝓝`, a local `‖α‖`), with the constant's own namespace opened as `open`
+                --   does (its names and scoped notation), so `Nat.minFac_prime` reads
+                --   `Prime (minFac n)` in a file without the root `Prime` in reach, and
+                --   `Nat.Prime (minFac n)` where `Prime` would be ambiguous (Lean prints a short
+                --   name only when it resolves to the constant alone). A constant of the file
+                --   keeps the file's context. `VLEAN_NO_LIBRARY_SCOPE=1`: the file's scope alone
   constantNames:[ name ]            -- anatomy `constants` are indices into this list; also
                                     -- holds every namedConstants entry
 
