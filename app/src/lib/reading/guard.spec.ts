@@ -3,6 +3,7 @@
  * at the level of the reading's text: a sentence that ends with nothing, a Lean line with no
  * reading, a name Lean made up, the same sentence twice, a sentence too long to read.
  */
+import { tokenize } from './lean-tokens';
 import GLUE from './lean-glue.json';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -411,6 +412,39 @@ describe('every page, as text', () => {
 			for (const s of r.row)
 				if (/Lean checks this/u.test(s) && /[(,]\s*by\s/u.test(r.line ?? ''))
 					bad.push(`${r.where} ${s.slice(0, 120)}`);
+		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
+	it('gives no note on a Lean word for a name that only spells it (a declared name, a binder, a field)', () => {
+		const bad: string[] = [];
+		for (const b of blockWords) {
+			const code = b.text
+				.replace(/\/-[\s\S]*?-\//gu, ' ')
+				.replace(/--[^\n]*/gu, ' ')
+				.replace(/"[^"\n]*"/gu, ' ')
+				.replace(/@\[[^\]]*\]/gu, ' ');
+			for (const w of b.words) {
+				// (a keyword is a Lean word wherever it stands: `example :`, `have :`)
+				if (!/^[\p{L}_][\p{L}\p{N}_!?]*$/u.test(w) || tokenize(w)[0]?.kind === 'keyword') continue;
+				const W = w.replace(/\?/gu, '\\?');
+				const all = [
+					...code.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_.'])${W}(?![\\p{L}\\p{N}_'!?.])`, 'gu'))
+				];
+				if (!all.length) continue;
+				const role = [
+					new RegExp(
+						`\\b(?:theorem|lemma|def|abbrev|instance|structure|class|inductive)\\s+${W}(?![\\p{L}\\p{N}_'])`,
+						'gu'
+					),
+					new RegExp(
+						`[({⦃]\\s*(?:[\\p{L}_][\\p{L}\\p{N}_'₀-₉]*\\s+)*${W}(?:\\s+[\\p{L}_][\\p{L}\\p{N}_'₀-₉]*)*\\s*:`,
+						'gu'
+					),
+					new RegExp(`^\\s*\\|?\\s*${W}\\s*:`, 'gmu')
+				].reduce((n, re) => n + [...code.matchAll(re)].length, 0);
+				if (role >= all.length) bad.push(`${b.where} ${w}`);
+			}
+		}
 		expect(bad.slice(0, 20)).toEqual([]);
 	});
 

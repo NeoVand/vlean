@@ -8,7 +8,7 @@ import { namespacesOf, resolveName } from '#lib/derive/index.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
 import { tokenize, type Token } from './lean-tokens';
 
-export type Paint = Token['kind'] | 'library' | 'local' | 'tactic' | 'own';
+export type Paint = Token['kind'] | 'library' | 'local' | 'tactic' | 'own' | 'attribute';
 
 export interface Piece {
 	text: string;
@@ -97,7 +97,41 @@ export class Painter {
 				col += Array.from(s).length;
 			});
 		};
+		// inside an attribute list (`@[simp, ext]`, `attribute [local simp] f`): the depth of its
+		// brackets, and whether the next name is an attribute's (after `[`, `,` or `attr :=`)
+		let attrDepth = 0;
+		let attrNext = false;
+		let attrWord = false;
 		for (const t of tokenize(text)) {
+			if (attrDepth > 0 && (t.kind === 'string' || t.kind === 'number')) attrNext = false;
+			if (t.kind === 'symbol' || t.kind === 'keyword' || t.kind === 'name') {
+				const opens = t.text === '@[' || (attrWord && t.text === '[');
+				attrWord = t.text === 'attribute';
+				if (opens && attrDepth === 0) {
+					attrDepth = 1;
+					attrNext = true;
+					push({ text: t.text, paint: t.kind });
+					continue;
+				}
+				if (attrDepth > 0) {
+					if (t.kind === 'symbol') {
+						attrDepth +=
+							(t.text.match(/[([{⟨]/gu)?.length ?? 0) - (t.text.match(/[)\]}⟩]/gu)?.length ?? 0);
+						if (t.text === ',' || t.text === ':=') attrNext = attrDepth === 1 || t.text === ':=';
+						if (attrDepth < 0) attrDepth = 0;
+					}
+					if (/^(?:local|scoped)$/u.test(t.text)) {
+						push({ text: t.text, paint: 'keyword' });
+						continue;
+					}
+					if (t.kind === 'name' && attrNext) {
+						attrNext = false;
+						push({ text: t.text, paint: 'attribute' });
+						continue;
+					}
+					if (t.kind === 'name' || t.kind === 'keyword') attrNext = false;
+				}
+			}
 			if (t.kind !== 'name') {
 				push({ text: t.text, paint: t.kind });
 				continue;

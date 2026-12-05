@@ -164,6 +164,10 @@
 		color: var(--coral);
 		font-weight: 600;
 	}
+	/* an attribute's name, whatever it spells (`@[ext]` is no tactic) */
+	.p-attribute {
+		color: var(--violet);
+	}
 	.p-local {
 		color: var(--gold-ink, var(--gold));
 	}

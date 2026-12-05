@@ -290,12 +290,56 @@ function wordsIn(text: string): string[] {
 		(t) => t.kind !== 'comment' && t.kind !== 'doc' && t.kind !== 'string' && !inAttr(t.start)
 	);
 	const bare = toks.map((t) => t.text).join('');
+	// a token used as a name, not as the Lean word it spells: the name a declaration declares
+	// (`theorem ext`), a binder or a field (`(ext : …)`, `ext : T` on its own line), a name a
+	// step introduces (`intro ext`, `fun ext =>`, `have ext :`)
+	const sig = toks.filter((t) => t.kind !== 'space');
+	const isName = (t?: { kind: string }) => t?.kind === 'name';
+	// the bracket each token stands in: a name in a list (`simp [subst, vars]`) is a name
+	const inList = new Set<number>();
+	{
+		const stack: string[] = [];
+		sig.forEach((t, i) => {
+			if (stack.at(-1) === '[') inList.add(i);
+			for (const ch of t.text) {
+				if ('([{⟨'.includes(ch)) stack.push(ch);
+				else if (')]}⟩'.includes(ch)) stack.pop();
+			}
+		});
+	}
+	const named = (t: (typeof sig)[number]) => {
+		if (t.kind !== 'name') return false;
+		const i = sig.indexOf(t);
+		if (inList.has(i)) return true;
+		const prev = sig[i - 1];
+		const next = sig[i + 1];
+		if (
+			prev &&
+			/^(?:theorem|lemma|def|abbrev|instance|structure|class|inductive|opaque|axiom|alias|have|let|set|obtain|intro|intros|rintro|fun|λ|with)$/u.test(
+				prev.text
+			)
+		)
+			return true;
+		if (next && (next.text === ':' || /^:\s/u.test(next.text))) return true;
+		// in a group of binders: `(a ext b : T)`, `fun x ext =>`
+		let j = i - 1;
+		while (isName(sig[j])) j--;
+		let k = i + 1;
+		while (isName(sig[k])) k++;
+		const open = sig[j]?.text ?? '';
+		const close = sig[k]?.text ?? '';
+		if (/[({⦃[⟨]$/u.test(open) && /^:/u.test(close)) return true;
+		if (/^(?:fun|λ|intro|intros|rintro)$/u.test(open) && /^(?:=>|↦)?/u.test(close)) return true;
+		return false;
+	};
 	// `rfl` in a pattern (`rintro ⟨q, rfl⟩`) substitutes; it is not the proof `rfl`
 	const patternRfl = /\b(?:rintro|obtain|rcases)\b[^\n]*\brfl\b/u.test(text);
 	for (const k of WORD_KEYS) {
 		if (k === 'rfl' && patternRfl) continue;
 		if (/^[\p{L}_][\p{L}\p{N}_!?]*$/u.test(k) && k !== '_') {
-			const t = toks.find((x) => (x.kind === 'name' || x.kind === 'keyword') && x.text === k);
+			const t = sig.find(
+				(x) => (x.kind === 'name' || x.kind === 'keyword') && x.text === k && !named(x)
+			);
 			if (t) found.push({ k, at: t.start });
 		} else if (k === '·') {
 			// the bullet that begins a part; a `·` inside a term is a function's argument
