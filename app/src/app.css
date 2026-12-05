@@ -22,6 +22,13 @@
 
 :root {
 	/*
+	 * The lanes of the picture beside the Lean (view "Lean and picture"), read by its
+	 * rows (PicRow.svelte) and by the headings over them (SidePage.svelte): what is known,
+	 * the step, what is left to prove. The statement left to prove is the widest formula
+	 * of a row and gets the most room; the known lane holds short facts and names.
+	 */
+	--pic-cols: minmax(0, 2fr) 10.5rem minmax(0, 3fr);
+	/*
 	 * Every colour the app draws is one of these tokens. Each holds its light
 	 * and its dark value: light-dark() picks by the page's colour scheme, which
 	 * follows the system unless the reader chose (`data-theme` on <html>, set

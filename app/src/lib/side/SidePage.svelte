@@ -575,7 +575,7 @@
 	}
 	.pic-head {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 10.5rem minmax(0, 1fr);
+		grid-template-columns: var(--pic-cols);
 		column-gap: 2rem;
 		margin-top: 0.75rem;
 		padding-bottom: 0.3rem;

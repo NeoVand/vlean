@@ -169,7 +169,7 @@
 <style>
 	.prow {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 10.5rem minmax(0, 1fr);
+		grid-template-columns: var(--pic-cols);
 		column-gap: 2rem;
 		align-items: start;
 		/* the step's words on their Lean line (LeanCode: 0.86rem at 1.55): half of what that line is taller than theirs */

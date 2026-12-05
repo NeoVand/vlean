@@ -303,3 +303,36 @@ for (const f of ['infinitely-many-primes', 'sqrt-two-irrational', 'bertrand', 'k
 		);
 		expect(empty).toEqual([]);
 	});
+
+test('the lanes’ headings stand over their lanes, and the lane of what is left to prove is the widest', async ({
+	page
+}) => {
+	for (const width of [1440, 1024]) {
+		await page.setViewportSize({ width, height: 900 });
+		for (const f of ['bertrand', 'sensitivity']) {
+			await page.goto(`/side/${f}?view=picture&detail=steps`);
+			await settled(page, 60_000);
+			const found = await page.evaluate(() =>
+				[...document.querySelectorAll('[data-pic-head]')].map((head) => {
+					const decl = head.closest('[id^="decl-"]')!;
+					const row = decl.querySelector('.prow:not(.start)') ?? decl.querySelector('.prow')!;
+					const lanes = ['.pk', '.ps', '.pl'].map((s) =>
+						row.querySelector(s)!.getBoundingClientRect()
+					);
+					const heads = [...head.children].map((h) => h.getBoundingClientRect());
+					return {
+						decl: decl.id,
+						off: Math.max(...lanes.map((l, i) => Math.abs(l.left - heads[i].left))),
+						known: lanes[0].width,
+						left: lanes[2].width
+					};
+				})
+			);
+			expect(found.length, `${f} at ${width}`).toBeGreaterThan(0);
+			for (const x of found) {
+				expect(x.off, `${x.decl} at ${width}`).toBeLessThan(1);
+				expect(x.left, `${x.decl} at ${width}`).toBeGreaterThan(x.known);
+			}
+		}
+	}
+});
