@@ -77,11 +77,16 @@
 				}
 			}
 			// a waiting part's rail
+			// (the rails of one split side by side, the first part's nearest the boxes)
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to one measuring
+			const nth = new Map<number, number>();
 			for (const rail of column.rails) {
+				const k = nth.get(rail.from) ?? 0;
+				nth.set(rail.from, k + 1);
 				const w = boxes.get(`wait:${decl}|${rail.from}`);
 				const c = at(rail.to);
 				if (!w || !c) continue;
-				const x = w.right - 2;
+				const x = w.right - 2 - (column.waiting.get(rail.from)! - 1 - k) * 5;
 				out.push({
 					d: turn(x, w.bottom + 2, x, c.top + 10, c.right),
 					kind: 'rail'

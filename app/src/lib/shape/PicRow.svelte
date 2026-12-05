@@ -116,7 +116,7 @@
 		gap: 0.35rem;
 		min-width: 0;
 		/* room on the right for the rail of the parts that wait */
-		padding-right: 0.9rem;
+		padding-right: 1.25rem;
 	}
 	.ps {
 		min-width: 0;
@@ -206,7 +206,7 @@
 	}
 	.wait {
 		align-self: flex-end;
-		margin-right: -0.9rem;
+		margin-right: -1.25rem;
 		font-family: var(--sans);
 		font-size: 0.72rem;
 		color: var(--ink-3);

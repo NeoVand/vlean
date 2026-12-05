@@ -301,7 +301,7 @@
 				waiting={pic.column.waiting.get(mr.at) ?? 0}
 				sentence={prefs.level !== 'steps' && s ? [...s.lead, ...s.say] : null}
 			/>
-		{:else if s && !s.part}
+		{:else if s && !s.part && s.kind !== 'part'}
 			<!-- a step the picture has no row for: its word alone -->
 			<PicRow
 				decl={pic.decl}
@@ -484,6 +484,19 @@
 	/* "Lean and picture": the picture's lanes line up from row to row, at no depth */
 	.read-cell.pic-cell {
 		padding-left: 0;
+	}
+	/* the picture's lines pass behind what is not the picture (an author's comment, a note):
+	   its text stands on the page's ground; and no row is tinted on pointing, so the ground
+	   is one */
+	[data-view='picture'] .read-cell:not(.pic-cell) > :global(*),
+	[data-view='picture'] .prose-row > :global(*),
+	[data-view='picture'] .intro-row > :global(*) {
+		position: relative;
+		z-index: 1;
+		background: var(--paper);
+	}
+	[data-view='picture'] .pair:hover {
+		background: none;
 	}
 	[data-view='picture'] .pair {
 		grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
