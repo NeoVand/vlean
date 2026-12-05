@@ -8,7 +8,9 @@ import { blocksOf, type Block } from '#lib/derive/blocks.js';
 import { boardAfter, boardAtStart, boardAtStep, termIndex } from '#lib/derive/index.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
 import type { Formula, ProofModel, Row, Skeleton } from '#lib/derive/index.js';
+import type { TermStep } from '#lib/derive/schema.js';
 import { tokenize } from './lean-tokens';
+import { recordSay, type Blank } from './record';
 import { Painter } from './colours';
 import { cutQuotes } from './long';
 import WORDS from './lean-words.json';
@@ -611,8 +613,15 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						(x.paint !== 'name' || x.text === '_') &&
 						(x.paint !== 'library' || (x.full && (named.includes(x.full) || x.full === 'rfl')))
 				);
-				const p =
-					all && body.trim() && !/^by\b/u.test(body.trim())
+				// Lean's record of the body, when it has one: read statement by statement
+				const rec = rootRecord(b.from, b.to, binders, body.trim());
+				const p = rec
+					? {
+							kind: 'conclusion' as const,
+							lead: [{ t: 'text' as const, s: 'Conclusion.' }],
+							say: rec
+						}
+					: all && body.trim() && !/^by\b/u.test(body.trim())
 						? termSay(body, termNames(decl, binders))
 						: null;
 				if (p) {
@@ -746,6 +755,10 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							built: r.origin === 'tactic' ? builtBy(r) : undefined,
 							...(model ? goalsAround(model, r) : {})
 						});
+			// a term after `exact`, `refine` or `have … :=`: Lean's record of it, statement by statement
+			const rec = valueRecord(r, (n) => painter.isLocal(n) && !painter.resolve(n, decl));
+			if (rec && s.kind === 'conclusion') s.say = rec;
+			else if (rec && s.kind === 'fact') s.say = [...s.say, ...rec];
 			// the row's own text in the block: from where it starts to where the next row starts
 			const k = b.rows.indexOf(r);
 			const own = b.text.slice(
@@ -1141,6 +1154,103 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			args: a.args.map((x) => ({ text: x.text, prop: x.prop })),
 			...(lb ? { binders: lb } : {})
 		};
+	};
+	/** What Lean put in each `_` written inside a range (offsets), in the order written. */
+	const blanksIn = (from: number, to: number): Blank[] =>
+		(data.placeholders ?? [])
+			.filter((x) => x.filled && x.range[2] >= from && x.range[5] <= to)
+			.sort((a, x) => a.range[2] - x.range[2])
+			.map((x) => ({ text: x.term?.text ?? null, type: x.type, isProof: x.isProof }));
+	/** A local's name, as the proof writes it. */
+	const nameOf = (ref: string) => {
+		const h = data.hyps[ref];
+		return h && !h.inaccessible ? h.userName : undefined;
+	};
+	/** The dot said once in a file: `h₁.trans h₂` is `LE.le.trans h₁ h₂`. */
+	let dotSaid = false;
+	/** A term's record read statement by statement, or null (see `record.ts`). */
+	const recordOf = (t: TermStep, written: string, locals: (n: string) => boolean): Say | null => {
+		const a = t.anatomy != null ? data.anatomies[t.anatomy] : undefined;
+		if (!a || !t.range) return null;
+		const dm =
+			/^([\p{L}_][\p{L}\p{N}_'₀-₉]*)\.([\p{L}_][\p{L}\p{N}_'₀-₉.]*)(?:\s+([\s\S]*))?$/u.exec(
+				written
+			);
+		const dot =
+			!dotSaid && dm && locals(dm[1]) && a.head?.endsWith(`.${dm[2]}`)
+				? {
+						written,
+						recv: dm[1],
+						plain: `${a.head} ${dm[1]}${dm[3] ? ` ${dm[3].trim()}` : ''}`
+					}
+				: undefined;
+		// a theorem of this file is named as the file writes it (`le_add_two`, not `Learn.le_add_two`)
+		const shown = (h: string) => {
+			if (!declOf.has(h)) return h;
+			const parts = h.split('.');
+			for (let i = parts.length - 1; i >= 0; i--) {
+				const short = parts.slice(i).join('.');
+				if (
+					new RegExp(
+						`(?:^|[\\s(⟨])${short.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?:$|[\\s)⟩])`,
+						'u'
+					).test(written)
+				)
+					return short;
+			}
+			return h;
+		};
+		const say = recordSay(a, nameOf, blanksIn(t.range[2], t.range[5]), dot, shown);
+		if (say && dot) dotSaid = true;
+		return say;
+	};
+	/**
+	 * The record of the term a row gives as its proof: after `exact`, `refine` or
+	 * `have … :=` (a term `have` or a tactic one). Null when there is none, or it is
+	 * not an application of facts at most three deep (`record.ts`).
+	 */
+	const valueRecord = (r: Row, locals: (n: string) => boolean): Say | null => {
+		if (r.stepId == null || !r.range) return null;
+		const lean = r.lean;
+		const kw = /^(?:exact|refine)\s+/u.exec(lean);
+		const have = /^have\b[^\n]*?:=\s*/u.exec(lean);
+		const at = kw ? kw[0].length : have ? have[0].length : -1;
+		if (at < 0) return null;
+		const written = lean.slice(at).trim();
+		if (!written || /^(?:by\b|fun\b|λ|⟨|rfl\b)/u.test(written)) return null;
+		// where the term starts, by line and column (the data's offsets count bytes)
+		const before = lean.slice(0, at).split('\n');
+		const line = r.range[0] + before.length - 1;
+		const col =
+			before.length > 1
+				? Array.from(before.at(-1)!).length
+				: r.range[1] + Array.from(before[0]).length;
+		const t = data.termSteps
+			.filter(
+				(x) =>
+					(r.origin === 'term' ? x.parentId === r.stepId : x.parentTacticId === r.stepId) &&
+					x.isProof &&
+					x.range &&
+					x.range[0] === line &&
+					x.range[1] === col
+			)
+			.sort((a, x) => x.range![5] - a.range![5])[0];
+		return t ? recordOf(t, written.replace(/\s+/gu, ' '), locals) : null;
+	};
+	/** The record of a declaration's body written as one term (a root step with no parent). */
+	const rootRecord = (from: number, to: number, locals: Set<string>, written: string) => {
+		const t = data.termSteps.find(
+			(x) =>
+				x.parentId == null &&
+				x.parentTacticId == null &&
+				x.isProof &&
+				x.range &&
+				x.range[0] >= from &&
+				x.range[0] <= to
+		);
+		// `rfl` is said as Lean checks it
+		if (!t || /^(?:rfl|Eq\.refl\b)/u.test(written)) return null;
+		return recordOf(t, written.replace(/\s+/gu, ' '), (n) => locals.has(n));
 	};
 	/** Lean's record of a term-proof row's own term. */
 	const anatomyOf = (r: Row) =>

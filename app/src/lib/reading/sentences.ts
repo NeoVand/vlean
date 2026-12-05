@@ -246,15 +246,15 @@ export const S = {
 
 // ---------------------------------------------------------------- helpers
 
-const text = (s: string): Part => ({ t: 'text', s });
-const math = (s: string | Formula): Part => ({
+export const text = (s: string): Part => ({ t: 'text', s });
+export const math = (s: string | Formula): Part => ({
 	t: 'math',
 	f: typeof s === 'string' ? { text: s } : s
 });
-const code = (s: string): Part => ({ t: 'code', s });
+export const code = (s: string): Part => ({ t: 'code', s });
 
 /** `a`, `a and b`, `a, b and c`, each item already parts. */
-function list(items: Say[], and = 'and'): Say {
+export function list(items: Say[], and = 'and'): Say {
 	const out: Say = [];
 	items.forEach((it, i) => {
 		if (i && i === items.length - 1) out.push(text(` ${and} `));

@@ -274,15 +274,31 @@ describe('the reading', () => {
 	it('reads a one-term proof: a blank, a chain of facts, a dotted fact by its full name', () => {
 		const bs = ch('one-expression');
 		const proof = (line: number) => said(at(bs, line).statement!.proof!);
-		expect(proof(86)).toBe('Conclusion. This is Nat.lt_add_one. Lean filled in the blank.');
+		// round 8, C: outermost first, statement by statement, from Lean's record of the term
+		expect(proof(23)).toBe('Conclusion. This is Nat.le_trans, used for h₁ and h₂.');
 		expect(proof(36)).toBe(
-			'Conclusion. This is Nat.le_add_right_of_le, used for what Nat.le_trans proves. Nat.le_trans is used for h₁ and h₂.'
+			'Conclusion. This is Nat.le_add_right_of_le, used for a ≤ c. And a ≤ c is Nat.le_trans, used for h₁ and h₂.'
 		);
 		expect(proof(57)).toBe(proof(36));
-		expect(proof(69)).toBe('Conclusion. This is LE.le.trans, used for h₁ and h₂.');
+		// the dot, said once in a file: where the chapter's prose explains it
+		expect(proof(69)).toBe(
+			'Conclusion. This is LE.le.trans, used for h₁ and h₂. Written with a dot, h₁ comes first: h₁.trans h₂ is LE.le.trans h₁ h₂.'
+		);
 		expect(at(bs, 69).statement!.proof!.why.map((w) => w.name)).toEqual(['LE.le.trans']);
-		// past four links: the first two, then "and so on, inward" (none here is longer than three)
-		expect(proof(160)).toContain('Nat.le_of_lt is used for what Nat.lt_of_lt_of_le proves.');
+		expect(proof(86)).toBe('Conclusion. This is Nat.lt_add_one. Lean filled in the blank with a.');
+		expect(proof(160)).toBe(
+			'Conclusion. This is Nat.lt_add_one_of_le, used for a ≤ c. And a ≤ c is Nat.le_of_lt, used for a < c. And a < c is Nat.lt_of_lt_of_le, used for h₁ and h₂.'
+		);
+	});
+
+	it('reads a term after have by its record, and says what Lean put in a blank', () => {
+		const bs = ch('euclid-line-by-line');
+		expect(said(at(bs, 93).steps[0])).toBe(
+			'Fact f1. n ! + 1 ≠ 1. This is ne_of_gt, used for 1 < n ! + 1. And 1 < n ! + 1 is Nat.succ_lt_succ, used for 0 < n !. And 0 < n ! is Nat.factorial_pos. Lean filled in the blank with n.'
+		);
+		expect(said(at(bs, 98).steps[0])).toBe(
+			'Fact h₂. p ∣ 1. This is Nat.dvd_add_iff_right, read from right to left, used for h₁ and p ∣ n ! + 1. And p ∣ n ! + 1 is Nat.minFac_dvd. Lean filled in the blank with n ! + 1.'
+		);
 	});
 
 	it('reads pointed brackets part by part', () => {
@@ -314,7 +330,9 @@ describe('the reading', () => {
 	it('names a dotted fact by its full name, and says natural subtraction once in words', () => {
 		const bs = ch('the-library');
 		const two = at(bs, 204).statement!.proof!;
-		expect(said(two)).toBe('Conclusion. This is Nat.Prime.two_le, used for hp.');
+		expect(said(two)).toBe(
+			'Conclusion. This is Nat.Prime.two_le, used for hp. Written with a dot, hp comes first: hp.two_le is Nat.Prime.two_le hp.'
+		);
 		expect(two.why.map((w) => w.name)).toEqual(['Nat.Prime.two_le']);
 		const sub = at(bs, 218);
 		expect(sub.words.map((w) => w.plain)).toContain(

@@ -327,7 +327,22 @@ export interface LeanFile {
 	comments?: Comment[];
 	/** One entry per tactic syntax kind of the file. */
 	tactics?: Record<string, TacticDoc>;
+	/** One entry per `_` written as a term: what Lean put there (data round 10). */
+	placeholders?: Placeholder[];
 	[extra: string]: unknown;
+}
+
+/** A `_` written as a term, and what Lean filled it with. */
+export interface Placeholder {
+	range: [number, number, number, number, number, number];
+	filled: boolean;
+	/** What Lean put there; null for a proof (its `type` says what it proves). */
+	term: { text: string; terms?: Term[]; spans?: Span[] } | null;
+	type: string;
+	isProof: boolean;
+	/** The term step it stands in, and the tactic step, if any. */
+	parent: number | null;
+	parentTactic: number | null;
 }
 
 export const SUPPORTED_SCHEMAS = ['vlean-spike/2', 'vlean-spike/3'];
