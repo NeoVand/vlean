@@ -25,7 +25,7 @@ import { pieceTree, type PNode, type PText } from '#lib/derive/pieces.js';
 import type { Formula, Span, Term } from '#lib/derive/index.js';
 import type { Say } from '#lib/reading/sentences.js';
 import { termsOf } from '#lib/ui/termsof.js';
-import type { Moves } from './moves';
+import type { LeftBox, Moves } from './moves';
 
 /** Past this share of a formula's characters marked, nothing is marked. */
 export const TOO_MUCH = 0.6;
@@ -274,4 +274,44 @@ export function marksOf(
 export function withMarks(say: Say, spans: Span[] | undefined): Say {
 	if (!spans?.length) return say;
 	return say.map((p) => (p.t === 'math' && !p.not ? { ...p, f: { ...p.f, spans } } : p));
+}
+
+/**
+ * The picture at "Steps": no goal box where a step changed only a piece of the statement
+ * (`marked`) or left it as it was (`same`). The row keeps its step's word, and the lane's
+ * line passes through to the next box drawn, which then marks the change from the last box
+ * drawn; where that change, added up, is too much (`TOO_MUCH`), it has no marks (marksOf).
+ * Kept: a goal's first box, the head of a part or of a claim, a box after a change that is
+ * too much (or that cannot be told), the boxes of a split, and "Nothing left".
+ */
+export function thinned(moves: Moves, terms: (text: string) => Term[] | undefined): Moves {
+	const under = new Map<string, number>();
+	const boxes = new Map<string, LeftBox>();
+	for (const r of moves.rows)
+		for (const b of r.left) {
+			boxes.set(b.id, b);
+			if (b.from) under.set(b.from, (under.get(b.from) ?? 0) + 1);
+		}
+	const drop = new Set<string>();
+	for (const c of changesOf(moves, terms)) {
+		const a = boxes.get(c.above);
+		const b = boxes.get(c.below);
+		if (!a || !b || b.kind !== 'goal' || (c.change.k !== 'marked' && c.change.k !== 'same'))
+			continue;
+		if (under.get(a.id) !== 1 || b.label || b.title.length) continue;
+		drop.add(b.id);
+	}
+	const fromOf = new Map<string, string | null>();
+	const up = (id: string | null): string | null => {
+		while (id && drop.has(id)) id = fromOf.get(id) ?? null;
+		return id;
+	};
+	for (const r of moves.rows) for (const b of r.left) fromOf.set(b.id, b.from);
+	return {
+		...moves,
+		rows: moves.rows.map((r) => ({
+			...r,
+			left: r.left.filter((b) => !drop.has(b.id)).map((b) => ({ ...b, from: up(b.from) }))
+		}))
+	};
 }

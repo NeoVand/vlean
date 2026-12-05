@@ -1,12 +1,14 @@
 /**
  * The picture tells the truth: over every proof of every data file, in both readings
- * (small checks drawn, and folded into their steps), no box says what Lean's record of the
+ * (small checks drawn; folded into their steps, and thinned, as at "Steps"), no box says what Lean's record of the
  * steps does not (truth.ts).
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
+import { subtermIndex } from '#lib/side/pieces.js';
+import { thinned } from './marks';
 import { movesOf } from './moves';
 import { untrueBoxes } from './truth';
 
@@ -24,13 +26,16 @@ describe('every box of the picture is one Lean has', () => {
 	for (const file of files(''))
 		it(file, () => {
 			const data = asLeanFile(JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')));
+			const index = subtermIndex(data);
 			const untrue: string[] = [];
 			for (const m of buildFile(data)) {
 				if (m.decl.isProof !== true) continue;
 				for (const checks of [true, false]) {
-					const mv = movesOf(m, { checks });
-					for (const u of untrueBoxes(m, mv))
-						untrue.push(`${m.decl.name} ${u.row} ${u.kind} ${u.box}: ${u.what}`);
+					const all = movesOf(m, { checks });
+					// at "Steps" the page draws it thinned (marks.ts)
+					for (const mv of checks ? [all] : [all, thinned(all, (t) => index.get(t))])
+						for (const u of untrueBoxes(m, mv))
+							untrue.push(`${m.decl.name} ${u.row} ${u.kind} ${u.box}: ${u.what}`);
 				}
 			}
 			expect(untrue).toEqual([]);

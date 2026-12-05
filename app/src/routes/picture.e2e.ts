@@ -59,7 +59,9 @@ test('in "Lean and picture" the first proof of a page has a key: one sentence, a
 	const done =
 		'Nothing is left to prove in this part: it is done. A tick in the corner of a box says the same Lean line that wrote the box proved it.';
 	for (const [f, words] of [
-		['infinitely-many-primes', [done, 'Fact used here', 'Claim proved', 'Goes next', 'Came here']],
+		// (at "Steps", the page's first level: the one step that changed a piece of a statement,
+		// `intro n`, is drawn by its word alone, so nothing is marked)
+		['infinitely-many-primes', [done, 'Fact used here', 'Claim proved']],
 		['sqrt-two-irrational', [done, 'Fact used here', 'Part waiting', 'Goes next', 'Came here']],
 		['bertrand', [done, 'Fact used here', 'Claim proved', 'Part waiting', 'Goes next', 'Came here']]
 	] as const) {
@@ -181,6 +183,26 @@ test('a `suffices` supposes inside its claim what it leaves to prove, and proves
 	await expect(
 		page.locator('.pk .pbox', { hasText: exists }).filter({ hasText: 'Proved here' })
 	).toHaveCount(0);
+});
+
+test('at "Steps" a step that changes only a piece of the statement is drawn by its word alone, and the key says so; "Steps and reasons" draws the statement after every step: Bertrand', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const key = page.locator('[data-pic-caption]');
+	await page.goto('/side/bertrand?view=picture&detail=steps');
+	await settled(page, 30_000);
+	await expect(key).toContainText(
+		'At “Steps”, a step that changes only a piece of the statement, or leaves it as it was, is drawn by its word alone'
+	);
+	// line 94, `rw [← mul_lt_mul_iff_right₀ …]`, changes a piece of the statement: its word, no box
+	const line = page.locator('section.pair[data-from="94"]');
+	await expect(line.locator('.prow .words')).toHaveCount(1);
+	await expect(line.locator('.pl .pbox')).toHaveCount(0);
+	await page.goto('/side/bertrand?view=picture&detail=reasons');
+	await settled(page, 30_000);
+	await expect(key).not.toContainText('At “Steps”');
+	await expect(line.locator('.pl .pbox.goal')).toHaveCount(1);
 });
 
 test('in "Lean and picture" a definition is not drawn as a proof', async ({ page }) => {

@@ -4088,6 +4088,9 @@ export const SHAPE = {
 	keyBeside: 'Beside each step: what is known on the left, what is left to prove on the right.',
 	/** The same, where the screen is narrow and the picture's rows stand under their Lean. */
 	keyStacked: 'Under each step: what is known, then what is left to prove.',
+	/** At "Steps", under what the lanes are: the statement is not drawn after every step (shape/marks.ts, thinned). */
+	keyThinned:
+		'At “Steps”, a step that changes only a piece of the statement, or leaves it as it was, is drawn by its word alone; the next statement drawn marks what changed since then, unless too much of it changed to mark. “Steps and reasons” draws the statement after every step.',
 	/** The key's words beside each sample, drawn as the picture draws it. */
 	keyUses: 'Fact used here',
 	keyCrossing: 'Claim proved',

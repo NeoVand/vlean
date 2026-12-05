@@ -10,8 +10,8 @@ import { subtermIndex } from '#lib/side/pieces.js';
 import { layout, pieceTree } from '#lib/derive/pieces.js';
 import { mathHtml } from '#lib/ui/mathml.js';
 import { termsOf } from '#lib/ui/termsof.js';
-import { changeOf, changesOf, marksOf, TOO_MUCH, WHOLE } from './marks';
-import { movesOf } from './moves';
+import { changeOf, changesOf, marksOf, thinned, TOO_MUCH, WHOLE } from './marks';
+import { movesOf, type Moves } from './moves';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const load = (file: string) =>
@@ -153,5 +153,86 @@ describe('a mark takes no room', () => {
 			}
 		}
 		expect(seen).toBeGreaterThan(10);
+	});
+});
+
+describe('at "Steps" a step that changes only a piece of the statement is drawn by its word alone', () => {
+	const pages = [...PAGES, 'gallery/sensitivity', 'gallery/schroeder-bernstein'];
+	const each = (
+		fn: (all: Moves, thin: Moves, terms: (t: string) => Term[] | undefined) => void
+	) => {
+		for (const page of pages) {
+			const data = load(page);
+			const index = subtermIndex(data);
+			const terms = (t: string) => index.get(t);
+			for (const m of buildFile(data)) {
+				if (m.decl.isProof !== true) continue;
+				const all = movesOf(m, { checks: false });
+				fn(all, thinned(all, terms), terms);
+			}
+		}
+	};
+
+	it('no goal box after a marked or unchanged step stays, unless it is the head of a part or a claim, or one of a split', () => {
+		let dropped = 0;
+		each((all, thin, terms) => {
+			const kept = new Set(thin.rows.flatMap((r) => r.left.map((b) => b.id)));
+			const under = new Map<string, number>();
+			for (const r of all.rows)
+				for (const b of r.left) if (b.from) under.set(b.from, (under.get(b.from) ?? 0) + 1);
+			const left = new Map(all.rows.flatMap((r) => r.left.map((b) => [b.id, b] as const)));
+			for (const c of changesOf(all, terms)) {
+				const b = left.get(c.below);
+				if (!b) continue; // a fact rewritten in place: on the left, always drawn
+				const thin = b.kind === 'goal' && (c.change.k === 'marked' || c.change.k === 'same');
+				const head = !!b.label || b.title.length > 0 || under.get(c.above) !== 1;
+				expect(kept.has(b.id), b.id).toBe(!(thin && !head));
+				if (thin && !head) dropped++;
+			}
+			// every row stays, with its step's word; only boxes go
+			expect(thin.rows.map((r) => r.word)).toEqual(all.rows.map((r) => r.word));
+			// every line goes from a box that is drawn
+			for (const r of thin.rows)
+				for (const b of r.left) if (b.from) expect(kept.has(b.from)).toBe(true);
+		});
+		expect(dropped).toBeGreaterThan(0);
+	});
+
+	it('a box the same as the one above is not drawn either (none on the site today: made so here)', () => {
+		const data = load('gallery/bertrand');
+		const index = subtermIndex(data);
+		const terms = (t: string) => index.get(t);
+		const m = buildFile(data).find((x) => x.decl.name === 'Bertrand.real_main_inequality')!;
+		const all = movesOf(m, { checks: false });
+		const boxes = new Map(all.rows.flatMap((r) => r.left.map((b) => [b.id, b] as const)));
+		// a goal box with one box under it, and that box a plain goal: the same statement twice
+		const a = [...boxes.values()].find((b) => {
+			const under = [...boxes.values()].filter((x) => x.from === b.id);
+			return (
+				b.kind === 'goal' &&
+				under.length === 1 &&
+				under[0].kind === 'goal' &&
+				!under[0].label &&
+				!under[0].title.length
+			);
+		})!;
+		const b = [...boxes.values()].find((x) => x.from === a.id)!;
+		b.say = a.say;
+		expect(changesOf(all, terms).find((c) => c.below === b.id)?.change.k).toBe('same');
+		const thin = thinned(all, terms);
+		expect(thin.rows.some((r) => r.left.some((x) => x.id === b.id))).toBe(false);
+	});
+
+	it('the marks of a change added up over steps not drawn are held to the share: too much, and the box has none', () => {
+		let held = 0;
+		each((_all, thin, terms) => {
+			const marks = marksOf(thin, terms);
+			for (const c of changesOf(thin, terms))
+				if (c.change.k === 'too much') {
+					expect(marks.get(c.below)?.some((s) => s.tag === 'came') ?? false).toBe(false);
+					held++;
+				}
+		});
+		expect(held).toBeGreaterThan(0);
 	});
 });

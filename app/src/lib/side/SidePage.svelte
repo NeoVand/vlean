@@ -27,7 +27,7 @@
 	import Moves from '#lib/shape/Moves.svelte';
 	import { movesOf, movesWorth, type Moves as MovesT } from '#lib/shape/moves.js';
 	import { columnOf, type Column } from '#lib/shape/column.js';
-	import { marksOf } from '#lib/shape/marks.js';
+	import { marksOf, thinned } from '#lib/shape/marks.js';
 	import PicRow from '#lib/shape/PicRow.svelte';
 	import PicLines from '#lib/shape/PicLines.svelte';
 	import PicKey from '#lib/shape/PicKey.svelte';
@@ -105,7 +105,8 @@
 			// a definition or an instance is not a proof: nothing is "left to prove" in it
 			if (it.model.decl.isProof !== true) continue;
 			try {
-				const moves = movesOf(it.model, { checks: prefs.level !== 'steps' });
+				const all = movesOf(it.model, { checks: prefs.level !== 'steps' });
+				const moves = prefs.level === 'steps' ? thinned(all, (t) => pieceIndex.get(t)) : all;
 				// a declaration with no step (an `alias`): a start and nothing under it shows nothing
 				if (!moves.rows.some((r) => r.at >= 0)) continue;
 				out.set(it.block.decl, {

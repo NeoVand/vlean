@@ -8,6 +8,7 @@
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { SHAPE } from '#lib/reading/sentences.js';
 	import Formula from '#lib/ui/Formula.svelte';
+	import { prefs } from '#lib/side/prefs.svelte.js';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 
 	let {
@@ -45,6 +46,8 @@
 	<p class="what">
 		<span class="beside">{SHAPE.keyBeside}</span>
 		<span class="stacked">{SHAPE.keyStacked}</span>
+		<!-- at "Steps" the picture leaves out the statement after a step that changes only a piece of it (shape/marks.ts, thinned) -->
+		{#if prefs.level === 'steps'}<span class="thinned">{SHAPE.keyThinned}</span>{/if}
 	</p>
 	<ul class="samples">
 		<!-- every picture ends in it: always said -->
@@ -110,6 +113,10 @@
 	}
 	.stacked {
 		display: none;
+	}
+	.thinned {
+		display: block;
+		margin-top: 0.25rem;
 	}
 	.samples {
 		display: flex;
