@@ -437,8 +437,8 @@ Wilson 4.5, √2 4.6, Sensitivity 4.7, Cantor 5.4, the birthday problem 6.8.
 
 Until today a round was checked by reading the sentences it was meant to
 change. That misses classes of fault nobody was looking for. `/side/Kinds`
-showed "500" for a day (one step listed twice in a block; no test opened the
-page). Königsberg, on the welcome shelf, said of `inductive Verts` "The proof
+showed "500" for three hours (one step listed twice in a block; no test
+opened the page). Königsberg, on the welcome shelf, said of `inductive Verts` "The proof
 of this statement is not read yet", and of a definition by cases
 "Conclusion. This is 2." Six sentences on the shelf ended "it is enough to
 prove ." with nothing after.
