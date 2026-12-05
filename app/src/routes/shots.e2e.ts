@@ -43,6 +43,11 @@ for (const [face, width, height] of FACES) {
 			// and would be the level of every page after it
 			const context = await browser.newContext({ viewport: { width, height } });
 			const page = await context.newPage();
+			// what the formulas' looks said, should they not come to rest (settle.ts)
+			const said: string[] = [];
+			page.on('console', (m) => {
+				if (m.type() === 'warning' && m.text().startsWith('vlean:')) said.push(m.text());
+			});
 			await page.goto(url);
 			// a page that never settles is itself something to see: note it and take the picture
 			const quiet = await settled(page).then(
@@ -78,7 +83,26 @@ for (const [face, width, height] of FACES) {
 				list.sort((a, b) => b.right - a.right);
 				return { scrollWidth: sw, clientWidth: cw, sticksOut: list.slice(0, 25) };
 			});
-			if (!quiet || wide) notes[name] = { settled: quiet, ...(wide ?? {}) };
+			// passes of the looks that changed something, in a second with the window untouched
+			type Counts = { changingPasses: number; boundReached: number };
+			const counts = () =>
+				(window as unknown as { __vleanLooksForTests?: Counts }).__vleanLooksForTests ?? {
+					changingPasses: 0,
+					boundReached: 0
+				};
+			const before = await page.evaluate(counts);
+			await page.waitForTimeout(1000);
+			const after = await page.evaluate(counts);
+			const restless = after.changingPasses - before.changingPasses;
+			if (!quiet || wide || said.length || restless || after.boundReached)
+				notes[name] = {
+					settled: quiet,
+					changingPassesInASecond: restless,
+					changingPasses: after.changingPasses,
+					boundReached: after.boundReached,
+					warnings: said,
+					...(wide ?? {})
+				};
 			await context.close();
 		}
 		writeFileSync(testInfo.outputPath('notes.json'), JSON.stringify(notes, null, 1));

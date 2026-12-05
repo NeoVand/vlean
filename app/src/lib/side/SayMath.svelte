@@ -37,9 +37,12 @@
 		const check = () => {
 			const width = column.clientWidth;
 			if (tooWideAt) {
+				const was = tooWideAt;
 				if (width >= tooWideAt) {
 					tooWideAt = 0;
-					touched();
+					touched(
+						`"${f.text.slice(0, 60)}" typeset again at ${width} px (it was too wide below ${was})`
+					);
 					// typeset again: measured again once it is drawn, as nothing else may say so
 					// (the column has its new width already, and an inline box is never observed)
 					again();
@@ -61,7 +64,9 @@
 				past = Math.max(past, m.getBoundingClientRect().right - right);
 			if (past > 1) {
 				tooWideAt = width + Math.ceil(past);
-				touched();
+				touched(
+					`"${f.text.slice(0, 60)}" as Lean prints it: ${past.toFixed(1)} px past a ${width} px column`
+				);
 			}
 		};
 		// (each look waited for: the page says when its formulas have settled, settle.ts)

@@ -99,20 +99,67 @@ export function settleStart() {
  * height, and that of every box around it; observed still, the browser would
  * report a loop. So once a look has changed something, nothing is observed until
  * the next frame, when all is observed again (each column then looked at once more).
+ *
+ * That ends when a whole pass changes nothing. A look that changes something on
+ * every pass (an engine that measures a box differently once it has been changed)
+ * would keep the page at work for as long as it is open: after `MAX_PASSES` passes
+ * in a row that changed something, nothing is observed again until the window
+ * changes or the faces come in, the page is settled as it stands, and one warning
+ * names what the last passes changed. A fault in one engine costs a pixel there,
+ * not a page that never rests.
  */
+const MAX_PASSES = 4;
 const watched = new Map<Element, Set<() => void>>();
 let observer: ResizeObserver | null = null;
-let dirty = false;
+let changes: string[] = [];
 let paused = 0;
 let resume: (() => void) | null = null;
+/** Passes in a row that changed something, and what the last ones changed. */
+let streak = 0;
+let lastChanges: string[][] = [];
+/** Past the bound: not observed again until the window or the faces change. */
+let resting = false;
 
-/** Said by a look that changed what is drawn. */
-export function touched() {
-	dirty = true;
+/**
+ * For the browser tests: how many passes of the looks changed something, and how
+ * often the bound was reached. A page at rest adds to neither.
+ */
+type ForTests = { changingPasses: number; boundReached: number };
+function forTests(): ForTests | null {
+	if (typeof window === 'undefined') return null;
+	const w = window as unknown as { __vleanLooksForTests?: ForTests };
+	return (w.__vleanLooksForTests ??= { changingPasses: 0, boundReached: 0 });
+}
+
+/**
+ * Said by a look that changed what is drawn, and only then (each look compares
+ * what it would set with what is set): `what` names the change, the formula and
+ * the numbers before and after, for the warning should the page not come to rest.
+ */
+export function touched(what: string) {
+	changes.push(what);
+}
+
+/** The first changes of a pass, and how many more (a page of formulas can say hundreds). */
+function shown(c: string[]): string {
+	const more = c.length > 12 ? `\n  … and ${c.length - 12} more` : '';
+	return c.slice(0, 12).join('\n  ') + more;
+}
+
+function observeAll() {
+	for (const el of watched.keys()) observer!.observe(el);
+}
+
+function wake() {
+	if (!resting || !observer) return;
+	resting = false;
+	streak = 0;
+	lastChanges = [];
+	if (!paused) observeAll();
 }
 
 function looks(entries: ResizeObserverEntry[]) {
-	dirty = false;
+	changes = [];
 	const done = new Set<() => void>();
 	for (const e of entries)
 		for (const f of watched.get(e.target) ?? [])
@@ -120,13 +167,31 @@ function looks(entries: ResizeObserverEntry[]) {
 				done.add(f);
 				f();
 			}
-	if (!dirty || paused) return;
-	dirty = false;
+	if (!changes.length) {
+		if (!paused) streak = 0;
+		return;
+	}
+	const t = forTests();
+	if (t) t.changingPasses++;
+	if (paused) return;
+	streak++;
+	lastChanges = [...lastChanges.slice(-1), changes];
 	for (const el of watched.keys()) observer!.unobserve(el);
+	if (streak > MAX_PASSES) {
+		// nothing observed again until the window or the faces change: the page rests as it is
+		resting = true;
+		if (t) t.boundReached++;
+		console.warn(
+			`vlean: the formulas' looks changed something on ${MAX_PASSES + 1} passes in a row; ` +
+				`the page is left as it stands. The last two passes changed:\n` +
+				lastChanges.map((c, i) => `pass ${i + 1}:\n  ${shown(c)}`).join('\n')
+		);
+		return;
+	}
 	resume = busy();
 	paused = requestAnimationFrame(() => {
 		paused = 0;
-		for (const el of watched.keys()) observer!.observe(el);
+		if (!resting) observeAll();
 		const end = resume;
 		resume = null;
 		// (the looks the observing again brings come before the next paint)
@@ -136,7 +201,11 @@ function looks(entries: ResizeObserverEntry[]) {
 
 /** Look at `column` whenever its size changes, and once now; the function returned stops it. */
 export function watch(column: Element, look: () => void): () => void {
-	observer ??= new ResizeObserver(looks);
+	if (!observer) {
+		observer = new ResizeObserver(looks);
+		addEventListener('resize', wake);
+		document.fonts?.addEventListener('loadingdone', wake);
+	}
 	const set = watched.get(column) ?? new Set();
 	const fresh = !watched.has(column);
 	watched.set(column, set);

@@ -250,10 +250,22 @@
 		// observer would have to report in the same frame is what the engines warn of as a
 		// loop, "ResizeObserver loop completed with undelivered notifications".)
 		const now = () => {
-			const drawn = () => untrack(() => JSON.stringify([fits, afterOne, size, cut, lines]));
+			// (what is drawn, to the half pixel: a line moved by less is not a change)
+			const drawn = () =>
+				untrack(() =>
+					JSON.stringify([fits, afterOne, size, cut, lines], (_, v: unknown) =>
+						typeof v === 'number' ? Math.round(v * 2) / 2 : v
+					)
+				);
 			const was = drawn();
 			measure();
-			if (drawn() !== was) touched();
+			const is = drawn();
+			if (is === was) return;
+			// (named from where the two first differ)
+			let at = 0;
+			while (was[at] === is[at]) at++;
+			const near = (t: string) => t.slice(Math.max(0, at - 40), at + 60);
+			touched(`how the proof moves, drawn anew: …${near(was)}… → …${near(is)}…`);
 		};
 		const unwatch = watch(grid, now);
 		measure();

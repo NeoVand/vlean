@@ -132,6 +132,8 @@
 
 	let { f, tint = 'rewrite', clip = false, stop = '', tail, typeset: given }: Props = $props();
 	const typeset = $derived(given ?? lens.typeset);
+	/** The formula, named in what a look reports (settle.ts). */
+	const named = () => f.text.replace(/\s+/gu, ' ').slice(0, 60);
 	/** The stop in the markup: a word joiner where there is none but a control follows, to hold it. */
 	const stopText = $derived(stop || (tail ? '\u2060' : ''));
 	/**
@@ -357,9 +359,10 @@
 	/** How often the range has moved since the window last changed. */
 	let limitMoves = 0;
 	const move = (beside: boolean) => {
+		if (beside === limitsBeside) return;
 		limitMoves++;
 		limitsBeside = beside;
-		touched();
+		touched(`a range ${beside ? 'beside' : 'under'} its sign in "${named()}"`);
 	};
 	/** Lines a formula takes: a run wholly below the band of those before starts a new one. */
 	function linesOf(node: HTMLElement): number {
@@ -460,8 +463,9 @@
 		if (!col) return;
 		const column = col;
 		const set = (f: number) => {
+			if (f === give) return;
+			touched(`the step of "${named()}": ${give} → ${f}`);
 			give = f;
-			touched();
 			if (f === 1) node.style.removeProperty('--give');
 			else node.style.setProperty('--give', String(f));
 		};
@@ -518,7 +522,7 @@
 		let col = node.parentElement;
 		while (col && getComputedStyle(col).display.startsWith('inline')) col = col.parentElement;
 		const check = () => {
-			let changed = false;
+			// (each compared with what is set, to within half a pixel: changed only when it differs)
 			for (const pad of node.querySelectorAll<HTMLElement>('mpadded.rt')) {
 				const root = pad.firstElementChild;
 				if (!root?.children.length) continue;
@@ -526,27 +530,37 @@
 				const held = Math.max(...[...root.children].map((c) => c.getBoundingClientRect().right));
 				const room = r.right - held;
 				const em = parseFloat(getComputedStyle(pad).fontSize);
-				const w = room > 0.5 ? `${((r.width - room) / em).toFixed(3)}em` : null;
-				if (pad.getAttribute('width') === w) continue;
+				const was = pad.getAttribute('width');
+				const before = was ? parseFloat(was) * em : r.width;
+				const after = room > 0.5 ? r.width - room : r.width;
+				if (Math.abs(after - before) < 0.5) continue;
+				const w = room > 0.5 ? `${(after / em).toFixed(3)}em` : null;
 				if (w) pad.setAttribute('width', w);
 				else pad.removeAttribute('width');
-				changed = true;
+				touched(
+					`a root's width in "${(root.textContent ?? '').trim().slice(0, 40)}" of "${named()}": ` +
+						`${before.toFixed(2)} px → ${after.toFixed(2)} px (its box ${r.width.toFixed(2)} px)`
+				);
 			}
 			// (inner units first: an outer one is measured with theirs taken back)
 			for (const u of [...node.querySelectorAll<HTMLElement>('.u')].reverse()) {
 				const rs = leaves(u);
-				let m = '';
-				if (rs.length && bands(rs) === 1) {
+				let room = 0;
+				const lines = rs.length ? bands(rs) : 0;
+				if (lines === 1) {
 					const box = u.getBoundingClientRect();
 					const pad = parseFloat(getComputedStyle(u).paddingRight);
-					const room = box.right - pad - Math.max(...rs.map((r) => r.right));
-					if (room > 0.5) m = `${(-room).toFixed(2)}px`;
+					room = Math.max(0, box.right - pad - Math.max(...rs.map((r) => r.right)));
 				}
-				if (u.style.marginInlineEnd === m) continue;
-				u.style.marginInlineEnd = m;
-				changed = true;
+				const before = -(parseFloat(u.style.marginInlineEnd) || 0);
+				const after = room > 0.5 ? room : 0;
+				if (Math.abs(after - before) < 0.5) continue;
+				u.style.marginInlineEnd = after ? `${(-after).toFixed(2)}px` : '';
+				touched(
+					`the room after "${(u.textContent ?? '').trim().slice(0, 40)}" of "${named()}" ` +
+						`(${lines} line${lines === 1 ? '' : 's'}): ${before.toFixed(2)} px → ${after.toFixed(2)} px`
+				);
 			}
-			if (changed) touched();
 		};
 		const look = lookLater(check);
 		check();
