@@ -25,12 +25,24 @@ CHAPTERS = [
      "Rewriting and calculating",
      "Replacing equals by equals with rw, chains with calc, and the words that calculate."),
 ]
+# Chapters that are written and checked by Lean but held back from the contents: the reading
+# beside them is not yet right (design/side-by-side.md, "How the teaching is made"). Their
+# data is written, for the reader's tests, and the index lists them as planned.
+HELD = [
+    (5, "the-words-of-logic", "Learn/C05_TheWordsOfLogic.lean",
+     "And, or, there exists, for all",
+     "The words of logic: how a proof uses each one, and how it proves each one."),
+    (6, "facts-along-the-way", "Learn/C06_FactsAlongTheWay.lean",
+     "Facts along the way, and proof by contradiction",
+     "have, not, by_contra and contradiction."),
+    (7, "induction", "Learn/C07_Induction.lean", "Induction",
+     "Proving something for every number, and definitions that go step by step."),
+    (8, "one-expression", "Learn/C08_OneExpression.lean",
+     "Proofs written as one expression",
+     "Facts given what they need, the dot, the blank, fun and the pointed brackets."),
+]
 # Chapters that are planned and not written. The index lists them so the contents can say so.
-PLANNED = [
-    (5, "And, or, there exists, for all"),
-    (6, "Facts along the way, and proof by contradiction"),
-    (7, "Induction"),
-    (8, "Proofs written as one expression"),
+PLANNED = [(n, t) for n, _, _, t, _ in HELD] + [
     (9, "The library, and how to read its names"),
     (10, "A real proof, line by line: Euclid's theorem"),
 ]
@@ -50,7 +62,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     binary = os.environ.get("VLEAN_EXTRACT_BIN") or ".lake/build/bin/extract"
     entries = []
-    for number, slug, file, title, about in CHAPTERS:
+    for number, slug, file, title, about in CHAPTERS + HELD:
         out = os.path.join(OUT, slug + ".json")
         if not want or slug in want:
             t = time.time()
@@ -59,6 +71,8 @@ def main():
                 sys.stderr.write(r.stdout[-2000:] + r.stderr[-2000:])
                 raise SystemExit(f"{file}: Lean reported an error; nothing written for it")
             print(f"{slug}: {time.time() - t:.1f} s")
+        if (number, slug, file, title, about) in HELD:
+            continue
         with open(out, encoding="utf-8") as f:
             data = json.load(f)
         entries.append({
