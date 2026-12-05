@@ -82,7 +82,9 @@ for (const width of [1440, 390])
 // and none passes its column (a formula whose shape cannot break there is drawn as Lean
 // prints it). Its tail (the sentence's stop and "Known here") is not the formula.
 for (const url of PAGES.filter((u) => u !== '/'))
-	test(`squeezed to 280 px, every formula wider than its column breaks: ${url}`, async ({ page }) => {
+	test(`squeezed to 280 px, every formula wider than its column breaks: ${url}`, async ({
+		page
+	}) => {
 		test.slow();
 		await page.setViewportSize({ width: 280, height: 900 });
 		await page.goto(url);
