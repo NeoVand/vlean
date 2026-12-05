@@ -3505,7 +3505,9 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
                 ("parent", toJson d.parent), ("parentTactic", toJson d.parentTactic)]) }
       let bodies := (← get).bodyRanges
       -- the outermost term node at the body's range (a `<|` before the application it expands to)
-      let isBody := d.parent.isNone && rr.any bodies.contains
+      let isBody := d.parent.isNone && rr.any bodies.contains && !te.isBinder &&
+        -- a body that is a proof (a definition's value is not a step)
+        (← ci.runMetaM te.lctx (try isProof te.expr catch _ => pure false))
       let emit := (d.wantTopTerm || structuralTermKinds.contains k || isBody) && !te.isBinder && !inPattern &&
         !scaffold && k != `Lean.Parser.Term.letMVar
       -- a `calc` step's justification: its expected type is the step's relation
