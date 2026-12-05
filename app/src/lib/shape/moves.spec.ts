@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
 import type { Say } from '#lib/reading/sentences.js';
-import { hasChain, movesOf, movesWorth, repeats } from './moves';
+import { hasChain, hasInduction, movesOf, movesWorth, repeats } from './moves';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const model = (file: string, name: string) => {
@@ -175,6 +175,9 @@ describe('how a proof moves', () => {
 		for (const name of ['Learn.le_add_one_every', 'Learn.sq_le_sq_of_le'])
 			expect(movesWorth(model('learn/known-and-left-to-prove', name))).toBe(false);
 		expect(movesWorth(model('learn/why-lean', 'Learn.even_add_even'))).toBe(true);
+		// a proof by induction: the picture has no form for its cases yet, so none is drawn
+		expect(hasInduction(model('learn/induction', 'Learn.lt_two_pow'))).toBe(true);
+		expect(movesWorth(model('learn/induction', 'Learn.lt_two_pow'))).toBe(false);
 		expect(movesWorth(model('learn/known-and-left-to-prove', 'Learn.le_three_steps'))).toBe(true);
 		expect(movesWorth(model('gallery/infinitely-many-primes', 'Nat.exists_infinite_primes'))).toBe(
 			true

@@ -572,6 +572,16 @@ export function hasChain(model: ProofModel): boolean {
 }
 
 /**
+ * A proof by induction. The picture has no form for its cases yet: it drew each
+ * case as a claim under the hypothesis's name, the induction hypothesis as a fact
+ * "proved here", and "nothing left" at the induction itself (chapter 7's
+ * `lt_two_pow`, seen on the site 2026-12-05). Until it has one, no picture.
+ */
+export function hasInduction(model: ProofModel): boolean {
+	return allRows(model).some((r) => stepSay(r).kind === 'induction');
+}
+
+/**
  * A guard for what the derivation did not foresee: two boxes in the right lane,
  * one directly under the other in the same column, of the same kind and with
  * the same statement. The picture would say the same thing twice, as if a step
@@ -597,7 +607,8 @@ export const NARROW = 640;
  * right (2 on a page narrower than `NARROW`: no picture is better than a
  * cramped one), and something to see (a line from a fact to a step, or what
  * is left to prove changing at least twice). Not for a proof with a
- * calculation in it (`hasChain`: no form for a chain yet), nor when the picture
+ * calculation in it (`hasChain`: no form for a chain yet), nor for a proof by
+ * induction (`hasInduction`: no form for its cases yet), nor when the picture
  * would draw the same box twice, one under the other (`repeats`). The page asks
  * with its own width; without one, the wide rule.
  */
@@ -610,7 +621,7 @@ export function movesWorth(
 	// at least the start and three steps: a picture of two steps restates two lines of the
 	// reading beside it and pushes the prose apart, showing no shape the reading does not
 	if (m.rows.length < 4 || m.rows.length > 30 || m.cols > most) return false;
-	if (hasChain(model) || repeats(m)) return false;
+	if (hasChain(model) || hasInduction(model) || repeats(m)) return false;
 	const uses = m.rows.some((r) => r.uses.length > 0);
 	const changes = m.rows.reduce(
 		(n, r) => n + r.left.filter((b) => b.kind !== 'done' && b.from !== null).length,
