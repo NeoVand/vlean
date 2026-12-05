@@ -6,7 +6,11 @@ describe('where quoted Lean may end a line', () => {
 		expect(codeBreaks('Nat.Prime.two_le')).toEqual(['Nat.', 'Prime.', 'two_', 'le']);
 	});
 	it('a term: after an opening bracket, before a dot after a closing one', () => {
-		expect(codeBreaks('f (h1.trans h2).trans_le h')).toEqual(['f (', 'h1.trans h2)', '.trans_le h']);
+		expect(codeBreaks('f (h1.trans h2).trans_le h')).toEqual([
+			'f (',
+			'h1.trans h2)',
+			'.trans_le h'
+		]);
 		expect(codeBreaks('g ⟨_, f⟩')).toEqual(['g ⟨', '_, f⟩']);
 	});
 	it('not after the brackets a term opens with', () => {

@@ -87,11 +87,9 @@
 			<ul>
 				{#each shown.has(key) ? list : list.slice(0, WHY_SHOWN) as f (f.full)}
 					<li>
-						<code class="name" title={f.full}
-							>{#each codeBreaks(f.name) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}</code
-						>: <Say say={f.say} /><Say
-							say={f.more}
-						/>
+						<code class="name" title={f.full}>
+							{#each codeBreaks(f.name) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}
+						</code>: <Say say={f.say} /><Say say={f.more} />
 					</li>
 				{/each}
 			</ul>

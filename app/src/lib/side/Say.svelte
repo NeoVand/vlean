@@ -64,9 +64,9 @@
 
 {#each holder >= 0 ? say.slice(0, holder + 1) : say as p, i (i)}{#if p.t === 'text'}{p.s.slice(
 			stops[i - 1]?.length ?? 0
-		)}{:else if p.t === 'code'}<code class="code"
-			>{#each codeBreaks(p.s) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}</code
-		>{:else}<SayMath
+		)}{:else if p.t === 'code'}<code class="code">
+			{#each codeBreaks(p.s) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}
+		</code>{:else}<SayMath
 			f={plain(p.f)}
 			short={p.f.text.length <= SHORT}
 			tail={i === holder ? after : undefined}

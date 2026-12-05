@@ -51,7 +51,11 @@ test('the welcome page links every proof on the shelf tested here', async ({ pag
 	const hrefs = await page
 		.locator('main a[href*="/side/"]')
 		.evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
-	for (const s of SHELF) expect(hrefs.some((h) => h.endsWith(`/side/${s}`)), s).toBe(true);
+	for (const s of SHELF)
+		expect(
+			hrefs.some((h) => h.endsWith(`/side/${s}`)),
+			s
+		).toBe(true);
 });
 
 for (const width of [1440, 390])
@@ -64,7 +68,10 @@ for (const width of [1440, 390])
 			await page.waitForLoadState('networkidle');
 			// a formula too wide to typeset in its column is drawn again as Lean prints it, once measured
 			const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
-			await expect.poll(wide, { timeout: 4000 }).toBeLessThanOrEqual(width).catch(() => {});
+			await expect
+				.poll(wide, { timeout: 4000 })
+				.toBeLessThanOrEqual(width)
+				.catch(() => {});
 			const sw = await wide();
 			const past = sw <= width ? [] : await pastTheEdge(page);
 			expect(past, `the page is ${sw} px wide in a window of ${width} px`).toEqual([]);

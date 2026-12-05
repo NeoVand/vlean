@@ -22,7 +22,7 @@
 	let tooWideAt = $state(0);
 
 	function fit(node: HTMLElement) {
-		const column = node.closest('p, li, div') as HTMLElement | null;
+		const column = node.closest<HTMLElement>('p, li, div');
 		if (!column) return;
 		const check = () => {
 			const width = column.clientWidth;
@@ -50,9 +50,9 @@
 
 {#snippet end()}{stop}{@render tail?.()}{/snippet}
 
-<span class="math" class:short {@attach fit}
-	><Formula {f} tail={stop || tail ? end : undefined} typeset={tooWideAt ? false : undefined} /></span
->
+<span class="math" class:short {@attach fit}>
+	<Formula {f} tail={stop || tail ? end : undefined} typeset={tooWideAt ? false : undefined} />
+</span>
 
 <style>
 	.math {
