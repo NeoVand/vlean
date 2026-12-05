@@ -820,6 +820,7 @@
 {"e":7248,"fvar":"_uniq.2275","k":"local","s":7246},
 {"e":7271,"fvar":"_uniq.2280","k":"local","s":7269}
 ],
+"placeholders": [],
 "tactics": {
 "Lean.Parser.Tactic.apply": {"doc":"`apply e` tries to match the current goal against the conclusion of `e`'s type.\nIf it succeeds, then the tactic returns as many subgoals as the number of premises that\nhave not been fixed by type inference or type class resolution.\nNon-dependent premises are added before dependent ones.\n\nThe `apply` tactic uses higher-order pattern matching, type class resolution,\nand first-order unification with dependent types.\n\nExtensions:\n\n * * `apply (config := cfg) e` allows for additional configuration (see `Lean.Meta.ApplyConfig`):\n     * `newGoals` controls which new goals are added by `apply`, in which order.\n     * `-synthAssignedInstances` will not synthesize instance implicit arguments if they have been\n       assigned by `isDefEq`.\n     * `+allowSynthFailures` will create new goals when instance synthesis fails, rather than erroring.\n     * `+approx` enables `isDefEq` approximations (see `Lean.Meta.approxDefEq`).","docOf":"Lean.Parser.Tactic.apply","name":"apply","nameSource":"firstToken","tactic":true},
 "Lean.Parser.Tactic.constructor": {"doc":"If the main goal's target type is an inductive type, `constructor` solves it with\nthe first matching constructor, or else fails.\n\nIf more than one constructor matches, `constructor` still uses the first one, but it issues a\nwarning. Use `constructor!`, which is short for `constructor +first`, to select the first matching\nconstructor without a warning. To choose a specific constructor of a two-constructor inductive type,\nuse `left` or `right`.","docOf":"Lean.Parser.Tactic.constructor","name":"constructor","nameSource":"firstToken","tactic":true},
@@ -869,5 +870,14 @@
 "«term_<_»": {"doc":"The less-than relation: `x < y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `<` in identifiers is `lt`.","docOf":"«term_<_»","name":"<","nameSource":"firstToken"},
 "«term_=_»": {"doc":"The equality relation. It has one introduction rule, `Eq.refl`.\nWe use `a = b` as notation for `Eq a b`.\nA fundamental property of equality is that it is an equivalence relation.\n```\nvariable (α : Type) (a b c d : α)\nvariable (hab : a = b) (hcb : c = b) (hcd : c = d)\n\nexample : a = d :=\n  Eq.trans (Eq.trans hab (Eq.symm hcb)) hcd\n```\nEquality is much more than an equivalence relation, however. It has the important property that every assertion\nrespects the equivalence, in the sense that we can substitute equal expressions without changing the truth value.\nThat is, given `h1 : a = b` and `h2 : p a`, we can construct a proof for `p b` using substitution: `Eq.subst h1 h2`.\nExample:\n```\nexample (α : Type) (a b : α) (p : α → Prop)\n        (h1 : a = b) (h2 : p a) : p b :=\n  Eq.subst h1 h2\n\nexample (α : Type) (a b : α) (p : α → Prop)\n    (h1 : a = b) (h2 : p a) : p b :=\n  h1 ▸ h2\n```\nThe triangle in the second presentation is a macro built on top of `Eq.subst` and `Eq.symm`, and you can enter it by typing `\\t`.\nFor more information: [Equality](https://lean-lang.org/theorem_proving_in_lean4/quantifiers_and_equality.html#equality)\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `=` in identifiers is `eq`.","docOf":"«term_=_»","name":"=","nameSource":"firstToken"},
 "«term_∧_»": {"doc":"`And a b`, or `a ∧ b`, is the conjunction of propositions. It can be\nconstructed and destructed like a pair: if `ha : a` and `hb : b` then\n`⟨ha, hb⟩ : a ∧ b`, and if `h : a ∧ b` then `h.left : a` and `h.right : b`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `∧` in identifiers is `and`.","docOf":"«term_∧_»","name":"/\\","nameSource":"firstToken"}
+},
+"sourceForms": {
+"Even": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Exists.intro": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.le_of_eq": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.le_of_lt": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.lt_add_one": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"Nat.lt_add_one_iff": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.lt_of_lt_of_le": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"}
 }
 }

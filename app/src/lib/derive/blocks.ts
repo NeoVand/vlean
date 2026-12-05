@@ -155,7 +155,15 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 		let start = l0;
 		while (start <= l1 && owner[start] === 'comment') start++;
 		for (let l = start; l <= l1; l++) if (owner[l] !== 'comment') owner[l] = d.name;
-		const steps = m ? stepsOf(m.rows) : [];
+		const all = m ? stepsOf(m.rows) : [];
+		// a body written as one term that Lean records as a single root step (an application,
+		// `<|`, the dot, a bare name): read from its text, as a proof of one term
+		const sole =
+			all.length === 1 &&
+			all[0].origin === 'term' &&
+			!all[0].children.length &&
+			/^(?:Lean\.Parser\.Term\.(?:app|proj|explicit)|ident|«term_<\|_»)$/u.test(all[0].kind);
+		const steps = sole ? [] : all;
 		cut({ line: start, kind: 'statement', decl: d.name, depth: 0, bodyUnread: !steps.length });
 		for (const r of steps) {
 			const [rl, rc] = r.range!;

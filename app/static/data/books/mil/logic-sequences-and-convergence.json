@@ -1980,6 +1980,13 @@
 {"e":2896,"fvar":"_uniq.13835","k":"local","s":2895},
 {"e":2934,"fvar":"_uniq.15297","k":"local","s":2930}
 ],
+"placeholders": [
+{"filled":true,"isProof":true,"parent":36,"parentTactic":36,"range":[19,33,440,19,34,441],"term":null,"type":"0 < a"},
+{"filled":true,"isProof":false,"parent":376,"parentTactic":372,"range":[63,50,1833,63,51,1834],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0"},{"e":4,"s":2,"tag":"/1"},{"e":4,"s":0,"tag":"/"}],"terms":[{"e":4,"k":"sub","s":0,"type":"ℝ"},{"e":1,"k":"fvar","ref":"_uniq.10888","s":0},{"e":4,"k":"fvar","ref":"_uniq.10962","s":2}],"text":"s N₀"},"type":"ℝ"},
+{"filled":true,"isProof":false,"parent":376,"parentTactic":372,"range":[63,69,1856,63,70,1857],"term":{"isProof":false,"spans":[{"e":2,"s":0,"tag":"/"}],"terms":[{"e":2,"k":"fvar","ref":"_uniq.10962","s":0}],"text":"N₀"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":398,"parentTactic":397,"range":[65,12,1921,65,13,1922],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1"},{"e":5,"s":4,"tag":"/1"},{"e":5,"s":0,"tag":"/"}],"terms":[{"e":5,"head":"HDiv.hDiv","k":"sub","s":0,"type":"ℝ"},{"e":1,"k":"fvar","ref":"_uniq.10894","s":0},{"e":5,"k":"fvar","ref":"_uniq.10980","s":4}],"text":"ε / B"},"type":"ℝ"},
+{"filled":true,"isProof":false,"parent":653,"parentTactic":652,"range":[95,18,2928,95,19,2929],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/1/0/1"},{"e":6,"s":5,"tag":"/1/1"},{"e":6,"s":1,"tag":"/1"},{"e":7,"s":0,"tag":"/"}],"terms":[{"e":7,"head":"abs","k":"sub","s":0,"type":"ℝ"},{"e":6,"head":"HSub.hSub","k":"sub","s":1,"type":"ℝ"},{"e":2,"k":"fvar","ref":"_uniq.13834","s":1},{"e":6,"k":"fvar","ref":"_uniq.13835","s":5}],"text":"|a - b|"},"type":"ℝ"}
+],
 "tactics": {
 "Batteries.Tactic.byContra": {"doc":"`by_contra h` proves `⊢ p` by contradiction,\nintroducing a hypothesis `h : ¬p` and proving `False`.\n* If `p` is a negation `¬q`, `h : q` will be introduced instead of `¬¬q`.\n* If `p` is decidable, it uses `Decidable.byContradiction` instead of `Classical.byContradiction`.\n* If `h` is omitted, the introduced variable will be called `this`.\n* `h` can be any pattern supported by `rcases`/`rintro`.","docOf":"Batteries.Tactic.byContra","name":"by_contra","nameSource":"firstToken","tactic":true},
 "Batteries.Tactic.tacticBy_contra_core": {"tactic":false},
@@ -2057,5 +2064,22 @@
 "«term_<_»": {"doc":"The less-than relation: `x < y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `<` in identifiers is `lt`.","docOf":"«term_<_»","name":"<","nameSource":"firstToken"},
 "«term_>_»": {"doc":"`a > b` is an abbreviation for `b < a`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `>` in identifiers is `gt`.","docOf":"«term_>_»","name":">","nameSource":"firstToken"},
 "«term_^_»": {"doc":"`a ^ b` computes `a` to the power of `b`.\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `^` in identifiers is `pow`.","docOf":"«term_^_»","name":"^","nameSource":"firstToken"}
+},
+"sourceForms": {
+"LinearOrder": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"C03S06.ConvergesTo": {"dot":0,"dotDefaultDot":0,"function":16,"functionDefaultDot":0,"printed":"function"},
+"C03S06.aux": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"C03S06.convergesTo_add": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"C03S06.convergesTo_const": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"C03S06.convergesTo_mul_const": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"C03S06.exists_abs_le_of_convergesTo": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"abs_nonneg": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"abs_pos": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"div_pos": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"le_refl": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"lt_irrefl": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"lt_of_le_of_lt": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"lt_trans": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"mul_lt_mul_iff_left₀": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"}
 }
 }

@@ -40,8 +40,8 @@
    }
   },
   "errors": 0,
-  "seconds": 5.6,
-  "bytes": 99527,
+  "seconds": 6.2,
+  "bytes": 123252,
   "note": ""
  },
  {
@@ -57,13 +57,13 @@
   "file": "Mathlib/Data/Nat/Prime/Infinite.lean",
   "lineRange": [
    33,
-   44
+   53
   ],
-  "seqItems": 0,
-  "tacticNodes": 0,
-  "termSteps": 26,
-  "maxHyps": 0,
-  "longestGoalChars": 0,
+  "seqItems": 4,
+  "tacticNodes": 36,
+  "termSteps": 33,
+  "maxHyps": 5,
+  "longestGoalChars": 37,
   "tower": {
    "Nat.exists_infinite_primes": {
     "all": {
@@ -86,12 +86,57 @@
      "layers": 15,
      "axioms": []
     }
+   },
+   "Nat.not_bddAbove_setOfPred_prime": {
+    "all": {
+     "total": 2524,
+     "theorems": 1375,
+     "definitions": 727,
+     "other": 419,
+     "layers": 67,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 123,
+     "theorems": 6,
+     "definitions": 59,
+     "other": 58,
+     "layers": 15,
+     "axioms": []
+    }
+   },
+   "Nat.not_bddAbove_setOf_prime": {
+    "all": {
+     "total": 2525,
+     "theorems": 1376,
+     "definitions": 727,
+     "other": 419,
+     "layers": 68,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 123,
+     "theorems": 6,
+     "definitions": 59,
+     "other": 58,
+     "layers": 15,
+     "axioms": []
+    }
    }
   },
   "errors": 0,
-  "seconds": 4.7,
-  "bytes": 68852,
-  "note": ""
+  "seconds": 4.8,
+  "bytes": 137921,
+  "note": "",
+  "extractedWhole": true
  },
  {
   "slug": "sqrt-two-irrational",
@@ -113,7 +158,7 @@
   ],
   "seqItems": 11,
   "tacticNodes": 82,
-  "termSteps": 6,
+  "termSteps": 7,
   "maxHyps": 5,
   "longestGoalChars": 32,
   "tower": {
@@ -215,8 +260,8 @@
    }
   },
   "errors": 0,
-  "seconds": 10.5,
-  "bytes": 268187,
+  "seconds": 8.6,
+  "bytes": 286440,
   "note": "irrational_sqrt_two is one line (simpa using Nat.prime_two.irrational_sqrt), which is one line (irrational_sqrt_natCast_iff.mpr ...), which rewrites to irrational_sqrt_ratCast_iff_of_nonneg: the chain down to the first real proof is included"
  },
  {
@@ -287,8 +332,8 @@
    }
   },
   "errors": 0,
-  "seconds": 7.8,
-  "bytes": 281876,
+  "seconds": 7.0,
+  "bytes": 293391,
   "note": "Finset.sum_range_id (the 100-theorems entry) is one line from sum_range_id_mul_two, included"
  },
  {
@@ -305,11 +350,11 @@
   "file": "Mathlib/SetTheory/Cardinal/SchroederBernstein.lean",
   "lineRange": [
    45,
-   93
+   154
   ],
-  "seqItems": 53,
-  "tacticNodes": 450,
-  "termSteps": 126,
+  "seqItems": 71,
+  "tacticNodes": 507,
+  "termSteps": 269,
   "maxHyps": 27,
   "longestGoalChars": 73,
   "tower": {
@@ -356,12 +401,97 @@
      "layers": 4,
      "axioms": []
     }
+   },
+   "Function.Embedding.antisymm": {
+    "all": {
+     "total": 1256,
+     "theorems": 536,
+     "definitions": 438,
+     "other": 279,
+     "layers": 52,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 4,
+     "theorems": 1,
+     "definitions": 0,
+     "other": 3,
+     "layers": 2,
+     "axioms": []
+    }
+   },
+   "Function.Embedding.sets": {
+    "all": {
+     "total": 11,
+     "theorems": 0,
+     "definitions": 6,
+     "other": 5,
+     "layers": 6,
+     "axioms": []
+    },
+    "statement": {
+     "total": 11,
+     "theorems": 0,
+     "definitions": 6,
+     "other": 5,
+     "layers": 6,
+     "axioms": []
+    }
+   },
+   "Function.Embedding.min_injective": {
+    "all": {
+     "total": 1230,
+     "theorems": 530,
+     "definitions": 419,
+     "other": 278,
+     "layers": 60,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 4,
+     "theorems": 1,
+     "definitions": 0,
+     "other": 3,
+     "layers": 2,
+     "axioms": []
+    }
+   },
+   "Function.Embedding.total": {
+    "all": {
+     "total": 1256,
+     "theorems": 541,
+     "definitions": 429,
+     "other": 283,
+     "layers": 61,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 4,
+     "theorems": 1,
+     "definitions": 0,
+     "other": 3,
+     "layers": 2,
+     "axioms": []
+    }
    }
   },
   "errors": 0,
-  "seconds": 7.5,
-  "bytes": 850977,
-  "note": "schroeder_bernstein is a two-line appeal to schroeder_bernstein_of_rel, included"
+  "seconds": 8.2,
+  "bytes": 1399446,
+  "note": "schroeder_bernstein is a two-line appeal to schroeder_bernstein_of_rel, included",
+  "extractedWhole": true
  },
  {
   "slug": "fermat-little",
@@ -430,8 +560,8 @@
    }
   },
   "errors": 0,
-  "seconds": 14.1,
-  "bytes": 249986,
+  "seconds": 13.5,
+  "bytes": 281871,
   "note": "the ZMod version is a two-line appeal to FiniteField.pow_card_sub_one_eq_one, included"
  },
  {
@@ -446,15 +576,37 @@
   ],
   "file": "Mathlib/NumberTheory/Wilson.lean",
   "lineRange": [
-   60,
-   87
+   50,
+   130
   ],
-  "seqItems": 42,
-  "tacticNodes": 254,
-  "termSteps": 29,
-  "maxHyps": 9,
-  "longestGoalChars": 61,
+  "seqItems": 67,
+  "tacticNodes": 526,
+  "termSteps": 91,
+  "maxHyps": 11,
+  "longestGoalChars": 126,
   "tower": {
+   "ZMod.factorial_eq_neg_one_pow_mul_half_factorial_sq": {
+    "all": {
+     "total": 3406,
+     "theorems": 1816,
+     "definitions": 1019,
+     "other": 568,
+     "layers": 64,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 545,
+     "theorems": 85,
+     "definitions": 272,
+     "other": 188,
+     "layers": 22,
+     "axioms": []
+    }
+   },
    "ZMod.wilsons_lemma": {
     "all": {
      "total": 5196,
@@ -476,12 +628,101 @@
      "layers": 27,
      "axioms": []
     }
+   },
+   "ZMod.half_factorial_sq_eq_neg_one": {
+    "all": {
+     "total": 5360,
+     "theorems": 3123,
+     "definitions": 1460,
+     "other": 774,
+     "layers": 72,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 601,
+     "theorems": 89,
+     "definitions": 311,
+     "other": 201,
+     "layers": 27,
+     "axioms": []
+    }
+   },
+   "ZMod.prod_Ico_one_prime": {
+    "all": {
+     "total": 5197,
+     "theorems": 2996,
+     "definitions": 1428,
+     "other": 770,
+     "layers": 72,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 691,
+     "theorems": 97,
+     "definitions": 356,
+     "other": 238,
+     "layers": 27,
+     "axioms": []
+    }
+   },
+   "Nat.prime_of_fac_equiv_neg_one": {
+    "all": {
+     "total": 2962,
+     "theorems": 1593,
+     "definitions": 861,
+     "other": 505,
+     "layers": 68,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 484,
+     "theorems": 65,
+     "definitions": 244,
+     "other": 175,
+     "layers": 22,
+     "axioms": []
+    }
+   },
+   "Nat.prime_iff_fac_equiv_neg_one": {
+    "all": {
+     "total": 5270,
+     "theorems": 3054,
+     "definitions": 1435,
+     "other": 778,
+     "layers": 72,
+     "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+     ]
+    },
+    "statement": {
+     "total": 485,
+     "theorems": 65,
+     "definitions": 244,
+     "other": 176,
+     "layers": 22,
+     "axioms": []
+    }
    }
   },
   "errors": 0,
-  "seconds": 7.5,
-  "bytes": 520765,
-  "note": ""
+  "seconds": 10.0,
+  "bytes": 1223649,
+  "note": "",
+  "extractedWhole": true
  },
  {
   "slug": "two-squares",
@@ -528,8 +769,8 @@
    }
   },
   "errors": 0,
-  "seconds": 9.3,
-  "bytes": 99866,
+  "seconds": 9.0,
+  "bytes": 107585,
   "note": "a two-line appeal to GaussianInt.sq_add_sq_of_nat_prime_of_not_irreducible, which is in another file (Mathlib/NumberTheory/Zsqrtd/GaussianInt.lean)"
  },
  {
@@ -600,8 +841,8 @@
    }
   },
   "errors": 0,
-  "seconds": 16.8,
-  "bytes": 1760108,
+  "seconds": 16.6,
+  "bytes": 1792136,
   "note": "the prime case Nat.Prime.sum_four_squares carries the work, included"
  },
  {
@@ -814,8 +1055,8 @@
    }
   },
   "errors": 0,
-  "seconds": 26.0,
-  "bytes": 3059722,
+  "seconds": 17.5,
+  "bytes": 3072288,
   "note": "whole file: Nat.exists_prime_lt_and_le_two_mul and the other results of the file"
  },
  {
@@ -1380,8 +1621,8 @@
    }
   },
   "errors": 0,
-  "seconds": 9.8,
-  "bytes": 737919,
+  "seconds": 7.3,
+  "bytes": 739424,
   "note": "whole file"
  },
  {
@@ -1546,8 +1787,8 @@
    }
   },
   "errors": 0,
-  "seconds": 12.1,
-  "bytes": 673481,
+  "seconds": 9.4,
+  "bytes": 675120,
   "note": "whole file"
  },
  {
@@ -1618,8 +1859,8 @@
    }
   },
   "errors": 0,
-  "seconds": 13.0,
-  "bytes": 3366165,
+  "seconds": 13.7,
+  "bytes": 3374570,
   "note": "whole file"
  },
  {
@@ -1682,7 +1923,7 @@
   ],
   "seqItems": 292,
   "tacticNodes": 2591,
-  "termSteps": 351,
+  "termSteps": 358,
   "maxHyps": 15,
   "longestGoalChars": 386,
   "tower": {
@@ -2642,8 +2883,8 @@
    }
   },
   "errors": 0,
-  "seconds": 27.1,
-  "bytes": 5000729,
+  "seconds": 27.8,
+  "bytes": 5057714,
   "note": "whole file"
  },
  {
@@ -2692,8 +2933,8 @@
    }
   },
   "errors": 0,
-  "seconds": 23.2,
-  "bytes": 3035052,
+  "seconds": 24.2,
+  "bytes": 3071415,
   "note": ""
  }
 ]

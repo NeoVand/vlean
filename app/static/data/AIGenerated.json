@@ -2266,6 +2266,10 @@
 {"e":3872,"fvar":"_uniq.1472","k":"local","s":3866},
 {"e":3874,"fvar":"_uniq.733","k":"local","s":3873}
 ],
+"placeholders": [
+{"filled":true,"isProof":false,"parent":592,"parentTactic":574,"range":[64,18,3175,64,19,3176],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1"},{"e":6,"s":5,"tag":"/1/0/1"},{"e":12,"s":11,"tag":"/"},{"e":29,"s":28,"tag":"/1/1/0/1/1"},{"e":29,"s":15,"tag":"/1/1/0/1"},{"e":32,"s":31,"tag":"/1/1/1/1"},{"e":32,"s":9,"tag":"/1/1"},{"e":33,"s":4,"tag":"/1"},{"e":33,"s":0,"tag":"/"}],"terms":[{"e":33,"head":"HMul.hMul","k":"sub","s":0,"type":"ℕ"},{"e":1,"k":"fvar","ref":"_uniq.3528","s":0},{"e":33,"head":"HMul.hMul","k":"sub","s":4,"type":"ℕ"},{"e":6,"k":"lit","s":5,"type":"ℕ"},{"e":32,"head":"Finset.sum","k":"sub","s":9,"type":"ℕ"},{"e":12,"k":"bound","ref":"k","s":11,"type":"ℕ"},{"e":29,"head":"Finset.range","k":"sub","s":15,"type":"Finset ℕ"},{"e":29,"k":"fvar","ref":"_uniq.3528","s":28},{"e":32,"k":"bound","ref":"k","s":31,"type":"ℕ"}],"text":"n * (2 * ∑ k ∈ Finset.range n, k)"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":633,"parentTactic":574,"range":[65,18,3240,65,19,3241],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1"},{"e":6,"s":5,"tag":"/1/0/1"},{"e":11,"s":10,"tag":"/1/1/0/1"},{"e":15,"s":14,"tag":"/1/1/1"},{"e":16,"s":9,"tag":"/1/1"},{"e":17,"s":4,"tag":"/1"},{"e":17,"s":0,"tag":"/"}],"terms":[{"e":17,"head":"HMul.hMul","k":"sub","s":0,"type":"ℕ"},{"e":1,"k":"fvar","ref":"_uniq.3528","s":0},{"e":17,"head":"HMul.hMul","k":"sub","s":4,"type":"ℕ"},{"e":6,"k":"fvar","ref":"_uniq.3528","s":5},{"e":16,"head":"HSub.hSub","impl":"Nat.sub","k":"sub","s":9,"type":"ℕ"},{"e":11,"k":"fvar","ref":"_uniq.3528","s":10},{"e":15,"k":"lit","s":14,"type":"ℕ"}],"text":"n * (n * (n - 1))"},"type":"ℕ"}
+],
 "tactics": {
 "Lean.Parser.Tactic.allGoals": {"doc":"`all_goals tac` runs `tac` on each goal, concatenating the resulting goals.\nIf the tactic fails on any goal, the entire `all_goals` tactic fails.\n\nSee also `any_goals tac`.","docOf":"Lean.Parser.Tactic.allGoals","name":"all_goals","nameSource":"firstToken","tactic":true},
 "Lean.Parser.Tactic.applyRfl": {"doc":"The same as `rfl`, but without trying `eq_refl` at the end.","docOf":"Lean.Parser.Tactic.applyRfl","name":"apply_rfl","nameSource":"firstToken","tactic":true},
@@ -2324,5 +2328,8 @@
 "«term_^_»": {"doc":"`a ^ b` computes `a` to the power of `b`.\nThe meaning of this notation is type-dependent.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `^` in identifiers is `pow`.","docOf":"«term_^_»","name":"^","nameSource":"firstToken"},
 "«term_∣_»": {"doc":"Divisibility. `a ∣ b` (typed as `\\|`) means that there is some `c` such that `b = a * c`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `∣` in identifiers is `dvd`.","docOf":"«term_∣_»","name":"∣","nameSource":"firstToken"},
 "«term_∨_»": {"doc":"`Or a b`, or `a ∨ b`, is the disjunction of propositions. There are two\nconstructors for `Or`, called `Or.inl : a → a ∨ b` and `Or.inr : b → a ∨ b`,\nand you can use `match` or `cases` to destruct an `Or` assumption into the\ntwo cases.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `∨` in identifiers is `or`.","docOf":"«term_∨_»","name":"\\/","nameSource":"firstToken"}
+},
+"sourceForms": {
+"Finset.range": {"dot":0,"dotDefaultDot":0,"function":17,"functionDefaultDot":0,"printed":"function"}
 }
 }

@@ -980,6 +980,13 @@
 {"e":7533,"fvar":"_uniq.5312","k":"local","s":7529},
 {"e":7547,"fvar":"_uniq.5311","k":"local","s":7543}
 ],
+"placeholders": [
+{"filled":true,"isProof":false,"parent":155,"parentTactic":null,"range":[108,4,3858,108,5,3859],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1"},{"e":5,"s":4,"tag":"/1"},{"e":5,"s":0,"tag":"/"}],"terms":[{"e":5,"head":"HAdd.hAdd","k":"sub","s":0,"type":"ℕ"},{"e":1,"k":"fvar","ref":"_uniq.719","s":0},{"e":5,"k":"lit","s":4,"type":"ℕ"}],"text":"b + 1"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":189,"parentTactic":null,"range":[125,4,4423,125,5,4424],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.1018","s":0}],"text":"b"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":191,"parentTactic":null,"range":[126,4,4441,126,5,4442],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.1019","s":0}],"text":"c"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":298,"parentTactic":null,"range":[205,4,7658,205,5,7659],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.5407","s":0}],"text":"y"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":300,"parentTactic":null,"range":[206,4,7676,206,5,7677],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.5408","s":0}],"text":"z"},"type":"ℕ"}
+],
 "tactics": {
 "Lean.Parser.Tactic.applyRfl": {"doc":"The same as `rfl`, but without trying `eq_refl` at the end.","docOf":"Lean.Parser.Tactic.applyRfl","name":"apply_rfl","nameSource":"firstToken","tactic":true},
 "Lean.Parser.Tactic.eqRefl": {"doc":"`eq_refl` is equivalent to `exact rfl`, but has a few optimizations.","docOf":"Lean.Parser.Tactic.eqRefl","name":"eq_refl","nameSource":"firstToken","tactic":true},
@@ -1015,5 +1022,8 @@
 "«term_<_»": {"doc":"The less-than relation: `x < y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `<` in identifiers is `lt`.","docOf":"«term_<_»","name":"<","nameSource":"firstToken"},
 "«term_=_»": {"doc":"The equality relation. It has one introduction rule, `Eq.refl`.\nWe use `a = b` as notation for `Eq a b`.\nA fundamental property of equality is that it is an equivalence relation.\n```\nvariable (α : Type) (a b c d : α)\nvariable (hab : a = b) (hcb : c = b) (hcd : c = d)\n\nexample : a = d :=\n  Eq.trans (Eq.trans hab (Eq.symm hcb)) hcd\n```\nEquality is much more than an equivalence relation, however. It has the important property that every assertion\nrespects the equivalence, in the sense that we can substitute equal expressions without changing the truth value.\nThat is, given `h1 : a = b` and `h2 : p a`, we can construct a proof for `p b` using substitution: `Eq.subst h1 h2`.\nExample:\n```\nexample (α : Type) (a b : α) (p : α → Prop)\n        (h1 : a = b) (h2 : p a) : p b :=\n  Eq.subst h1 h2\n\nexample (α : Type) (a b : α) (p : α → Prop)\n    (h1 : a = b) (h2 : p a) : p b :=\n  h1 ▸ h2\n```\nThe triangle in the second presentation is a macro built on top of `Eq.subst` and `Eq.symm`, and you can enter it by typing `\\t`.\nFor more information: [Equality](https://lean-lang.org/theorem_proving_in_lean4/quantifiers_and_equality.html#equality)\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `=` in identifiers is `eq`.","docOf":"«term_=_»","name":"=","nameSource":"firstToken"},
 "«term_≤_»": {"doc":"The less-equal relation: `x ≤ y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `≤` in identifiers is `le`.","docOf":"«term_≤_»","name":"≤","nameSource":"firstToken"}
+},
+"sourceForms": {
+"Nat.lt_add_one": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"}
 }
 }

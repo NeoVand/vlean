@@ -5171,6 +5171,22 @@
 {"e":13612,"fvar":"_uniq.35196","k":"local","s":13609},
 {"e":13654,"fvar":"_uniq.35158","k":"local","s":13649}
 ],
+"placeholders": [
+{"filled":true,"isProof":true,"parent":39,"parentTactic":38,"range":[75,50,3525,75,51,3526],"term":null,"type":"∀ {x y : ℕ}, H x y ↔ ↑y * ↑y - B x * ↑y + C x = 0"},
+{"filled":true,"isProof":true,"parent":39,"parentTactic":38,"range":[75,52,3527,75,53,3528],"term":null,"type":"∀ {x y : ℕ}, H x y ↔ H y x"},
+{"filled":true,"isProof":true,"parent":39,"parentTactic":38,"range":[75,54,3529,75,55,3530],"term":null,"type":"∀ {x : ℕ}, H x 0 → claim"},
+{"filled":true,"isProof":true,"parent":39,"parentTactic":38,"range":[75,56,3531,75,57,3532],"term":null,"type":"∀ {x : ℕ}, H x x → claim"},
+{"filled":true,"isProof":true,"parent":39,"parentTactic":38,"range":[75,58,3533,75,59,3534],"term":null,"type":"∀ {x y : ℕ},\n  0 < x →\n    x < y →\n      ¬base x y → H x y → ∀ (y' : ℤ), y' * y' - B x * y' + C x = 0 → y' = B x - ↑y → y' * ↑y = C x → 0 ≤ y' ∧ y' ≤ ↑x"},
+{"filled":true,"isProof":true,"parent":39,"parentTactic":38,"range":[75,60,3535,75,61,3536],"term":null,"type":"∀ {x y : ℕ}, H x y → base x y → claim"},
+{"filled":true,"isProof":false,"parent":881,"parentTactic":881,"range":[198,34,9624,198,35,9625],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.10674","s":0}],"text":"k"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":1217,"parentTactic":1185,"range":[225,6,10636,225,7,10637],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1/0/1"},{"e":5,"s":4,"tag":"/0/1/1"},{"e":5,"s":0,"tag":"/0/1"},{"e":9,"s":8,"tag":"/1"},{"e":9,"s":0,"tag":"/"}],"terms":[{"e":9,"head":"HMul.hMul","k":"sub","s":0,"type":"ℕ"},{"e":5,"head":"HMul.hMul","k":"sub","s":0,"type":"ℕ"},{"e":1,"k":"fvar","ref":"_uniq.16164","s":0},{"e":5,"k":"fvar","ref":"_uniq.16164","s":4},{"e":9,"k":"lit","s":8,"type":"ℕ"}],"text":"x * x * 2"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":1219,"parentTactic":1185,"range":[226,6,10698,226,7,10699],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1/0/1"},{"e":5,"s":4,"tag":"/0/1/1"},{"e":5,"s":0,"tag":"/0/1"},{"e":9,"s":8,"tag":"/1"},{"e":9,"s":0,"tag":"/"}],"terms":[{"e":9,"head":"HMul.hMul","k":"sub","s":0,"type":"ℕ"},{"e":5,"head":"HMul.hMul","k":"sub","s":0,"type":"ℕ"},{"e":1,"k":"fvar","ref":"_uniq.16164","s":0},{"e":5,"k":"fvar","ref":"_uniq.16164","s":4},{"e":9,"k":"fvar","ref":"_uniq.10674","s":8}],"text":"x * x * k"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":1475,"parentTactic":1443,"range":[245,8,11455,245,9,11456],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/0/1/1"},{"e":2,"s":0,"tag":"/0/1"},{"e":7,"s":6,"tag":"/1/1"},{"e":7,"s":5,"tag":"/1"},{"e":7,"s":0,"tag":"/"}],"terms":[{"e":7,"head":"HMul.hMul","k":"sub","s":0,"type":"ℤ"},{"e":2,"head":"Nat.cast","k":"sub","s":0,"type":"ℤ"},{"e":2,"k":"fvar","ref":"_uniq.18292","s":1},{"e":7,"head":"Nat.cast","k":"sub","s":5,"type":"ℤ"},{"e":7,"k":"fvar","ref":"_uniq.18292","s":6}],"text":"↑x * ↑x"},"type":"ℤ"},
+{"filled":true,"isProof":false,"parent":1476,"parentTactic":1443,"range":[245,37,11486,245,38,11487],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/0/1/1"},{"e":2,"s":0,"tag":"/0/1"},{"e":7,"s":6,"tag":"/1/1"},{"e":7,"s":5,"tag":"/1"},{"e":7,"s":0,"tag":"/"}],"terms":[{"e":7,"head":"HMul.hMul","k":"sub","s":0,"type":"ℤ"},{"e":2,"head":"Nat.cast","k":"sub","s":0,"type":"ℤ"},{"e":2,"k":"fvar","ref":"_uniq.18292","s":1},{"e":7,"head":"Nat.cast","k":"sub","s":5,"type":"ℤ"},{"e":7,"k":"fvar","ref":"_uniq.18292","s":6}],"text":"↑x * ↑x"},"type":"ℤ"},
+{"filled":true,"isProof":false,"parent":1770,"parentTactic":1769,"range":[279,73,12951,279,74,12952],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1/0/1"},{"e":5,"s":4,"tag":"/0/1/1"},{"e":5,"s":0,"tag":"/0/1"},{"e":9,"s":8,"tag":"/1"},{"e":9,"s":0,"tag":"/"}],"terms":[{"e":9,"head":"HAdd.hAdd","k":"sub","s":0,"type":"ℕ"},{"e":5,"head":"HMul.hMul","k":"sub","s":0,"type":"ℕ"},{"e":1,"k":"fvar","ref":"_uniq.29601","s":0},{"e":5,"k":"fvar","ref":"_uniq.29601","s":4},{"e":9,"k":"lit","s":8,"type":"ℕ"}],"text":"x * x + 1"},"type":"ℕ"},
+{"filled":true,"isProof":false,"parent":1810,"parentTactic":1798,"range":[287,8,13150,287,9,13151],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/0/1/1"},{"e":2,"s":0,"tag":"/0/1"},{"e":7,"s":6,"tag":"/1/1"},{"e":7,"s":5,"tag":"/1"},{"e":7,"s":0,"tag":"/"}],"terms":[{"e":7,"head":"HMul.hMul","k":"sub","s":0,"type":"ℤ"},{"e":2,"head":"Nat.cast","k":"sub","s":0,"type":"ℤ"},{"e":2,"k":"fvar","ref":"_uniq.29601","s":1},{"e":7,"head":"Nat.cast","k":"sub","s":5,"type":"ℤ"},{"e":7,"k":"fvar","ref":"_uniq.29604","s":6}],"text":"↑x * ↑y"},"type":"ℤ"},
+{"filled":true,"isProof":false,"parent":1840,"parentTactic":1798,"range":[288,8,13207,288,9,13208],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/0/1/1"},{"e":2,"s":0,"tag":"/0/1"},{"e":8,"s":7,"tag":"/1/0/1/1"},{"e":8,"s":6,"tag":"/1/0/1"},{"e":12,"s":11,"tag":"/1/1"},{"e":13,"s":5,"tag":"/1"},{"e":13,"s":0,"tag":"/"}],"terms":[{"e":13,"head":"HMul.hMul","k":"sub","s":0,"type":"ℤ"},{"e":2,"head":"Nat.cast","k":"sub","s":0,"type":"ℤ"},{"e":2,"k":"fvar","ref":"_uniq.29601","s":1},{"e":13,"head":"HAdd.hAdd","k":"sub","s":5,"type":"ℤ"},{"e":8,"head":"Nat.cast","k":"sub","s":6,"type":"ℤ"},{"e":8,"k":"fvar","ref":"_uniq.29601","s":7},{"e":12,"k":"lit","s":11,"type":"ℤ"}],"text":"↑x * (↑x + 1)"},"type":"ℤ"}
+],
 "tactics": {
 "Batteries.Tactic.exacts": {"doc":"`exacts [e1, ..., en]` is like `exact`, using the terms `e1`, ..., `en` to close all the current\n`n` goals. It raises an error if the number of goals does not match.","docOf":"Batteries.Tactic.exacts","name":"exacts","nameSource":"firstToken","tactic":true},
 "Batteries.Tactic.tacticPick_goal_": {"doc":"`pick_goal n` will move the `n`-th goal to the front.\n\n`pick_goal -n` will move the `n`-th goal (counting from the bottom) to the front.\n\nSee also `rotate_left`/`rotate_right`, which move goals from the front to the back and vice-versa.","docOf":"Batteries.Tactic.tacticPick_goal_","name":"pick_goal","nameSource":"firstToken","tactic":true},
@@ -5290,5 +5306,35 @@
 "«term_≤_»": {"doc":"The less-equal relation: `x ≤ y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `≤` in identifiers is `le`.","docOf":"«term_≤_»","name":"≤","nameSource":"firstToken"},
 "«term_≥_»": {"doc":"`a ≥ b` is an abbreviation for `b ≤ a`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `≥` in identifiers is `ge`.","docOf":"«term_≥_»","name":"≥","nameSource":"firstToken"},
 "«term∃_,_»": {"name":"∃","nameSource":"firstToken"}
+},
+"sourceForms": {
+"And.intro": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Eq.symm": {"dot":4,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Imo1988Q6.constant_descent_vieta_jumping": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Int.le_of_lt_add_one": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Int.natCast_nonneg": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Nat.dvd_add_left": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.dvd_prime": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.lt_wfRel": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.mul_div_cancel_left": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.mul_le_mul_left": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.succ_pos": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.zero_le": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Prod.mk": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Set": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"Set.Nonempty": {"dot":2,"dotDefaultDot":2,"function":0,"functionDefaultDot":0,"printed":"default"},
+"WellFounded.has_min": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"add_comm": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"dvd_mul_left": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"dvd_mul_right": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"eq_sub_of_add_eq'": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"le_of_not_ge": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"lt_of_le_of_ne": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"mul_comm": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"nonneg_of_mul_nonneg_left": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"pos_iff_ne_zero": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"pos_of_mul_pos_left": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"sub_le_self": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"vieta_formula_quadratic": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"}
 }
 }

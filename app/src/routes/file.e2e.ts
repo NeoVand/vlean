@@ -74,7 +74,7 @@ test('a file’s map: none under three declarations, never taller than the file 
 	page
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
-	for (const url of ['/read/wilson', '/read/fermat-little']) {
+	for (const url of ['/read/four-squares', '/read/fermat-little']) {
 		await page.goto(url);
 		await expect(page.locator('h1')).toBeVisible();
 		await expect(page.locator('.strip-box .strip'), url).toHaveCount(0);

@@ -33,7 +33,7 @@ describe('the reading', () => {
 		expect(flat(pp.lead)).toBe('Fact pp.');
 		expect(pp.why.map((f) => f.full)).toEqual(['Nat.minFac_prime']);
 		expect(flat(pp.why[0].say) + flat(pp.why[0].more)).toBe(
-			'if n ≠ 1, then n.minFac is prime. Given f1.'
+			'if n ≠ 1, then minFac n is prime. Given f1.'
 		);
 	});
 
@@ -305,7 +305,9 @@ describe('the reading', () => {
 		);
 		expect(flat(at(bs, 179).command!)).toBe('The section that began on line 172 ends here.');
 		expect(flat(at(bs, 269).command!)).toBe('The namespace Learn ends here.');
-		const wilson = blocks('gallery/wilson', 'wilson').find((b) => b.statement)!;
+		const wilson = blocks('gallery/wilson', 'wilson').find(
+			(b) => b.block.decl === 'ZMod.wilsons_lemma'
+		)!;
 		expect(flat(wilson.statement!.say)).toContain('given Fact (Nat.Prime p),');
 	});
 

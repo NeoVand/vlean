@@ -1729,6 +1729,9 @@
 {"e":2346,"fvar":"_uniq.8570","k":"local","s":2343},
 {"e":2377,"fvar":"_uniq.8306","k":"local","s":2375}
 ],
+"placeholders": [
+{"filled":true,"isProof":false,"parent":130,"parentTactic":128,"range":[31,20,635,31,21,636],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.1234","s":0}],"text":"x"},"type":"α"}
+],
 "tactics": {
 "Lean.Parser.Tactic.apply": {"doc":"`apply e` tries to match the current goal against the conclusion of `e`'s type.\nIf it succeeds, then the tactic returns as many subgoals as the number of premises that\nhave not been fixed by type inference or type class resolution.\nNon-dependent premises are added before dependent ones.\n\nThe `apply` tactic uses higher-order pattern matching, type class resolution,\nand first-order unification with dependent types.\n\nExtensions:\n\n * * `apply (config := cfg) e` allows for additional configuration (see `Lean.Meta.ApplyConfig`):\n     * `newGoals` controls which new goals are added by `apply`, in which order.\n     * `-synthAssignedInstances` will not synthesize instance implicit arguments if they have been\n       assigned by `isDefEq`.\n     * `+allowSynthFailures` will create new goals when instance synthesis fails, rather than erroring.\n     * `+approx` enables `isDefEq` approximations (see `Lean.Meta.approxDefEq`).","docOf":"Lean.Parser.Tactic.apply","name":"apply","nameSource":"firstToken","tactic":true},
 "Lean.Parser.Tactic.applyRfl": {"doc":"The same as `rfl`, but without trying `eq_refl` at the end.","docOf":"Lean.Parser.Tactic.applyRfl","name":"apply_rfl","nameSource":"firstToken","tactic":true},
@@ -1802,5 +1805,27 @@
 "«term_\\_»": {"doc":"`a \\ b` is the set difference of `a` and `b`,\nconsisting of all elements in `a` that are not in `b`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `\\` in identifiers is `sdiff`.","docOf":"«term_\\_»","name":"\\","nameSource":"firstToken"},
 "«term_∈_»": {"doc":"The membership relation `a ∈ s : Prop` where `a : α`, `s : γ`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `∈` in identifiers is `mem`.","docOf":"«term_∈_»","name":"∈","nameSource":"firstToken"},
 "«term∃_,_»": {"name":"∃","nameSource":"firstToken"}
+},
+"sourceForms": {
+"And.intro": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Eq.symm": {"dot":2,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Exists.intro": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Function.Injective": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"Function.Surjective": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Function.invFun": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Function.invFun_eq": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Function.leftInverse_invFun": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nonempty": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Or.resolve_left": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Or.symm": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Set": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Set.mem_univ": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Set.univ": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"sbAux": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"sbFun": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"sbSet": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"sb_right_inv": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"ite_eq_left": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"ite_eq_right": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"}
 }
 }

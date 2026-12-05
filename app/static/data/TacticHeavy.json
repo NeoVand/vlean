@@ -1365,6 +1365,16 @@
 {"e":2771,"fvar":"_uniq.6699","k":"local","s":2770},
 {"e":2775,"fvar":"_uniq.6718","k":"local","s":2773}
 ],
+"placeholders": [
+{"filled":true,"isProof":false,"parent":36,"parentTactic":34,"range":[35,11,1335,35,12,1336],"term":{"isProof":false,"spans":[{"e":21,"s":20,"tag":"/1/0/1/0/1"},{"e":22,"s":2,"tag":"/1/0/1"},{"e":28,"s":2,"tag":"/1/0"},{"e":48,"s":47,"tag":"/1/1/1/0/1"},{"e":49,"s":29,"tag":"/1/1/1"},{"e":54,"s":29,"tag":"/1/1"},{"e":55,"s":1,"tag":"/1"},{"e":55,"s":0,"tag":"/"}],"terms":[{"e":55,"head":"DFunLike.coe","k":"sub","s":0,"type":"α → β"},{"e":55,"head":"Equiv.trans","k":"sub","s":1,"type":"α ≃ β"},{"e":28,"head":"Equiv.trans","k":"sub","s":2,"type":"Empty ≃ β → α ≃ β"},{"e":22,"head":"Equiv.equivEmpty","k":"sub","s":2,"type":"α ≃ Empty"},{"e":21,"k":"fvar","ref":"_uniq.6","s":20},{"e":54,"head":"Equiv.symm","k":"sub","s":29,"type":"Empty ≃ β"},{"e":49,"head":"Equiv.equivEmpty","k":"sub","s":29,"type":"β ≃ Empty"},{"e":48,"k":"fvar","ref":"_uniq.8","s":47}],"text":"⇑((Equiv.equivEmpty α).trans (Equiv.equivEmpty β).symm)"},"type":"α → β"},
+{"filled":true,"isProof":false,"parent":298,"parentTactic":297,"range":[48,36,2055,48,37,2056],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.3076","s":0}],"text":"s"},"type":"Set α"},
+{"filled":true,"isProof":false,"parent":359,"parentTactic":359,"range":[52,14,2266,52,15,2267],"term":{"isProof":false,"spans":[{"e":2,"s":0,"tag":"/"}],"terms":[{"e":2,"k":"fvar","ref":"_uniq.4264","s":0}],"text":"x'"},"type":"β"},
+{"filled":true,"isProof":false,"parent":360,"parentTactic":360,"range":[52,21,2273,52,22,2274],"term":{"isProof":false,"spans":[{"e":2,"s":0,"tag":"/"}],"terms":[{"e":2,"k":"fvar","ref":"_uniq.4431","s":0}],"text":"y'"},"type":"β"},
+{"filled":true,"isProof":false,"parent":444,"parentTactic":444,"range":[56,14,2412,56,15,2413],"term":{"isProof":false,"spans":[{"e":2,"s":0,"tag":"/"}],"terms":[{"e":2,"k":"fvar","ref":"_uniq.4636","s":0}],"text":"y'"},"type":"β"},
+{"filled":true,"isProof":false,"parent":542,"parentTactic":541,"range":[64,37,2719,64,38,2720],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.74","s":0}],"text":"g"},"type":"β → α"},
+{"filled":true,"isProof":false,"parent":542,"parentTactic":541,"range":[64,39,2721,64,40,2722],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/1/0/1"},{"e":7,"s":6,"tag":"/1/1"},{"e":8,"s":0,"tag":"/1"},{"e":9,"s":0,"tag":"/"}],"terms":[{"e":9,"head":"Compl.compl","k":"sub","s":0,"type":"Set β"},{"e":8,"head":"Set.image","k":"sub","s":0,"type":"Set β"},{"e":2,"k":"fvar","ref":"_uniq.73","s":1},{"e":7,"k":"fvar","ref":"_uniq.3076","s":6}],"text":"(f '' s)ᶜ"},"type":"Set β"},
+{"filled":true,"isProof":false,"parent":542,"parentTactic":541,"range":[64,41,2723,64,42,2724],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.4747","s":0}],"text":"a"},"type":"α"}
+],
 "tactics": {
 "Lean.Parser.Tactic.allGoals": {"doc":"`all_goals tac` runs `tac` on each goal, concatenating the resulting goals.\nIf the tactic fails on any goal, the entire `all_goals` tactic fails.\n\nSee also `any_goals tac`.","docOf":"Lean.Parser.Tactic.allGoals","name":"all_goals","nameSource":"firstToken","tactic":true},
 "Lean.Parser.Tactic.applyRfl": {"doc":"The same as `rfl`, but without trying `eq_refl` at the end.","docOf":"Lean.Parser.Tactic.applyRfl","name":"apply_rfl","nameSource":"firstToken","tactic":true},
@@ -1430,5 +1440,32 @@
 "«term_→o_»": {"doc":"Notation for an `OrderHom`.","docOf":"«term_→o_»","name":"→o","nameSource":"firstToken"},
 "«term_∈_»": {"doc":"The membership relation `a ∈ s : Prop` where `a : α`, `s : γ`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `∈` in identifiers is `mem`.","docOf":"«term_∈_»","name":"∈","nameSource":"firstToken"},
 "«term_∧_»": {"doc":"`And a b`, or `a ∧ b`, is the conjunction of propositions. It can be\nconstructed and destructed like a pair: if `ha : a` and `hb : b` then\n`⟨ha, hb⟩ : a ∧ b`, and if `h : a ∧ b` then `h.left : a` and `h.right : b`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `∧` in identifiers is `and`.","docOf":"«term_∧_»","name":"/\\","nameSource":"firstToken"}
+},
+"sourceForms": {
+"And.intro": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Equiv.bijective": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Equiv.equivEmpty": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Equiv.symm": {"dot":1,"dotDefaultDot":1,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Equiv.trans": {"dot":1,"dotDefaultDot":1,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Exists.intro": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"Function.Bijective": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Function.Injective": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"Function.Injective.injOn": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Function.LeftInverse": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Function.LeftInverse.image_image": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Function.Surjective": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Function.invFun": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Function.invFun_eq": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Function.isEmpty": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Function.leftInverse_invFun": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"IsEmpty": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"OrderHom.lfp": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"OrderHom.map_lfp": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"Set": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"Set.injective_piecewise_iff": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Set.mem_image": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Set.piecewise": {"dot":1,"dotDefaultDot":1,"function":0,"functionDefaultDot":0,"printed":"default"},
+"compl_injective": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"isEmpty_or_nonempty": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"}
 }
 }

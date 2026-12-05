@@ -1136,6 +1136,7 @@
 {"e":3024,"fvar":"_uniq.40526","k":"local","s":3023},
 {"e":3036,"fvar":"_uniq.41091","k":"local","s":3035}
 ],
+"placeholders": [],
 "tactics": {
 "Lean.Elab.Tactic.Ext.ext": {"doc":"Applies extensionality lemmas that are registered with the `@[ext]` attribute.\n* `ext pat*` applies extensionality theorems as much as possible,\n  using the patterns `pat*` to introduce the variables in extensionality theorems using `rintro`.\n  For example, the patterns are used to name the variables introduced by lemmas such as `funext`.\n* Without patterns,`ext` applies extensionality lemmas as much\n  as possible but introduces anonymous hypotheses whenever needed.\n* `ext pat* : n` applies ext theorems only up to depth `n`.\n\nThe `ext1 pat*` tactic is like `ext pat*` except that it only applies a single extensionality theorem.\n\nUnused patterns will generate warning.\nPatterns that don't match the variables will typically result in the introduction of anonymous hypotheses.","docOf":"Lean.Elab.Tactic.Ext.ext","name":"ext","nameSource":"firstToken","tactic":true},
 "Lean.Parser.Tactic.allGoals": {"doc":"`all_goals tac` runs `tac` on each goal, concatenating the resulting goals.\nIf the tactic fails on any goal, the entire `all_goals` tactic fails.\n\nSee also `any_goals tac`.","docOf":"Lean.Parser.Tactic.allGoals","name":"all_goals","nameSource":"firstToken","tactic":true},
@@ -1191,5 +1192,21 @@
 "num": {},
 "termDepIfThenElse": {"doc":"\"Dependent\" if-then-else, normally written via the notation `if h : c then t(h) else e(h)`,\nis sugar for `dite c (fun h => t(h)) (fun h => e(h))`, and it is the same as\n`if c then t else e` except that `t` is allowed to depend on a proof `h : c`,\nand `e` can depend on `h : ¬c`. (Both branches use the same name for the hypothesis,\neven though it has different types in the two cases.)\n\nWe use this to be able to communicate the if-then-else condition to the branches.\nFor example, `Array.get arr i h` expects a proof `h : i < arr.size` in order to\navoid a bounds check, so you can write `if h : i < arr.size then arr.get i h else ...`\nto avoid the bounds check inside the if branch. (Of course in this case we have only\nlifted the check into an explicit `if`, but we could also use this proof multiple times\nor derive `i < arr.size` from some other proposition that we are checking in the `if`.)\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `if h : c then t else e` in identifiers is `dite` (use `left` for `t` and `right` for `e`).","docOf":"termDepIfThenElse","name":"if","nameSource":"firstToken"},
 "«term_=_»": {"doc":"The equality relation. It has one introduction rule, `Eq.refl`.\nWe use `a = b` as notation for `Eq a b`.\nA fundamental property of equality is that it is an equivalence relation.\n```\nvariable (α : Type) (a b c d : α)\nvariable (hab : a = b) (hcb : c = b) (hcd : c = d)\n\nexample : a = d :=\n  Eq.trans (Eq.trans hab (Eq.symm hcb)) hcd\n```\nEquality is much more than an equivalence relation, however. It has the important property that every assertion\nrespects the equivalence, in the sense that we can substitute equal expressions without changing the truth value.\nThat is, given `h1 : a = b` and `h2 : p a`, we can construct a proof for `p b` using substitution: `Eq.subst h1 h2`.\nExample:\n```\nexample (α : Type) (a b : α) (p : α → Prop)\n        (h1 : a = b) (h2 : p a) : p b :=\n  Eq.subst h1 h2\n\nexample (α : Type) (a b : α) (p : α → Prop)\n    (h1 : a = b) (h2 : p a) : p b :=\n  h1 ▸ h2\n```\nThe triangle in the second presentation is a macro built on top of `Eq.subst` and `Eq.symm`, and you can enter it by typing `\\t`.\nFor more information: [Equality](https://lean-lang.org/theorem_proving_in_lean4/quantifiers_and_equality.html#equality)\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `=` in identifiers is `eq`.","docOf":"«term_=_»","name":"=","nameSource":"firstToken"}
+},
+"sourceForms": {
+"Decidable": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"DecidableRel": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Even": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Konigsberg.Verts": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Konigsberg.adj": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Konigsberg.degree": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Konigsberg.graph": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"List": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Odd": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"SimpleGraph": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"SimpleGraph.Walk": {"dot":1,"dotDefaultDot":1,"function":0,"functionDefaultDot":0,"printed":"default"},
+"SimpleGraph.Walk.IsEulerian": {"dot":1,"dotDefaultDot":1,"function":0,"functionDefaultDot":0,"printed":"default"},
+"SimpleGraph.Walk.IsEulerian.card_odd_degree": {"dot":1,"dotDefaultDot":0,"function":0,"functionDefaultDot":0,"printed":"default"},
+"SimpleGraph.degree": {"dot":2,"dotDefaultDot":2,"function":0,"functionDefaultDot":0,"printed":"default"}
 }
 }

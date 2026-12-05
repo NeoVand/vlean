@@ -588,6 +588,7 @@
 {"e":5173,"fvar":"_uniq.2773","k":"local","s":5169},
 {"e":5181,"fvar":"_uniq.2780","k":"local","s":5180}
 ],
+"placeholders": [],
 "tactics": {
 "Batteries.Tactic.byContra": {"doc":"`by_contra h` proves `⊢ p` by contradiction,\nintroducing a hypothesis `h : ¬p` and proving `False`.\n* If `p` is a negation `¬q`, `h : q` will be introduced instead of `¬¬q`.\n* If `p` is decidable, it uses `Decidable.byContradiction` instead of `Classical.byContradiction`.\n* If `h` is omitted, the introduced variable will be called `this`.\n* `h` can be any pattern supported by `rcases`/`rintro`.","docOf":"Batteries.Tactic.byContra","name":"by_contra","nameSource":"firstToken","tactic":true},
 "Batteries.Tactic.tacticBy_contra_core": {"tactic":false},
@@ -632,5 +633,11 @@
 "ident": {},
 "«term_<_»": {"doc":"The less-than relation: `x < y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `<` in identifiers is `lt`.","docOf":"«term_<_»","name":"<","nameSource":"firstToken"},
 "«term_=_»": {"doc":"The equality relation. It has one introduction rule, `Eq.refl`.\nWe use `a = b` as notation for `Eq a b`.\nA fundamental property of equality is that it is an equivalence relation.\n```\nvariable (α : Type) (a b c d : α)\nvariable (hab : a = b) (hcb : c = b) (hcd : c = d)\n\nexample : a = d :=\n  Eq.trans (Eq.trans hab (Eq.symm hcb)) hcd\n```\nEquality is much more than an equivalence relation, however. It has the important property that every assertion\nrespects the equivalence, in the sense that we can substitute equal expressions without changing the truth value.\nThat is, given `h1 : a = b` and `h2 : p a`, we can construct a proof for `p b` using substitution: `Eq.subst h1 h2`.\nExample:\n```\nexample (α : Type) (a b : α) (p : α → Prop)\n        (h1 : a = b) (h2 : p a) : p b :=\n  Eq.subst h1 h2\n\nexample (α : Type) (a b : α) (p : α → Prop)\n    (h1 : a = b) (h2 : p a) : p b :=\n  h1 ▸ h2\n```\nThe triangle in the second presentation is a macro built on top of `Eq.subst` and `Eq.symm`, and you can enter it by typing `\\t`.\nFor more information: [Equality](https://lean-lang.org/theorem_proving_in_lean4/quantifiers_and_equality.html#equality)\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `=` in identifiers is `eq`.","docOf":"«term_=_»","name":"=","nameSource":"firstToken"}
+},
+"sourceForms": {
+"Nat.add_lt_add_right": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.le_antisymm": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.lt_irrefl": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Nat.lt_trans": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"}
 }
 }

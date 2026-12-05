@@ -47,13 +47,13 @@ test('Fermat: the condition, then `a ≠ 0`, one list', async ({ page }) => {
 	expect(lines[i + 2]).toMatch(/^then a \^ \(p - 1\) = 1/);
 });
 
-test('two squares: "if Fact (Nat.Prime p) and p % 4 ≠ 3 then …", as before round 8', async ({
+test('two squares: "if Fact (Prime p) and p % 4 ≠ 3 then …", as the data of round 10 prints it', async ({
 	page
 }) => {
 	await open(page, '/read/two-squares/Nat.Prime.sq_add_sq');
 	const lines = await shapeLines(page);
 	expect(lines[0]).toBe('for every p : ℕ');
-	expect(lines[1]).toBe('if Fact (Nat.Prime p)');
+	expect(lines[1]).toBe('if Fact (Prime p)');
 	expect(lines[2]).toBe('and p % 4 ≠ 3');
 	expect(lines[3]).toMatch(/^then there is a b : ℕ such that/);
 	// no "then" nested in a "then", no name Lean does not print

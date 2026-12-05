@@ -104,7 +104,8 @@ test('Euclid opens on the theorem, and its proof fits in two windows', async ({ 
 	// no line starts more than 110 px below the one before, unless a guide's note stands between
 	for (let i = 1; i < lines.length; i++) {
 		const [a, b] = [lines[i - 1], lines[i]];
-		if (a.n < 33 || a.guide) continue;
+		// Euclid's proof: from its statement to its last line (the file reads more after it)
+		if (a.n < 33 || a.guide || a.n >= last.n) continue;
 		// on a failure, the heights of the reading's parts beside line a, for an engine not here
 		const parts =
 			b.y - a.y > 110
@@ -443,7 +444,7 @@ test('the picture of how a proof moves stands after the proof, where it is worth
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await open(page, '/side/infinitely-many-primes');
-	const moves = page.locator('[data-moves]');
+	const moves = page.locator('[data-moves="Nat.exists_infinite_primes"]');
 	await expect(moves).toHaveCount(1);
 	// right after the block of line 44
 	const before = await moves.evaluate(
@@ -474,7 +475,7 @@ test('at 390 px the picture keeps to two columns: Euclid has one, Bertrand’s m
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await open(page, '/side/infinitely-many-primes');
-	await expect(page.locator('[data-moves]')).toHaveCount(1);
+	await expect(page.locator('[data-moves="Nat.exists_infinite_primes"]')).toHaveCount(1);
 	const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
 	expect(sw).toBeLessThanOrEqual(w);
 	await open(page, '/side/bertrand');
@@ -597,13 +598,13 @@ test('“Known here” and the full stop come after the whole formula, never ins
 		.locator('section.pair', { has: page.locator('.lean-cell', { hasText: 'let p := minFac' }) })
 		.locator('.step-head')
 		.first();
-	await expect(define).toContainText(/\(n ?! ?\+ ?1\)\.minFac\.\s*Known here/u);
+	await expect(define).toContainText(/minFac ?\(n ?! ?\+ ?1\)\.\s*Known here/u);
 	await open(page, '/side/learn-euclid-line-by-line');
 	const ten = page
 		.locator('section.pair', { has: page.locator('.lean-cell .no', { hasText: /^92$/u }) })
 		.locator('.step-head')
 		.first();
-	await expect(ten).toContainText(/\.minFac\.\s*Known here/u);
+	await expect(ten).toContainText(/minFac ?\(n ?! ?\+ ?1\)\.\s*Known here/u);
 });
 
 test('round 6, part B: a guide’s “line 135” goes to the line; Why shows up to six; one typesetter', async ({
@@ -652,7 +653,6 @@ test('a guide’s link to a line inside a folded part unfolds the part, then goe
 }) => {
 	for (const [url, n] of [
 		['/side/vitali', 62],
-		['/side/wilson', 58],
 		['/side/fermat-little', 543]
 	] as const) {
 		await open(page, url);

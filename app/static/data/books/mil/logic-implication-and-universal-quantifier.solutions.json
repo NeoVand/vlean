@@ -1421,6 +1421,14 @@
 {"e":3273,"fvar":"_uniq.6588","k":"local","s":3269},
 {"e":3283,"fvar":"_uniq.6597","k":"local","s":3282}
 ],
+"placeholders": [
+{"filled":true,"isProof":false,"parent":22,"parentTactic":13,"range":[12,4,291,12,5,292],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/0/1/1"},{"e":3,"s":0,"tag":"/0/1"},{"e":8,"s":7,"tag":"/1/1"},{"e":9,"s":6,"tag":"/1"},{"e":9,"s":0,"tag":"/"}],"terms":[{"e":9,"head":"HMul.hMul","k":"sub","s":0,"type":"ℝ"},{"e":3,"head":"abs","k":"sub","s":0,"type":"ℝ"},{"e":2,"k":"fvar","ref":"_uniq.207","s":1},{"e":9,"head":"abs","k":"sub","s":6,"type":"ℝ"},{"e":8,"k":"fvar","ref":"_uniq.210","s":7}],"text":"|x| * |y|"},"type":"ℝ"},
+{"filled":true,"isProof":false,"parent":42,"parentTactic":13,"range":[13,4,390,13,5,391],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/0/1/1"},{"e":3,"s":0,"tag":"/0/1"},{"e":7,"s":6,"tag":"/1"},{"e":7,"s":0,"tag":"/"}],"terms":[{"e":7,"head":"HMul.hMul","k":"sub","s":0,"type":"ℝ"},{"e":3,"head":"abs","k":"sub","s":0,"type":"ℝ"},{"e":2,"k":"fvar","ref":"_uniq.207","s":1},{"e":7,"k":"fvar","ref":"_uniq.213","s":6}],"text":"|x| * ε"},"type":"ℝ"},
+{"filled":true,"isProof":true,"parent":48,"parentTactic":47,"range":[13,50,437,13,51,438],"term":null,"type":"|x| < 1"},
+{"filled":true,"isProof":false,"parent":52,"parentTactic":13,"range":[14,4,458,14,5,459],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1"},{"e":5,"s":4,"tag":"/1"},{"e":5,"s":0,"tag":"/"}],"terms":[{"e":5,"head":"HMul.hMul","k":"sub","s":0,"type":"ℝ"},{"e":1,"k":"lit","s":0,"type":"ℝ"},{"e":5,"k":"fvar","ref":"_uniq.213","s":4}],"text":"1 * ε"},"type":"ℝ"},
+{"filled":true,"isProof":true,"parent":120,"parentTactic":119,"range":[53,34,1323,53,35,1324],"term":null,"type":"f a ≤ f b"},
+{"filled":true,"isProof":false,"parent":173,"parentTactic":166,"range":[78,4,2000,78,5,2001],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0/1/0"},{"e":3,"s":2,"tag":"/0/1/1"},{"e":3,"s":0,"tag":"/0/1"},{"e":7,"s":6,"tag":"/1/0"},{"e":9,"s":8,"tag":"/1/1"},{"e":9,"s":6,"tag":"/1"},{"e":9,"s":0,"tag":"/"}],"terms":[{"e":9,"head":"HMul.hMul","k":"sub","s":0,"type":"ℝ"},{"e":3,"k":"sub","s":0,"type":"ℝ"},{"e":1,"k":"fvar","ref":"_uniq.4019","s":0},{"e":3,"k":"fvar","ref":"_uniq.4069","s":2},{"e":9,"k":"sub","s":6,"type":"ℝ"},{"e":7,"k":"fvar","ref":"_uniq.4023","s":6},{"e":9,"k":"fvar","ref":"_uniq.4069","s":8}],"text":"f x * g x"},"type":"ℝ"}
+],
 "tactics": {
 "Lean.Parser.Tactic.apply": {"doc":"`apply e` tries to match the current goal against the conclusion of `e`'s type.\nIf it succeeds, then the tactic returns as many subgoals as the number of premises that\nhave not been fixed by type inference or type class resolution.\nNon-dependent premises are added before dependent ones.\n\nThe `apply` tactic uses higher-order pattern matching, type class resolution,\nand first-order unification with dependent types.\n\nExtensions:\n\n * * `apply (config := cfg) e` allows for additional configuration (see `Lean.Meta.ApplyConfig`):\n     * `newGoals` controls which new goals are added by `apply`, in which order.\n     * `-synthAssignedInstances` will not synthesize instance implicit arguments if they have been\n       assigned by `isDefEq`.\n     * `+allowSynthFailures` will create new goals when instance synthesis fails, rather than erroring.\n     * `+approx` enables `isDefEq` approximations (see `Lean.Meta.approxDefEq`).","docOf":"Lean.Parser.Tactic.apply","name":"apply","nameSource":"firstToken","tactic":true},
 "Lean.Parser.Tactic.dsimp": {"doc":"The `dsimp` tactic is the definitional simplifier. It is similar to `simp` but only\napplies theorems that hold by reflexivity. Thus, the result is guaranteed to be\ndefinitionally equal to the input.","docOf":"Lean.Parser.Tactic.dsimp","name":"dsimp","nameSource":"firstToken","tactic":true},
@@ -1458,5 +1466,20 @@
 "«term_<_»": {"doc":"The less-than relation: `x < y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `<` in identifiers is `lt`.","docOf":"«term_<_»","name":"<","nameSource":"firstToken"},
 "«term_=_»": {"doc":"The equality relation. It has one introduction rule, `Eq.refl`.\nWe use `a = b` as notation for `Eq a b`.\nA fundamental property of equality is that it is an equivalence relation.\n```\nvariable (α : Type) (a b c d : α)\nvariable (hab : a = b) (hcb : c = b) (hcd : c = d)\n\nexample : a = d :=\n  Eq.trans (Eq.trans hab (Eq.symm hcb)) hcd\n```\nEquality is much more than an equivalence relation, however. It has the important property that every assertion\nrespects the equivalence, in the sense that we can substitute equal expressions without changing the truth value.\nThat is, given `h1 : a = b` and `h2 : p a`, we can construct a proof for `p b` using substitution: `Eq.subst h1 h2`.\nExample:\n```\nexample (α : Type) (a b : α) (p : α → Prop)\n        (h1 : a = b) (h2 : p a) : p b :=\n  Eq.subst h1 h2\n\nexample (α : Type) (a b : α) (p : α → Prop)\n    (h1 : a = b) (h2 : p a) : p b :=\n  h1 ▸ h2\n```\nThe triangle in the second presentation is a macro built on top of `Eq.subst` and `Eq.symm`, and you can enter it by typing `\\t`.\nFor more information: [Equality](https://lean-lang.org/theorem_proving_in_lean4/quantifiers_and_equality.html#equality)\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `=` in identifiers is `eq`.","docOf":"«term_=_»","name":"=","nameSource":"firstToken"},
 "«term_≤_»": {"doc":"The less-equal relation: `x ≤ y`\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `≤` in identifiers is `le`.","docOf":"«term_≤_»","name":"≤","nameSource":"firstToken"}
+},
+"sourceForms": {
+"Function.Injective": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"Monotone": {"dot":0,"dotDefaultDot":0,"function":10,"functionDefaultDot":0,"printed":"function"},
+"PartialOrder": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Set": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"C03S01.FnEven": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"C03S01.FnLb": {"dot":0,"dotDefaultDot":0,"function":7,"functionDefaultDot":0,"printed":"function"},
+"C03S01.FnOdd": {"dot":0,"dotDefaultDot":0,"function":5,"functionDefaultDot":0,"printed":"function"},
+"C03S01.FnUb": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"C03S01.SetUb": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"le_trans": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"mul_le_mul_of_nonneg_left": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"mul_lt_mul_of_pos_right": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"mul_right_inj'": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"}
 }
 }

@@ -50,7 +50,7 @@ describe('an instance argument that is a proposition is a condition', () => {
 		expect(drawn(d.skeleton!)).toEqual({
 			objects: ['p'],
 			instances: 0,
-			conditions: ['Fact (Nat.Prime p)', 'p % 4 ≠ 3'],
+			conditions: ['Fact (Prime p)', 'p % 4 ≠ 3'],
 			body: 'exists'
 		});
 	});

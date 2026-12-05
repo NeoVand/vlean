@@ -3481,6 +3481,17 @@
 {"e":5599,"fvar":"_uniq.59426","k":"local","s":5598},
 {"e":5608,"fvar":"_uniq.59436","k":"local","s":5604}
 ],
+"placeholders": [
+{"filled":true,"isProof":false,"parent":26,"parentTactic":22,"range":[19,44,391,19,45,392],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.54","s":0}],"text":"f"},"type":"α → β"},
+{"filled":true,"isProof":false,"parent":821,"parentTactic":789,"range":[152,4,3435,152,5,3436],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/0/1/1"},{"e":2,"s":0,"tag":"/0/1"},{"e":6,"s":5,"tag":"/1"},{"e":6,"s":0,"tag":"/"}],"terms":[{"e":6,"head":"HPow.hPow","k":"sub","s":0,"type":"ℝ"},{"e":2,"head":"Real.sqrt","k":"sub","s":0,"type":"ℝ"},{"e":2,"k":"fvar","ref":"_uniq.47545","s":1},{"e":6,"k":"lit","s":5,"type":"ℕ"}],"text":"√x ^ 2"},"type":"ℝ"},
+{"filled":true,"isProof":false,"parent":851,"parentTactic":789,"range":[153,4,3467,153,5,3468],"term":{"isProof":false,"spans":[{"e":2,"s":1,"tag":"/0/1/1"},{"e":2,"s":0,"tag":"/0/1"},{"e":6,"s":5,"tag":"/1"},{"e":6,"s":0,"tag":"/"}],"terms":[{"e":6,"head":"HPow.hPow","k":"sub","s":0,"type":"ℝ"},{"e":2,"head":"Real.sqrt","k":"sub","s":0,"type":"ℝ"},{"e":2,"k":"fvar","ref":"_uniq.47551","s":1},{"e":6,"k":"lit","s":5,"type":"ℕ"}],"text":"√y ^ 2"},"type":"ℝ"},
+{"filled":true,"isProof":false,"parent":931,"parentTactic":899,"range":[161,4,3666,161,5,3667],"term":{"isProof":false,"spans":[{"e":3,"s":2,"tag":"/1/0/1"},{"e":7,"s":6,"tag":"/1/1"},{"e":8,"s":1,"tag":"/1"},{"e":8,"s":0,"tag":"/"}],"terms":[{"e":8,"head":"Real.sqrt","k":"sub","s":0,"type":"ℝ"},{"e":8,"head":"HPow.hPow","k":"sub","s":1,"type":"ℝ"},{"e":3,"k":"fvar","ref":"_uniq.48354","s":2},{"e":7,"k":"lit","s":6,"type":"ℕ"}],"text":"√(x ^ 2)"},"type":"ℝ"},
+{"filled":true,"isProof":false,"parent":961,"parentTactic":899,"range":[162,4,3700,162,5,3701],"term":{"isProof":false,"spans":[{"e":3,"s":2,"tag":"/1/0/1"},{"e":7,"s":6,"tag":"/1/1"},{"e":8,"s":1,"tag":"/1"},{"e":8,"s":0,"tag":"/"}],"terms":[{"e":8,"head":"Real.sqrt","k":"sub","s":0,"type":"ℝ"},{"e":8,"head":"HPow.hPow","k":"sub","s":1,"type":"ℝ"},{"e":3,"k":"fvar","ref":"_uniq.48360","s":2},{"e":7,"k":"lit","s":6,"type":"ℕ"}],"text":"√(y ^ 2)"},"type":"ℝ"},
+{"filled":true,"isProof":false,"parent":1202,"parentTactic":null,"range":[217,29,4874,217,30,4875],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/0"},{"e":3,"s":2,"tag":"/1"},{"e":3,"s":0,"tag":"/"}],"terms":[{"e":3,"k":"sub","s":0,"type":"β"},{"e":1,"k":"fvar","ref":"_uniq.54474","s":0},{"e":3,"k":"fvar","ref":"_uniq.55160","s":2}],"text":"f y"},"type":"β"},
+{"filled":true,"isProof":false,"parent":1289,"parentTactic":null,"range":[229,27,5196,229,28,5197],"term":{"isProof":false,"spans":[{"e":2,"s":0,"tag":"/"}],"terms":[{"e":2,"k":"fvar","ref":"_uniq.57996","s":0}],"text":"_y"},"type":"β"},
+{"filled":true,"isProof":false,"parent":1289,"parentTactic":null,"range":[229,32,5201,229,33,5202],"term":{"isProof":false,"spans":[{"e":2,"s":0,"tag":"/"}],"terms":[{"e":2,"k":"fvar","ref":"_uniq.57996","s":0}],"text":"_y"},"type":"β"},
+{"filled":true,"isProof":false,"parent":1294,"parentTactic":null,"range":[229,62,5235,229,63,5236],"term":{"isProof":false,"spans":[{"e":1,"s":0,"tag":"/"}],"terms":[{"e":1,"k":"fvar","ref":"_uniq.58666","s":0}],"text":"y"},"type":"β"}
+],
 "tactics": {
 "Lean.Elab.Tactic.Ext.ext": {"doc":"Applies extensionality lemmas that are registered with the `@[ext]` attribute.\n* `ext pat*` applies extensionality theorems as much as possible,\n  using the patterns `pat*` to introduce the variables in extensionality theorems using `rintro`.\n  For example, the patterns are used to name the variables introduced by lemmas such as `funext`.\n* Without patterns,`ext` applies extensionality lemmas as much\n  as possible but introduces anonymous hypotheses whenever needed.\n* `ext pat* : n` applies ext theorems only up to depth `n`.\n\nThe `ext1 pat*` tactic is like `ext pat*` except that it only applies a single extensionality theorem.\n\nUnused patterns will generate warning.\nPatterns that don't match the variables will typically result in the introduction of anonymous hypotheses.","docOf":"Lean.Elab.Tactic.Ext.ext","name":"ext","nameSource":"firstToken","tactic":true},
 "Lean.Parser.Tactic.allGoals": {"doc":"`all_goals tac` runs `tac` on each goal, concatenating the resulting goals.\nIf the tactic fails on any goal, the entire `all_goals` tactic fails.\n\nSee also `any_goals tac`.","docOf":"Lean.Parser.Tactic.allGoals","name":"all_goals","nameSource":"firstToken","tactic":true},
@@ -3557,5 +3568,28 @@
 "«term_∈_»": {"doc":"The membership relation `a ∈ s : Prop` where `a : α`, `s : γ`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `∈` in identifiers is `mem`.","docOf":"«term_∈_»","name":"∈","nameSource":"firstToken"},
 "«term_∉_»": {"doc":"`a ∉ b` is negated elementhood. It is notation for `¬ (a ∈ b)`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `∉` in identifiers is `notMem`.","docOf":"«term_∉_»","name":"∉","nameSource":"firstToken"},
 "«term_≥_»": {"doc":"`a ≥ b` is an abbreviation for `b ≤ a`.\n\nConventions for notations in identifiers:\n\n * The recommended spelling of `≥` in identifiers is `ge`.","docOf":"«term_≥_»","name":"≥","nameSource":"firstToken"}
+},
+"sourceForms": {
+"And.intro": {"dot":0,"dotDefaultDot":0,"function":5,"functionDefaultDot":0,"printed":"function"},
+"Classical.choose": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Classical.choose_spec": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Exists.intro": {"dot":0,"dotDefaultDot":0,"function":8,"functionDefaultDot":0,"printed":"function"},
+"Function.Injective": {"dot":0,"dotDefaultDot":0,"function":5,"functionDefaultDot":0,"printed":"function"},
+"Function.LeftInverse": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Function.RightInverse": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Function.Surjective": {"dot":0,"dotDefaultDot":0,"function":4,"functionDefaultDot":0,"printed":"function"},
+"Iff.intro": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Inhabited": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Real.sq_sqrt": {"dot":0,"dotDefaultDot":0,"function":3,"functionDefaultDot":0,"printed":"function"},
+"Real.sqrt": {"dot":0,"dotDefaultDot":0,"function":6,"functionDefaultDot":5,"printed":"function"},
+"Real.sqrt_sq": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Set": {"dot":0,"dotDefaultDot":0,"function":5,"functionDefaultDot":0,"printed":"function"},
+"Set.InjOn": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"Set.mem_image_of_mem": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"Set.range": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"inverse": {"dot":0,"dotDefaultDot":0,"function":7,"functionDefaultDot":0,"printed":"function"},
+"inverse_spec": {"dot":0,"dotDefaultDot":0,"function":2,"functionDefaultDot":0,"printed":"function"},
+"dite_eq_left": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"},
+"pow_nonneg": {"dot":0,"dotDefaultDot":0,"function":1,"functionDefaultDot":0,"printed":"function"}
 }
 }
