@@ -159,8 +159,11 @@ export function blocksOf(data: LeanFile, models: ProofModel[]): Block[] {
 			const [rl, rc] = r.range!;
 			const pre = lines[rl - 1].slice(0, rc);
 			// a bullet `·` before a step is the step's own mark; so is an arm's `| zero =>`
-			if (/^\s*(?:·\s*|\|[^=|]*=>\s*)?$/u.test(pre) && rl > start && !cuts.has(rl))
-				cut({ line: rl, kind: 'step', decl: d.name, row: r, depth: r.depth + 1 });
+			// an `open … in` or `set_option … in` on the line above belongs to the step
+			let at = rl;
+			while (at - 1 > start && /^\s*(?:open|set_option)\b.*\bin\s*$/u.test(lines[at - 2])) at--;
+			if (/^\s*(?:·\s*|\|[^=|]*=>\s*)?$/u.test(pre) && rl > start && !cuts.has(at))
+				cut({ line: at, kind: 'step', decl: d.name, row: r, depth: r.depth + 1 });
 			else extra.push({ line: rl, row: r });
 		}
 	}

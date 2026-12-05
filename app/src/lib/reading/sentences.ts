@@ -702,7 +702,7 @@ export interface StepContext {
 	 * The cases of a known "or" split earlier in the proof: case tag to its place
 	 * (0, 1, …), and whether the split's sentence said what is left in each.
 	 */
-	orCases?: Map<string, { at: number; said: boolean }>;
+	orCases?: Map<string, OrCase>;
 	/** What was left to prove before the step and after it (the first goal), from Lean's record. */
 	before?: Formula;
 	after?: Formula;
@@ -718,7 +718,9 @@ export interface StepContext {
 	/** The calculation step a header begins (`_ = x := by` with lines under it). */
 	calcStep?: { k: number; of: number };
 	/** What Lean records of the row's term: its statement and its arguments' (the anatomy). */
-	anatomy?: { prop?: string; text?: string; args: { text?: string; prop?: string }[] };
+	anatomy?: TermRecord;
+	/** Lean's records of the terms written in the row, outermost first (`fun`, `⟨…⟩`). */
+	terms?: { kind: string; a: TermRecord }[];
 	/** Whether a name is one of the proof's own (a hypothesis, a fact proved above). */
 	local?: (name: string) => boolean;
 }
@@ -736,16 +738,29 @@ export function caseWord(i: number): string {
  */
 export function orSplit(
 	lean: string,
-	facts?: Map<string, Formula>
-): { name: string; n: number } | null {
+	facts?: Map<string, Formula>,
+	terms?: StepContext['terms']
+): { name: string; n: number; by?: string; alts?: string[] } | null {
+	const t = lean.trim();
 	const m =
-		/^(?:rcases|cases'?|obtain\s.*?:=)\s*(\S+)/u.exec(lean.trim()) ??
-		/^obtain\b[^:]*:=\s*(\S+)/u.exec(lean.trim());
+		/^(?:rcases|cases'?|obtain\s.*?:=)\s*(\S+)/u.exec(t) ?? /^obtain\b[^:]*:=\s*(\S+)/u.exec(t);
 	const name = m?.[1];
 	const f = name ? facts?.get(name) : undefined;
-	if (!name || !f) return null;
-	const n = splitTop(f.text, ' ∨ ').length;
-	return n >= 2 ? { name, n } : null;
+	if (name && f) {
+		const n = splitTop(f.text, ' ∨ ').length;
+		return n >= 2 ? { name, n } : null;
+	}
+	// a library fact used for some objects, whose statement is an "or": Lean records its type
+	const w =
+		/^(?:rcases|cases'?)\s+(.+?)\s+with\b/u.exec(t)?.[1] ??
+		/^obtain\b[^:]*:=\s*(.+)$/u.exec(t)?.[1];
+	const app = w ? splitApp(w) : null;
+	const rec = w
+		? terms?.find((x) => x.a.text === w.trim() || x.kind === 'Lean.Parser.Term.app')?.a
+		: undefined;
+	if (!app || !rec?.prop || /[()]/u.test(app.head)) return null;
+	const alts = splitTop(rec.prop, ' ∨ ').map((x) => x.trim());
+	return alts.length >= 2 ? { name: w!.trim(), n: alts.length, by: app.head, alts } : null;
 }
 
 /**
@@ -791,10 +806,47 @@ export function goalLine(f: Formula, decl?: StepContext['decl']): Say {
  * The closing `⟨p, np, pp⟩` of a "there is … such that": "Take p. Then n ≤ p,
  * which is np, and p is prime, which is pp. This is what was to be proved."
  */
+/** A case of a known "or": its place, whether the split said what is left, the fact it knows. */
+export interface OrCase {
+	at: number;
+	said: boolean;
+	/** The fact the case knows, when the split names it and its statement is Lean's record. */
+	knows?: { name: string; type: string };
+}
+
+/** "First case. h: 511 < n." */
+export function orCaseLead(oc: OrCase): { lead: Say; knows: Say } {
+	return {
+		lead: [text(`${caseWord(oc.at)}.`)],
+		knows: oc.knows ? [text(' '), ...fact(`${oc.knows.name} : ${oc.knows.type}`), text('.')] : []
+	};
+}
+
+/** What Lean records of a term: its statement, its arguments', a `fun`'s binders. */
+export interface TermRecord {
+	prop?: string;
+	text?: string;
+	args: { text?: string; prop?: string }[];
+	binders?: { name: string; type: string; isProof: boolean }[];
+}
+
+/** "a; b; and c" when the items are many (their own commas would blur them), else "a, b and c". */
+function listSemi(items: Say[]): Say {
+	if (items.length === 2) return [...items[0], text(', and '), ...items[1]];
+	if (items.length < 2) return list(items);
+	const out: Say = [];
+	items.forEach((it, i) => {
+		if (i) out.push(text(i === items.length - 1 ? '; and ' : '; '));
+		out.push(...it);
+	});
+	return out;
+}
+
 /** How a part of `⟨…⟩` is proved, after its statement: ", which is h", ", by F", "…, which Lean checks …". */
 function partReason(t: string, ctx: StepContext): Say {
 	const x = t.trim();
-	if (ctx.local?.(x)) return [text(', which is '), code(x)];
+	if (ctx.local?.(x) || /^[\p{L}_][\p{L}\p{N}_'!?.₀-₉]*$/u.test(x))
+		return [text(', which is '), code(x)];
 	const pm = /^(.+)\.(1|2|left|right)$/u.exec(x);
 	if (
 		pm &&
@@ -837,25 +889,32 @@ function ctorSay(lean: string, ctx: StepContext): StepSay | null {
 	if (!t.startsWith('⟨') || !t.endsWith('⟩')) return null;
 	const parts = splitTop(t.slice(1, -1), ',').map((x) => x.trim());
 	if (parts.length < 2) return null;
-	const a = ctx.anatomy;
+	const a =
+		ctx.terms?.find(
+			(x) => x.kind === 'Lean.Parser.Term.anonymousCtor' && x.a.text?.startsWith('Exists.intro')
+		)?.a ??
+		ctx.anatomy ??
+		ctx.terms?.find((x) => x.kind === 'Lean.Parser.Term.anonymousCtor')?.a;
 	const and = (s: string, n: number) => {
 		const xs = splitTop(s, ' ∧ ').map((x) => x.trim());
 		return xs.length >= n ? [...xs.slice(0, n - 1), xs.slice(n - 1).join(' ∧ ')] : null;
 	};
+	const each = (states: string[], from: number) =>
+		listSemi(states.map((s, i) => [...prop(s), ...partReason(parts[i + from], ctx)]));
 	if (a?.text?.startsWith('Exists.intro')) {
 		const proof = a.args[a.args.length - 1]?.prop;
 		const states = proof ? and(proof, parts.length - 1) : null;
 		if (!states) return null;
-		const say: Say = [text(' Take '), math(parts[0]), text('. Then ')];
-		states.forEach((s, i) => {
-			if (i) say.push(text(i === states.length - 1 ? ', and ' : ', '));
-			say.push(...prop(s), ...partReason(parts[i + 1], ctx));
-		});
-		say.push(text('. This is what was to be proved.'));
 		return {
 			kind: 'conclusion',
 			lead: [text('Conclusion.')],
-			say,
+			say: [
+				text(' Take '),
+				math(parts[0]),
+				text('. Then '),
+				...each(states, 1),
+				text('. This is what was to be proved.')
+			],
 			saidGoal: true,
 			saidUsing: true
 		};
@@ -863,12 +922,51 @@ function ctorSay(lean: string, ctx: StepContext): StepSay | null {
 	const goal = a?.prop ?? ctx.before?.text;
 	const states = goal ? and(goal, parts.length) : null;
 	if (!states) return null;
-	const say: Say = [text(parts.length === 2 ? ' Both parts: ' : ' Each part: ')];
-	states.forEach((s, i) => {
-		if (i) say.push(text(i === states.length - 1 ? ', and ' : ', '));
-		say.push(...prop(s), ...partReason(parts[i], ctx));
-	});
-	say.push(text('.'));
+	return {
+		kind: 'conclusion',
+		lead: [text('Conclusion.')],
+		say: [
+			text(parts.length === 2 ? ' Both parts: ' : ' Each part: '),
+			...each(states, 0),
+			text('.')
+		],
+		saidGoal: true,
+		saidUsing: true
+	};
+}
+
+/**
+ * A proof written `fun h => …`: a rule that takes what the binders name and
+ * gives a proof. "Suppose h2: n < 2." (or "Take any p." for an object), then the
+ * body read as a proof. The binders' statements are Lean's record of the `fun`.
+ */
+function funSay(lean: string, ctx: StepContext): StepSay | null {
+	const t = lean.replace(/^exact\s+/u, '').trim();
+	const m = /^(?:fun|λ)\s+([^=↦]*?)\s*(?:=>|↦)\s*([\s\S]+)$/u.exec(t);
+	const rec = ctx.terms?.find((x) => x.kind === 'Lean.Parser.Term.fun')?.a;
+	if (!m || !rec?.binders) return null;
+	const written = m[1].split(/\s+/u).filter(Boolean);
+	if (written.length !== rec.binders.length || written.some((w) => /[()⟨⟩:]/u.test(w))) return null;
+	const objects = rec.binders.flatMap((b, i) =>
+		b.isProof
+			? []
+			: [TYPE_WORDS[b.type.trim()] ? objectsOf([written[i]], b.type) : [math(written[i])]]
+	);
+	const facts = rec.binders.flatMap((b, i) =>
+		b.isProof
+			? [written[i] === '_' ? prop(b.type) : [code(written[i]), text(': '), ...prop(b.type)]]
+			: []
+	);
+	const say: Say = [];
+	if (objects.length) say.push(text(' Take any '), ...list(objects), text('.'));
+	if (facts.length) say.push(text(' Suppose '), ...listSemi(facts), text('.'));
+	const body = m[2].trim();
+	const inner = body.startsWith('⟨') ? ctorSay(body, ctx) : null;
+	const app = inner ? null : links(body);
+	if (inner) say.push(...inner.say);
+	else if (app && !/[()]/u.test(app[0].head))
+		say.push(text(' Then this is '), ...linkSay(app[0], undefined, false), text('.'));
+	else say.push(text(' Then this is '), code(body), text('.'));
 	return { kind: 'conclusion', lead: [text('Conclusion.')], say, saidGoal: true, saidUsing: true };
 }
 
@@ -949,7 +1047,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				say: [
 					...(added.length
 						? [text(' '), ...list(added.map((l) => fact(`${l.name} : ${l.type.text}`))), text('.')]
-						: []),
+						: orCaseLead(oc).knows),
 					...(!oc.said && label.length ? [text(' Left to prove: '), ...label, text('.')] : [])
 				],
 				saidGoal: true,
@@ -1082,6 +1180,10 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 
 	if (r.closes && /^(?:exact\s+)?⟨/u.test(lean)) {
 		const c = ctorSay(lean, ctx);
+		if (c) return c;
+	}
+	if (r.closes && /^(?:exact\s+)?(?:fun|λ)\s/u.test(lean)) {
+		const c = funSay(lean, ctx);
 		if (c) return c;
 	}
 
@@ -1275,20 +1377,34 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		case 'split': {
 			const word = tag === 'induction' || /^induction\b/u.test(lean) ? 'induction' : 'cases';
 			const cases = r.cases.length ? r.cases.map((c) => c.target) : parts;
-			const or = word === 'cases' ? orSplit(lean, ctx.facts) : null;
+			const or = word === 'cases' ? orSplit(lean, ctx.facts, ctx.terms) : null;
 			if (or) {
 				const same = cases.length > 0 && cases.every((c) => c.text === cases[0].text);
+				const count = COUNTS[or.n] ?? String(or.n);
 				return {
 					kind: 'cases',
 					lead: [text('Cases.')],
 					say: [
-						text(' '),
-						code(or.name),
-						text(
-							` says one of ${COUNTS[or.n] ?? or.n} things, so there are ${COUNTS[or.n] ?? or.n} cases.`
-						),
+						...(or.by && or.alts
+							? [
+									text(' By '),
+									code(or.by),
+									text(', either '),
+									...list(
+										or.alts.map((a) => prop(a)),
+										'or'
+									),
+									text(`, so there are ${count} cases.`)
+								]
+							: [
+									text(' '),
+									code(or.name),
+									text(` says one of ${count} things, so there are ${count} cases.`)
+								]),
 						...(same
-							? [text(' In each, '), ...goalWords(cases[0], ctx.decl), text(' is left to prove.')]
+							? ctx.before && cases[0].text === ctx.before.text && cases[0].text.length > 30
+								? [text(' In each, the same statement is left to prove.')]
+								: [text(' In each, '), ...goalWords(cases[0], ctx.decl), text(' is left to prove.')]
 							: [])
 					],
 					saidGoal: true
@@ -1344,6 +1460,35 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		default:
 			break;
 	}
+	const word0 = /^\S+/u.exec(lean)?.[0] ?? tag;
+	// "if A, then B" for an implication left to prove
+	const goalIf = (f: Formula): Say => {
+		const ps = splitTop(f.text, ' → ').map((x) => x.trim());
+		return ps.length === 2
+			? [text('if '), ...prop(ps[0]), text(', then '), ...prop(ps[1])]
+			: goalWords(f, ctx.decl);
+	};
+	if (word0 === 'revert' && ctx.after) {
+		const ns = lean.trim().split(/\s+/u).slice(1);
+		return {
+			kind: 'step',
+			lead: [text('Put '), ...list(ns.map((n) => [code(n)])), text(' back')],
+			say: [text(' into what is left to prove: '), ...goalIf(ctx.after), text('.')],
+			saidGoal: true
+		};
+	}
+	if (word0 === 'run_tac')
+		return {
+			kind: 'step',
+			lead: [text('A small program')],
+			say: [
+				text(' writes the next steps.'),
+				...(ctx.after
+					? [text(' After them, left to prove: '), ...goalIf(ctx.after), text('.')]
+					: [])
+			],
+			saidGoal: !!ctx.after
+		};
 	// anything else: the step's Lean word, then what changed
 	return {
 		kind: 'step',
@@ -1451,6 +1596,39 @@ export interface TermNames {
 	dotted?: (name: string) => { full: string; recv: string } | null;
 }
 
+/** Words of Lean that begin a term or a command, never a fact's name. */
+const KEYWORDS = new Set([
+	'fun',
+	'λ',
+	'by',
+	'show',
+	'from',
+	'have',
+	'let',
+	'match',
+	'if',
+	'then',
+	'else',
+	'do',
+	'local',
+	'notation',
+	'infix',
+	'infixl',
+	'infixr',
+	'prefix',
+	'postfix',
+	'macro',
+	'syntax',
+	'apply',
+	'exact',
+	'refine',
+	'calc',
+	'open',
+	'at',
+	'with',
+	'using'
+]);
+
 /** One link of a term read from the outside in: a fact, its plain arguments, its blanks. */
 interface Link {
 	head: string;
@@ -1472,13 +1650,26 @@ function links(t: string, names?: TermNames): Link[] | null {
 		if (!app) return null;
 		let { head } = app;
 		let args = app.args;
+		// a name, not a keyword or a piece of syntax
+		if (!/^[\p{L}_][\p{L}\p{N}_'!?.₀-₉]*$/u.test(head) || KEYWORDS.has(head)) return null;
+		if (args.some((x) => /^(?:=>|↦|fun|λ|:=|\||")/u.test(x.trim()) || x.includes('"'))) return null;
 		const d = names?.dotted?.(head);
 		if (d) {
 			head = d.full;
 			args = [d.recv, ...args];
 		}
 		if (names && !d && !names.isFact(head)) return null;
-		const inner = args.filter((x) => /\s/u.test(x.trim()) && !/^[⟨(]/u.test(x.trim()));
+		const inner = names
+			? args.filter((x) => {
+					const h = splitApp(x)?.head;
+					return (
+						/\s/u.test(x.trim()) &&
+						!/^[⟨(]/u.test(x.trim()) &&
+						!!h &&
+						(names.isFact(h) || !!names.dotted?.(h))
+					);
+				})
+			: [];
 		if (inner.length > 1) return null;
 		out.push({
 			head,
@@ -1514,7 +1705,7 @@ function linkSay(l: Link, next: Link | undefined, inner: boolean): Say {
  * blank `_` is one Lean filled in. Else the term itself.
  */
 function conclusion(lean: string, names?: TermNames): StepSay {
-	const t = lean.replace(/^exact\s+/u, '').trim();
+	const t = lean.replace(/^(?:exact|apply|refine)\s+/u, '').trim();
 	const ls = links(t, names);
 	const say: Say = [];
 	if (!ls) say.push(text(' This is '), code(t), text('.'));

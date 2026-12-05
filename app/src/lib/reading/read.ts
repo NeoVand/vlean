@@ -29,10 +29,13 @@ import {
 	startSay,
 	statementSay,
 	orSplit,
+	orCaseLead,
+	type OrCase,
 	stepSay,
 	localConclusion,
 	termSay,
 	type TermNames,
+	type TermRecord,
 	type ReadKind,
 	type Say
 } from './sentences';
@@ -206,6 +209,10 @@ function printed(r: ReadBlock): string {
 
 /** The logic's own words: their library descriptions add nothing ("Exists: Existential quantification."). */
 const LOGIC = new Set(['Exists', 'And', 'Or', 'Iff', 'Not', 'Eq', 'True', 'False']);
+
+/** The lead the reading gave each row ("First case."), for a picture to name it the same way. */
+const leads = new WeakMap<Row, Say>();
+export const readLead = (r: Row): Say | undefined => leads.get(r);
 
 /** A proof's rows in the order written: each row, then the rows under it. */
 const flatCache = new WeakMap<ProofModel, Row[]>();
@@ -553,10 +560,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const facts = model ? factsBefore(model, r) : undefined;
 			// a known "or" split: its cases are said by their place, each with what it knows
 			if (r.move === 'split') {
-				const or = orSplit(r.lean, facts);
+				const or = orSplit(r.lean, facts, r.origin === 'tactic' ? termsOf(r) : undefined);
 				const parts = model ? partsAfter(model, r) : [];
 				if (or) {
 					const same = parts.length > 0 && parts.every((c) => c.text === parts[0].text);
+					// the names the split gives the alternatives: `with h | h`
+					const names = (/\swith\s+(.+)$/u.exec(r.lean.trim())?.[1] ?? '')
+						.split('|')
+						.map((x) => x.trim());
 					// Lean's tags for the alternatives of an "or": inl, inr; inl, inr.inl, inr.inr; …
 					const pre = r.caseTag ? `${r.caseTag}.` : '';
 					for (let i = 0; i < or.n; i++) {
@@ -564,7 +575,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							...Array<string>(i).fill('inr'),
 							...(i < or.n - 1 ? ['inl'] : [])
 						];
-						orCases.set(pre + tag.join('.'), { at: i, said: same });
+						const nm = names[i];
+						orCases.set(pre + tag.join('.'), {
+							at: i,
+							said: same,
+							...(or.alts && nm && /^[\p{L}_][\p{L}\p{N}_'!?₀-₉]*$/u.test(nm) && nm !== '_'
+								? { knows: { name: nm, type: or.alts[i] } }
+								: {})
+						});
 					}
 				}
 			}
@@ -591,6 +609,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 								!flatRows(model).some((x) => x.role === 'header' && x.caseTag === r.caseTag)
 						}
 					: undefined;
+			// the first row of an "or"'s case that has no header of its own
+			const orFirst =
+				!!model &&
+				r.role === 'step' &&
+				!!r.caseTag &&
+				orCases.has(r.caseTag) &&
+				!casesMet.has(r.caseTag) &&
+				!flatRows(model).some((x) => x.role === 'header' && x.caseTag === r.caseTag);
 			if (r.caseTag) casesMet.add(r.caseTag);
 			const lone = /^exact\s+([^\s()]+)$/u.exec(r.lean.trim())?.[1];
 			const s =
@@ -603,6 +629,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							calcStep,
 							nat,
 							anatomy: anatomyOf(r),
+							terms: r.origin === 'tactic' ? termsOf(r) : undefined,
 							known: model ? factsAfter(model, r) : undefined,
 							local: (n) => painter.isLocal(n) && !painter.resolve(n, decl),
 							...(model ? goalsAround(model, r) : {})
@@ -620,6 +647,13 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				undefined,
 				r
 			);
+			const oc = r.caseTag ? orCases.get(r.caseTag) : undefined;
+			if (oc && orFirst) {
+				const w = orCaseLead(oc);
+				s.say = [...w.knows, { t: 'text', s: ' ' }, ...s.lead, ...s.say];
+				s.lead = w.lead;
+				s.kind = 'part';
+			}
 			if (nat?.first && r.caseTag === 'zero') {
 				// the case's goal: Lean's record of the state just before the row's own step
 				let g: Formula | undefined;
@@ -680,6 +714,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					// no record of the state: nothing is said
 				}
 			}
+			leads.set(r, s.lead);
 			out.steps.push({
 				row: r,
 				kind: s.kind,
@@ -816,7 +851,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	/** What is left to prove as the reading last said it (the goal's text), in the declaration being read. */
 	let lastLeft: string | null = null;
 	/** The cases of the known "or"s split in the declaration being read, by case tag. */
-	const orCases = new Map<string, { at: number; said: boolean }>();
+	const orCases = new Map<string, OrCase>();
 	/** The calculation being read: its row, its number of steps and the last step met. */
 	let calc: { id: string; of: number; k: number } | null = null;
 	/** How the names in a term are looked up, for reading it as a chain of facts. */
@@ -839,17 +874,34 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 		};
 	};
-	/** Lean's record of a row's term: its statement and its arguments'. */
-	const anatomyOf = (r: Row) => {
-		const t = r.stepId != null ? data.termSteps.find((x) => x.id === r.stepId) : undefined;
-		const a = t ? data.anatomies[t.anatomy] : undefined;
-		return a
-			? {
-					prop: a.prop,
-					text: a.text,
-					args: a.args.map((x) => ({ text: x.text, prop: x.prop }))
-				}
+	/** Lean's record of a term: its statement, its arguments', a `fun`'s binders. */
+	const record = (i: number | undefined): TermRecord | undefined => {
+		const a = i != null ? data.anatomies[i] : undefined;
+		if (!a) return undefined;
+		const lb = a.lambdaBinders as { name: string; type: string; isProof: boolean }[] | undefined;
+		return {
+			prop: a.prop,
+			text: a.text,
+			args: a.args.map((x) => ({ text: x.text, prop: x.prop })),
+			...(lb ? { binders: lb } : {})
+		};
+	};
+	/** Lean's record of a term-proof row's own term. */
+	const anatomyOf = (r: Row) =>
+		r.origin === 'term' && r.stepId != null
+			? record(data.termSteps.find((x) => x.id === r.stepId)?.anatomy)
 			: undefined;
+	/** Lean's records of the terms written inside a row, outermost first. */
+	const termsOf = (r: Row) => {
+		const g = r.range;
+		if (!g) return [];
+		return data.termSteps
+			.filter((t) => t.range && t.range[2] >= g[2] && t.range[5] <= g[5])
+			.sort((a, b) => a.range![2] - b.range![2] || b.range![5] - a.range![5])
+			.flatMap((t) => {
+				const a = record(t.anatomy);
+				return a ? [{ kind: t.kind, a }] : [];
+			});
 	};
 	/** The case tags met in the declaration being read. */
 	const casesMet = new Set<string>();

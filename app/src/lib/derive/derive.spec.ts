@@ -74,7 +74,13 @@ for (const name of FILES) {
 		it('turns every sequence item into exactly one row', () => {
 			for (const m of models) {
 				const seq = file.tacticSteps.filter(
-					(s) => s.isSeqItem && !isSeparator(f, s) && f.inDecl(m.decl, s.range)
+					(s) =>
+						s.isSeqItem &&
+						!isSeparator(f, s) &&
+						// `open … in` belongs to the step it stands before
+						s.kind !== 'Lean.Parser.Tactic.open' &&
+						s.kind !== 'Lean.Parser.Tactic.set_option' &&
+						f.inDecl(m.decl, s.range)
 				);
 				const rows = allRows(m.rows).filter((r) => r.origin === 'tactic');
 				const ids = rows.flatMap((r) => [r.stepId, ...(r.merged ?? [])]);

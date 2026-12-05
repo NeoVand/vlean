@@ -31,6 +31,7 @@ import {
 	type ReadKind,
 	type Say
 } from '#lib/reading/sentences.js';
+import { readLead } from '#lib/reading/read.js';
 
 /** A box of the left lane: a fact (its name and statement), or an object the proof defined. */
 export interface KnownBox {
@@ -230,7 +231,7 @@ export function movesOf(model: ProofModel): Moves {
 	/** A part's title: the reading's words, or "Case" and the tag Lean gave it. */
 	const partTitle = (h: Row | undefined): Pick<LeftBox, 'label' | 'code' | 'title'> => {
 		if (!h) return { label: '', code: '', title: [] };
-		const lead = stepSay(h).lead;
+		const lead = readLead(h) ?? stepSay(h).lead;
 		const tag = lead.find((p) => p.t === 'code');
 		return tag && tag.t === 'code'
 			? { label: SHAPE.caseWord, code: tag.s, title: [] }
@@ -511,9 +512,22 @@ export function movesOf(model: ProofModel): Moves {
 	};
 	start.known.sort((a, b) => startRank(a) - startRank(b));
 
-	// within a row, facts in the order the step introduced them
+	// within a row, facts in the order the step introduced them; for a split, in the order of its
+	// cases, which is the order the step names them (`rcases h with h₁ | h₂`)
 	for (const m of out.slice(1)) {
-		const order = (m.row?.lines ?? []).map((l) => l.name);
+		const lines = (m.row?.lines ?? []).map((l) => l.name);
+		const lean = m.row?.lean ?? '';
+		const at = (n: string) =>
+			lean.search(
+				new RegExp(
+					`(?<![\\p{L}\\p{N}_'.])${n.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_'])`,
+					'u'
+				)
+			);
+		const order =
+			m.row?.move === 'split' && m.known.every((k) => at(k.name) >= 0)
+				? m.known.map((k) => k.name).sort((a, b) => at(a) - at(b))
+				: lines;
 		const rank = (k: KnownBox) => {
 			const i = order.indexOf(k.name);
 			return k.kind === 'object' ? -1 : i < 0 ? order.length : i;

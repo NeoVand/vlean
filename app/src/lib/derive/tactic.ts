@@ -63,7 +63,7 @@ export function seqTree(f: FileIndex): SeqTree {
 	const parent = new Map<number, number | null>();
 	const children = new Map<number | null, TacticStep[]>();
 	for (const s of f.data.tacticSteps) {
-		if (!s.isSeqItem || isSeparator(f, s)) continue;
+		if (!s.isSeqItem || isSeparator(f, s) || TRANSPARENT.has(s.kind)) continue;
 		let p = s.parentTacticId;
 		while (p !== null) {
 			const ps = f.tactics.get(p);
@@ -71,7 +71,7 @@ export function seqTree(f: FileIndex): SeqTree {
 				p = null;
 				break;
 			}
-			if (ps.isSeqItem && !isSeparator(f, ps)) break;
+			if (ps.isSeqItem && !isSeparator(f, ps) && !TRANSPARENT.has(ps.kind)) break;
 			p = ps.parentTacticId;
 		}
 		parent.set(s.id, p);
@@ -84,6 +84,9 @@ export function seqTree(f: FileIndex): SeqTree {
 	trees.set(f, t);
 	return t;
 }
+
+/** `open … in` and `set_option … in` before a tactic: not steps, they belong to the line they stand on. */
+const TRANSPARENT = new Set(['Lean.Parser.Tactic.open', 'Lean.Parser.Tactic.set_option']);
 
 function bySource(a: TacticStep, b: TacticStep): number {
 	return start(a.range) - start(b.range) || a.id - b.id;
