@@ -305,7 +305,7 @@ function destructRows(cx: TermContext, t: TermStep, m: TermStep): Row[] | null {
 		if (!rhs) return;
 		const tag = alt.patterns.map((p) => f.text(p).trim()).join(', ');
 		const expected = rhs.expectedType ?? rhs.type;
-		const h = baseRow(cx, rhs, alt.rhsRange ?? rhs.range, tag);
+		const h = baseRow(cx, rhs, armRange(f, alt.patterns[0], alt.rhsRange ?? rhs.range), tag);
 		h.id = `m${m.id}-${i}`;
 		h.origin = 'branch';
 		h.role = 'header';
@@ -325,6 +325,24 @@ function destructRows(cx: TermContext, t: TermStep, m: TermStep): Row[] | null {
 	row.label = m.expectedType ? { text: m.expectedType } : null;
 	row.children = cases;
 	return [row];
+}
+
+/**
+ * Where an arm stands: from its bar `|` when its pattern is written on a line above its right
+ * side (`| Nat.succ _, p =>` and the value below it), so that the arm is read at its pattern's
+ * line; its right side's range otherwise.
+ */
+function armRange(f: FileIndex, pattern: Range | undefined, rhs: Range | null): Range | null {
+	if (!pattern || !rhs || pattern[0] >= rhs[0]) return rhs;
+	// (spaces and the bar are one byte and one column each)
+	let back = 1;
+	while (
+		pattern[2] - back >= 0 &&
+		(f.bytes[pattern[2] - back] === 0x20 || f.bytes[pattern[2] - back] === 0x09)
+	)
+		back++;
+	if (f.bytes[pattern[2] - back] !== 0x7c) return rhs;
+	return [pattern[0], pattern[1] - back, pattern[2] - back, rhs[3], rhs[4], rhs[5]];
 }
 
 /** A term-mode `calc`: the block's row, its links as its rows. */

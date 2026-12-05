@@ -39,6 +39,16 @@ describe('a definition by cases', () => {
 			if (r.range?.[0] === 184) expect(r.label?.text).not.toContain('succ');
 	});
 
+	it('Sensitivity.ε: an arm whose value is on the line below stands at its pattern’s line', () => {
+		const m = model('gallery/sensitivity', 'Sensitivity.ε');
+		const cases = m.rows[0].children ?? [];
+		expect(cases.map((c) => [c.caseTag, c.range?.[0]])).toEqual([
+			['0, _', 193],
+			['Nat.succ _, p', 194]
+		]);
+		expect(cases[1].lean.startsWith('| Nat.succ _, p =>')).toBe(true);
+	});
+
 	it('a theorem by cases with a tactic arm keeps its term arm', () => {
 		const m = model('Kinds', 'Kinds.isEven_two_mul');
 		expect(flat(m.rows).some((r) => r.origin !== 'tactic' && r.lean === 'rfl')).toBe(true);
