@@ -134,7 +134,7 @@ const KINDS = `5: The file builds on the library files named here: what they def
 65: The \`mutual\` block ends here.
 67: Definition. For every natural number n, \`sumSquares n\` is defined as go n 0. It is a natural number.
 69: Helper. \`go\` is defined for \`sumSquares\` alone. It takes two natural numbers and gives a natural number. \`go\` is used inside its own definition, each time on a smaller number, so working it out always ends.
-69: For 0 and acc, the value is acc.
+70: For 0 and acc, the value is acc.
 71: For k + 1 and acc, the value is go k (acc + (k + 1) ^ 2).
 73: Theorem. For every natural number n, 2 * sumTo n = n * (n + 1).
 74: Induction on \`n\`. Two cases: 0, and the step from a number to the next.

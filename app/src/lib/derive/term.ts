@@ -180,7 +180,13 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 	}
 
 	if (k === 'fun') {
-		const body = kids[kids.length - 1];
+		// `fun | 0 => a | n + 1 => b` (a definition by cases): the `match` Lean puts at the `fun`'s
+		// own range is its body, one arm a part, never its last arm flattened into it
+		// (only when every arm reads as a case; otherwise the last arm stays the body, as before)
+		const found = armsMatch(f, t);
+		const armRows = found ? destructRows(cx, found, found) : null;
+		const arms = armRows ? found : null;
+		const body = arms ?? kids[kids.length - 1];
 		if (!body || !body.range || !t.range) return [leafRow(cx, t, kids, roots)];
 		const fresh = f
 			.termLocals(body)
@@ -202,10 +208,27 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 		}
 		row.label = body.expectedType ? { text: body.expectedType } : null;
 		row.stateTerm = body.id;
-		return fresh.length ? [row, ...termRows(cx, body)] : termRows(cx, body);
+		const rest = armRows ?? termRows(cx, body);
+		// (a `fun` Lean made for the arms, with no text of its own before them, is no row)
+		const written = !arms || !arms.range || start(arms.range) > start(t.range);
+		return fresh.length && written ? [row, ...rest] : rest;
 	}
 
 	return [leafRow(cx, t, kids, roots)];
+}
+
+/**
+ * A `match` of several arms at the same range as this term (through children that repeat its
+ * range): what Lean makes of `fun | 0 => … | n + 1 => …` and of a definition written by cases.
+ */
+function armsMatch(f: FileIndex, t: TermStep): TermStep | null {
+	for (const c of f.childrenOf.get(t.id) ?? []) {
+		if (!isTerm(c) || !sameRange(c.range, t.range)) continue;
+		if (kindKey(c.kind) === 'match' && (c.destructure?.alternatives.length ?? 0) >= 2) return c;
+		const m = armsMatch(f, c);
+		if (m) return m;
+	}
+	return null;
 }
 
 /** The `match` that takes a proof apart at this term: itself, or a child with the same range. */
