@@ -507,11 +507,15 @@ Still open:
   note on the tactic `ext` shown for a theorem that is named `ext`.
 - **The tests had come to see less.** With the shelf opening at "Steps",
   the width and line-break tests opened pages that showed only the step
-  sentences, and two Firefox failures at 280 px went quiet without being
-  fixed. They now open each page at "Everything", and the width test at
-  390 px also as the page opens (c86c8d8). A default that hides content
-  is a change to every test that opens the page: check what each one
-  still sees.
+  sentences. They now open each page at "Everything", and the width test
+  at 390 px also as the page opens (c86c8d8). A default that hides
+  content is a change to every test that opens the page: check what each
+  one still sees. (Two Firefox failures at 280 px, which I first took to
+  have gone quiet for this reason, pass at "Everything" too: they are
+  intermittent, as is a page found 428 px wide at 390 px with nothing
+  past its edge. The likely cause is one: a formula too wide for its
+  column is drawn, measured, and drawn again, and a slow runner measures
+  between the two. With the typesetter.)
 - **A control alone on a line.** On the live site "Explain" or "Known
   here" begins a line by itself 228 times at 1440 px and 687 times at
   390 px (of 2,053 controls on 47 pages), after words as well as after
