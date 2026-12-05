@@ -4650,7 +4650,13 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let pats := (#[header] ++ s.commands).foldl (init := #[]) fun acc c => matchPatternRanges fm c acc
   let forms ← timed "sourceForms" <| sourceForms trees pats fm
   if cfg.form == "source" then
-    functionFormRef.set <| forms.fold (init := {}) fun acc c f => if f.function > f.dot then acc.insert c else acc
+    -- only constants the option can change: Lean never prints a theorem, a constant marked
+    -- `pp_nodot` or one in the root namespace with the dot (`fieldNotationCandidate?`), so
+    -- leaving them out changes no string and spares the walk
+    functionFormRef.set <| forms.fold (init := {}) fun acc c f =>
+      let canDot := !c.getPrefix.isAnonymous && !Lean.hasPPNoDotAttribute finalEnv c &&
+        !(match finalEnv.find? c with | some (.thmInfo _) => true | _ => false)
+      if f.function > f.dot && canDot then acc.insert c else acc
   let bodyRanges := (#[header] ++ s.commands).foldl (init := ({} : Std.HashSet (Nat × Nat)))
     fun acc c => declBodyRanges fm c acc
   let (_, st) ← timed "walk" <| (walkTrees.forM (walk none {})).run { tagged, bodyRanges }
