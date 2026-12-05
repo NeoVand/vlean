@@ -93,10 +93,10 @@
 		"plain": "`rintro` is `intro` that can also take apart what it brings in, for example a pair written ⟨x, hx⟩."
 	},
 	"obtain": {
-		"plain": "`obtain ⟨x, hx⟩ := h` opens a fact of the form “there exists”. It names the thing x and the fact about it hx."
+		"plain": "`obtain ⟨x, hx⟩ := h` takes a known fact apart and names its pieces. For “there exists”: the thing x and the fact about it hx. For “A and B”: the two facts. With an upright bar, `h₁ | h₂`, it splits a known “or” into its cases."
 	},
 	"rcases": {
-		"plain": "`rcases h with ⟨x, hx⟩` takes a known fact apart into its pieces and names them."
+		"plain": "`rcases h with …` takes a known fact apart and names its pieces. Pointed brackets, `⟨x, hx⟩`, open a “there exists” or an “and”. An upright bar, `h₁ | h₂`, splits an “or” into its cases."
 	},
 	"cases": {
 		"plain": "`cases` splits the proof by the forms something can take, one part for each form."

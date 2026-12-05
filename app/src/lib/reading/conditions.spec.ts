@@ -96,8 +96,13 @@ export function lostConditions(): { file: string; decl: string; hyp: string; sai
 }
 
 describe('a theorem keeps its conditions', () => {
-	it('says every named hypothesis in the theorem’s sentence, in every file the site reads', () => {
-		const lost = lostConditions();
-		expect(lost, JSON.stringify(lost, null, 1)).toEqual([]);
-	});
+	// it reads every data file: a few seconds alone, more when the whole suite runs beside it
+	it(
+		'says every named hypothesis in the theorem’s sentence, in every file the site reads',
+		{ timeout: 60_000 },
+		() => {
+			const lost = lostConditions();
+			expect(lost, JSON.stringify(lost, null, 1)).toEqual([]);
+		}
+	);
 });
