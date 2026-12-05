@@ -156,7 +156,9 @@ One bar, belonging to the page, with words on every control:
 
 - **View**: Side by side · Reading only · Lean only. (On a narrow screen
   the page is one column: each block's Lean, then its reading under it.)
-- **Explain Lean words**: on or off. On for a first visit.
+- **Explain Lean words**: on or off. On for a first visit. (Under trial
+  since 2026-12-05: one control for how much the reading says, in three
+  levels; see "Compress, measured".)
 - **Symbols**: typeset or as typed.
 - Find, and the theme.
 
@@ -432,6 +434,50 @@ looked at after each round, and a round that raises it says why. On
 chapter 7 2.9, Schröder–Bernstein 3.2, the IMO problem 3.3, Bertrand 3.4,
 four squares 3.4, Königsberg 3.5, Fermat 4.0, two squares 4.1, Euclid 4.3,
 Wilson 4.5, √2 4.6, Sensitivity 4.7, Cantor 5.4, the birthday problem 6.8.
+
+### How much the reading says: three levels (under trial, 2026-12-05)
+
+Items 1, 2 and 4 are built and the ratio hardly moved (Euclid 4.3 to 4.1,
+the birthday problem 6.8 to 7.0, Bertrand 3.4 to 3.5): what was saved went
+to reading what had not been read at all. Where the height goes, measured
+on the shelf: the step sentences 15 to 58 per cent, the reasons ("Why") 1
+to 26, what changed after a step 0 to 22, the notes on Lean words and the
+library's descriptions 5 to 26, the guide's notes up to 33. Turning the
+notes on Lean words off takes a tenth to a quarter away and no more. So
+saying each thing once is not enough: a page that says everything at every
+step is three times its Lean whatever the wording.
+
+The lever that is left is the reader's: how much the reading says. One
+control in the bar, in place of "Explain Lean words", with three levels:
+
+- **Steps.** Each step's sentence, and nothing under it. A step that has
+  more to say carries a control beside its sentence, with its word
+  ("Why"), that opens that step's reasons, what changed and its notes in
+  place. The rows stand close, so the Lean column reads nearly as the file
+  does.
+- **Steps and reasons.** With the Why block and what changed after each
+  step. The tutorial's pages open here, as they do today.
+- **Everything.** With the notes on Lean words, the library's
+  descriptions and the guide's notes at single steps. The shelf's pages
+  open here, as they do today.
+
+Three things about it are not settled, and the owner's look settles them:
+
+- **It puts something behind a press**, which the owner's verdict ruled
+  out for "what is needed to follow a proof". At "Steps" the sentence of
+  every step is on the page and the reason of each is one press away,
+  next to the step; whether a reason is needed to follow the proof or is
+  what one asks for at the step that is not clear is the question. The
+  default does not change until the owner has flipped it.
+- **Which level a page opens at.** For the newcomer, everything; for the
+  mathematician who reads Lean, "Steps" is already more than the source.
+- **It is not the second scale** of item 3. A proof of 140 steps at
+  "Steps" is still 140 sentences. The scale above (a proof's moves, a
+  file's declarations) is still to come, and still waits for the owner.
+
+Its measure: at "Steps" the reading is between one and two times the
+height of its Lean on every page of the shelf, or the page that is not is
+named with what takes the height.
 
 ## Every page scanned, not sampled (2026-12-05)
 
