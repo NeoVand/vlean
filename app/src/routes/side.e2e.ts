@@ -451,3 +451,65 @@ test('at 390 px the picture keeps to two columns: Euclid has one, Bertrand’s m
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await expect(page.locator('[data-moves="Nat.exists_prime_lt_and_le_two_mul"]')).toHaveCount(1);
 });
+
+test('at 390 px the bar is one row; its settings open under it and change the page', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, '/side/sqrt-two-irrational');
+	await page.mouse.wheel(0, 1500);
+	await page.waitForTimeout(300);
+	const bar = page.locator('.bar');
+	expect(await bar.evaluate((n) => n.getBoundingClientRect().height)).toBeLessThanOrEqual(56);
+	expect(await bar.evaluate((n) => n.getBoundingClientRect().top)).toBe(0);
+	await expect(page.getByRole('group', { name: 'View' })).toBeHidden();
+	const button = page.getByRole('button', { name: /^Reading settings, hidden/u });
+	await button.click();
+	await expect(page.getByRole('button', { name: /^Reading settings, shown/u })).toHaveAttribute(
+		'aria-expanded',
+		'true'
+	);
+	for (const g of ['View', 'Explain Lean words', 'Symbols', 'Theme'])
+		await expect(page.getByRole('group', { name: g })).toBeVisible();
+	// a setting changed in it changes the page
+	await page.getByRole('button', { name: 'Lean only', exact: true }).click();
+	await expect(page.locator('.reading').first()).toBeHidden();
+	// the bar keeps its height: the panel lies over the page
+	expect(await bar.evaluate((n) => n.getBoundingClientRect().height)).toBeLessThanOrEqual(56);
+	// closed by Escape, by a press outside it, and by the same button
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('group', { name: 'View' })).toBeHidden();
+	await page.getByRole('button', { name: /^Reading settings/u }).click();
+	await page.mouse.click(200, 700);
+	await expect(page.getByRole('group', { name: 'View' })).toBeHidden();
+	await page.getByRole('button', { name: /^Reading settings/u }).click();
+	await page.getByRole('button', { name: 'Side by side', exact: true }).click();
+	await expect(page.locator('.reading').first()).toBeVisible();
+	await page.getByRole('button', { name: /^Reading settings/u }).click();
+	await expect(page.getByRole('group', { name: 'View' })).toBeHidden();
+	// a theorem's anchor still stops under the bar
+	await open(page, '/side/sqrt-two-irrational#decl-irrational_sqrt_two');
+	const main = page.locator('[id="decl-irrational_sqrt_two"]');
+	await expect(main).toBeInViewport();
+	await page.waitForTimeout(400);
+	const [top, barBottom] = await Promise.all([
+		main.evaluate((n) => n.getBoundingClientRect().top),
+		bar.evaluate((n) => n.getBoundingClientRect().bottom)
+	]);
+	expect(top).toBeGreaterThanOrEqual(barBottom - 1);
+});
+
+test('a page’s second picture says only that it is the same kind as the first', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, '/side/bertrand');
+	const moves = page.locator('[data-moves]');
+	await expect(moves.first()).toBeVisible();
+	const n = await moves.count();
+	await expect(moves.first().locator('.caption')).toContainText('Read from top to bottom');
+	for (let i = 1; i < n; i++)
+		await expect(moves.nth(i).locator('.caption')).toHaveText(
+			/^The same kind of picture as above/u
+		);
+});

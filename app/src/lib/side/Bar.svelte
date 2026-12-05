@@ -186,7 +186,8 @@
 		color: var(--ink);
 		border-color: var(--hairline-strong);
 	}
-	button[aria-pressed='true'] {
+	button[aria-pressed='true'],
+	.settings[aria-expanded='true'] {
 		color: var(--ink);
 		background: var(--paper-2);
 		border-color: var(--hairline-strong);
