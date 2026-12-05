@@ -163,6 +163,7 @@ export const S = {
 	natCases: 'Two cases: 0, and the step from a number to the next.',
 	reasonBelow: 'Its reason is the proof written under it.',
 	claimBelow: 'It is proved on the lines below.',
+	claimFirst: 'It is proved first, on the lines below; then the proof goes on with it.',
 	bothSidesSame: 'Both sides are the same, so nothing is left to prove.',
 	// on a narrow screen the four groups are behind one button
 	settings: 'Reading settings',
@@ -1997,19 +1998,22 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			const f = e[0] ?? r.label;
 			const nt = f ? nameAndType(f.text) : null;
 			// `have h : T` with no `:=`: Lean makes T the next thing to prove, and `h` the fact after it
-			const open = /^have\s+([^\s:⟨(]+)\s*:(?!=)/u.exec(lean);
+			// (`have : T` names the fact `this`)
+			const open = /^have\s+(?:([^\s:⟨(]+)\s*)?:(?!=)/u.exec(lean);
+			const opened = open ? (open[1] ?? 'this') : '';
 			const claimed =
 				open && !/:=/u.test(lean)
-					? (r.lines.find((l) => l.name === open[1])?.type ??
-						ctx.added?.find((l) => l.name === open[1])?.type ??
+					? (r.lines.find((l) => l.name === opened)?.type ??
+						ctx.added?.find((l) => l.name === opened)?.type ??
 						ctx.goalsAfter?.[0])
 					: undefined;
-			if (!nt && open && claimed)
+			// (Lean asks for its proof first, then the proof goes on with it)
+			if ((!nt || !open?.[1]) && open && claimed)
 				return {
 					kind: 'claim',
-					lead: [text(`${KIND_WORDS.claim} `), code(open[1]), text('.')],
-					say: [text(' '), ...capital(prop(claimed)), text(`. ${S.claimBelow}`)],
-					reason: [text(S.claimBelow)],
+					lead: [text(`${KIND_WORDS.claim} `), code(opened), text('.')],
+					say: [text(' '), ...capital(prop(claimed)), text(`. ${S.claimFirst}`)],
+					reason: [text(S.claimFirst)],
 					saidGoal: true
 				};
 			if (!nt)
@@ -2877,8 +2881,18 @@ function tacticSay(r: Row, lean: string, ctx: StepContext): StepSay | null {
 				say: [
 					text(' to prove '),
 					...(r.after[0] ? [math(r.after[0])] : [text('the statement written')]),
-					text(ns.length ? '; from it, take ' : '.'),
-					...(ns.length ? [...list(ns.map((n) => [code(n)])), text(', and go on with them.')] : [])
+					// (Lean asks first for the proof with what is taken from it, then for the statement)
+					text(
+						ns.length
+							? '. Why that is enough is proved first: take '
+							: '. Why that is enough is proved first; then the statement itself.'
+					),
+					...(ns.length
+						? [
+								...list(ns.map((n) => [code(n)])),
+								text(' from it, and finish the proof; then the statement itself is proved.')
+							]
+						: [])
 				],
 				reason: ns.length
 					? [

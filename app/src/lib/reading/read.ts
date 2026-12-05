@@ -784,6 +784,92 @@ export function nameOfSplit(model: ProofModel, r: Row): { by: number; given: boo
 	return { by: split.by, given: !!mine && mine !== before };
 }
 
+/**
+ * What each part of a split is, where Lean's record tells: the main goal is the one that keeps
+ * the name of the goal the step worked on (a rewrite's rewritten statement, the rest of the proof
+ * after `have h : P`), and it must be the only one. Beside it a rewrite's or an `apply`'s other
+ * goals are the rule's own conditions; `have h : P` leaves the claim; `rsuffices` leaves the
+ * proof that the claim is enough (the main goal, with what is taken from the claim) and the
+ * claim. Undefined where the record does not tell (`refine ⟨?_, ?_⟩`, `constructor`, …).
+ */
+export type PartRole =
+	| { role: 'main' }
+	| { role: 'side'; goal: string }
+	| { role: 'claim'; name: string }
+	| { role: 'why' }
+	| { role: 'enough'; goal: string };
+export function partRoles(model: ProofModel, by: number): (PartRole | undefined)[] | undefined {
+	const data = model.data;
+	const step = data.tacticSteps.find((t) => t.id === by);
+	const row = rowOfStep(model, by);
+	if (!step || !row) return undefined;
+	const made = madeBy(model, step);
+	if (made.length < 2) return undefined;
+	const goalOf = (mv: string) =>
+		step.goalsAfter.map((k) => data.goals[k]).find((g) => g?.mvarId === mv);
+	const before = data.goals[step.goalsBefore[0]]?.caseTag;
+	const mains = made.filter((mv) => goalOf(mv)?.caseTag === before);
+	if (mains.length !== 1) return undefined;
+	const lean = row.lean.trim();
+	const main = (mv: string) => mv === mains[0];
+	if (/^(?:rw|rwa|rewrite|nth_rewrite|nth_rw|erw|rw_mod_cast|apply)\b/u.test(lean))
+		return made.map((mv) =>
+			main(mv) ? { role: 'main' } : { role: 'side', goal: goalOf(mv)?.type ?? '' }
+		);
+	const have = /^have\s+(?:([^\s:⟨(]+)\s*)?:(?!=)/u.exec(lean);
+	if (have && !/:=/u.test(lean) && !/\bby\s*$/u.test(lean))
+		return made.map((mv) =>
+			main(mv) ? { role: 'main' } : { role: 'claim', name: have[1] ?? 'this' }
+		);
+	if (/^rsuffices\b/u.test(lean))
+		return made.map((mv) =>
+			main(mv) ? { role: 'why' } : { role: 'enough', goal: goalOf(mv)?.type ?? '' }
+		);
+	return undefined;
+}
+
+/** Words that say a step leaves several things to prove (the guard over every data file reads them too). */
+export const ANNOUNCED =
+	/(?:two|three|four|five|six|seven|eight|nine|ten|\d+) (?:parts|cases|things|side conditions)|side condition|each of these|each of the|Two cases|One case for each|One part for each|splits into|In each of the|Why that is enough is proved first|so there are|In two steps|then the proof goes on|in parts:/u;
+
+const splitIds = new WeakMap<ProofModel, Set<number>>();
+/** The parts a step row makes, by Lean's record, and their roles where it tells. */
+function partsMade(
+	model: ProofModel,
+	r: Row
+): { n: number; roles?: (PartRole | undefined)[] } | undefined {
+	if (r.origin !== 'tactic' || r.stepId == null) return undefined;
+	const step = model.data.tacticSteps.find((t) => t.id === r.stepId);
+	if (!step || step.discarded) return undefined;
+	const made = madeBy(model, step);
+	// (a split is one whose parts the reading finds as parts of it)
+	let ids = splitIds.get(model);
+	if (!ids) splitIds.set(model, (ids = new Set(splitsOf(model).map((x) => x.by))));
+	if (made.length < 2 || !ids.has(step.id)) return undefined;
+	return { n: made.length, roles: partRoles(model, step.id) };
+}
+
+/** A part's role, by the split it is a part of. */
+function roleOf(model: ProofModel, split: { k: number; by: number }): PartRole | undefined {
+	return partRoles(model, split.by)?.[split.k - 1];
+}
+
+/** The lead a part's role gives it: none for the main line, which is the proof going on. */
+function roleLead(role: PartRole): Say | null {
+	switch (role.role) {
+		case 'main':
+			return null;
+		case 'side':
+			return [text('The side condition: '), math({ text: role.goal }), text('.')];
+		case 'claim':
+			return [text('The proof of '), code(role.name), text('.')];
+		case 'why':
+			return [text('Why that is enough.')];
+		case 'enough':
+			return [text('Now the proof of '), math({ text: role.goal }), text('.')];
+	}
+}
+
 /** The goals a step made that a later step works on (its parts), by Lean's names, in its order. */
 function madeBy(model: ProofModel, by: TacticStepLike): string[] {
 	const data = model.data;
@@ -883,7 +969,10 @@ function togetherRows(model: ProofModel): Set<Row> {
  * its own part, or a part before it, already works on (each `repeat` inside an `all_goals`), or
  * on the one goal the step before it left. Undefined where the record does not say.
  */
-function partsByRecord(model: ProofModel, r: Row): { k: number; n: number } | undefined {
+function partsByRecord(
+	model: ProofModel,
+	r: Row
+): { k: number; n: number; by?: number } | undefined {
 	const notPart = { k: 0, n: 0 };
 	// a part of a term (`⟨…, …⟩`): its place among the parts the term's row holds
 	if (r.origin === 'branch' && r.id.startsWith('eb')) {
@@ -917,7 +1006,7 @@ function partsByRecord(model: ProofModel, r: Row): { k: number; n: number } | un
  */
 function untitledLead(
 	r: Row,
-	u: { k: number; n: number; tag?: string; wlog?: string },
+	u: { k: number; n: number; tag?: string; wlog?: string; by?: number },
 	ctx: StepContext
 ): Say {
 	if (u.wlog)
@@ -951,8 +1040,8 @@ function untitledOf(
  */
 function partsUntitled(
 	model: ProofModel
-): Map<Row, { k: number; n: number; tag?: string; wlog?: string }> {
-	const out = new Map<Row, { k: number; n: number; tag?: string; wlog?: string }>();
+): Map<Row, { k: number; n: number; tag?: string; wlog?: string; by?: number }> {
+	const out = new Map<Row, { k: number; n: number; tag?: string; wlog?: string; by?: number }>();
 	const seen = new Set<string>();
 	const together = togetherRows(model);
 	// a term put together from parts (`⟨…, …⟩`): a part that is one row has no header, its row
@@ -983,6 +1072,7 @@ function partsUntitled(
 				k: split.k,
 				n: split.n,
 				tag: model.data.goals[goalKey(model, r)]?.caseTag,
+				by: split.by,
 				...(wlog && split.k > 1 ? { wlog: wlog[1].trim() } : {})
 			});
 		}
@@ -1864,7 +1954,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	 * `openerOf` finds it), and the goals that step made. Without a record, among its parent's
 	 * parts as written.
 	 */
-	const partOf = (r: Row): { k: number; n: number } | undefined => {
+	const partOf = (r: Row): { k: number; n: number; by?: number } | undefined => {
 		if (r.role !== 'header' || !currentModel) return undefined;
 		const counted = partsByRecord(currentModel, r);
 		if (counted) return counted;
@@ -2557,6 +2647,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				!flatRows(model).some((x) => x.role === 'header' && x.caseTag === r.caseTag);
 			if (r.caseTag) casesMet.add(r.caseTag);
 			const lone = /^exact\s+([^\s()]+)$/u.exec(r.lean.trim())?.[1];
+			const po = partOf(r);
 			const ctx: StepContext = {
 				decl,
 				facts,
@@ -2573,7 +2664,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				checks,
 				tagsAfter: tagsAfter(r),
 				witnesses: witnessesOf(r),
-				partOf: partOf(r),
+				partOf: po,
 				...(given ? {} : { tagGiven: false }),
 				...(model ? goalsAround(model, r) : {}),
 				addedEach: model ? addedEach(model, r) : undefined
@@ -2646,6 +2737,19 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				s.saidGoal = true;
 				s.saidAdded = true;
 				s.reason = null;
+			}
+			// a part whose role Lean's record tells: a side condition, a claim's proof, … (the main
+			// line, the proof going on, has no lead)
+			const role =
+				model && !wh && po?.by != null && po.k > 0 && s.kind === 'part'
+					? roleOf(model, { k: po.k, by: po.by })
+					: undefined;
+			if (role) {
+				const lead = roleLead(role);
+				// (a header on the main line, `on_goal 1 =>`, says nothing: its steps are the proof going on)
+				if (!lead) continue;
+				s.lead = lead;
+				if (role.role === 'side') s.say = [];
 			}
 			const oc = r.caseTag ? cases.get(r.caseTag) : undefined;
 			if (oc && orFirst) {
@@ -2728,6 +2832,30 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				s.reason = null;
 			}
 			const changed = changedSay(r, s, decl);
+			// the step that makes parts says so: a rewrite's or an `apply`'s side conditions by name,
+			// as Lean has them; otherwise how many things it leaves
+			const made = model && r.role === 'step' && !inEach.has(r) ? partsMade(model, r) : undefined;
+			if (made && !ANNOUNCED.test(flatText([...s.lead, ...s.say, ...changed.flat()]))) {
+				const sides = made.roles?.filter((x) => x?.role === 'side') ?? [];
+				const n = COUNTS[made.n] ?? String(made.n);
+				s.say = [
+					...s.say,
+					...(sides.length
+						? [
+								text(
+									sides.length === 1
+										? ' This leaves a side condition to prove, below: '
+										: ` This leaves ${COUNTS[sides.length] ?? sides.length} side conditions to prove, below: `
+								),
+								...list(sides.map((x) => [math({ text: x?.role === 'side' ? x.goal : '' })])),
+								text('.')
+							]
+						: // (a pattern with `|` splits on an "or" it takes apart)
+							/^(?:rintro|obtain|rcases)\b[^|]*\|/u.test(r.lean.trim())
+							? [text(` The “or” gives ${n} cases, each proved below.`)]
+							: [text(` This leaves ${n} things to prove, each proved below.`)])
+				];
+			}
 			// a claim proved by one fact given a proof of a negation: say what is now enough, from Lean's record
 			if (
 				(s.kind === 'claim' || s.kind === 'fact') &&
@@ -2802,10 +2930,15 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 			// the first step of a part that has no header of its own carries the part's count
 			// (a case of an "or" or of an induction said so above is led already)
-			const untitled = model && !one && s.kind !== 'part' ? untitledOf(model).get(r) : undefined;
+			const found = model && !one && s.kind !== 'part' ? untitledOf(model).get(r) : undefined;
+			const urole =
+				found?.by != null && !found.wlog ? roleOf(model!, { k: found.k, by: found.by }) : undefined;
+			const ulead = urole ? roleLead(urole) : undefined;
+			// (the main line has none: it is the proof going on)
+			const untitled = urole && !ulead ? undefined : found;
 			if (untitled) {
 				s.say = [text(' '), ...s.lead, ...s.say];
-				s.lead = untitledLead(r, untitled, ctx);
+				s.lead = ulead ?? untitledLead(r, untitled, ctx);
 			}
 			leads.set(r, s.lead);
 			// (the part's first step stands for the part, in the picture too)

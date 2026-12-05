@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile, type Row } from '#lib/derive/index.js';
-import { readFile, splitsOf, type StepReading } from './read';
+import { ANNOUNCED, nameOfSplit, partRoles, readFile, splitsOf, type StepReading } from './read';
 import type { Say } from './sentences';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
@@ -49,6 +49,61 @@ describe('a part counts the parts of its split', () => {
 	});
 });
 
+/** Every reading row's lead and words, by line. */
+const lines = (file: string) => {
+	const data = asLeanFile(JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')));
+	const out = new Map<number, string[]>();
+	for (const it of readFile(data, buildFile(data), { file })) {
+		if ('fold' in it) continue;
+		for (const x of it.steps) {
+			const line = x.row.range?.[0] ?? 0;
+			out.set(line, [
+				...(out.get(line) ?? []),
+				flat([
+					...x.lead,
+					...x.say,
+					...x.changed.flatMap((c) => [{ t: 'text' as const, s: ' ' }, ...c])
+				]).trim()
+			]);
+		}
+	}
+	return out;
+};
+
+describe('a part is what its split makes it', () => {
+	const imo = lines('gallery/imo-1988-q6');
+	it('IMO 1988, 136: the bullet after `rsuffices` is why that is enough, not the `by_cases`’s case', () => {
+		expect(imo.get(135)?.[0]).toMatch(/Why that is enough is proved first/u);
+		expect(imo.get(136)?.[0]).toMatch(/^Why that is enough\./u);
+		expect(imo.get(139)?.[0]).toMatch(/^Now the proof of ∃ p'/u);
+	});
+	it('IMO 1988, 200: `apply … <;> clear hk a b` is one sentence a line; the parts are led at their bullets', () => {
+		expect(imo.get(200)).toHaveLength(1);
+		expect(imo.get(200)?.[0]).toMatch(/it is enough to prove each of these/u);
+		expect(imo.get(202)).toEqual([expect.stringMatching(/^In each of the six parts: Set aside/u)]);
+		expect(imo.get(203)?.[0]).toMatch(/^Part 1 of 6\./u);
+	});
+	it('Sensitivity 133: a rewrite’s conditions are its side conditions; the main line goes on without a lead', () => {
+		const sens = lines('gallery/sensitivity');
+		expect(sens.get(133)?.[0]).toMatch(
+			/This leaves two side conditions to prove, below: y ≠ 0 and i\.succ ≠ 0\.$/u
+		);
+		expect(sens.get(135)).toEqual(['The side condition: y ≠ 0.']);
+		expect(sens.get(140)?.[0]).toMatch(/^By `h_uni`/u);
+	});
+	it('MIL: `have h : P` with its proof below: the claim’s proof, then the proof going on', () => {
+		const mil = lines('books/mil/basics-using-theorems-and-lemmas');
+		expect(mil.get(106)?.[0]).toMatch(/then the proof goes on with it\.$/u);
+		expect(mil.get(107)?.[0]).toMatch(/^The proof of `h`\./u);
+		expect(mil.get(111)?.[0]).toMatch(/^Calculation\./u);
+	});
+	it('MIL: `gcongr <;> apply size_le` on one line: one sentence, that says it proves both parts', () => {
+		const mil = lines('books/mil/discrete-inductive-types');
+		expect(mil.get(94)).toHaveLength(1);
+		expect(mil.get(94)?.[0]).toMatch(/Conclusion\..*This proves both parts\.$/u);
+	});
+});
+
 function files(): string[] {
 	const out: string[] = [];
 	const walk = (dir: string) => {
@@ -64,12 +119,17 @@ const flat = (s: Say) =>
 	s.map((p) => (p.t === 'math' ? p.f.text : p.t === 'code' ? `\`${p.s}\`` : p.s)).join('');
 /** A part's lead that names it rather than counting it (a direction, a case, a step of an induction). */
 const NAMED =
-	/^(?:First|Second|Third|Fourth|Fifth|Case|The step|Step from|Now the proof|Why that)/u;
+	/^(?:First|Second|Third|Fourth|Fifth|Case|The step|Step from|Now the proof|Why that|The side condition|The proof of)/u;
+/** A lead that names a case or a direction from Lean's name for the goal. */
+const BY_NAME =
+	/^(?:First|Second|Third|Fourth|Fifth|Sixth) (?:case|direction|part)\b|^Case 0\.|^Step from|^The step from/u;
 
 describe('every part of a split is announced, over the shelf and the tutorial', () => {
 	const bare: string[] = [];
 	const missing: string[] = [];
 	const wrong: string[] = [];
+	const unannounced: string[] = [];
+	const borrowed: string[] = [];
 	for (const path of files()) {
 		const raw = JSON.parse(readFileSync(path, 'utf8')) as { declarations?: unknown } | null;
 		if (!raw || !Array.isArray(raw.declarations)) continue;
@@ -86,19 +146,51 @@ describe('every part of a split is announced, over the shelf and the tutorial', 
 					bare.push(`${file}:${x.row.range?.[0]} ${lead}`);
 			}
 		}
-		for (const m of models)
+		// the rows of a model, to find a step's row and the steps under a header
+		const rowsOf = (rs: Row[]): Row[] =>
+			rs.flatMap((r) => [
+				r,
+				...rowsOf(r.children),
+				...(r.side ?? []).flatMap((x) => rowsOf(x.children))
+			]);
+		for (const m of models) {
+			const all = rowsOf(m.rows);
+			// what the step that made a split says: its row's sentence, or, for a header that does
+			// it (`on_goal 1 => apply …`, `t <;> u`), the sentence of the step under it
+			const says = (id: number) => {
+				const r = all.find((x) => x.origin === 'tactic' && x.stepId === id);
+				return [r, r?.children[0]]
+					.map((x) =>
+						x && by.get(x)
+							? flat([...by.get(x)!.lead, ...by.get(x)!.say, ...by.get(x)!.changed.flat()])
+							: ''
+					)
+					.join(' ');
+			};
 			for (const sp of splitsOf(m)) {
-				// (a split whose parts are done at once, or inside one line, says so once)
-				if (sp.parts.some((p) => !p.row || p.together)) continue;
+				const roles = partRoles(m, sp.by);
 				for (const p of sp.parts) {
-					const x = by.get(p.row!);
+					const x = p.row && by.get(p.row);
 					const lead = x ? flat(x.lead).trim() : '';
-					const at = `${file}:${p.row!.range?.[0]} part ${p.k} of ${sp.n}: "${lead}"`;
+					const at = `${file}:${p.row?.range?.[0]} part ${p.k} of ${sp.n}: "${lead}"`;
 					const count = /^Part (\d+) of (\d+)\.$/u.exec(lead);
+					// no count stands where the step that made the parts does not say there are parts
+					if (count && !ANNOUNCED.test(says(sp.by))) unannounced.push(at);
+					// (a split whose parts are done at once, or inside one line, says so once)
+					if (sp.parts.some((q) => !q.row || q.together)) continue;
 					if (count && (+count[1] !== p.k || +count[2] !== sp.n)) wrong.push(at);
-					else if (!count && !NAMED.test(lead)) missing.push(at);
+					// (the main line of a rewrite, of `have h : P`, … is the proof going on: no lead)
+					else if (!count && !NAMED.test(lead) && roles?.[p.k - 1]?.role !== 'main')
+						missing.push(at);
 				}
 			}
+			// a case or a direction is named only where its split gave the name
+			for (const r of all) {
+				const x = by.get(r);
+				if (x && BY_NAME.test(flat(x.lead).trim()) && nameOfSplit(m, r)?.given === false)
+					borrowed.push(`${file}:${r.range?.[0]} "${flat(x.lead).trim()}"`);
+			}
+		}
 	}
 	it('no lead is the bare word “Part.” or a case with no name', () => {
 		expect(bare).toEqual([]);
@@ -108,5 +200,11 @@ describe('every part of a split is announced, over the shelf and the tutorial', 
 	});
 	it('a count is the part’s place among the goals of its split', () => {
 		expect(wrong).toEqual([]);
+	});
+	it('no “Part k of n.” whose split’s own step does not say there are parts', () => {
+		expect(unannounced).toEqual([]);
+	});
+	it('no case or direction is named by a name its split did not give', () => {
+		expect(borrowed).toEqual([]);
 	});
 });
