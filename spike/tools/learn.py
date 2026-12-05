@@ -21,10 +21,12 @@ CHAPTERS = [
     (3, "known-and-left-to-prove", "Learn/C03_KnownAndLeftToProve.lean",
      "What is known and what is left to prove",
      "How a proof moves, with exact, intro and apply."),
+    (4, "rewriting-and-calculating", "Learn/C04_RewritingAndCalculating.lean",
+     "Rewriting and calculating",
+     "Replacing equals by equals with rw, chains with calc, and the words that calculate."),
 ]
 # Chapters that are planned and not written. The index lists them so the contents can say so.
 PLANNED = [
-    (4, "Rewriting and calculating"),
     (5, "And, or, there exists, for all"),
     (6, "Facts along the way, and proof by contradiction"),
     (7, "Induction"),
