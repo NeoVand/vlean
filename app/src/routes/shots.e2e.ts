@@ -37,10 +37,12 @@ test.skip(!process.env.VLEAN_SHOTS, 'pictures are taken only when VLEAN_SHOTS is
 for (const [face, width, height] of FACES) {
 	test(`pictures: ${face}`, async ({ browser }, testInfo) => {
 		test.setTimeout(300_000);
-		const context = await browser.newContext({ viewport: { width, height } });
-		const page = await context.newPage();
 		const notes: Record<string, unknown> = {};
 		for (const [name, url, line] of PAGES) {
+			// a window of its own for each page: a level asked for in one address is remembered,
+			// and would be the level of every page after it
+			const context = await browser.newContext({ viewport: { width, height } });
+			const page = await context.newPage();
 			await page.goto(url);
 			// a page that never settles is itself something to see: note it and take the picture
 			const quiet = await settled(page).then(
@@ -77,8 +79,8 @@ for (const [face, width, height] of FACES) {
 				return { scrollWidth: sw, clientWidth: cw, sticksOut: list.slice(0, 25) };
 			});
 			if (!quiet || wide) notes[name] = { settled: quiet, ...(wide ?? {}) };
+			await context.close();
 		}
 		writeFileSync(testInfo.outputPath('notes.json'), JSON.stringify(notes, null, 1));
-		await context.close();
 	});
 }
