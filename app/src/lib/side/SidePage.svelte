@@ -31,7 +31,8 @@
 	import PicRow from '#lib/shape/PicRow.svelte';
 	import PicLines from '#lib/shape/PicLines.svelte';
 	import PicKey from '#lib/shape/PicKey.svelte';
-	import { SHAPE } from '#lib/reading/sentences.js';
+	import { SHAPE, type Say } from '#lib/reading/sentences.js';
+	import type { StepReading } from '#lib/reading/read.js';
 	import type { ProofModel, Span } from '#lib/derive/index.js';
 	import MessageSquareText from '@lucide/svelte/icons/message-square-text';
 	import GuideNote from './GuideNote.svelte';
@@ -124,6 +125,17 @@
 		[...pictures.values()].some((p) =>
 			[...p.marks.values()].some((spans) => spans.some((sp) => sp.tag === tag))
 		);
+	/**
+	 * What stands under a step's word in the picture: nothing at "Steps"; its reason at
+	 * "Steps and reasons" (none where the boxes say all of it); its whole sentence at
+	 * "Everything".
+	 */
+	const sentenceAt = (s: StepReading): Say | null =>
+		prefs.level === 'steps'
+			? null
+			: prefs.level === 'reasons'
+				? (s.reason ?? null)
+				: [...s.lead, ...s.say];
 	/** Some proof on the page has a part that waits: the caption says what the dotted line is. */
 	const someWait = $derived([...pictures.values()].some((p) => p.column.rails.length > 0));
 
@@ -323,17 +335,11 @@
 				left={pic.column.place.get(mr.at) ?? []}
 				waiting={pic.column.waiting.get(mr.at) ?? 0}
 				marks={pic.marks}
-				sentence={prefs.level !== 'steps' && s ? [...s.lead, ...s.say] : null}
+				sentence={s ? sentenceAt(s) : null}
 			/>
 		{:else if s && !s.part && s.kind !== 'part'}
 			<!-- a step the picture has no row for: its word alone -->
-			<PicRow
-				decl={pic.decl}
-				row={null}
-				left={[]}
-				kind={s.kind}
-				sentence={prefs.level !== 'steps' ? [...s.lead, ...s.say] : null}
-			/>
+			<PicRow decl={pic.decl} row={null} left={[]} kind={s.kind} sentence={sentenceAt(s)} />
 		{/if}
 	{/each}
 {/snippet}

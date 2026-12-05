@@ -32,7 +32,10 @@
 		left: LeftBox[];
 		/** Parts of a split made here that wait: a rail with its count. */
 		waiting?: number;
-		/** The step's sentence, small, under its word ("Steps and reasons"). */
+		/**
+		 * Under the step's word: its reason ("Steps and reasons"), or its whole sentence
+		 * ("Everything"). One longer than two lines of the lane runs under the right lane too.
+		 */
 		sentence?: SayT | null;
 		/** For a step with no row of the picture: its kind, for its icon and word. */
 		kind?: ReadKind | null;
@@ -42,6 +45,20 @@
 
 	const k = $derived(row?.kind ?? kind);
 	const at = $derived(row ? row.at : null);
+
+	/**
+	 * Whether the sentence would take more than two lines of the step's lane: its characters
+	 * against what two lines of the lane hold at its depth (a serif letter at 0.85rem is about
+	 * 0.4rem wide, a letter of code or a formula's sign about 0.5rem).
+	 */
+	const wide = $derived.by(() => {
+		if (!sentence) return false;
+		const lane = 10.5 - 1.25 - Math.min(row?.depth ?? 0, 4) * 0.6 - 1.4;
+		let rem = 0;
+		for (const p of sentence)
+			rem += p.t === 'text' ? p.s.length * 0.4 : (p.t === 'code' ? p.s : p.f.text).length * 0.5;
+		return rem > 2 * lane;
+	});
 </script>
 
 <div class={['prow', !row && 'bare', at === -1 && 'start']} style:--depth={row?.depth ?? 0}>
@@ -71,7 +88,7 @@
 					{#if row}<Say say={row.step} />{:else}{KIND_WORDS[k]}{/if}
 				</span>
 			</span>
-			{#if sentence}<span class="sentence"><Say say={sentence} /></span>{/if}
+			{#if sentence && !wide}<span class="sentence"><Say say={sentence} /></span>{/if}
 		{/if}
 	</div>
 	<div class="pl">
@@ -99,6 +116,9 @@
 			<span class="wait" data-pwait="{decl}|{at}">{SHAPE.waiting(waiting)}</span>
 		{/if}
 	</div>
+	{#if sentence && wide}
+		<span class="sentence wide"><Say say={sentence} /></span>
+	{/if}
 </div>
 
 <style>
@@ -155,6 +175,19 @@
 		font-size: 0.85rem;
 		line-height: 1.4;
 		color: var(--ink-2);
+	}
+	/* a long one: under the step's word and on under the right lane, in a row of its own */
+	.sentence.wide {
+		grid-column: 2 / 4;
+		margin: 0.2rem 0 0 calc(1.25rem + min(var(--depth), 4) * 0.6rem + 1.4rem);
+		width: fit-content;
+	}
+	/* where it runs under the right lane, the thread of what is left passes behind its words, as behind a box */
+	.sentence.wide {
+		position: relative;
+		z-index: 1;
+		padding: 0 0.25rem 0 0;
+		background: var(--paper);
 	}
 	.start-word {
 		display: block;

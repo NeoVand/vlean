@@ -146,3 +146,40 @@ test('in "Lean and picture" a step that changes part of a formula is drawn on it
 		expect(said.includes('Came here') || said.includes('Goes next'), f).toBe(drawn > 0);
 	}
 });
+
+test('at "Steps and reasons" a row of the picture shows the step\'s reason, not its whole sentence; a long one runs under the right lane, clear of every box', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/side/infinitely-many-primes?view=picture&detail=reasons');
+	await settled(page, 30_000);
+	const said = await page.evaluate(() => {
+		const rows = [...document.querySelectorAll('.prow')].slice(0, 12);
+		const text = (e: Element | null) => (e?.textContent ?? '').replace(/\s+/gu, ' ').trim();
+		const boxes = [...document.querySelectorAll('.pbox')].map((b) => b.getBoundingClientRect());
+		const hit = [...document.querySelectorAll('.prow .sentence.wide')].filter((s) => {
+			const r = s.getBoundingClientRect();
+			return boxes.some(
+				(b) => b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top
+			);
+		});
+		return {
+			words: rows.map(
+				(r) => `${text(r.querySelector('.words'))}: ${text(r.querySelector('.sentence'))}`
+			),
+			wide: document.querySelectorAll('.prow .sentence.wide').length,
+			hit: hit.map(text)
+		};
+	});
+	// Euclid's reasons, as the reader's builder pins them (reading/reason.spec.ts)
+	expect(said.words).toContain('Fact: By ne_of_gt, succ_lt_succ and factorial_pos.');
+	expect(said.words).toContain('Claim: By le_of_not_ge, it is enough to show that p≤n cannot be.');
+	expect(said.words).toContain('Choose: p, with np and pp.');
+	// where the boxes say all of it, nothing under the word
+	expect(said.words.filter((w) => w.startsWith('Define') || w.startsWith('Suppose'))).toEqual([
+		'Define: ',
+		'Suppose: '
+	]);
+	expect(said.wide).toBeGreaterThan(0);
+	expect(said.hit).toEqual([]);
+});
