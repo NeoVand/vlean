@@ -549,6 +549,7 @@ test('“Known here” and the full stop come after the whole formula, never ins
 		'/side/infinitely-many-primes',
 		'/side/sqrt-two-irrational',
 		'/side/learn-the-words-of-logic',
+		'/side/learn-euclid-line-by-line',
 		'/learn/known-and-left-to-prove'
 	]) {
 		await open(page, url);
@@ -569,4 +570,10 @@ test('“Known here” and the full stop come after the whole formula, never ins
 		.locator('.step-head')
 		.first();
 	await expect(define).toContainText(/\(n ?! ?\+ ?1\)\.minFac\.\s*Known here/u);
+	await open(page, '/side/learn-euclid-line-by-line');
+	const ten = page
+		.locator('section.pair', { has: page.locator('.lean-cell .no', { hasText: /^92$/u }) })
+		.locator('.step-head')
+		.first();
+	await expect(ten).toContainText(/\.minFac\.\s*Known here/u);
 });
