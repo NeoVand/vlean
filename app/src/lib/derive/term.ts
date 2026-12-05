@@ -337,10 +337,30 @@ function proofParts(f: FileIndex, t: TermStep, roots: Set<number>): TermStep[] {
 		.flatMap((k) => (k.isProof === false ? proofParts(f, k, roots) : [k]));
 }
 
+/**
+ * The proof of a `show P by …` or `show P from …` that stands as a value (of a `have`, a `let`,
+ * a pattern): its own rows, with no row for the `show`, whose statement the claim says.
+ */
+function shownRows(cx: TermContext, t: TermStep): Row[] | null {
+	const { f } = cx;
+	if (kindKey(t.kind) !== 'show') return null;
+	const same = [t];
+	for (let i = 0; i < same.length; i++)
+		for (const c of f.childrenOf.get(same[i].id) ?? [])
+			if (isTerm(c) && sameRange(c.range, t.range)) same.push(c);
+	const by = same.find((x) => cx.byRoots.has(x.id));
+	if (by) return tacticRows(cx, cx.byRoots.get(by.id) ?? []);
+	return valueRows(cx, t, true);
+}
+
 /** The rows that prove a value: its own structure, or that of its structural arguments. */
 function valueRows(cx: TermContext, v: TermStep, partsOnly = false): Row[] {
 	const { f } = cx;
 	const roots = new Set(cx.byRoots.keys());
+	if (!partsOnly) {
+		const shown = shownRows(cx, v);
+		if (shown) return shown;
+	}
 	if (!partsOnly && (TERM_STRUCTURAL.has(kindKey(v.kind)) || cx.byRoots.has(v.id)))
 		return termRows(cx, v);
 	const parts = termKids(f, v)

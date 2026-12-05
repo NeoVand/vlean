@@ -10,6 +10,7 @@
  */
 import type { Formula } from '#lib/derive/index.js';
 import { infixTerms } from './infix';
+import { sliceFormula } from '#lib/derive/chain.js';
 import type { Board, Row, Skeleton, SkeletonBinder } from '#lib/derive/index.js';
 
 /** A piece of a sentence. */
@@ -672,7 +673,7 @@ export function statementSay(d: {
  * (`∀ …,`) left out, the conditions before its arrows read as "if", the rest
  * as "then". A statement with no arrow is itself.
  */
-function factParts(type: string): { ifs: string[]; then: string } {
+export function factParts(type: string): { ifs: string[]; then: string } {
 	let s = type.trim();
 	const ifs: string[] = [];
 	for (;;) {
@@ -774,6 +775,8 @@ export interface StepSay {
 	saidAdded?: boolean;
 	/** The sentence already names the proof's facts it uses. */
 	saidUsing?: boolean;
+	/** Lines of their own under the sentence (a long rewrite's rules, one per line). */
+	lines?: Say[];
 }
 
 const SIMPLIFIERS =
@@ -1311,6 +1314,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		const l = r.link;
 		// the step's whole statement (Lean's, the blank filled in), then its reason
 		const say: Say = [text(' '), math(l.relation), text('.')];
+		let lines: Say[] | undefined;
 		const at = splitTop(lean, ' := ');
 		const reason = at.length > 1 ? at.slice(1).join(' := ').trim() : '';
 		if (reason && ctx.local?.(reason)) say.push(text(' This is '), code(reason), text('.'));
@@ -1322,6 +1326,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			if (first?.t === 'text') {
 				const w = /^Lean\b/u.test(first.s) ? first.s : first.s[0].toLowerCase() + first.s.slice(1);
 				say.push(text(` ${S.itsReason} ${w}`), ...rest, ...inner.say);
+				lines = inner.lines;
 			}
 		} else if (reason) {
 			// a fact applied: "This is Nat.lt_add_one, used for c."
@@ -1333,6 +1338,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			kind: 'calculation',
 			lead: [text(`Step ${l.k} of ${l.of}.`)],
 			say,
+			lines,
 			saidGoal: true
 		};
 	}
@@ -1421,6 +1427,24 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 						: object(o.text);
 				});
 				const facts = r.lines.map((l) => fact(`${l.name} : ${l.type.text}`));
+				const got =
+					things.length && facts.length
+						? [...list(things), text(', with '), ...list(facts)]
+						: list([...things, ...facts]);
+				// `let ⟨s, hs⟩ := show P by …`: a claim, proved on the lines below, then taken apart
+				if (written && /^show\s/u.test(written) && what && what.k === 'expr')
+					return {
+						kind: 'claim',
+						lead: [text(`${KIND_WORDS.claim}.`)],
+						say: [
+							text(' '),
+							...capital(prop(what.f)),
+							text('. It is proved on the lines below. From it we get '),
+							...got,
+							text('.')
+						],
+						saidAdded: true
+					};
 				return {
 					kind: 'from',
 					lead: [text('From')],
@@ -2092,6 +2116,18 @@ function rewriteSay(r: Row, ctx: StepContext): StepSay {
 				say.push(text(' Now '), code(c.what.name), text(' says '), ...prop(last.f), text('.'));
 		}
 	}
+	if (goal && goal.reasons.length >= 3) {
+		const long = rewriteLines(goal, r.closes, ctx);
+		say.push(...(hyps.length ? [text(' Then')] : []), ...long.say);
+		return {
+			kind: 'rewrite',
+			lead: [text('Rewrite')],
+			say,
+			lines: long.lines,
+			saidGoal: true,
+			saidAdded: !!hyps.length
+		};
+	}
 	if (goal) {
 		const rules = rulesOf(goal);
 		goal.reasons.forEach((_, i) => {
@@ -2122,6 +2158,101 @@ function rewriteSay(r: Row, ctx: StepContext): StepSay {
 		saidGoal: true,
 		saidAdded: !!hyps.length
 	};
+}
+
+const TIMES = [
+	'',
+	'once',
+	'twice',
+	'three times',
+	'four times',
+	'five times',
+	'six times',
+	'seven times',
+	'eight times',
+	'nine times',
+	'ten times'
+];
+
+/**
+ * A rule of a long rewrite, by name: a fact given arguments is its name alone; `show A = B by tac`
+ * is "the equation A = B (Lean checks it, `tac`)".
+ */
+function ruleName(x: { text: string; rtl: boolean }): Say {
+	const t = x.text.trim().replace(/^\((.*)\)$/su, '$1');
+	const ascribed = /^by\s+([\s\S]+?)\s+:\s+([\s\S]+)$/u.exec(t);
+	const shown = ascribed
+		? ['', ascribed[2], 'by', ascribed[1]]
+		: /^show\s+([\s\S]+?)\s+(by|from)\s+([\s\S]+)$/u.exec(t);
+	if (shown) {
+		const what = shown[1].replace(/\s+/gu, ' ');
+		const how = shown[3].replace(/\s+/gu, ' ').trim();
+		return [
+			text(/\s=\s/u.test(what) ? 'the equation ' : 'the statement '),
+			math(what),
+			text(' (Lean checks it'),
+			...(shown[2] === 'by' ? [text(', '), code(how)] : [text(' from '), code(how)]),
+			text(')')
+		];
+	}
+	const head = splitTop(t, ' ').filter(Boolean);
+	return ruleWords(head.length > 1 && /^[\p{L}_]/u.test(head[0]) ? head[0] : t, x.rtl);
+}
+
+/**
+ * A rewrite of three rules or more: how many, the side no rule touches (said once), then one
+ * line per rule with what is left to prove after it, as Lean records it.
+ */
+function rewriteLines(
+	goal: NonNullable<Row['chains']>[number],
+	closes: boolean,
+	ctx: StepContext
+): { say: Say; lines: Say[] } {
+	const n = goal.reasons.length;
+	const after = goal.lines.slice(1, n + 1);
+	const cut = (l: (typeof after)[number], side: 'lhs' | 'rhs') =>
+		l.rel ? sliceFormula(l.f, l.rel[side]) : null;
+	// a side that prints the same after every rule (`from`: 0, and in the statement too)
+	const still = (side: 'lhs' | 'rhs', from: number): Formula | null => {
+		const all = goal.lines.slice(from, n + 1);
+		const first = all.length > 1 ? cut(all[0], side) : null;
+		return first && all.every((l) => cut(l, side)?.text === first.text) ? first : null;
+	};
+	let from = 0;
+	let right = still('rhs', 0);
+	let left = right ? null : still('lhs', 0);
+	if (!right && !left) {
+		from = 1;
+		right = still('rhs', 1);
+		left = right ? null : still('lhs', 1);
+	}
+	const say: Say = [text(` ${TIMES[n] ?? `${n} times`}, one rule after another.`)];
+	if (from === 0 && right)
+		say.push(text(' The right side stays '), math(right), text(' throughout.'));
+	else if (from === 0 && left)
+		say.push(text(' The left side stays '), math(left), text(' throughout.'));
+	const lines = goal.reasons.map((x, i) => {
+		const l = after[i];
+		const out: Say = [text('With '), ...ruleName(x)];
+		const last = i === n - 1;
+		// the first rule changed the side that stays: what it became, once
+		if (i === 0 && from === 1 && (right || left))
+			return [
+				...out,
+				text(right ? ', the right side becomes ' : ', the left side becomes '),
+				math((right ?? left)!),
+				text(', and it stays so to the end.')
+			];
+		if (last && closes && goal.end?.k === 'same' && l && sidesSame(l.f))
+			return [...out, text(`. ${S.bothSidesSame}`)];
+		if (!l) return [...out, text('.')];
+		const side = right ? cut(l, 'lhs') : left ? cut(l, 'rhs') : null;
+		if (side) out.push(text(right ? '. Left side: ' : '. Right side: '), math(side), text('.'));
+		else out.push(text('. Left to prove: '), ...goalWords(l.f, ctx.decl), text('.'));
+		if (last && closes) out.push(text(' After this, what was left to prove holds as it stands.'));
+		return out;
+	});
+	return { say, lines };
 }
 
 /** A term cut into its head, the head's projection (`.mpr`, `.2`) and its arguments. */
@@ -2306,7 +2437,7 @@ export function localConclusion(name: string): StepSay {
 
 /** What changed, when the sentence has not said it. */
 export function changedSay(r: Row, s: StepSay, decl?: StepContext['decl']): Say[] {
-	const out: Say[] = [];
+	const out: Say[] = [...(s.lines ?? [])];
 	const lines = r.lines.filter((l) => l.isProp || l.value === undefined);
 	// a fact the step changed: "Now h says …"
 	const changed = lines.filter((l) => l.replaces !== undefined && l.replaces === l.name);

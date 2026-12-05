@@ -89,11 +89,11 @@
 		<div class="why">
 			<span class="label">{S.why}</span>
 			<ul>
-				{#each shown.has(key) ? list : list.slice(0, WHY_SHOWN) as f (f.full)}
-					<li>
-						<code class="name" title={f.full}>
-							{#each codeBreaks(f.name) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}
-						</code>: <Say say={f.say} /><Say say={f.more} />
+				{#each shown.has(key) ? list : list.slice(0, WHY_SHOWN) as f, i (i)}
+					<li style:--depth={f.depth ?? 0}>
+						{#if f.lead}<Say say={f.lead} />{/if}{#if f.name}<code class="name" title={f.full}>
+								{#each codeBreaks(f.name) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}
+							</code>{#if f.say.length}:{SPACE}{/if}{/if}<Say say={f.say} /><Say say={f.more} />
 					</li>
 				{/each}
 			</ul>
@@ -345,6 +345,10 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+	/* a derivation: each part under the fact it feeds */
+	.why li {
+		padding-inline-start: calc(var(--depth, 0) * 1.25em);
 	}
 	.why .more {
 		grid-column: 2;

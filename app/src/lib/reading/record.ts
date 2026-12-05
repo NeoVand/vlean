@@ -1,8 +1,12 @@
 /**
  * A proof written as one application, read from Lean's record of it (its
- * anatomy), outermost first, statement by statement: "This is
- * `Nat.le_add_right_of_le`, used for a ≤ c. And a ≤ c is `Nat.le_trans`, used
- * for h₁ and h₂." What Lean put in a blank is said after it.
+ * anatomy) as a short derivation, outermost first: the outermost fact, then
+ * under it, one line per fact it is given, the statement that part proves and
+ * the fact that proves it. Local facts end their parent's line ("Given h₁ and
+ * h₂."), and what Lean put in a blank ends the line of the fact that has it.
+ *
+ * The sentence beside the proof names only the outermost fact ("This is
+ * `Nat.le_add_right_of_le`, used for a ≤ c."); the Why block carries the rest.
  */
 import type { Anatomy, AnatomyArg } from '#lib/derive/schema.js';
 import { code, list, math, text, type Say } from './sentences';
@@ -14,28 +18,45 @@ export interface Blank {
 	isProof: boolean;
 }
 
-/** How many applications deep a term may be and still be read this way. */
+/** How many applications a term may hold and still be read this way. */
 export const RECORD_LEVELS = 3;
+
+/** One fact of the derivation. */
+export interface Step {
+	/** 0 for the outermost fact; its parts one deeper each. */
+	depth: number;
+	/** The statement this part proves (Lean's `expected`, else its `prop`); none for the outermost. */
+	statement?: string;
+	/** The fact, as Lean's record names it (its full name), or as written (`asWritten`). */
+	head: string;
+	asWritten?: boolean;
+	/** ", read from right to left" for an "if and only if" used one way, else empty. */
+	way: string;
+	/** That way's two statements: from the one it is given to the one it gives. */
+	dir?: { from: string; to: string };
+	/** What it is given that is not a line of its own: local facts by name, a term as written. */
+	given: Say[];
+	/** What it is used for, as the sentence says it (the outermost fact's "used for"). */
+	used: Say[];
+	/** The blanks written among its arguments, and what Lean put there. */
+	blanks: Blank[];
+}
 
 type Node = { head?: string; headKind?: string; prop?: string; args: AnatomyArg[] };
 
 const explicit = (args: AnatomyArg[]) => args.filter((a) => a.binder === 'explicit');
 
 /**
- * The sentences for a term, or null when it is not an application of known
- * facts (a `fun`, a local name applied, more than three levels deep, an
+ * The derivation of a term, or null when it is not an application of known
+ * facts (a `fun`, a local name applied, more than three applications, an
  * argument the record does not name): the caller then keeps its own reading.
- * `nameOf` gives a local's name; `dot`: the term is written with a dot
- * (`h₁.trans h₂`), said once.
+ * `nameOf` gives a local's name.
  */
-export function recordSay(
+export function recordSteps(
 	top: Anatomy,
 	nameOf: (ref: string) => string | undefined,
-	blanks: Blank[],
-	dot?: { written: string; plain: string; recv: string },
-	/** How a fact is named: a theorem of this file as the file writes it. */
-	shown: (head: string) => string = (h) => h
-): Say | null {
+	blanks: Blank[]
+): Step[] | null {
 	const left = [...blanks];
 	/** The blank an argument stands for, taken off the list. */
 	const blank = (a: AnatomyArg, name?: string) => {
@@ -44,85 +65,123 @@ export function recordSay(
 		);
 		return i >= 0 ? left.splice(i, 1)[0] : undefined;
 	};
-	const out: Say = [];
-	const queue: Node[] = [top];
-	for (let level = 0; queue.length; level++) {
-		if (level >= RECORD_LEVELS) return null;
-		const node = queue.shift()!;
+	const out: Step[] = [];
+	let count = 0;
+	const walk = (node: Node, depth: number, statement?: string): boolean => {
+		if (++count > RECORD_LEVELS) return false;
 		let head = node.head;
 		let args = explicit(node.args);
 		let way = '';
+		let dir: Step['dir'];
 		// `(h).2`, `.mpr`: an "if and only if" read one way
 		if (head === 'Iff.mpr' || head === 'Iff.mp') {
 			const [iff, ...rest] = args;
-			if (!iff?.head || iff.headKind !== 'const' || !iff.args) return null;
+			if (!iff?.head || iff.headKind !== 'const' || !iff.args) return false;
 			way = head === 'Iff.mpr' ? ', read from right to left' : ', read from left to right';
+			const given = rest.find((a) => a.isProof && a.prop);
+			const to = statement ?? node.prop;
+			if (given?.prop && to) dir = { from: given.expected ?? given.prop, to };
 			head = iff.head;
 			args = [...explicit(iff.args), ...rest];
-		} else if (node.headKind !== 'const') return null;
+		} else if (node.headKind !== 'const') return false;
 		// a change of how a statement is written, not a fact: nothing to say by name
-		if (!head || /^(?:cast|id|Eq\.mpr|Eq\.mp|absurd)$/u.test(head)) return null;
-		const used: Say[] = [];
+		if (!head || /^(?:cast|id|Eq\.mpr|Eq\.mp|absurd)$/u.test(head)) return false;
+		const step: Step = { depth, statement, head, way, dir, given: [], used: [], blanks: [] };
+		out.push(step);
+		const parts: [Node | null, string, string?][] = [];
 		for (const a of args) {
 			if (a.kind === 'hole' || a.kind === 'newGoal') continue;
 			// a part Lean elided in printing cannot be said
-			if (a.text?.includes('⋯') || a.prop?.includes('⋯')) return null;
-			if (a.lambda || a.body || a.headKind === 'lambda') return null;
+			if (a.text?.includes('⋯') || a.prop?.includes('⋯')) return false;
+			if (a.lambda || a.body || a.headKind === 'lambda') return false;
 			if (a.head && a.args) {
-				if (blank(a)) continue;
+				const b = blank(a);
+				if (b) {
+					step.blanks.push(b);
+					continue;
+				}
 				if (a.isProof && a.prop) {
 					// the statement as the fact that takes it reads it (Lean's `expected`), when it differs
 					const said = a.expected ?? a.prop;
-					used.push([math(said)]);
-					queue.push({ ...(a as Node), prop: said });
-				} else if (a.text) used.push([math(a.text)]);
-				else return null;
+					step.used.push([math(said)]);
+					parts.push([a as Node, said]);
+				} else if (a.text) step.used.push([math(a.text)]);
+				else return false;
 				continue;
 			}
 			if (a.kind === 'hyp' && a.ref) {
 				const name = nameOf(a.ref);
-				if (blank(a, name)) continue;
-				if (!name) return null;
-				used.push([code(name)]);
+				const b = blank(a, name);
+				if (b) {
+					step.blanks.push(b);
+					continue;
+				}
+				if (!name) return false;
+				step.used.push([code(name)]);
+				if (a.isProof) step.given.push([code(name)]);
 				continue;
 			}
 			if (a.text) {
-				if (blank(a)) continue;
-				used.push([a.isProof ? code(a.text) : math(a.text)]);
+				const b = blank(a);
+				if (b) {
+					step.blanks.push(b);
+					continue;
+				}
+				step.used.push([a.isProof ? code(a.text) : math(a.text)]);
+				// a fact named alone (`Nat.zero_lt_two`): a line of its own, as the file writes it
+				if (a.isProof && a.prop && /^[\p{L}_][\p{L}\p{N}_'!?.₀-₉]*$/u.test(a.text))
+					parts.push([null, a.expected ?? a.prop, a.text]);
+				else if (a.isProof) step.given.push([code(a.text)]);
 				continue;
 			}
-			return null;
+			return false;
 		}
-		out.push(
-			...(level ? [text(' And '), math(node.prop ?? ''), text(' is ')] : [text(' This is ')]),
-			code(shown(head)),
-			text(way),
-			...(used.length ? [text(', used for '), ...list(used)] : []),
-			text('.')
-		);
-		if (!level && dot)
-			out.push(
-				text(' Written with a dot, '),
-				code(dot.recv),
-				text(' comes first: '),
-				code(dot.written),
-				text(' is '),
-				code(dot.plain),
-				text('.')
-			);
-	}
-	// what Lean put in the blanks, in the order written: "Lean filled in the blank with a."
-	if (blanks.length)
-		out.push(
-			text(
-				blanks.length === 1 ? ' Lean filled in the blank with ' : ' Lean filled in the blanks with '
-			),
-			...list(
-				blanks.map((b) =>
-					b.isProof || b.text === null ? [text('a proof of '), math(b.type)] : [math(b.text)]
-				)
-			),
-			text(blanks.length > 1 ? ', in the order they are written.' : '.')
-		);
+		for (const [p, said, name] of parts) {
+			if (p) {
+				if (!walk(p, depth + 1, said)) return false;
+			} else
+				out.push({
+					depth: depth + 1,
+					statement: said,
+					head: name!,
+					asWritten: true,
+					way: '',
+					given: [],
+					used: [],
+					blanks: []
+				});
+		}
+		return true;
+	};
+	if (!walk(top, 0)) return null;
+	// a blank the record does not place: on the outermost fact's line
+	out[0].blanks.push(...left);
 	return out;
+}
+
+/** "Lean filled in the blank with a." / "… the blanks with d and R (c a), in the order they are written." */
+export function blanksSay(blanks: Blank[]): Say {
+	if (!blanks.length) return [];
+	return [
+		text(
+			blanks.length === 1 ? ' Lean filled in the blank with ' : ' Lean filled in the blanks with '
+		),
+		...list(
+			blanks.map((b) =>
+				b.isProof || b.text === null ? [text('a proof of '), math(b.type)] : [math(b.text)]
+			)
+		),
+		text(blanks.length > 1 ? ', in the order they are written.' : '.')
+	];
+}
+
+/** The sentence of a derivation: its outermost fact alone. "This is `F`, used for a ≤ c." */
+export function recordSentence(top: Step, name: string): Say {
+	return [
+		text(' This is '),
+		code(name),
+		text(top.way),
+		...(top.used.length ? [text(', used for '), ...list(top.used)] : []),
+		text('.')
+	];
 }

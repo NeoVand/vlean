@@ -112,9 +112,11 @@ prints whole files (Wilson, Schröder–Bernstein), three readings failed
 - *A sentence quoted fifteen lines of Lean.* `let ⟨i, e⟩ := show … from
   Classical.by_contradiction fun h => …` was read as "From" followed by
   the whole term. Lean quoted in a sentence is short or it is not quoted.
-  Until the sentences say what a long term is built from, a quotation
-  over 60 characters is cut to its beginning and ends in "…"
-  (`reading/long.ts`, a stopgap that goes with that work).
+  A term over 60 characters is said by the facts it is built from, in
+  the order written, and the sentence points at its line ("This follows
+  from A, B and C, put together as the Lean on this line does"; `unlong`
+  in `reading/read.ts`, guarded by `reading/long.spec.ts`). A `show P by
+  …` taken apart is a claim proved on the lines below.
 - *A proof written as a term has steps too.* `fun h => have h : … := …;
   let ⟨f, hf⟩ := …; have : f ∈ s := …` is the same proof as `intro h`,
   `have`, `obtain`, `have`, written without `by`. Today it is read as one

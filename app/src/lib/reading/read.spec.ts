@@ -11,12 +11,18 @@ import {
 	type Term
 } from '#lib/derive/index.js';
 import { subtermIndex } from '#lib/side/pieces.js';
-import { guideOf, readFile, type ReadBlock } from './read';
+import { guideOf, readFile, type ReadBlock, type WhyFact } from './read';
 import { usedSay, type Say } from './sentences';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const load = (p: string) => asLeanFile(JSON.parse(readFileSync(`${DATA}/${p}.json`, 'utf8')));
 const flat = (s: Say) => s.map((p) => (p.t === 'math' ? p.f.text : p.s)).join('');
+/** A Why block as the page sets it: each line indented by its depth. */
+const derivation = (why: WhyFact[]) =>
+	why.map(
+		(f) =>
+			`${'  '.repeat(f.depth ?? 0)}${flat(f.lead ?? [])}${f.name}${f.name && f.say.length ? ': ' : ''}${flat(f.say)}${flat(f.more)}`
+	);
 const blocks = (p: string, file: string) => {
 	const d = load(p);
 	return readFile(d, buildFile(d), { file }).filter((x): x is ReadBlock => !('fold' in x));
@@ -44,7 +50,7 @@ describe('the reading', () => {
 		expect(names('f1')).toEqual(['ne_of_gt', 'Nat.succ_lt_succ', 'Nat.factorial_pos']);
 		expect(names('h₁')).toEqual(['Nat.dvd_factorial', 'Nat.minFac_pos']);
 		expect(names('h₂')).toEqual(['Nat.dvd_add_iff_right', 'Nat.minFac_dvd']);
-		expect(flat(step('f1').why[1].more)).toContain('Here: 1 < n ! + 1.');
+		expect(flat(step('f1').why[1].lead ?? [])).toBe('1 < n ! + 1, by ');
 		expect(flat(step('h₁').why[0].more)).toContain('Given h.');
 	});
 
@@ -67,7 +73,10 @@ describe('the reading', () => {
 		const two = blocks('learn/a-first-theorem', 'learn-a-first-theorem').find(
 			(b) => b.block.decl === 'Learn.pos_of_two_le'
 		)!.statement!.proof!;
-		expect(two.why.map((f) => flat(f.more))).toEqual([' Given h.', '']);
+		expect(derivation(two.why)).toEqual([
+			'Nat.lt_of_lt_of_le: if n < m and m ≤ k, then n < k. Given h.',
+			'  0 < 2, by Nat.zero_lt_two.'
+		]);
 	});
 
 	it('reads a proof that is one term with no steps recorded', () => {
@@ -143,6 +152,8 @@ describe('the reading', () => {
 	const at = (bs: ReadBlock[], line: number) =>
 		bs.find((b) => b.block.from <= line && b.block.to >= line)!;
 	const said = (r: { lead: Say; say: Say }) => flat(r.lead) + flat(r.say);
+	const stepsAt = (bs: ReadBlock[], line: number) =>
+		bs.flatMap((b) => b.steps).filter((s) => s.row.range![0] === line);
 
 	it('keeps a bounded condition: `∀ a < 3, ¬5 < a` says “if a < 3”', () => {
 		const st = at(ch('facts-along-the-way'), 72).statement!;
@@ -274,30 +285,58 @@ describe('the reading', () => {
 	it('reads a one-term proof: a blank, a chain of facts, a dotted fact by its full name', () => {
 		const bs = ch('one-expression');
 		const proof = (line: number) => said(at(bs, line).statement!.proof!);
-		// round 8, C: outermost first, statement by statement, from Lean's record of the term
+		// round 8, 2: the sentence names the outermost fact; the Why block derives it, part by part
 		expect(proof(23)).toBe('Conclusion. This is Nat.le_trans, used for h₁ and h₂.');
-		expect(proof(36)).toBe(
-			'Conclusion. This is Nat.le_add_right_of_le, used for a ≤ c. And a ≤ c is Nat.le_trans, used for h₁ and h₂.'
-		);
+		expect(proof(36)).toBe('Conclusion. This is Nat.le_add_right_of_le, used for a ≤ c.');
+		expect(derivation(at(bs, 36).statement!.proof!.why)).toEqual([
+			'Nat.le_add_right_of_le: if n ≤ m, then n ≤ m + k.',
+			'  a ≤ c, by Nat.le_trans: if n ≤ m and m ≤ k, then n ≤ k. Given h₁ and h₂.'
+		]);
 		expect(proof(57)).toBe(proof(36));
-		// the dot, said once in a file: where the chapter's prose explains it
-		expect(proof(69)).toBe(
-			'Conclusion. This is LE.le.trans, used for h₁ and h₂. Written with a dot, h₁ comes first: h₁.trans h₂ is LE.le.trans h₁ h₂.'
-		);
-		expect(at(bs, 69).statement!.proof!.why.map((w) => w.name)).toEqual(['LE.le.trans']);
-		expect(proof(86)).toBe('Conclusion. This is Nat.lt_add_one. Lean filled in the blank with a.');
-		expect(proof(160)).toBe(
-			'Conclusion. This is Nat.lt_add_one_of_le, used for a ≤ c. And a ≤ c is Nat.le_of_lt, used for a < c. And a < c is Nat.lt_of_lt_of_le, used for h₁ and h₂.'
-		);
+		// the dot, said once in a file, on a line of its own under the block
+		expect(proof(69)).toBe('Conclusion. This is LE.le.trans, used for h₁ and h₂.');
+		expect(derivation(at(bs, 69).statement!.proof!.why)).toEqual([
+			'LE.le.trans: if a ≤ b and b ≤ c, then a ≤ c. Given h₁ and h₂.',
+			'Written with a dot, h₁ comes first: h₁.trans h₂ is LE.le.trans h₁ h₂.'
+		]);
+		expect(proof(86)).toBe('Conclusion. This is Nat.lt_add_one.');
+		expect(derivation(at(bs, 86).statement!.proof!.why)).toEqual([
+			'Nat.lt_add_one: n < n + 1. Lean filled in the blank with a.'
+		]);
+		expect(proof(160)).toBe('Conclusion. This is Nat.lt_add_one_of_le, used for a ≤ c.');
+		expect(derivation(at(bs, 160).statement!.proof!.why)).toEqual([
+			'Nat.lt_add_one_of_le: if n ≤ m, then n < m + 1.',
+			'  a ≤ c, by Nat.le_of_lt: if n < m, then n ≤ m.',
+			'    a < c, by Nat.lt_of_lt_of_le: if n < m and m ≤ k, then n < k. Given h₁ and h₂.'
+		]);
 	});
 
-	it('reads a term after have by its record, and says what Lean put in a blank', () => {
+	it('reads a term after have as a derivation, one name for each fact, and what Lean put in a blank', () => {
 		const bs = ch('euclid-line-by-line');
-		expect(said(at(bs, 93).steps[0])).toBe(
-			'Fact f1. n ! + 1 ≠ 1. This is ne_of_gt, used for 1 < n ! + 1. And 1 < n ! + 1 is Nat.succ_lt_succ, used for 0 < n !. And 0 < n ! is Nat.factorial_pos. Lean filled in the blank with n.'
-		);
-		expect(said(at(bs, 98).steps[0])).toBe(
-			'Fact h₂. p ∣ 1. This is Nat.dvd_add_iff_right, read from right to left, used for h₁ and p ∣ n ! + 1. And p ∣ n ! + 1 is Nat.minFac_dvd. Lean filled in the blank with n ! + 1.'
+		expect(said(at(bs, 93).steps[0])).toBe('Fact f1. n ! + 1 ≠ 1.');
+		expect(derivation(at(bs, 93).steps[0].why)).toEqual([
+			'ne_of_gt: if b < a, then a ≠ b.',
+			'  1 < n ! + 1, by succ_lt_succ: if n < m, then n.succ < m.succ.',
+			'    0 < n !, by factorial_pos. Lean filled in the blank with n.'
+		]);
+		expect(said(at(bs, 97).steps[0])).toBe('Fact h₁. p ∣ n !.');
+		expect(derivation(at(bs, 97).steps[0].why)).toEqual([
+			'dvd_factorial: if 0 < m and m ≤ n, then m ∣ n !. Given h.',
+			'  0 < p, by minFac_pos. Lean filled in the blank with n ! + 1.'
+		]);
+		expect(said(at(bs, 98).steps[0])).toBe('Fact h₂. p ∣ 1.');
+		expect(derivation(at(bs, 98).steps[0].why)).toEqual([
+			'Nat.dvd_add_iff_right: if k ∣ m, then k ∣ n exactly when k ∣ m + n. Given h₁. Read from right to left: from p ∣ n ! + 1 to p ∣ 1.',
+			'  p ∣ n ! + 1, by minFac_dvd. Lean filled in the blank with n ! + 1.'
+		]);
+	});
+
+	it('names a fact the file reaches by a dot as the file writes it', () => {
+		const root = blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational').find(
+			(b) => b.block.from <= 135 && b.block.to >= 135 && b.statement
+		)!.statement!.proof!;
+		expect(derivation(root.why)[1]).toBe(
+			'  ¬IsSquare p, by hp.not_isSquare: if Irreducible x, then x is not a perfect square. Given hp.'
 		);
 	});
 
@@ -330,10 +369,11 @@ describe('the reading', () => {
 	it('names a dotted fact by its full name, and says natural subtraction once in words', () => {
 		const bs = ch('the-library');
 		const two = at(bs, 204).statement!.proof!;
-		expect(said(two)).toBe(
-			'Conclusion. This is Nat.Prime.two_le, used for hp. Written with a dot, hp comes first: hp.two_le is Nat.Prime.two_le hp.'
+		expect(said(two)).toBe('Conclusion. This is Nat.Prime.two_le, used for hp.');
+		expect(two.why.map((w) => w.name)).toEqual(['Nat.Prime.two_le', '']);
+		expect(flat(two.why[1].say)).toBe(
+			'Written with a dot, hp comes first: hp.two_le is Nat.Prime.two_le hp.'
 		);
-		expect(two.why.map((w) => w.name)).toEqual(['Nat.Prime.two_le']);
 		const sub = at(bs, 218);
 		expect(sub.words.map((w) => w.plain)).toContain(
 			'On the natural numbers, a − b is 0 when b is larger than a.'
@@ -373,6 +413,50 @@ describe('the reading', () => {
 		]);
 		expect(said(at(bs, 241).steps[0])).toBe(
 			'Conclusion. Suppose h2: n < 2. Take 2. Then 2 is prime, which is prime_two; n < 2, which is h2; and 2 ≤ 2 * n, by Nat.mul_le_mul_left. This is what was to be proved.'
+		);
+	});
+
+	it('says a long term by the facts it is built from, and points at its line', () => {
+		const bs = blocks('gallery/bertrand', 'bertrand');
+		expect(said(stepsAt(bs, 86).at(-1)!)).toBe(
+			'Conclusion. This follows from strictConcaveOn_log_Ioi, Set.Ioi_subset_Ioi and convex_Ioi, put together as the Lean on this line does.'
+		);
+		const sens = blocks('gallery/sensitivity', 'sensitivity');
+		expect(said(stepsAt(sens, 234).at(-1)!)).toBe(
+			'Conclusion. This is sub_eq_zero, read from left to right, used for the term on this line, which is built from epsilon_total and map_sub.'
+		);
+		const vit = blocks('gallery/vitali', 'vitali');
+		expect(said(stepsAt(vit, 346)[0])).toMatch(
+			/^Rewrite with measure_biUnion, given the arguments on this line\. Left to prove: /u
+		);
+	});
+
+	it('reads `show P by …` as the value of a pattern as a claim proved below, with no row of its own', () => {
+		const bs = blocks('gallery/schroeder-bernstein', 'schroeder-bernstein');
+		expect(stepsAt(bs, 116).map(said)).toEqual([
+			'Claim. ∃ s, Maximal (fun x => x ∈ sets β) s. It is proved on the lines below. From it we get s of type Set ((i : ι) → β i), with hs: Maximal (fun x => x ∈ sets β) s.'
+		]);
+		expect(said(stepsAt(bs, 121)[0])).toMatch(
+			/^Claim\. ∃ i, Surjective fun x => ↑x i\. It is proved on the lines below\. From it we get i of type ι/u
+		);
+		expect(bs.flatMap((b) => b.steps).filter((s) => /^show\b/u.test(s.row.lean))).toEqual([]);
+	});
+
+	it('reads a rewrite of three rules or more one rule to a line, the side that stays said once', () => {
+		const bs = blocks('gallery/wilson', 'wilson');
+		const s = stepsAt(bs, 54)[0];
+		expect(said(s)).toBe('Rewrite six times, one rule after another.');
+		expect(s.changed.map(flat)).toEqual([
+			'With pow_two, the right side becomes (-1) ^ ((p - 1) / 2) * (↑((p - 1) / 2)! * ↑((p - 1) / 2)!), and it stays so to the end.',
+			'With Nat.factorial_mul_descFactorial, read from right to left. Left side: ↑((p - 1 - (p - 1) / 2)! * (p - 1).descFactorial ((p - 1) / 2)).',
+			'With the equation p - 1 - (p - 1) / 2 = (p - 1) / 2 (Lean checks it, grind). Left side: ↑(((p - 1) / 2)! * (p - 1).descFactorial ((p - 1) / 2)).',
+			'With Nat.cast_mul. Left side: ↑((p - 1) / 2)! * ↑((p - 1).descFactorial ((p - 1) / 2)).',
+			'With cast_descFactorial. Left side: ↑((p - 1) / 2)! * ((-1) ^ ((p - 1) / 2) * ↑((p - 1) / 2)!).',
+			"With mul_rotate'. Both sides are the same, so nothing is left to prove."
+		]);
+		const sq = stepsAt(blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational'), 106)[0];
+		expect(said(sq)).toBe(
+			'Rewrite three times, one rule after another. The left side stays ↑q throughout.'
 		);
 	});
 });
@@ -455,8 +539,12 @@ describe('a fact in a Why line is said and typeset as a sentence says it', () =>
 						const lean = index.get(part.f.text);
 						const drawn = part.f.terms ?? lean ?? part.f.read;
 						// a statement with an operator is typeset, not left as plain text (a binder, a
-						// function or an absolute value bar is read only from Lean's own pieces)
-						if (/[\^*/+≤<=≠∣√]/u.test(part.f.text) && !/[∀∃∑∏λ↦|]|\bfun\b/u.test(part.f.text))
+						// function, an absolute value bar or a field of a bracket, `(n.choose k).factorization`,
+						// is read only from Lean's own pieces)
+						if (
+							/[\^*/+≤<=≠∣√]/u.test(part.f.text) &&
+							!/[∀∃∑∏λ↦|]|\bfun\b|[)\]⟩]\./u.test(part.f.text)
+						)
 							expect(drawn?.length ?? 0, `${f.full}: ${part.f.text}`).toBeGreaterThan(0);
 						if (!lean) continue;
 						compared++;

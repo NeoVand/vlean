@@ -10,9 +10,8 @@ import type { Declaration, LeanFile } from '#lib/derive/index.js';
 import type { Formula, ProofModel, Row, Skeleton } from '#lib/derive/index.js';
 import type { TermStep } from '#lib/derive/schema.js';
 import { tokenize } from './lean-tokens';
-import { recordSay, type Blank } from './record';
+import { blanksSay, recordSentence, recordSteps, type Blank } from './record';
 import { Painter } from './colours';
-import { cutQuotes } from './long';
 import WORDS from './lean-words.json';
 import {
 	S,
@@ -41,16 +40,25 @@ import {
 	type TermNames,
 	type TermRecord,
 	type ReadKind,
+	code,
+	factParts,
+	list,
+	math,
+	text,
 	type Say
 } from './sentences';
 
 export interface WhyFact {
-	/** As the step wrote it. */
+	/** As the step wrote it; empty for a line of words alone (the dot, said once). */
 	name: string;
 	full: string;
+	/** The fact's own statement; empty when the line's statement already is it. */
 	say: Say;
 	/** "Given f1." and "Here: …", on the fact's own line. */
 	more: Say;
+	/** In a derivation: how deep the part is (0 the outermost fact), and what it proves ("1 < n ! + 1, by"). */
+	depth?: number;
+	lead?: Say;
 }
 
 export interface StepReading {
@@ -126,6 +134,9 @@ const guides = import.meta.glob<{ notes: GuideNote[] }>('./guides/*.json', {
 	import: 'default'
 });
 
+/** The longest Lean term quoted whole in a sentence, in characters. */
+/** Lean quoted in a sentence is at most this long; a longer term is said by what it is built from. */
+export const LONG = 60;
 /** A guide's notes for a file, by its id; none when nobody has written them. */
 export function guideOf(file: string): GuideNote[] {
 	return guides[`./guides/${file}.json`]?.notes ?? [];
@@ -619,7 +630,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					? {
 							kind: 'conclusion' as const,
 							lead: [{ t: 'text' as const, s: 'Conclusion.' }],
-							say: rec
+							say: rec.say
 						}
 					: all && body.trim() && !/^by\b/u.test(body.trim())
 						? termSay(body, termNames(decl, binders))
@@ -628,23 +639,29 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					out.statement.proof = {
 						kind: p.kind,
 						lead: p.lead,
-						say: cutQuotes(p.say),
-						why: whyIn(
-							body,
-							b.from,
-							[],
-							binders,
-							undefined,
-							new Set(
-								[...b.text.slice(0, Math.max(0, at)).matchAll(/\(\s*([^:()]+?)\s*:\s*([^()]*)\)/gu)]
-									.filter((m) =>
-										(decl.skeleton ? bindersOf(decl.skeleton) : []).some(
-											(x) => x.name === m[1].trim() && x.prop
-										)
+						say: unlong(p.say, b.from, decl),
+						why: rec
+							? rec.why
+							: whyIn(
+									body,
+									b.from,
+									[],
+									binders,
+									undefined,
+									new Set(
+										[
+											...b.text
+												.slice(0, Math.max(0, at))
+												.matchAll(/\(\s*([^:()]+?)\s*:\s*([^()]*)\)/gu)
+										]
+											.filter((m) =>
+												(decl.skeleton ? bindersOf(decl.skeleton) : []).some(
+													(x) => x.name === m[1].trim() && x.prop
+												)
+											)
+											.map((m) => m[1].trim())
 									)
-									.map((m) => m[1].trim())
-							)
-						)
+								)
 					};
 					out.block = { ...b, bodyUnread: false };
 				}
@@ -757,21 +774,18 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						});
 			// a term after `exact`, `refine` or `have … :=`: Lean's record of it, statement by statement
 			const rec = valueRecord(r, (n) => painter.isLocal(n) && !painter.resolve(n, decl));
-			if (rec && s.kind === 'conclusion') s.say = rec;
-			else if (rec && s.kind === 'fact') s.say = [...s.say, ...rec];
+			// the sentence names the outermost fact (a conclusion) or the fact alone; the Why block derives it
+			const derived = rec && /^(?:conclusion|fact|claim)$/u.test(s.kind) ? rec : null;
+			if (derived && s.kind === 'conclusion') s.say = derived.say;
 			// the row's own text in the block: from where it starts to where the next row starts
 			const k = b.rows.indexOf(r);
 			const own = b.text.slice(
 				offsetIn(b, r.range![0], r.range![1]),
 				b.rows[k + 1] ? offsetIn(b, b.rows[k + 1].range![0], b.rows[k + 1].range![1]) : undefined
 			);
-			const w = whyIn(
-				own,
-				r.range![0],
-				s.kind === 'contradiction' ? [] : (r.from ?? []),
-				undefined,
-				r
-			);
+			const w = derived
+				? derived.why
+				: whyIn(own, r.range![0], s.kind === 'contradiction' ? [] : (r.from ?? []), undefined, r);
 			const wh = r.role === 'header' && r.caseTag ? wlogs.get(r.caseTag) : undefined;
 			if (wh) {
 				s.kind = 'part';
@@ -906,13 +920,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				}
 			}
 			leads.set(r, s.lead);
+			const at = r.range![0];
 			out.steps.push({
 				row: r,
 				kind: s.kind,
-				lead: cutQuotes(s.lead),
-				say: cutQuotes(s.say),
+				lead: unlong(s.lead, at, decl),
+				say: unlong(s.say, at, decl),
 				why: w,
-				changed: changed.map(cutQuotes)
+				changed: changed.map((c) => unlong(c, at, decl))
 			});
 		}
 		// an arm of a definition by cases (`| n + 1 => …`), as Lean records its equations:
@@ -1155,6 +1170,82 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			...(lb ? { binders: lb } : {})
 		};
 	};
+	/**
+	 * A term too long to quote in a sentence (over 60 characters) is said by the
+	 * facts it is built from, in the order they stand in it, or, with none, by
+	 * the local names in it; the Lean on its line shows the rest (round 8, 2).
+	 */
+	const unlong = (say: Say, line: number, decl?: Declaration): Say => {
+		if (!say.some((p) => p.t === 'code' && Array.from(p.s).length > LONG)) return say;
+		const out: Say = [];
+		for (const p of say) {
+			if (p.t !== 'code' || Array.from(p.s).length <= LONG) {
+				out.push(p);
+				continue;
+			}
+			const pieces = painter.paint(p.s, line, decl).flat();
+			const uniq = (xs: string[]) => [...new Set(xs)];
+			const isFact = (full?: string) =>
+				!full ||
+				!data.constants[full]?.kind ||
+				data.constants[full].kind === 'theorem' ||
+				(declOf.has(full) && declOf.get(full)?.kind !== 'def');
+			const facts = uniq(
+				pieces.flatMap((x) => {
+					if (x.paint === 'library' || x.paint === 'own')
+						// a fact reached by a dot (`h.trans_le`) is named in full: `LE.le.trans_le`
+						return isFact(x.full) ? [x.text.startsWith('.') && x.full ? x.full : x.text] : [];
+					// a fact with a field after it (`strictConcaveOn_log_Ioi.concaveOn.subset`): its first name
+					if (x.paint === 'name' && x.text.includes('.')) {
+						const parts = x.text.split('.');
+						for (let k = parts.length - 1; k > 0; k--) {
+							const head = parts.slice(0, k).join('.');
+							const full = painter.resolve(head, decl);
+							if (full) return isFact(full) ? [head] : [];
+						}
+					}
+					return [];
+				})
+			);
+			const locals = uniq(pieces.filter((x) => x.paint === 'local').map((x) => x.text));
+			// a fact the sentence has named already ("This is `sub_eq_zero`, used for …") is not named again
+			const quoted = new Set(out.flatMap((x) => (x.t === 'code' ? [x.s] : [])));
+			const fresh = facts.filter((n) => !quoted.has(n));
+			const names = fresh.length ? fresh : facts.length ? facts : locals;
+			const named: Say =
+				names.length > 4
+					? [
+							code(names[0]),
+							text(', '),
+							code(names[1]),
+							text(', '),
+							code(names[2]),
+							text(` and ${names.length - 3} more ${facts.length ? 'facts' : 'names'}`)
+						]
+					: names.length
+						? list(names.map((n) => [code(n)]))
+						: [text('what it is written with')];
+			const prev = out.at(-1);
+			const before = prev?.t === 'text' ? prev.s : '';
+			if (/This is $/u.test(before) && facts.length) {
+				// "This follows from A, B and C, put together as the Lean on this line does."
+				out[out.length - 1] = text(before.replace(/This is $/u, 'This follows from '));
+				out.push(...named, text(', put together as the Lean on this line does'));
+			} else if (/\bwith $/u.test(before) && facts.length && p.s.startsWith(facts[0])) {
+				// a rule with its arguments: "with `measure_biUnion`, given the arguments on this line"
+				out.push(code(facts[0]), text(', given the arguments on this line'));
+			} else
+				out.push(
+					text(
+						/used for $/u.test(before)
+							? 'the term on this line, which is built from '
+							: 'the term on this line, built from '
+					),
+					...named
+				);
+		}
+		return out;
+	};
 	/** What Lean put in each `_` written inside a range (offsets), in the order written. */
 	const blanksIn = (from: number, to: number): Blank[] =>
 		(data.placeholders ?? [])
@@ -1169,47 +1260,108 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	/** The dot said once in a file: `h₁.trans h₂` is `LE.le.trans h₁ h₂`. */
 	let dotSaid = false;
 	/** A term's record read statement by statement, or null (see `record.ts`). */
-	const recordOf = (t: TermStep, written: string, locals: (n: string) => boolean): Say | null => {
+	/** A term read from Lean's record: the sentence names its outermost fact, the Why block derives it. */
+	type Derived = { say: Say; why: WhyFact[] };
+	const recordOf = (
+		t: TermStep,
+		written: string,
+		locals: (n: string) => boolean
+	): Derived | null => {
 		const a = t.anatomy != null ? data.anatomies[t.anatomy] : undefined;
 		if (!a || !t.range) return null;
+		const steps = recordSteps(a, nameOf, blanksIn(t.range[2], t.range[5]));
+		if (!steps) return null;
+		const decl = currentDecl;
+		// each fact by the name the file writes for it (`succ_lt_succ`); a fact reached by a dot by
+		// its full name, as the dot's own line says it; one the file does not write, as Lean names it
+		const pieces = painter.paint(written, t.range[0], decl).flat();
+		const nameFor = (full: string, top: boolean): { name: string; written: boolean } => {
+			const i = pieces.findIndex(
+				(x) => (x.paint === 'library' || x.paint === 'own') && x.full === full
+			);
+			if (i < 0) return { name: full, written: false };
+			const p = pieces[i];
+			if (!p.text.startsWith('.')) return { name: p.text, written: true };
+			// `hp.not_isSquare` as written; the full name where the dot's own line says what the dot means
+			const recv = pieces[i - 1];
+			return {
+				name: (top && dot) || recv?.paint !== 'local' ? full : `${recv.text}${p.text}`,
+				written: true
+			};
+		};
 		const dm =
 			/^([\p{L}_][\p{L}\p{N}_'₀-₉]*)\.([\p{L}_][\p{L}\p{N}_'₀-₉.]*)(?:\s+([\s\S]*))?$/u.exec(
 				written
 			);
 		const dot =
-			!dotSaid && dm && locals(dm[1]) && a.head?.endsWith(`.${dm[2]}`)
-				? {
-						written,
-						recv: dm[1],
-						plain: `${a.head} ${dm[1]}${dm[3] ? ` ${dm[3].trim()}` : ''}`
-					}
+			!dotSaid && dm && locals(dm[1]) && steps[0].head.endsWith(`.${dm[2]}`)
+				? { recv: dm[1], plain: `${steps[0].head} ${dm[1]}${dm[3] ? ` ${dm[3].trim()}` : ''}` }
 				: undefined;
-		// a theorem of this file is named as the file writes it (`le_add_two`, not `Learn.le_add_two`)
-		const shown = (h: string) => {
-			if (!declOf.has(h)) return h;
-			const parts = h.split('.');
-			for (let i = parts.length - 1; i >= 0; i--) {
-				const short = parts.slice(i).join('.');
-				if (
-					new RegExp(
-						`(?:^|[\\s(⟨])${short.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?:$|[\\s)⟩])`,
-						'u'
-					).test(written)
-				)
-					return short;
-			}
-			return h;
-		};
-		const say = recordSay(a, nameOf, blanksIn(t.range[2], t.range[5]), dot, shown);
-		if (say && dot) dotSaid = true;
-		return say;
+		if (dot) dotSaid = true;
+		const why: WhyFact[] = steps.map((st) => {
+			const full = st.asWritten ? (painter.resolve(st.head, decl) ?? st.head) : st.head;
+			const c = data.constants[full];
+			const { name, written: w } = st.asWritten
+				? { name: st.head, written: true }
+				: nameFor(st.head, st.depth === 0);
+			const general = ownDecl.get(full)
+				? ownFactSay(ownDecl.get(full)!)
+				: c
+					? factSay(c.type, c.kind)
+					: [];
+			// a part whose fact, given its arguments, is the very statement of the line: said once
+			const plain = st.depth > 0 && !st.way && !!c && !factParts(c.type).ifs.length;
+			return {
+				name,
+				full,
+				depth: st.depth,
+				...(st.statement ? { lead: [math(st.statement), text(', by ')] } : {}),
+				say: plain ? [] : general,
+				more: [
+					...(plain || !general.length ? [text('.')] : []),
+					...(st.given.length ? [text(' Given '), ...list(st.given), text('.')] : []),
+					...(st.dir
+						? [
+								text(
+									` ${st.way.startsWith(', read from right') ? 'Read from right to left' : 'Read from left to right'}: from `
+								),
+								math(st.dir.from),
+								text(' to '),
+								math(st.dir.to),
+								text('.')
+							]
+						: st.way
+							? [text(` ${st.way.slice(2, 3).toUpperCase()}${st.way.slice(3)}.`)]
+							: []),
+					...blanksSay(st.blanks),
+					...(w ? [] : [text(' Lean used '), code(name), text(' here.')])
+				]
+			};
+		});
+		if (dot)
+			why.push({
+				name: '',
+				full: '',
+				depth: 0,
+				say: [
+					text('Written with a dot, '),
+					code(dot.recv),
+					text(' comes first: '),
+					code(written),
+					text(' is '),
+					code(dot.plain),
+					text('.')
+				],
+				more: []
+			});
+		return { say: recordSentence(steps[0], why[0].name), why };
 	};
 	/**
 	 * The record of the term a row gives as its proof: after `exact`, `refine` or
 	 * `have … :=` (a term `have` or a tactic one). Null when there is none, or it is
 	 * not an application of facts at most three deep (`record.ts`).
 	 */
-	const valueRecord = (r: Row, locals: (n: string) => boolean): Say | null => {
+	const valueRecord = (r: Row, locals: (n: string) => boolean): Derived | null => {
 		if (r.stepId == null || !r.range) return null;
 		const lean = r.lean;
 		const kw = /^(?:exact|refine)\s+/u.exec(lean);

@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { Anatomy } from '#lib/derive/schema.js';
-import { recordSay } from './record';
-import type { Say } from './sentences';
+import { blanksSay, recordSentence, recordSteps, type Blank } from './record';
+import { text, type Say } from './sentences';
 
 const flat = (s: Say | null) => (s ?? []).map((p) => (p.t === 'math' ? p.f.text : p.s)).join('');
 const names: Record<string, string> = { h1: 'h₁', h2: 'h₂', a: 'a' };
 const nameOf = (r: string) => names[r];
+/** The sentence and the derivation's lines, as text, or null. */
+const recordSay = (a: Anatomy, n: typeof nameOf, blanks: Blank[]) => {
+	const st = recordSteps(a, n, blanks);
+	if (!st) return null;
+	return [
+		...recordSentence(st[0], st[0].head),
+		...st.flatMap((x) => [
+			text(` | ${x.depth}:${x.statement ?? ''} ${x.head}${x.way}`),
+			...(x.given.length ? [text(' given '), ...x.given.flat()] : []),
+			...blanksSay(x.blanks)
+		])
+	];
+};
 const hyp = (ref: string, prop?: string) => ({
 	idx: 0,
 	binder: 'explicit',
@@ -25,7 +38,7 @@ const app = (head: string, args: unknown[], prop: string): Anatomy => ({
 });
 
 describe('a term read from Lean’s record', () => {
-	it('outermost first, statement by statement', () => {
+	it('the sentence names the outermost fact; the derivation goes part by part, deeper each', () => {
 		const inner = {
 			...app('Nat.le_trans', [hyp('h1', 'a ≤ b'), hyp('h2', 'b ≤ c')], 'a ≤ c'),
 			idx: 3,
@@ -33,7 +46,7 @@ describe('a term read from Lean’s record', () => {
 			kind: 'term'
 		};
 		expect(flat(recordSay(app('Nat.le_add_right_of_le', [inner], 'a ≤ c + 1'), nameOf, []))).toBe(
-			' This is Nat.le_add_right_of_le, used for a ≤ c. And a ≤ c is Nat.le_trans, used for h₁ and h₂.'
+			' This is Nat.le_add_right_of_le, used for a ≤ c. | 0: Nat.le_add_right_of_le | 1:a ≤ c Nat.le_trans given h₁h₂'
 		);
 	});
 	it('a blank: what Lean put there, a term or a proof', () => {
@@ -43,14 +56,14 @@ describe('a term read from Lean’s record', () => {
 					{ text: 'a', type: 'ℕ', isProof: false }
 				])
 			)
-		).toBe(' This is Nat.lt_add_one. Lean filled in the blank with a.');
+		).toBe(' This is Nat.lt_add_one. | 0: Nat.lt_add_one Lean filled in the blank with a.');
 		expect(
 			flat(
 				recordSay(app('f', [hyp('h1', '0 < n')], 'P'), nameOf, [
 					{ text: null, type: '0 < n', isProof: true }
 				])
 			)
-		).toBe(' This is f. Lean filled in the blank with a proof of 0 < n.');
+		).toBe(' This is f. | 0: f Lean filled in the blank with a proof of 0 < n.');
 	});
 	it('gives up past three levels, on a function, on a cast', () => {
 		const lvl = (n: number): Anatomy =>

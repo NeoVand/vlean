@@ -101,7 +101,7 @@ test('Euclid opens on the theorem, and its proof fits in two windows', async ({ 
 	const first = lines.find((l) => l.n === 33)!;
 	const last = lines.find((l) => l.text.includes('⟨p, np, pp⟩'))!;
 	expect(last.bottom - first.y).toBeLessThanOrEqual(1800);
-	// no line starts more than 160 px below the one before, unless a guide's note stands between
+	// no line starts more than 110 px below the one before, unless a guide's note stands between
 	for (let i = 1; i < lines.length; i++) {
 		const [a, b] = [lines[i - 1], lines[i]];
 		// Euclid's proof: from its statement to its last line (the file reads more after it)
@@ -121,8 +121,8 @@ test('Euclid opens on the theorem, and its proof fits in two windows', async ({ 
 							.join(', ');
 					}, a.n)
 				: '';
-		// 160: a fact's term is said statement by statement (round 8, C): up to three lines beside a `have`
-		expect(b.y - a.y, `line ${a.n} to line ${b.n} (${parts})`).toBeLessThanOrEqual(160);
+		// a fact's term is derived once, in the Why block (round 8, 2), not repeated in its sentence
+		expect(b.y - a.y, `line ${a.n} to line ${b.n} (${parts})`).toBeLessThanOrEqual(110);
 	}
 });
 
