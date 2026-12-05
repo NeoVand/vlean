@@ -9,7 +9,15 @@ import GLUE from './lean-glue.json';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { asLeanFile, boardAfter, buildFile, termIndex, type Term } from '#lib/derive/index.js';
+import {
+	asLeanFile,
+	boardAfter,
+	buildFile,
+	termIndex,
+	type ProofModel,
+	type Row,
+	type Term
+} from '#lib/derive/index.js';
 import {
 	attributesIn,
 	codeOnly,
@@ -107,6 +115,10 @@ let knownLines: { where: string; line: string }[] = [];
 let notRead: string[] = [];
 /** Blocks of a proof's Lean that start a step and have no reading at all. */
 let emptySteps: string[] = [];
+/** Formulas a step's sentence says that belong to the state after the row above, not to Lean's record of the step. */
+let strayBefore: string[] = [];
+const modelOfRow = new Map<Row, ProofModel>();
+const squash = (t: string) => t.replace(/\s+/gu, ' ').trim();
 /** Steps whose proof used a fact (Lean's `directFVars`) that neither their sentence nor their Why names. */
 let unsaidFacts: string[] = [];
 
@@ -119,6 +131,7 @@ beforeAll(() => {
 	notRead = [];
 	emptySteps = [];
 	unsaidFacts = [];
+	strayBefore = [];
 	blockWords = [];
 	wordPages = [];
 	symbolPages = [];
@@ -128,7 +141,63 @@ beforeAll(() => {
 		if (!raw || !Array.isArray(raw.declarations)) continue;
 		const data = asLeanFile(raw);
 		const file = path.slice(DATA.length + 1);
-		const items = readFile(data, buildFile(data), { file: 'x', foldHeader: true });
+		const models = buildFile(data);
+		const items = readFile(data, models, { file: 'x', foldHeader: true });
+		// the row written above each row, as a state was once read: the rows in order, a term's at its level
+		const above = new Map<Row, Row>();
+		for (const m of models) {
+			const flat: Row[] = [];
+			const walk = (rs: Row[]) => {
+				for (const r of rs) {
+					flat.push(r);
+					walk(r.children ?? []);
+				}
+			};
+			walk(m.rows);
+			flat.forEach((r) => {
+				const all = r.origin === 'tactic' ? flat : m.rows;
+				const k = all.indexOf(r);
+				if (k > 0) above.set(r, all[k - 1]);
+			});
+			for (const r of flat) modelOfRow.set(r, m);
+		}
+		const tacticOf = new Map(data.tacticSteps.map((t) => [t.id, t]));
+		/** Every formula Lean's record holds at a tactic step, before it and after it, as printed. */
+		const recordAt = (id: number) => {
+			const t = tacticOf.get(id);
+			const out = new Set<string>();
+			for (const g of [...(t?.goalsBefore ?? []), ...(t?.goalsAfter ?? [])]) {
+				const goal = data.goals[g];
+				if (!goal) continue;
+				out.add(squash(goal.type));
+				for (const h of goal.hyps ?? []) if (data.hyps[h]) out.add(squash(data.hyps[h].type));
+			}
+			return out;
+		};
+		/** The formulas of the state after the row written above, where the record of this step lacks them. */
+		const strayAt = (r: Row): Set<string> => {
+			const up = above.get(r);
+			const m = modelOfRow.get(r);
+			if (!up || !m || r.origin !== 'tactic' || r.stepId == null) return new Set();
+			const rec = recordAt(r.stepId);
+			// (a "not" said in words prints what it denies: `¬Nat.Prime m` as "Nat.Prime m does not hold")
+			for (const x of [...rec]) {
+				const m = /^¬\(?([\s\S]*?)\)?$/u.exec(x);
+				if (m) rec.add(m[1]);
+				// and `x ∉ s` as "x ∈ s does not hold", `a ≠ b` as "a = b does not hold"
+				if (/ [∉≠] /u.test(x)) rec.add(x.replace(' ∉ ', ' ∈ ').replace(' ≠ ', ' = '));
+			}
+			const out = new Set<string>();
+			try {
+				for (const g of boardAfter(m, up).goals) {
+					for (const x of [g.target.text, ...g.facts.map((f) => f.type.text)])
+						if (!rec.has(squash(x))) out.add(squash(x));
+				}
+			} catch {
+				/* no board */
+			}
+			return out;
+		};
 		const index = termIndex(data);
 		for (const d of data.declarations)
 			if (d.typeTerms?.length && !index.has(d.type)) index.set(d.type, d.typeTerms);
@@ -205,6 +274,12 @@ beforeAll(() => {
 				}
 				for (const x of b.steps) {
 					const w = `${file}:${x.row.range?.[0] ?? b.block.from}`;
+					// a formula of another state, said as this step's
+					const stray = strayAt(x.row);
+					if (stray.size)
+						for (const q of [...x.lead, ...x.say, ...x.changed.flat()])
+							if (q.t === 'math' && stray.has(squash(q.f.text)))
+								strayBefore.push(`${w} [${x.kind}] ${q.f.text.slice(0, 80)}`);
 					// the facts Lean's record says the step's proof used, and whether its sentence or Why says each
 					const step =
 						x.row.origin === 'tactic' && x.row.stepId != null
@@ -797,6 +872,11 @@ describe('every page, as text', () => {
 		expect(bad.length).toBeLessThanOrEqual(STEPS_UNINTRODUCED);
 	});
 
+	it('says no formula of another branch as what a step starts from: only Lean’s record of the step', () => {
+		if (process.env.STRAY) writeFileSync(process.env.STRAY, strayBefore.join('\n'));
+		expect(strayBefore.length).toBeLessThanOrEqual(STRAY_BEFORE);
+	});
+
 	it('names each fact a step’s proof used, in its sentence or its Why', () => {
 		if (process.env.UNSAID) writeFileSync(process.env.UNSAID, unsaidFacts.join('\n'));
 		// pinned: may only go down
@@ -883,6 +963,12 @@ const STEPS_UNINTRODUCED = 0;
  * a `cases` or `induction` carries along. The count may only go down.
  */
 const UNSAID_FACTS = 69;
+
+/**
+ * Formulas said at a step that Lean's record of the step does not hold, and the state after the row
+ * written above does (round 15: 6 before the state was read from the record). Pinned at 0.
+ */
+const STRAY_BEFORE = 0;
 
 /**
  * The places still marked as not read, by file (round 10): declarations the data holds no record

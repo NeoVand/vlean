@@ -618,9 +618,47 @@ function flatRows(model: ProofModel): Row[] {
 	return out;
 }
 
-/** The board just before a row: after the row written before it, or the start. */
+/**
+ * The step whose record makes the goal a part works on: the last step before it whose goals after
+ * hold that goal (by Lean's `mvarId`) and whose goals before do not (`rcases h with h1 | h1`, a
+ * `constructor`, a `by_cases`).
+ */
+function openerOf(model: ProofModel, stepId: number): number | undefined {
+	const data = model.data;
+	const steps = data.tacticSteps;
+	const s = steps.find((t) => t.id === stepId);
+	const mv = s ? data.goals[s.goalsBefore[0]]?.mvarId : undefined;
+	if (!s || !mv || !s.range) return undefined;
+	const has = (ks: string[]) => ks.some((k) => data.goals[k]?.mvarId === mv);
+	let best: (typeof steps)[number] | undefined;
+	for (const t of steps)
+		if (
+			!t.discarded &&
+			t.id !== stepId &&
+			t.range &&
+			t.range[5] <= s.range[2] &&
+			has(t.goalsAfter) &&
+			!has(t.goalsBefore) &&
+			(!best || t.range[5] > best.range![5])
+		)
+			best = t;
+	return best?.id;
+}
+
+/**
+ * The board just before a row, from Lean's own record of its step (`goalsBefore`), never from the
+ * row written above it, which may stand in another branch. A part (`· …`) starts where the step
+ * that made its goal started, so that what the part knows anew is its own (`h1`: m % 4 = 3).
+ */
 function boardBefore(model: ProofModel, r: Row) {
-	// a term's parts are not in order of state: the state before one is the row above it at its level
+	if (r.stepId !== undefined && r.role === 'header' && r.origin === 'tactic') {
+		const by = openerOf(model, r.stepId);
+		if (by !== undefined) return boardAtStep(model, r, { step: by, side: 'before' });
+	}
+	if (r.stepId !== undefined && (r.origin === 'tactic' || r.origin === 'term'))
+		return boardAtStep(model, r, { step: r.stepId, side: 'before' });
+	if (r.role !== 'step') return boardAfter(model, r);
+	// (a row with no record of its own: the row above, as before)
 	const all = r.origin === 'tactic' ? flatRows(model) : model.rows;
 	const k = all.indexOf(r);
 	return k > 0 ? boardAfter(model, all[k - 1]) : boardAtStart(model);
@@ -1985,7 +2023,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						orCases.set(pre + tag.join('.'), {
 							at: i,
 							said: same,
-							...(or.alts && nm && /^[\p{L}_][\p{L}\p{N}_'!?₀-₉]*$/u.test(nm) && nm !== '_'
+							...(or.alts &&
+							nm &&
+							/^[\p{L}_][\p{L}\p{N}_'!?₀-₉]*$/u.test(nm) &&
+							nm !== '_' &&
+							nm !== 'rfl'
 								? { knows: { name: nm, type: or.alts[i] } }
 								: {})
 						});

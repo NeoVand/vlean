@@ -1297,8 +1297,8 @@ export function orSplit(
 	const name = m?.[1];
 	const f = name ? facts?.get(name) : undefined;
 	if (name && f) {
-		const n = splitTop(f.text, ' ∨ ').length;
-		return n >= 2 ? { name, n } : null;
+		const alts = splitTop(f.text, ' ∨ ').map((x) => x.trim());
+		return alts.length >= 2 ? { name, n: alts.length, alts } : null;
 	}
 	// a library fact used for some objects, whose statement is an "or": Lean records its type
 	const w =
