@@ -195,9 +195,9 @@
 			{@const p = r.statement.proof}
 			<p class="head">
 				<span class="sentence">
-					{@render icon(p.kind)}<strong class:tight={tight(p.say)}><Say say={p.lead} /></strong><Say
-						say={p.say}
-					/>
+					{@render icon(p.kind)}<strong class:tight={tight(p.say)}>
+						<Say say={p.lead} />
+					</strong>{#if !tight(p.say)}{SPACE}{/if}<Say say={p.say} />
 				</span>
 			</p>
 			{@render why(p.why, `why:${b.from}`)}
@@ -229,9 +229,9 @@
 		<div class="step">
 			<p class="head step-head">
 				<span class="sentence">
-					{@render icon(s.kind)}<strong class:tight={tight(said)}><Say say={s.lead} /></strong><Say
-						say={said}
-					/>
+					{@render icon(s.kind)}<strong class:tight={tight(said)}>
+						<Say say={s.lead} />
+					</strong>{#if !tight(said)}{SPACE}{/if}<Say say={said} />
 				</span><span class="keep">
 					<span class="sentence">
 						<Say say={last} tail={known || here ? toggle : undefined} />
@@ -312,12 +312,9 @@
 		flex: 1 1 18rem;
 		min-width: 0;
 	}
+	/* the gap after the lead is a space in the text, so that it is there when the words are copied or read aloud */
 	.sentence strong {
 		font-weight: 650;
-		margin-right: 0.3em;
-	}
-	.sentence strong.tight {
-		margin-right: 0;
 	}
 	.icon {
 		display: inline-flex;
