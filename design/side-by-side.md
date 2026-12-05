@@ -669,6 +669,31 @@ square root, sometimes by more after a bracket that holds a script. Which
 of these are the engine's own boxes and which are ours is not known until
 the pictures are looked at; the limit is not raised to pass.
 
+**The round that fixed it here and never rested there (bec3c2d).** The
+control went into a box that does not wrap, the first drawing was made to
+fit before it is painted, and a root's box was measured so that it ends
+with its bar. Here: 450 tests passed, no control alone on a line in 2,068.
+On GitHub, Firefox went from 13 failures to 41 and Safari's engine from 13
+to 33, nearly all one fault: on five pages (the three with square roots,
+and two with none) the page never says it has settled. The pictures taken after the wait look right.
+What happens underneath: every measuring look that changes something asks
+for all looks to run again a frame later, and in those two engines some
+look reports a change on every pass, so the page lays itself out again for
+as long as it is open. Two rules follow, and they are the builder's first
+task of the next round:
+
+- A look reports a change only when what is drawn changed.
+- The page comes to rest whatever a look does: the passes in a row are
+  bounded, and past the bound the page is settled and says in the console
+  what was still changing. A fault in one engine may cost a wrong pixel
+  there, never a page that works without end.
+
+And one for the way of working: a change to measuring is not published
+until GitHub's two other engines have run it, since nothing here can.
+The control that begins a line, the relation's two sides and the first
+frame all wait on the same signal in those engines, so what they would
+say there is still unknown.
+
 ## Pictures: none yet, and one under trial
 
 The first version has no picture. That is a gap against the goal (a
@@ -728,6 +753,37 @@ side, titles each case in the reading's words ("First case: n is 0.",
 "Second case: from k to k + 1."), shows what a case brings as what it is
 ("Induction hypothesis"), and says "Nothing left" only where a case
 closes.
+
+**Induction has a form; sixteen looked at; none on a page yet
+(2026-12-05, later).** The cases now stand side by side under the goal
+("Case 0." and "Step from k to k + 1."), the fact a case brings is
+labelled "Induction hypothesis" with a line to the step that uses it, and
+"Nothing left" stands under each case and not at the induction. On the
+short proofs (the tutorial's `lt_two_pow` and `sumOdd_eq`, the list
+lemmas, `f_squared`) the picture says what the proof does at a glance.
+Looking at all sixteen before any is published found what a count would
+not:
+
+- One split titled in two vocabularies: "Part." beside "Case `cons`",
+  "First case." beside "Case `neg`".
+- The dagger of an unnamed variable drawn before its letter or inside the
+  word in some pictures and after it in others, for the same statement.
+- Three of the sixteen are instances (`DecidableEq (V n)` and two more):
+  nothing is being proved, and the heading says "What is left to prove".
+  A declaration whose type is not a proposition gets no such picture.
+- A short goal cut to "∃ p, Nat.Prime p / …", or broken into four lines of
+  two words, because the columns of a split further down narrow every box
+  above it.
+- Step labels cut out of sentences: "Lean checks (h₁)", "By" with nothing
+  after it, "Move the “not” inward," with its comma, "The step".
+- The words above the picture do not say what boxes side by side mean, or
+  what the brackets down the left lane are. Each mark gets its sentence,
+  shown when the picture has the mark, or the mark goes.
+- The five long ones (two to three screens, lines from the top fact
+  crossing everything) are held back by the length rule and stay so.
+
+The gate is lifted for the proofs that pass these, after I have seen them
+on their reading pages.
 
 What we expect to be hard: a proof of eighty steps. The folds we would
 try: a run of steps that only pass the goal on becomes one row; a claim's
