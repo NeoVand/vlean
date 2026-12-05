@@ -9,6 +9,7 @@
  * whole theorem stand above it, across the page.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { settled } from './past-edge';
 
 const EUCLID = '/side/infinitely-many-primes';
 const CHAPTER = '/learn/a-first-theorem';
@@ -73,13 +74,15 @@ for (const width of [1440, 390]) {
 			.locator(DETAIL)
 			.evaluateAll((ns) => ns.map((n) => n.closest('section.pair')?.getAttribute('data-from')));
 		expect(rows).toEqual(Array(all).fill(from));
-		// the control keeps the sentence's last word with it: it never begins a line
-		const [c, word] = await f1.locator('.step-head .keep').evaluate((k) => {
-			const b = k.querySelector('[data-more]')!.getBoundingClientRect();
-			const r = document.createRange();
-			r.selectNodeContents(k);
-			return [b, r.getClientRects()[0]].map((x) => ({ top: x.top, left: x.left }));
-		});
+		// the control keeps the sentence's last word with it, in one box: it never begins a line
+		const [c, word] = await f1
+			.locator('.step-head :is(.end, .stop):has([data-more])')
+			.evaluate((k) => {
+				const b = k.querySelector('[data-more]')!.getBoundingClientRect();
+				const r = document.createRange();
+				r.selectNodeContents(k);
+				return [b, r.getClientRects()[0]].map((x) => ({ top: x.top, left: x.left }));
+			});
 		expect(c.left).toBeGreaterThan(word.left);
 		await control.click();
 		await expect(sheet.locator(DETAIL)).toHaveCount(0);
@@ -337,19 +340,22 @@ for (const width of [1440, 390])
 	}) => {
 		test.setTimeout(240_000);
 		await page.setViewportSize({ width, height: 900 });
+		// every page looked at, then all that were found said at once
+		const found: string[] = [];
+		const held: string[] = [];
 		for (const f of SHELF) {
 			await open(page, `/side/${f}`);
 			await expect(page.locator('main')).toHaveAttribute('data-level', 'steps');
-			await page.evaluate(() => document.fonts.ready);
-			await page.waitForTimeout(300);
-			// a control begins a line when nothing of its sentence stands before it on its line.
-			// Two cases are counted apart: a row with no sentence, whose control has a line of its
-			// own by design; and a sentence that ends in a long formula (over 24 characters, set
-			// "loose"), whose control only the typesetter can hold to it without breaking the
-			// formula where it would fit whole (see the report of round 3).
-			const [alone, broken] = await page.locator('.read-cell').evaluateAll((cells) => {
+			await settled(page);
+			// a control begins a line when nothing of its sentence stands before it on its line
+			// (a row with no sentence, whose control has a line of its own by design, aside).
+			// After a formula, the control is in its tail, beside its stop: never alone either.
+			// And what holds it there is a box that does not wrap, holding words before it: an
+			// engine may end a line before an inline box whatever character precedes it, so a
+			// control held only by this engine's choice is counted too ("held by no box")
+			const [alone, loose] = await page.locator('.read-cell').evaluateAll((cells) => {
 				const out: string[] = [];
-				let tree = 0;
+				const unheld: string[] = [];
 				for (const c of cells.flatMap((x) => [
 					...x.querySelectorAll<HTMLElement>('[data-more], .known-toggle')
 				])) {
@@ -365,17 +371,22 @@ for (const width of [1440, 390])
 							x.right <= b.left + 2 &&
 							Math.min(x.bottom, b.bottom) - Math.max(x.top, b.top) >= b.height / 2
 					);
-					if (before) continue;
-					if (c.closest('.loose')) {
-						tree++;
-						continue;
+					if (!before) out.push((p.textContent ?? '').trim().slice(0, 80));
+					let held = false;
+					for (let a = c.parentElement; a && a !== p && !held; a = a.parentElement) {
+						if (getComputedStyle(a).textWrapMode !== 'nowrap') continue;
+						const r = document.createRange();
+						r.setStart(a, 0);
+						r.setEndBefore(c);
+						held = r.toString().trim() !== '';
 					}
-					out.push((p.textContent ?? '').trim().slice(0, 80));
+					if (!held) unheld.push((p.textContent ?? '').trim().slice(0, 80));
 				}
-				return [out, tree] as const;
+				return [out, unheld];
 			});
-			if (broken)
-				console.log(`${f} at ${width} px: ${broken} control(s) after a long formula begin a line`);
-			expect(alone, `${f}: a control begins a line`).toEqual([]);
+			found.push(...alone.map((a) => `${f}: ${a}`));
+			held.push(...loose.map((a) => `${f}: ${a}`));
 		}
+		expect(found, 'a control begins a line').toEqual([]);
+		expect(held, 'a control held to its sentence by no box that does not wrap').toEqual([]);
 	});

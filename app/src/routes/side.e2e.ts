@@ -607,8 +607,10 @@ test('“Known here” and the full stop come after the whole formula, never ins
 			})
 		);
 		expect(bad, url).toEqual([]);
-		// "Known here" is the sentence's: after the formula, never inside it
-		await expect(page.locator('.formula .known-toggle')).toHaveCount(0);
+		// "Known here" is the sentence's: after the whole formula. Where the sentence ends in
+		// the formula it stands in the formula's stop, beside the full stop, so that no line
+		// begins with it (round 10), and the stop is the formula's end (above)
+		await expect(page.locator('.formula .known-toggle:not(.stop .known-toggle)')).toHaveCount(0);
 	}
 	await open(page, '/side/infinitely-many-primes');
 	const define = page

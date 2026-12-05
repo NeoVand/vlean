@@ -5,6 +5,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { copiedFrom } from '../../routes/copied';
+import { settled } from '../../routes/past-edge';
 
 async function boxes(page: Page, url: string, width: number) {
 	await page.setViewportSize({ width, height: 900 });
@@ -114,11 +115,12 @@ for (const url of PICTURES)
 		expect(await within(page)).toEqual([]);
 	});
 
-test(`at 320 px √2's picture does not fit: a sentence in its place, nothing of it seen`, async ({
+test(`at 300 px √2's picture does not fit: a sentence in its place, nothing of it seen`, async ({
 	page
 }) => {
 	{
-		const width = 320;
+		// (at 320 px it fits since round 10: a root's box is as wide as its sign and what it holds)
+		const width = 300;
 		await page.setViewportSize({ width, height: 844 });
 		await page.goto('/side/sqrt-two-irrational');
 		const moves = page.locator('section.moves');
@@ -156,13 +158,15 @@ test('at 390 px √2’s picture fits and is drawn: every box whole, or held at 
 	expect(await within(page)).toEqual([]);
 });
 
-test('from 320 px to a phone on its side, 844 px wide: √2’s picture comes back when the window widens', async ({
+test('from 300 px to a phone on its side, 844 px wide: √2’s picture comes back when the window widens', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 320, height: 844 });
+	await page.setViewportSize({ width: 300, height: 844 });
 	await page.goto('/side/sqrt-two-irrational');
 	const moves = page.locator('section.moves');
 	await expect(moves.locator('.caption')).toHaveText(new RegExp(`^${NARROW}`, 'u'));
+	await settled(page);
+	await expect(moves).not.toHaveAttribute('data-drawn');
 	await page.setViewportSize({ width: 844, height: 390 });
 	await expect(moves).toHaveAttribute('data-drawn', '');
 	await expect(moves.locator('.grid')).toBeVisible();

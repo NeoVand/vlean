@@ -19,6 +19,7 @@
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
+	import { touched, watch } from '#lib/ui/settle.js';
 	import { movesOf, type MoveRow } from './moves';
 
 	let {
@@ -241,23 +242,23 @@
 		void moves;
 		void whole.size;
 		if (!grid) return;
-		// measured in the frame after a change of size, not in the observer's own call: what
-		// it finds (a box cut short, and its mark) changes the grid's size again, and a change
-		// made there is one the observer must report in the same frame (Safari's engine warns
-		// of a loop, "ResizeObserver loop completed with undelivered notifications")
-		let frame = 0;
-		const later = () => {
-			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(() => measure());
+		// measured in the observer's call, after layout and before paint: the lines are never
+		// drawn for a grid of another size (at a narrower window, past its edge). What it finds
+		// (a box cut short, and its mark) may change the grid's size again: the observer is
+		// the formulas' own (settle.ts), told so, which then observes nothing until the next
+		// frame, and looks once more there. (A change made in an observer's call that another
+		// observer would have to report in the same frame is what the engines warn of as a
+		// loop, "ResizeObserver loop completed with undelivered notifications".)
+		const now = () => {
+			const drawn = () => untrack(() => JSON.stringify([fits, afterOne, size, cut, lines]));
+			const was = drawn();
+			measure();
+			if (drawn() !== was) touched();
 		};
-		const ro = new ResizeObserver(later);
-		ro.observe(grid);
+		const unwatch = watch(grid, now);
 		measure();
 		void document.fonts?.ready.then(() => measure());
-		return () => {
-			ro.disconnect();
-			cancelAnimationFrame(frame);
-		};
+		return unwatch;
 	});
 
 	const lineClass = (l: Line) => [l.kind, hot && (l.ends.includes(hot) ? 'hot' : 'cold')];

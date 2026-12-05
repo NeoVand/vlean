@@ -204,10 +204,27 @@ function textHtml(s: string, fence = false): string {
 	return out;
 }
 
-/** Whether a layout is taller than a line of text: a fraction, a root, a big operator, a power. */
+/**
+ * Whether a layout is taller than a bracket of the text: a fraction or a big operator
+ * with its range under it, or what holds one. A power or a root is not: a bracket of
+ * the text covers it as print does, `(x^y)`. (A stretched bracket is given the room of
+ * its widest form, in every engine, MathML Core's preferred inline size: room it does
+ * not fill, seen as a gap beside it. It is taken only where the growth is needed.)
+ */
 function tall(m: M): boolean {
-	if (m.t === 'frac' || m.t === 'sqrt' || m.t === 'under' || m.t === 'sup') return true;
-	return m.t === 'node' && m.kids.some(tall);
+	switch (m.t) {
+		case 'frac':
+		case 'under':
+			return true;
+		case 'sup':
+			return m.base.some(tall) || m.exp.some(tall);
+		case 'sqrt':
+			return m.arg.some(tall);
+		case 'node':
+			return m.kids.some(tall);
+		default:
+			return false;
+	}
 }
 
 /** Whether every letter of a layout is in a changed part (a tinted text). */
@@ -346,9 +363,9 @@ export function mathHtml(ms: M[], tinted = false, beside = false): string {
 			}
 			case 'node': {
 				const whole = !t && allTinted(m.kids);
-				// a piece's brackets grow with what they hold only when it is taller than a
-				// line (a fraction, a root, a big operator, a power): around `-1` a stretched
-				// bracket is a larger glyph, wider, and stands apart from what it holds
+				// a piece's brackets grow with what they hold only when it is taller than they
+				// are (a fraction, a big operator with its range, `tall`): around `-1` or `x ^ y`
+				// a stretched bracket is a larger glyph, wider, and stands apart from what it holds
 				const grow = m.kids.some(tall);
 				const kids = grow
 					? m.kids
@@ -361,7 +378,9 @@ export function mathHtml(ms: M[], tinted = false, beside = false): string {
 			case 'frac':
 				return `<mfrac><mrow>${mathHtml(m.num, t, beside)}</mrow><mrow>${mathHtml(m.den, t, beside)}</mrow></mfrac>`;
 			case 'sqrt':
-				return `<msqrt>${mathHtml(m.arg, t, beside)}</msqrt>`;
+				// in an mpadded the formula makes as wide as the root's sign and what it holds
+				// (Formula's hug): the engine gives the sign the room of its widest form
+				return `<mpadded class="rt"><msqrt>${mathHtml(m.arg, t, beside)}</msqrt></mpadded>`;
 			case 'under':
 				// beside the sign, as Lean prints it (`∏ p ∈ S, f p`), when the range under it would
 				// be too wide for its column (Formula.svelte)

@@ -89,6 +89,19 @@ describe('signs and numerals (round 9)', () => {
 			}
 		]);
 		expect(frac).toContain('stretchy="true"');
+		// a power is covered by a bracket of the text: (x ^ y)
+		const pow = mathHtml([
+			{
+				t: 'node',
+				p,
+				kids: [
+					{ t: 'text', text: '(', fence: true },
+					{ t: 'sup', base: [{ t: 'text', text: 'x' }], exp: [{ t: 'text', text: 'y' }] },
+					{ t: 'text', text: ')', fence: true }
+				]
+			}
+		]);
+		expect(pow).not.toContain('stretchy="true"');
 	});
 
 	it('sets a numeral of more than four digits in groups of three, with a thin space', () => {

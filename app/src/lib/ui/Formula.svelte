@@ -95,10 +95,10 @@
 		type PText,
 		type OpMark
 	} from '#lib/derive/index.js';
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import { digitGroups, GROUP, mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
-	import { lookLater } from './settle';
+	import { lookLater, touched, watch } from './settle';
 	import { opensWithUnit, stretches } from './stretches';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
@@ -117,17 +117,43 @@
 		/**
 		 * The text that follows the formula in its sentence and must not part from it
 		 * (its full stop): set inside the formula's last stretch, or, as Lean prints
-		 * it, its last unit. A control after it (Known here) is the sentence's, not
-		 * the formula's: a line may end before it.
+		 * it, its last unit.
 		 */
 		stop?: string;
+		/**
+		 * A control that ends the sentence ("Explain", "Known here"): with the stop, the
+		 * formula's tail, set beside the stop in the last stretch. Its width counts where
+		 * the formula breaks, so the last stretch goes down with it, never it alone.
+		 */
+		tail?: Snippet;
 		/** Laid out as mathematics or not, whatever the lens says (a sentence's formula too wide for its column). */
 		typeset?: boolean;
 	}
 
-	let { f, tint = 'rewrite', clip = false, stop = '', typeset: given }: Props = $props();
+	let { f, tint = 'rewrite', clip = false, stop = '', tail, typeset: given }: Props = $props();
 	const typeset = $derived(given ?? lens.typeset);
-
+	/** The stop in the markup: a word joiner where there is none but a control follows, to hold it. */
+	const stopText = $derived(stop || (tail ? '\u2060' : ''));
+	/**
+	 * Typeset, the stop is in the markup: the control, drawn after it, is carried into
+	 * it, again whenever the markup is drawn anew (the old one went with its stop).
+	 */
+	function carry(node: HTMLElement) {
+		const root = node.parentElement?.closest<HTMLElement>('.formula');
+		if (!root) return;
+		const place = () => {
+			const stops = [...root.querySelectorAll<HTMLElement>('.stop')].filter(
+				(x) => x.closest('.formula') === root
+			);
+			const last = stops.at(-1);
+			if (last && node.parentElement !== last) last.append(node);
+		};
+		place();
+		// (the markup is drawn anew whatever the order of Svelte's updates: watched, not assumed)
+		const seen = new MutationObserver(place);
+		seen.observe(root, { childList: true, subtree: true });
+		return () => seen.disconnect();
+	}
 	/**
 	 * As Lean prints it, the stop goes at the end of the formula's last piece that
 	 * does not break (its last unit), so that no line can begin with it; again
@@ -333,6 +359,7 @@
 	const move = (beside: boolean) => {
 		limitMoves++;
 		limitsBeside = beside;
+		touched();
 	};
 	/** Lines a formula takes: a run wholly below the band of those before starts a new one. */
 	function linesOf(node: HTMLElement): number {
@@ -377,8 +404,8 @@
 		};
 		const look = lookLater(check);
 		const later = look.ask;
-		const seen = new ResizeObserver(later);
-		seen.observe(column);
+		// (looked at before the column is drawn at its new width)
+		const unwatch = watch(column, look.now);
 		void document.fonts.ready.then(later);
 		const resized = () => {
 			limitMoves = 0;
@@ -386,7 +413,7 @@
 		};
 		addEventListener('resize', resized);
 		return () => {
-			seen.disconnect();
+			unwatch();
 			look.stop();
 			removeEventListener('resize', resized);
 		};
@@ -434,6 +461,7 @@
 		const column = col;
 		const set = (f: number) => {
 			give = f;
+			touched();
 			if (f === 1) node.style.removeProperty('--give');
 			else node.style.setProperty('--give', String(f));
 		};
@@ -459,8 +487,8 @@
 		const look = lookLater(check);
 		const later = look.ask;
 		if (give < 1) node.style.setProperty('--give', String(give));
-		const seen = new ResizeObserver(later);
-		seen.observe(column);
+		// (looked at before the column is drawn at its new width)
+		const unwatch = watch(column, look.now);
 		void document.fonts.ready.then(later);
 		const resized = () => {
 			resizedSince = true;
@@ -468,9 +496,66 @@
 		};
 		addEventListener('resize', resized);
 		return () => {
-			seen.disconnect();
+			unwatch();
 			look.stop();
 			removeEventListener('resize', resized);
+		};
+	}
+	/**
+	 * A stretched glyph is given the room of its widest form (MathML Core's preferred
+	 * inline size), room it does not fill, seen as a gap beside it: a root's sign, drawn
+	 * in a smaller form, leaves it after the root's bar (Chromium); an engine that sizes
+	 * a unit's box from those widths leaves it after the unit (Firefox, WebKit). Both are
+	 * measured and taken back, so that a sign after a root has the space it has on its
+	 * other side: the root's box is made as wide as its sign and what it holds (the
+	 * mpadded around it, mathml.ts), and a unit on one line as wide as what it holds (a
+	 * negative margin). Measured again when the column or the faces change.
+	 */
+	function hug(node: HTMLElement) {
+		void treeHtml;
+		void fallbackHtml;
+		if (!node.querySelector('mpadded.rt, .u')) return;
+		let col = node.parentElement;
+		while (col && getComputedStyle(col).display.startsWith('inline')) col = col.parentElement;
+		const check = () => {
+			let changed = false;
+			for (const pad of node.querySelectorAll<HTMLElement>('mpadded.rt')) {
+				const root = pad.firstElementChild;
+				if (!root?.children.length) continue;
+				const r = root.getBoundingClientRect();
+				const held = Math.max(...[...root.children].map((c) => c.getBoundingClientRect().right));
+				const room = r.right - held;
+				const em = parseFloat(getComputedStyle(pad).fontSize);
+				const w = room > 0.5 ? `${((r.width - room) / em).toFixed(3)}em` : null;
+				if (pad.getAttribute('width') === w) continue;
+				if (w) pad.setAttribute('width', w);
+				else pad.removeAttribute('width');
+				changed = true;
+			}
+			// (inner units first: an outer one is measured with theirs taken back)
+			for (const u of [...node.querySelectorAll<HTMLElement>('.u')].reverse()) {
+				const rs = leaves(u);
+				let m = '';
+				if (rs.length && bands(rs) === 1) {
+					const box = u.getBoundingClientRect();
+					const pad = parseFloat(getComputedStyle(u).paddingRight);
+					const room = box.right - pad - Math.max(...rs.map((r) => r.right));
+					if (room > 0.5) m = `${(-room).toFixed(2)}px`;
+				}
+				if (u.style.marginInlineEnd === m) continue;
+				u.style.marginInlineEnd = m;
+				changed = true;
+			}
+			if (changed) touched();
+		};
+		const look = lookLater(check);
+		check();
+		const unwatch = col ? watch(col, look.now) : () => {};
+		document.fonts.addEventListener('loadingdone', look.ask);
+		return () => {
+			unwatch();
+			look.stop();
+			document.fonts.removeEventListener('loadingdone', look.ask);
 		};
 	}
 	/** No ranges in the data: the brackets' ranges, for breaking only. */
@@ -577,7 +662,7 @@
 	const fallbackHtml = $derived(
 		fallback
 			? plainMath
-				? stretches(tsHtml(fallback, rootAt ?? rootHang(false), true), headed(fallback), stop)
+				? stretches(tsHtml(fallback, rootAt ?? rootHang(false), true), headed(fallback), stopText)
 				: oneMark(bhtml(fallback, false, rootAt ?? rootHang(false), true))
 			: plainMath
 				? clipMath
@@ -816,7 +901,7 @@
 	}
 	const typesetHtml = $derived(
 		math && btree
-			? stretches(tsHtml(btree, rootAt ?? rootHang(false), true), headed(btree), stop)
+			? stretches(tsHtml(btree, rootAt ?? rootHang(false), true), headed(btree), stopText)
 			: ''
 	);
 	const treeHtml = $derived(
@@ -1173,6 +1258,7 @@
 		{@attach blockish}
 		{@attach limits}
 		{@attach giveWay}
+		{@attach hug}
 		class={[
 			'formula',
 			'pieces',
@@ -1196,7 +1282,12 @@
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 		{@html treeHtml}{#if shown && piece && hasCard(piece)}{@render card(
 				piece
-			)}{/if}{#if stop && !math}{@render stopSpan()}{/if}
+			)}{/if}{#if (stop || tail) && !math}{@render stopSpan()}{:else if tail}<span
+				class="tailbox"
+				{@attach carry}
+			>
+				{@render tail()}
+			</span>{/if}
 	</span>
 {:else}
 	<!-- data-ranges="none": the data brought no sub-term ranges for a text of three words or more (the audit counts them) -->
@@ -1217,6 +1308,7 @@
 		{@attach joinMarks}
 		{@attach blockish}
 		{@attach giveWay}
+		{@attach hug}
 	>
 		<!-- every text in it is escaped (esc); the rest is our own markup -->
 		<!-- eslint-disable svelte/no-at-html-tags -->
@@ -1228,12 +1320,19 @@
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(
 						part.pieces
-					)}{/if}{/each}{/if}{#if stop && !plainMath}{@render stopSpan()}{/if}
+					)}{/if}{/each}{/if}{#if (stop || tail) && !plainMath}{@render stopSpan()}{:else if tail}<span
+				class="tailbox"
+				{@attach carry}
+			>
+				{@render tail()}
+			</span>{/if}
 		<!-- eslint-enable svelte/no-at-html-tags -->
 	</span>
 {/if}
 
-{#snippet stopSpan()}<span class="stop" {@attach tailInside}>{stop}</span>{/snippet}
+{#snippet stopSpan()}<span class="stop" {@attach tailInside}>
+		{stop}{@render tail?.()}
+	</span>{/snippet}
 
 <style>
 	/* the sentence's stop, set in the sentence's face; typeset, it is in the last stretch */

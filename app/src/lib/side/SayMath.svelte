@@ -7,14 +7,14 @@
 <script lang="ts">
 	import Formula from '#lib/ui/Formula.svelte';
 	import { lens } from '#lib/ui/lens.svelte.js';
-	import { lookLater } from '#lib/ui/settle.js';
+	import { lookLater, touched, watch } from '#lib/ui/settle.js';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 	import type { Snippet } from 'svelte';
 
 	/**
 	 * `stop`: the text right after the formula in its sentence (its full stop), kept
-	 * on its last line; `tail`: a control after it (Known here), after which nothing
-	 * of the formula follows, so a line may end before it and it moves on whole.
+	 * on its last line; `tail`: a control after it ("Explain", "Known here"), set
+	 * beside the stop: with it, the formula's tail, which never begins a line.
 	 */
 	let {
 		f,
@@ -39,6 +39,7 @@
 			if (tooWideAt) {
 				if (width >= tooWideAt) {
 					tooWideAt = 0;
+					touched();
 					// typeset again: measured again once it is drawn, as nothing else may say so
 					// (the column has its new width already, and an inline box is never observed)
 					again();
@@ -58,14 +59,17 @@
 			let past = 0;
 			for (const m of node.querySelectorAll('math, .stop'))
 				past = Math.max(past, m.getBoundingClientRect().right - right);
-			if (past > 1) tooWideAt = width + Math.ceil(past);
+			if (past > 1) {
+				tooWideAt = width + Math.ceil(past);
+				touched();
+			}
 		};
 		// (each look waited for: the page says when its formulas have settled, settle.ts)
 		const look = lookLater(check);
 		const again = look.ask;
-		const seen = new ResizeObserver(again);
-		seen.observe(column);
-		seen.observe(node);
+		// a column that changed width is looked at before it is drawn: the reader never sees
+		// the formula past it for a frame
+		const unwatch = watch(column, look.now);
 		// and whenever the formula is drawn anew (typeset again, a range set beside its sign):
 		// its markup may come after the first look, and nothing else would say so. Looked at
 		// at once, before the page is drawn: a formula too wide is never shown past its column
@@ -76,7 +80,7 @@
 		document.fonts.addEventListener('loadingdone', again);
 		void document.fonts.ready.then(again);
 		return () => {
-			seen.disconnect();
+			unwatch();
 			redrawn.disconnect();
 			look.stop();
 			document.fonts.removeEventListener('loadingdone', again);
@@ -85,7 +89,7 @@
 </script>
 
 <span class="math" class:short {@attach fit}>
-	<Formula {f} {stop} typeset={tooWideAt ? false : undefined} />{@render tail?.()}
+	<Formula {f} {stop} {tail} typeset={tooWideAt ? false : undefined} />
 </span>
 
 <style>
@@ -111,10 +115,6 @@
 		padding-left: 0;
 		text-indent: 0;
 		margin-left: 0;
-	}
-	/* the browser draws a root a little wider than its bar: in running text that reads as a doubled space */
-	.math :global(msqrt) {
-		margin-inline-end: -0.2em;
 	}
 	/* a subtraction of natural numbers: the reading says once, in words, that it stops at 0 */
 	.math :global(.mk[data-mark='natSub']) {

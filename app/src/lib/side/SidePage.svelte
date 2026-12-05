@@ -188,7 +188,11 @@
 	{#if head}<div class="edge">{@render head()}</div>{/if}
 	<!-- a press on a line's link is handled here, for the links of every note below -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class="sheet" bind:clientWidth={sheetWidth} onclick={toLine}>
+	<div class="sheet" onclick={toLine}>
+		<!-- the sheet's width, read from a box of no height: a change of the page's height
+		     (a formula set in the form that fits, at once, before it is drawn) is no change
+		     of this box, so the observer behind the binding has nothing it cannot report -->
+		<div class="width" bind:clientWidth={sheetWidth}></div>
 		{#each items as it, i (i)}
 			{#if 'fold' in it}
 				<section class="pair fold" data-fold={it.kind}>
@@ -347,6 +351,9 @@
 	.sheet {
 		display: flex;
 		flex-direction: column;
+	}
+	.width {
+		height: 0;
 	}
 	.pair {
 		display: grid;
