@@ -1634,6 +1634,14 @@ function witnessWith(witnesses: string[], facts: string[]): Say | null {
 	];
 }
 
+/** The parts Lean names by what they are: the two directions of an “if and only if”, the two sides of an “and”. */
+const KNOWN_PARTS: Record<string, string> = {
+	mp: 'First direction, left to right.',
+	mpr: 'Second direction, right to left.',
+	left: 'First part.',
+	right: 'Second part.'
+};
+
 /** The reading of one step, from what the model knows of it. */
 export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): StepSay {
 	const e = exprs(r);
@@ -1713,12 +1721,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				saidAdded: true
 			};
 		}
-		const known: Record<string, string> = {
-			mp: 'First direction, left to right.',
-			mpr: 'Second direction, right to left.',
-			left: 'First part.',
-			right: 'Second part.'
-		};
+		const known = KNOWN_PARTS;
 		// a tag Lean made (`succ.true.true`, `«2»`) is said only where it stands in the Lean on the row
 		const last = name?.split('.').pop() ?? '';
 		// (a reader that does not count the parts, `partOf` unset, names them by the tag as before)
@@ -1728,20 +1731,25 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				(/^(?:case|next|\|)\s/u.test(lean.trim()) &&
 					lean.includes(last.replace(/^«(.*)»$/u, '$1'))));
 		const counted =
-			ctx.partOf && ctx.partOf.n > 1 ? `Part ${ctx.partOf.k} of ${ctx.partOf.n}.` : 'Part.';
-		return {
-			kind: 'part',
-			lead: name
-				? known[last]
-					? [text(known[last])]
-					: written
-						? [text('Case '), code(name), text('.')]
-						: [text(counted)]
-				: [text(counted)],
-			say: label.length ? end([text(' Left to prove in this part: '), ...label]) : [],
-			reason: null,
-			saidGoal: true
-		};
+			ctx.partOf && ctx.partOf.n > 1 ? `Part ${ctx.partOf.k} of ${ctx.partOf.n}.` : null;
+		const lead =
+			name && known[last]
+				? [text(known[last])]
+				: name && written
+					? [text('Case '), code(name), text('.')]
+					: counted
+						? [text(counted)]
+						: null;
+		// (a block Lean's record shows is no part of a split, a `repeat` or a `first`, is read as
+		// the step it is; no lead is made up for it)
+		if (lead)
+			return {
+				kind: 'part',
+				lead,
+				say: label.length ? end([text(' Left to prove in this part: '), ...label]) : [],
+				reason: null,
+				saidGoal: true
+			};
 	}
 
 	if (/^(?:exact\s+)?rfl$/u.test(lean) || /^(?:by\s+)?rfl$/u.test(lean))
@@ -2653,6 +2661,28 @@ function tacticSay(r: Row, lean: string, ctx: StepContext): StepSay | null {
 		return h && f ? [text(' Now '), code(h), text(' says '), ...prop(f), text('.')] : [];
 	};
 	switch (word) {
+		// `repeat t`: t again and again, until it no longer works (each time it worked is below)
+		case 'repeat': {
+			const t = lean
+				.replace(/^repeat\s+/u, '')
+				.replace(/\s+/gu, ' ')
+				.trim();
+			if (!t) return null;
+			return {
+				kind: 'step',
+				lead: [text('Repeat')],
+				say: [text(' '), code(t), text(' for as long as it works.')],
+				reason: [text('Again and again, for as long as it works.')]
+			};
+		}
+		// `first | a | b`: the ways below in turn, the first that works is kept
+		case 'first':
+			return {
+				kind: 'step',
+				lead: [text('Try')],
+				say: [text(' each way written below in turn; the first that works is kept.')],
+				reason: [text('The first way that works is kept.')]
+			};
 		case 'by_cases': {
 			const m = /^by_cases\s+(?:([^\s:]+)\s*:\s*)?([\s\S]+)$/u.exec(lean);
 			const name = m?.[1] ?? 'h';

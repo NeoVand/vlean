@@ -43,11 +43,7 @@ describe('a part counts the parts of its split', () => {
 		expect(mil.get(25)).toEqual(['Part 2 of 2.']);
 	});
 
-	it('Sensitivity 305: a `repeat` inside `all_goals` works on its part’s goal, and is not counted', () => {
-		expect(
-			leads('gallery/sensitivity')
-				.get(305)
-				?.every((s) => !/ of /u.test(s))
-		).toBe(true);
+	it('Sensitivity 305: a `repeat` inside `all_goals` works on its part’s goal: no part, read as itself', () => {
+		expect(leads('gallery/sensitivity').get(305)).toBeUndefined();
 	});
 });

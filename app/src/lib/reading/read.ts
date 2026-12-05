@@ -55,6 +55,7 @@ import {
 	orCaseLead,
 	type OrCase,
 	stepSay,
+	type StepContext,
 	alone,
 	localConclusion,
 	splitApp,
@@ -657,68 +658,150 @@ function openerOf(model: ProofModel, stepId: number): number | undefined {
 	return best?.id;
 }
 
-/** The first step of a row, its own or its first child's, in Lean's record. */
+/** The first step of a row in Lean's record: a step's own, a header's first child's (tactic rows only). */
 function firstStep(model: ProofModel, r: Row): TacticStepLike | undefined {
 	const steps = model.data.tacticSteps;
-	const own = r.stepId != null ? steps.find((t) => t.id === r.stepId) : undefined;
-	for (const c of r.children) {
-		if (c.origin !== 'tactic' || c.stepId == null) continue;
-		const t = steps.find((x) => x.id === c.stepId);
-		if (t?.goalsBefore.length) return t;
-	}
-	return own;
+	// (a step's own record; a header's is that of the first step inside it)
+	if (r.role === 'header')
+		for (const c of r.children) {
+			if (c.origin !== 'tactic' || c.stepId == null) continue;
+			const t = steps.find((x) => x.id === c.stepId);
+			if (t?.goalsBefore.length) return t;
+		}
+	return r.origin === 'tactic' && r.stepId != null
+		? steps.find((t) => t.id === r.stepId)
+		: undefined;
 }
 type TacticStepLike = ProofModel['data']['tacticSteps'][number];
 
 /**
- * A part's place among the goals the step that made it left (`apply ConcaveOn.sub` leaves 2):
- * k is its goal's place among them, n how many there are. Undefined where the record does not say.
+ * The goal a row works on, by Lean's name for it. A header (`·`, `case … =>`) is Lean's step for
+ * the goal it closes; otherwise the first goal of its first step, or a case's own.
  */
-function partsByRecord(model: ProofModel, r: Row): { k: number; n: number } | undefined {
+function goalOfRow(model: ProofModel, r: Row): string | undefined {
 	const data = model.data;
-	const s = firstStep(model, r);
-	const mv = s ? data.goals[s.goalsBefore[0]]?.mvarId : undefined;
-	const at = r.range?.[2];
-	if (!mv || at == null) return undefined;
-	// a block that works on the goal its part, or a part before it, already works on (each
-	// `repeat` inside an `all_goals`) is no new part of a split: one part, not counted
-	const goalOf = (x: Row) => {
-		const t = x.role === 'header' ? firstStep(model, x) : undefined;
-		return t ? data.goals[t.goalsBefore[0]]?.mvarId : undefined;
-	};
-	const parent = r.parentId ? model.byId.get(r.parentId) : undefined;
-	const sib = parent ? parent.children : model.rows;
-	if (
-		(parent && goalOf(parent) === mv) ||
-		sib.slice(0, sib.indexOf(r)).some((x) => goalOf(x) === mv)
-	)
-		return { k: 1, n: 1 };
+	if (r.role === 'header' && r.origin === 'tactic' && r.stepId != null) {
+		const own = data.tacticSteps.find((t) => t.id === r.stepId);
+		if (own) {
+			const after = new Set(own.goalsAfter.map((k) => data.goals[k]?.mvarId));
+			const closed = own.goalsBefore.map((k) => data.goals[k]?.mvarId).filter((m) => !after.has(m));
+			if (closed.length === 1) return closed[0];
+		}
+	}
+	const t = firstStep(model, r);
+	const g = t ? data.goals[t.goalsBefore[0]]?.mvarId : undefined;
+	return g ?? (r.origin === 'branch' ? r.goalMvar : undefined);
+}
+
+/** A declaration's steps in Lean's record (Lean's names for goals are its own per declaration). */
+const declStepsCache = new WeakMap<ProofModel, TacticStepLike[]>();
+function declSteps(model: ProofModel): TacticStepLike[] {
+	let out = declStepsCache.get(model);
+	if (!out) {
+		const d = model.decl.range;
+		out = model.data.tacticSteps.filter(
+			(t) => !t.discarded && !!t.range && t.range[2] >= d[2] && t.range[5] <= d[5]
+		);
+		declStepsCache.set(model, out);
+	}
+	return out;
+}
+
+/** The ids of the tactic steps the model has rows for. */
+const rowStepsCache = new WeakMap<ProofModel, Set<number>>();
+function rowSteps(model: ProofModel): Set<number> {
+	let out = rowStepsCache.get(model);
+	if (!out) {
+		out = new Set();
+		const walk = (rs: Row[]) => {
+			for (const r of rs) {
+				if (r.origin === 'tactic' && r.stepId != null) out!.add(r.stepId);
+				walk(r.children);
+				for (const x of r.side ?? []) walk(x.children);
+			}
+		};
+		walk(model.rows);
+		rowStepsCache.set(model, out);
+	}
+	return out;
+}
+
+/**
+ * The split a goal is a part of, from Lean's record: the step that made it (the one starting
+ * before `at` whose goals after hold it and whose goals before do not; of several, the one that
+ * ends last, then the outermost), and the goals it made that a later step works on (a goal Lean
+ * leaves that no step works on is one the others fill in: `apply le_trans` leaves the middle term
+ * `?b : ℝ`, which `apply h₀` settles). k is the goal's place among them, n how many there are.
+ */
+function splitOf(
+	model: ProofModel,
+	mv: string,
+	at: number
+): { k: number; n: number; by: number } | undefined {
+	const data = model.data;
 	const mvs = (ks: string[]) => ks.map((k) => data.goals[k]?.mvarId);
-	// (Lean's names for goals are its own per declaration: only this declaration's steps)
-	const d = model.decl.range;
-	const steps = data.tacticSteps.filter(
-		(t) => !t.discarded && t.range && t.range[2] >= d[2] && t.range[5] <= d[5]
-	);
+	// (only a step the proof is written with makes parts: not one Lean runs inside it, as the
+	// `refine` inside `have … := by …` that leaves the claim's proof and the rest)
+	const written = rowSteps(model);
 	let by: TacticStepLike | undefined;
-	for (const t of steps)
-		if (
-			t.range![5] <= at &&
-			mvs(t.goalsAfter).includes(mv) &&
-			!mvs(t.goalsBefore).includes(mv) &&
-			(!by || t.range![5] > by.range![5])
-		)
-			by = t;
+	for (const t of declSteps(model)) {
+		if (!written.has(t.id)) continue;
+		const r = t.range!;
+		if (r[2] > at || !mvs(t.goalsAfter).includes(mv) || mvs(t.goalsBefore).includes(mv)) continue;
+		if (!by || r[5] > by.range![5] || (r[5] === by.range![5] && r[2] < by.range![2])) by = t;
+	}
 	if (!by) return undefined;
+	const made = madeBy(model, by);
+	const k = made.indexOf(mv);
+	return k >= 0 ? { k: k + 1, n: made.length, by: by.id } : undefined;
+}
+
+/** The goals a step made that a later step works on (its parts), by Lean's names, in its order. */
+function madeBy(model: ProofModel, by: TacticStepLike): string[] {
+	const data = model.data;
+	const mvs = (ks: string[]) => ks.map((k) => data.goals[k]?.mvarId);
 	const before = new Set(mvs(by.goalsBefore));
-	// a goal Lean leaves that no step works on is one the others fill in (`apply le_trans` leaves
-	// the middle term `?b : ℝ`, which `apply h₀` settles): not a part
+	// (a goal worked on inside the step's own text, `have … := by …`, is not one of its parts)
 	const end = by.range![5];
 	const worked = new Set(
-		steps.filter((t) => t.range![2] >= end).map((t) => data.goals[t.goalsBefore[0]]?.mvarId)
+		declSteps(model)
+			.filter((t) => t.range![2] >= end)
+			.map((t) => data.goals[t.goalsBefore[0]]?.mvarId)
 	);
-	const made = mvs(by.goalsAfter).filter((m) => m && !before.has(m) && worked.has(m));
-	const k = made.indexOf(mv);
-	return k >= 0 ? { k: k + 1, n: made.length } : undefined;
+	return mvs(by.goalsAfter).filter((m): m is string => !!m && !before.has(m) && worked.has(m));
+}
+
+/**
+ * A part's place among the goals the step that made it left (`apply ConcaveOn.sub` leaves 2).
+ * `{ k: 0, n: 0 }` where the record says the block is no part of a split: it works on the goal
+ * its own part, or a part before it, already works on (each `repeat` inside an `all_goals`), or
+ * on the one goal the step before it left. Undefined where the record does not say.
+ */
+function partsByRecord(model: ProofModel, r: Row): { k: number; n: number } | undefined {
+	const notPart = { k: 0, n: 0 };
+	// a part of a term (`⟨…, …⟩`): its place among the parts the term's row holds
+	if (r.origin === 'branch' && r.id.startsWith('eb')) {
+		const parent = r.parentId ? model.byId.get(r.parentId) : undefined;
+		const i = parent?.children.indexOf(r) ?? -1;
+		return parent && i >= 0 && parent.children.length > 1
+			? { k: i + 1, n: parent.children.length }
+			: undefined;
+	}
+	// a calculation's link left to prove below (`_ = … := ?_`): a step of the calculation
+	if (r.origin === 'term') return notPart;
+	const mv = goalOfRow(model, r);
+	const at = r.range?.[2];
+	if (!mv || at == null) return undefined;
+	const parent = r.parentId ? model.byId.get(r.parentId) : undefined;
+	const sib = parent ? parent.children : model.rows;
+	const i = sib.indexOf(r);
+	if (
+		(parent?.role === 'header' && goalOfRow(model, parent) === mv) ||
+		(i > 0 && sib.slice(0, i).some((x) => x.role === 'header' && goalOfRow(model, x) === mv))
+	)
+		return notPart;
+	const split = splitOf(model, mv, at);
+	return split && split.n < 2 ? notPart : split;
 }
 
 /**
@@ -1592,7 +1675,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		const parent = r.parentId ? currentModel.byId.get(r.parentId) : undefined;
 		const sib = (parent ? parent.children : currentModel.rows).filter((x) => x.role === 'header');
 		const k = sib.indexOf(r);
-		return k >= 0 ? { k: k + 1, n: sib.length } : { k: 1, n: 1 };
+		return k >= 0 && sib.length > 1 ? { k: k + 1, n: sib.length } : { k: 0, n: 0 };
 	};
 	/** What a `refine ⟨…⟩` puts for each object of a "there is", from Lean's record (`Exists.intro`). */
 	const witnessesOf = (r: Row): string[] | undefined => {
@@ -2242,29 +2325,30 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				!flatRows(model).some((x) => x.role === 'header' && x.caseTag === r.caseTag);
 			if (r.caseTag) casesMet.add(r.caseTag);
 			const lone = /^exact\s+([^\s()]+)$/u.exec(r.lean.trim())?.[1];
+			const ctx: StepContext = {
+				decl,
+				facts,
+				orCases,
+				calcStep,
+				nat,
+				anatomy: anatomyOf(r),
+				terms: r.origin === 'tactic' ? termsOf(r) : undefined,
+				known: model ? factsAfter(model, r) : undefined,
+				local: (n) => painter.isLocal(n) && !painter.resolve(n, decl),
+				used: usedFactsIn(data, r),
+				built: r.origin === 'tactic' ? builtBy(r) : undefined,
+				statementOf,
+				checks,
+				tagsAfter: tagsAfter(r),
+				witnesses: witnessesOf(r),
+				partOf: partOf(r),
+				...(model ? goalsAround(model, r) : {}),
+				addedEach: model ? addedEach(model, r) : undefined
+			};
 			const s =
 				lone && r.closes && painter.isLocal(lone) && !painter.resolve(lone, decl)
 					? localConclusion(lone)
-					: stepSay(r, model ? partsAfter(model, r) : [], {
-							decl,
-							facts,
-							orCases,
-							calcStep,
-							nat,
-							anatomy: anatomyOf(r),
-							terms: r.origin === 'tactic' ? termsOf(r) : undefined,
-							known: model ? factsAfter(model, r) : undefined,
-							local: (n) => painter.isLocal(n) && !painter.resolve(n, decl),
-							used: usedFactsIn(data, r),
-							built: r.origin === 'tactic' ? builtBy(r) : undefined,
-							statementOf,
-							checks,
-							tagsAfter: tagsAfter(r),
-							witnesses: witnessesOf(r),
-							partOf: partOf(r),
-							...(model ? goalsAround(model, r) : {}),
-							addedEach: model ? addedEach(model, r) : undefined
-						});
+					: stepSay(r, model ? partsAfter(model, r) : [], ctx);
 			// a long rewrite says the proofs written inside its rules on its own lines: they have no rows
 			if (s.lines)
 				(function drop(rs: Row[]) {
