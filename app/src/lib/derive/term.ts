@@ -42,6 +42,13 @@ function sameRange(a: Range | null, b: Range | null): boolean {
 	return !!a && !!b && a[2] === b[2] && a[5] === b[5];
 }
 
+/** A term holds steps of its own: a `by`, a `have`, a `let`, a `show`, a `suffices`, a `calc`. */
+function stepsInside(f: FileIndex, t: TermStep, tacticRoots: Set<number>): boolean {
+	if (tacticRoots.has(t.id)) return true;
+	if (/^(?:have|let|haveI|letI|show|suffices|calc)$/u.test(kindKey(t.kind))) return true;
+	return termKids(f, t).some((k) => stepsInside(f, k, tacticRoots));
+}
+
 function hasStructure(f: FileIndex, t: TermStep, tacticRoots: Set<number>): boolean {
 	if (tacticRoots.has(t.id)) return true;
 	// an object inside an expression (`{a | a ∉ f a}`, `(a ∈ ·)`) is no move: only a proof inside it is
@@ -102,11 +109,21 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 		const row = calcRow(cx, t);
 		if (row) return [row];
 	}
-	if (cx.byRoots.has(t.id)) return tacticRows(cx, cx.byRoots.get(t.id) ?? []);
+	const isDecl = k === 'let' || k === 'have' || k === 'haveI' || k === 'letI';
+	const bodyOf = () =>
+		[...kids].reverse().find((c) => c.range && t.range && c.range[5] === t.range[5]);
+	// a `by` whose nearest term is a `have` or `let` is that declaration's value, unless it is all
+	// there is: the body after it keeps its own rows (`have h : P := by simp; let ⟨f, hf⟩ := …`)
+	if (cx.byRoots.has(t.id) && !(isDecl && bodyOf()?.range))
+		return tacticRows(cx, cx.byRoots.get(t.id) ?? []);
 
-	if (k === 'let' || k === 'have' || k === 'haveI' || k === 'letI') {
-		const body = [...kids].reverse().find((c) => c.range && t.range && c.range[5] === t.range[5]);
+	if (isDecl) {
+		const body = bodyOf();
 		if (!body || !body.range || !t.range) return [leafRow(cx, t, kids, roots)];
+		// the tactic block that proves the value, when the value is written `by …`
+		const valueBy = (cx.byRoots.get(t.id) ?? []).filter(
+			(x) => x.range && x.range[2] < body.range![2]
+		);
 		const own = t.ctx;
 		const fresh = f.termLocals(body).filter((l) => !own.includes(l.fvarId));
 		const h = fresh[fresh.length - 1];
@@ -124,7 +141,11 @@ export function termRows(cx: TermContext, t: TermStep): Row[] {
 		} else {
 			row.label = { text: h.type };
 			if (statesType(head)) row.flags.push('claim');
-			if (value && hasStructure(f, value, roots)) {
+			if (!value && valueBy.length) {
+				row.move = 'claim';
+				row.phrase = phrase.claim(h.name, h.type);
+				row.children = tacticRows(cx, valueBy);
+			} else if (value && hasStructure(f, value, roots)) {
 				row.move = 'claim';
 				row.phrase = phrase.claim(h.name, h.type);
 				row.children = valueRows(cx, value);
@@ -409,6 +430,9 @@ function leafRow(cx: TermContext, t: TermStep, kids: TermStep[], roots: Set<numb
 	row.usedFVars = a?.usedFVars ?? [];
 	row.usedConstants = (a?.constants ?? []).map((c) => f.constantName(c));
 	if (witnesses.length) {
+		// pointed brackets and functions inside the witness's term are part of its one reading;
+		// only a proof with steps of its own (a `by`, a `have`) makes rows under it
+		row.children = structural.some((c) => stepsInside(f, c, roots)) ? valueRows(cx, t, true) : [];
 		row.move = 'choose';
 		row.phrase = phrase.choose(witnesses);
 		row.flags.push('witness');

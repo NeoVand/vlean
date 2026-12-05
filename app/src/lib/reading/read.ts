@@ -777,11 +777,27 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			// the sentence names the outermost fact (a conclusion) or the fact alone; the Why block derives it
 			const derived = rec && /^(?:conclusion|fact|claim)$/u.test(s.kind) ? rec : null;
 			if (derived && s.kind === 'conclusion') s.say = derived.say;
+			// a term that rewrites with `▸` or fills in arguments with `..` is no chain of facts to read
+			// one by one: the facts it is built from, as for a long term
+			const plain = /^(?:exact\s+)?([\s\S]*(?:\s▸\s|\s\.\.(?:\s|$))[\s\S]*)$/u.exec(r.lean.trim());
+			if (!derived && s.kind === 'conclusion' && plain && !/^(?:by|fun|λ|⟨)/u.test(plain[1]))
+				s.say = unlong(
+					[text(' This is '), code(plain[1].replace(/\s+/gu, ' ')), text('.')],
+					r.range![0],
+					decl,
+					0
+				);
 			// the row's own text in the block: from where it starts to where the next row starts
 			const k = b.rows.indexOf(r);
+			// (a next row on a later line owns its whole line: `Classical.by_contradiction fun h =>` is
+			// read with the `fun` that starts after it, not with the row above)
+			const next = b.rows[k + 1];
+			const prev = b.rows[k - 1];
 			const own = b.text.slice(
-				offsetIn(b, r.range![0], r.range![1]),
-				b.rows[k + 1] ? offsetIn(b, b.rows[k + 1].range![0], b.rows[k + 1].range![1]) : undefined
+				offsetIn(b, r.range![0], prev && prev.range![0] < r.range![0] ? 0 : r.range![1]),
+				next
+					? offsetIn(b, next.range![0], next.range![0] > r.range![0] ? 0 : next.range![1])
+					: undefined
 			);
 			const w = derived
 				? derived.why
@@ -1112,7 +1128,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				more: [...givenSay(given), ...way, ...(h ? hereSay(h) : [])]
 			});
 		});
-		for (const f of [...(r?.facts ?? []), ...(r?.hintRules ?? []).flatMap((x) => (x ? [x] : []))]) {
+		// (the facts of a row's term, when the term goes on in rows of its own below, are theirs)
+		for (const f of [
+			...(r?.children.length ? [] : (r?.facts ?? [])),
+			...(r?.hintRules ?? []).flatMap((x) => (x ? [x] : []))
+		]) {
 			const c = data.constants[f.full];
 			if (!c || seen.has(f.full) || c.kind !== 'theorem' || f.full === decl?.name) continue;
 			seen.add(f.full);
@@ -1179,11 +1199,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	 * facts it is built from, in the order they stand in it, or, with none, by
 	 * the local names in it; the Lean on its line shows the rest (round 8, 2).
 	 */
-	const unlong = (say: Say, line: number, decl?: Declaration): Say => {
-		if (!say.some((p) => p.t === 'code' && Array.from(p.s).length > LONG)) return say;
+	const unlong = (say: Say, line: number, decl?: Declaration, limit = LONG): Say => {
+		if (!say.some((p) => p.t === 'code' && Array.from(p.s).length > limit)) return say;
 		const out: Say = [];
 		for (const p of say) {
-			if (p.t !== 'code' || Array.from(p.s).length <= LONG) {
+			if (p.t !== 'code' || Array.from(p.s).length <= limit) {
 				out.push(p);
 				continue;
 			}

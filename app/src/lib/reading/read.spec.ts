@@ -442,6 +442,24 @@ describe('the reading', () => {
 		expect(bs.flatMap((b) => b.steps).filter((s) => /^show\b/u.test(s.row.lean))).toEqual([]);
 	});
 
+	it('reads a proof written as a term step by step: each have, let and fun a row of its own', () => {
+		const bs = blocks('gallery/schroeder-bernstein', 'schroeder-bernstein');
+		const rows = (l: number) => stepsAt(bs, l).map(said);
+		for (const l of [116, 117, 119, 121, 123, 124, 126, 127, 128, 135, 136, 137, 138])
+			expect(rows(l), `line ${l}`).toHaveLength(1);
+		expect(rows(123)[0]).toMatch(/^Suppose h: ¬∃ i, /u);
+		expect(rows(124)[0]).toMatch(/^Claim h\. /u);
+		expect(rows(126)[0]).toMatch(
+			/^From Classical\.axiom_of_choice h, which says .*, we get f of type /u
+		);
+		expect(rows(136)[0]).toBe('From I, which says Nonempty ι, we get i of type ι.');
+		// the body is one conclusion; the constructor inside it is not a second row
+		expect(rows(138)[0]).toMatch(/^Conclusion\. Take i\. /u);
+		// a row's Why holds only what its own text names
+		const own = bs.flatMap((b) => b.steps).find((s) => s.row.range![0] === 126)!;
+		expect(derivation(own.why).join(' ')).not.toMatch(/insert|Maximal/u);
+	});
+
 	it('reads a rewrite of three rules or more one rule to a line, the side that stays said once', () => {
 		const bs = blocks('gallery/wilson', 'wilson');
 		const s = stepsAt(bs, 54)[0];
