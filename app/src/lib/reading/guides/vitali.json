@@ -1,0 +1,15 @@
+{
+	"about": "A guide's notes on the Vitali covering theorem as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 240,
+			"title": "What the statement says",
+			"text": "This is a theorem about measuring. μ gives a set a size, as length does on a line and area in a plane. A family t of closed sets is given, for example closed balls, and a set s. The family is “fine” on s: around every point of s it has members as small as you like (the condition hf). The theorem says that one can choose from the family countably many members (they can be numbered 1, 2, 3 and so on) that do not overlap and that together cover all of s except for a part of size 0. It is one of the standard tools of analysis."
+		},
+		{
+			"line": 240,
+			"title": "The idea of the proof",
+			"text": "The author's comment at the start of the proof gives the idea. Here it is once more with fewer symbols. First choose members of the family that do not overlap, in such a way that every member of the family meets a chosen one of comparable size. That is the theorem at line 62, and line 276 calls on it. The chosen members have finite size in total, so all but finitely many of them are together as small as you like. Now take a point of s that the chosen members do not cover. The finitely many are closed, so a small ball around the point misses them. Inside that ball lies a member of the family. It meets a chosen member of comparable size, which must be one of the many small ones. So the point lies in that small member made a few times larger. The enlarged small members have little size in total, and this is where the condition μB is used. So the part of s that is not covered is as small as you like, and that means its size is 0."
+		}
+	]
+}

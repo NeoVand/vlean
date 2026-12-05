@@ -1,0 +1,20 @@
+{
+	"about": "A guide's notes on question 6 of the International Mathematical Olympiad 1988 as Mathlib's archive proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 195,
+			"title": "What the statement says",
+			"text": "The upright bar reads “divides”. The theorem says: if a · b + 1 divides a² + b², then the quotient is a perfect square. For a = 2 and b = 8, a · b + 1 is 17 and a² + b² is 68, and 68 / 17 is 4, which is 2². This was the last question of the International Mathematical Olympiad of 1988, a contest for school students, and it is famous for being hard."
+		},
+		{
+			"line": 195,
+			"title": "The idea of the proof",
+			"text": "Call the quotient k, so that a² + b² = (a · b + 1) · k. Keep k fixed and look at all the pairs of natural numbers that satisfy this equation. With a fixed, it is a quadratic equation for b, and a quadratic equation has two solutions. If b is one of them, the other is k · a − b, and it gives a pair again. Passing from one solution to the other is called Vieta jumping, after the formulas that connect the two solutions of a quadratic equation. The jump can be made so that the pair gets smaller, and natural numbers cannot go down for ever. So the jumping ends, and it can only end at a pair with a 0 in it or at a pair of two equal numbers. In the first case the equation reads a² = k. In the second it forces k to be 0 or 1. Either way k is a square."
+		},
+		{
+			"line": 195,
+			"title": "Where the argument is",
+			"text": "The jumping itself is the long theorem above, at line 65, which is written for any equation of this kind. This proof supplies what that theorem asks for: the six parts that begin with a dot."
+		}
+	]
+}

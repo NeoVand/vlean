@@ -1,0 +1,20 @@
+{
+	"about": "A guide's notes on Huang's sensitivity theorem as Mathlib's archive proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 410,
+			"title": "What the statement says",
+			"text": "`Q n` is the cube in n dimensions (line 59). Its corners are the rows of n values, each true or false, and two corners are neighbours when they differ in exactly one place (line 99). The cube in m + 1 dimensions has 2^(m+1) corners. The theorem says: if a set H holds more than half of them, that is, at least 2^m + 1, then some corner q in H has at least √(m + 1) neighbours in H. This settled a question that computer scientists had asked for about thirty years. Hao Huang proved it in 2019, with a very short argument."
+		},
+		{
+			"line": 410,
+			"title": "The idea of the proof",
+			"text": "The proof turns a question about corners into one about vectors. Each corner of the cube becomes a direction of its own in a space V (line 153). Huang's idea is a rule f that moves the vectors of V (line 258) and has two properties. Applied twice, it multiplies every vector by the dimension (line 284). So there are vectors that f itself stretches by exactly the square root of the dimension. And f passes a number only from a corner to its neighbours, with the sign + or − (line 295). Because H holds more than half of the corners, line 377 finds a stretched vector y that is made only from corners of H. Now take the corner q where y has its largest entry. f multiplies that entry by √(m + 1). But what f puts at q comes only from the neighbours of q in H, and none of their entries is larger. So there must be at least √(m + 1) of them. The long chain that ends the proof is this count, step by step."
+		},
+		{
+			"line": 377,
+			"title": "More than half is too many",
+			"text": "For the cube in m + 1 dimensions the space V has 2^(m+1) dimensions. The stretched vectors fill a part of it with 2^m dimensions. The corners of H span a part with at least 2^m + 1. Two parts whose dimensions add up to more than the whole space must share a vector other than 0. The lines with `dim` count exactly this."
+		}
+	]
+}

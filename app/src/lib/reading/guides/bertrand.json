@@ -1,0 +1,25 @@
+{
+	"about": "A guide's notes on Bertrand's postulate as Mathlib proves it. Written for vlean. They are ours, not Lean's and not the authors' of the proof. A note stands at the line it is about.",
+	"notes": [
+		{
+			"line": 225,
+			"title": "What the statement says",
+			"text": "For every natural number n other than 0 there is a prime number p with n < p ≤ 2n. So there is a prime above 10 that is at most 20 (there are four: 11, 13, 17 and 19), and there is one above a million that is at most two million. Bertrand noticed this in 1845 by checking many numbers, and could not prove it. Chebyshev proved it a few years later."
+		},
+		{
+			"line": 225,
+			"title": "The idea of the proof",
+			"text": "The proof has two parts. For n above 511, the theorem at line 199 does the work. For n up to 511 no argument is needed, only a list of prime numbers: 2, 3, 5, 7, 13, 23, 43, 83, 163, 317, 521. Each is less than twice the one before it. So for any n below 521, take the first prime of the list that is above n. The one before it is at most n, so the one taken is at most 2n."
+		},
+		{
+			"line": 235,
+			"title": "Lines written by a program",
+			"text": "Lines 235 to 240 are not steps of the proof. They are a small program that writes steps: for each number in its list it writes one line with `refine`, the same each time but for the number. This saves the author ten lines that look alike."
+		},
+		{
+			"line": 199,
+			"title": "Large numbers: the idea",
+			"text": "Suppose there were no prime above n that is at most 2n. Look at `centralBinom n`, the number of ways to choose n things out of 2n. On the one hand it is large: line 201 says that 4ⁿ < n · centralBinom n. On the other hand it is a product of prime numbers, and if none of them lies between n and 2n the product cannot be large: line 208 says that it is then at most (2n)^√(2n) · 4^(2n/3). For n from 512 upward the two bounds contradict each other. That comparison is `bertrand_main_inequality`, at line 130. The argument is Paul Erdős's, from 1932."
+		}
+	]
+}
