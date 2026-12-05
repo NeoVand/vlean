@@ -99,7 +99,7 @@ const KINDS = `5: The file builds on the library files named here: what they def
 15: Definition. For every natural number n, \`halve n\` is defined as if h : n < 2 then 0 else halve (n - 2) + 1. It is a natural number.
 15: The author tells Lean what gets smaller at each use of \`halve\` inside itself: n.
 15: Lean must be shown that it does get smaller. Left to prove: n - 2 < n.
-15: Lean checks this by calculation (\`omega\`), using \`h\`.
+15: Lean checks this by calculation (\`omega\`), using \`h\`. Here \`h\` says ¬n < 2.
 21: Definition. For every natural number n, \`double n\` is defined as 2 * n. It is a natural number.
 23: Short name. \`Pair\` is a short name for ℕ × ℕ. It is a type.
 26: New type. \`Tree\` is a new type with 2 forms, listed below. Every value of it is exactly one of them.

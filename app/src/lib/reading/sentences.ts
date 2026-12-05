@@ -146,6 +146,7 @@ export const S = {
 	inductionHypothesis: 'the induction hypothesis',
 	natCases: 'Two cases: 0, and the step from a number to the next.',
 	reasonBelow: 'Its reason is the proof written under it.',
+	claimBelow: 'It is proved on the lines below.',
 	bothSidesSame: 'Both sides are the same, so nothing is left to prove.',
 	// on a narrow screen the four groups are behind one button
 	settings: 'Reading settings',
@@ -590,9 +591,14 @@ function declKind(kind: string): ReadKind {
  * instance that speaks of one type named before is said with it; one that
  * speaks of no single type is a given: "given Fact (Nat.Prime p)".
  */
-function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[]; givens: Say[] } {
+function binderWords(
+	bs: SkeletonBinder[],
+	named?: Named
+): { objects: Say[]; ifs: Say[]; givens: Say[]; ifNames: (string | undefined)[] } {
 	const objects: { say: Say; withs: Say[]; types: string[] }[] = [];
 	const ifs: Say[] = [];
+	// the name a condition is known by in the proof, where the author wrote one (`(hp : Odd p)`)
+	const ifNames: (string | undefined)[] = [];
 	const givens: Say[] = [];
 	let i = 0;
 	while (i < bs.length) {
@@ -607,6 +613,7 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[]; givens
 		}
 		if (b.prop) {
 			ifs.push(prop(b.type));
+			ifNames.push(named?.conds.shift());
 			i++;
 			continue;
 		}
@@ -628,7 +635,10 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[]; givens
 			withs: [],
 			types: /^(?:Type|Sort)\b/u.test(b.type) ? group : []
 		});
-		if (b.bound) ifs.push(prop(b.bound));
+		if (b.bound) {
+			ifs.push(prop(b.bound));
+			ifNames.push(named?.conds.shift());
+		}
 		i = j;
 	}
 	return {
@@ -643,12 +653,33 @@ function binderWords(bs: SkeletonBinder[]): { objects: Say[]; ifs: Say[]; givens
 				: o.say
 		),
 		ifs,
-		givens
+		givens,
+		ifNames
 	};
 }
 
+/**
+ * The names the author gave a statement's conditions, for its own reading: one for each condition
+ * along its outer `∀ … →` chain, in order (a binder that is a proposition, a bound `∀ a ∈ t`, a
+ * `P →`), none where Lean's record does not agree. Read once, front to back.
+ */
+export interface Named {
+	/** The name of each condition along the statement's outer chain, in the order said. */
+	conds: (string | undefined)[];
+}
+
+/** A name the author wrote: not `_`, not one Lean made (`h✝`, `inst`). */
+export function ownName(n: string): boolean {
+	return !!n && n !== '_' && !/[✝†]/u.test(n) && !/^inst/u.test(n);
+}
+
+/** A condition with the name the proof knows it by: "p is odd (`hp`)". */
+function withName(c: Say, name?: string): Say {
+	return name ? [...c, text(' ('), code(name), text(')')] : c;
+}
+
 /** A proposition in words, from its shape; the leaves as Lean prints them. */
-export function propWords(sk: Skeleton, src = ''): Say {
+export function propWords(sk: Skeleton, src = '', named?: Named): Say {
 	const sub = (x: Skeleton) => propWords(x, src);
 	switch (sk.k) {
 		case 'leaf':
@@ -667,15 +698,24 @@ export function propWords(sk: Skeleton, src = ''): Say {
 			return list(sk.args.map(sub), 'or');
 		case 'iff':
 			return [...sub(sk.args[0]), text(' exactly when '), ...sub(sk.args[1])];
-		case 'implies':
-			return [text('if '), ...list(sk.premises.map(sub)), text(', then '), ...sub(sk.body)];
+		case 'implies': {
+			const ps = sk.premises.map((x) => withName(sub(x), named?.conds.shift()));
+			return [
+				text('if '),
+				...list(ps),
+				text(', then '),
+				...(named ? propWords(sk.body, src, named) : sub(sk.body))
+			];
+		}
 		case 'forall': {
-			const { objects, ifs, givens } = binderWords(sk.binders);
+			// (the declaration's own binders carry their names; a body's own `∀` does not)
+			const { objects, ifs, givens, ifNames } = binderWords(sk.binders, named);
 			const out: Say = [];
 			if (objects.length) out.push(text('for '), ...list(objects), text(', '));
 			if (givens.length) out.push(text('given '), ...list(givens), text(', '));
-			if (ifs.length) out.push(text('if '), ...list(ifs), text(', then '));
-			return [...out, ...sub(sk.body)];
+			if (ifs.length)
+				out.push(text('if '), ...list(ifs.map((c, k) => withName(c, ifNames[k]))), text(', then '));
+			return [...out, ...(named ? propWords(sk.body, src, named) : sub(sk.body))];
 		}
 		case 'exists': {
 			const shown = sk.binders.filter((b) => !b.prop);
@@ -711,20 +751,46 @@ export function propWords(sk: Skeleton, src = ''): Say {
  * then "if all of these hold:", the conditions one under another, then what follows. Null when
  * it has fewer than three conditions. The binders inside a condition stay in it.
  */
-export function statementLines(sk: Skeleton, src = ''): { say: Say; lines: Say[] } | null {
+export function statementLines(
+	sk: Skeleton,
+	src = '',
+	named?: Named
+): {
+	say: Say;
+	lines: Say[];
+	names: (string | undefined)[];
+	types: (string | undefined)[];
+	then: Skeleton;
+} | null {
 	const objects: Say[] = [];
 	const givens: Say[] = [];
 	const conds: Say[] = [];
+	const names: (string | undefined)[] = [];
+	const types: (string | undefined)[] = [];
 	let at: Skeleton = sk;
 	for (;;) {
 		if (at.k === 'forall') {
-			const w = binderWords(at.binders);
+			const w = binderWords(at.binders, named);
 			objects.push(...w.objects);
 			givens.push(...w.givens);
 			conds.push(...w.ifs);
+			names.push(...w.ifNames);
+			types.push(
+				...at.binders.flatMap((b) =>
+					b.binder === 'instImplicit' ? [] : b.prop ? [b.type] : b.bound ? [undefined] : []
+				)
+			);
 			at = at.body;
 		} else if (at.k === 'implies') {
 			conds.push(...at.premises.map((x) => propWords(x, src)));
+			names.push(...at.premises.map(() => named?.conds.shift()));
+			types.push(
+				...at.premises.map((x) => {
+					if (x.k === 'leaf') return x.text;
+					const r = (x as { range?: [number, number] }).range;
+					return r ? Array.from(src).slice(r[0], r[1]).join('') : undefined;
+				})
+			);
 			at = at.body;
 		} else break;
 	}
@@ -737,9 +803,16 @@ export function statementLines(sk: Skeleton, src = ''): { say: Say; lines: Say[]
 	return {
 		say,
 		lines: [
-			...conds.map((c, i) => end([text(`${i + 1}. `), ...capital(c)])),
+			// "1. `hB`: For every a …": the name the proof knows the condition by stands before it
+			...conds.map((c, i) => {
+				const n = names[i];
+				return end([text(`${i + 1}. `), ...(n ? [code(n), text(': ')] : []), ...capital(c)]);
+			}),
 			end(capital([text('then '), ...propWords(at, src)]))
-		]
+		],
+		names,
+		types,
+		then: at
 	};
 }
 
@@ -751,17 +824,20 @@ function capital(say: Say): Say {
 }
 
 /** The reading of a declaration's statement. */
-export function statementSay(d: {
-	name: string;
-	kind: string;
-	type: string;
-	skeleton?: Skeleton;
-}): { kind: ReadKind; lead: Say; say: Say } {
+export function statementSay(
+	d: {
+		name: string;
+		kind: string;
+		type: string;
+		skeleton?: Skeleton;
+	},
+	named?: Named
+): { kind: ReadKind; lead: Say; say: Say } {
 	const kind = declKind(d.kind);
 	const short = d.name.split('.').pop()!;
 	if (kind === 'theorem' || kind === 'example') {
 		const lead = [text(`${KIND_WORDS[kind]}.`)];
-		const say = d.skeleton ? end(capital(propWords(d.skeleton, d.type))) : end(prop(d.type));
+		const say = d.skeleton ? end(capital(propWords(d.skeleton, d.type, named))) : end(prop(d.type));
 		return { kind, lead, say };
 	}
 	if (kind === 'definition') {
@@ -1128,6 +1204,8 @@ export interface StepContext {
 	tagsAfter?: string[];
 	/** The facts known after the step that were not known before it, from Lean's record. */
 	added?: { name: string; type: Formula }[];
+	/** The same, for each goal left after the step (a pattern with alternatives makes one each). */
+	addedEach?: { name: string; type: Formula }[][];
 	/**
 	 * An induction on a natural number is being read (its cases are tagged `zero`
 	 * and `succ`); `first`: this row is the first of its case and no header names it.
@@ -1629,13 +1707,27 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 	if (tag === 'suffices' || /^suffices\b/u.test(lean)) {
 		// what is now left to prove is the statement it names (Lean's record of the state after it)
 		const f = e[0] ? nameAndType(e[0].text) : null;
+		// the name the proof after `by` knows it by: written (`suffices exc : P by`) or `this`
+		const name = /^suffices\s+([^\s:(⟨]+)\s*:/u.exec(lean)?.[1];
+		const after = /^suffices\s[\s\S]*\sby\b/u.test(lean);
 		return {
 			kind: 'enough',
 			lead: [text('It is enough')],
-			say: end([
+			say: [
 				text(' to prove '),
-				ctx.after ? math(ctx.after) : math(f ? f[1] : (r.label ?? { text: '' }))
-			]),
+				...(name && after ? [code(name), text(': ')] : []),
+				ctx.after ? math(ctx.after) : math(f ? f[1] : (r.label ?? { text: '' })),
+				text('.'),
+				...(after
+					? name
+						? [text(' The lines after “by” show why it is enough.')]
+						: [
+								text(' The lines after “by” show why it is enough; they call it '),
+								code('this'),
+								text('.')
+							]
+					: [])
+			],
 			saidGoal: !!ctx.after
 		};
 	}
@@ -1733,6 +1825,21 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			const kind: ReadKind = r.move === 'known' ? 'fact' : 'claim';
 			const f = e[0] ?? r.label;
 			const nt = f ? nameAndType(f.text) : null;
+			// `have h : T` with no `:=`: Lean makes T the next thing to prove, and `h` the fact after it
+			const open = /^have\s+([^\s:⟨(]+)\s*:(?!=)/u.exec(lean);
+			const claimed =
+				open && !/:=/u.test(lean)
+					? (r.lines.find((l) => l.name === open[1])?.type ??
+						ctx.added?.find((l) => l.name === open[1])?.type ??
+						ctx.goalsAfter?.[0])
+					: undefined;
+			if (!nt && open && claimed)
+				return {
+					kind: 'claim',
+					lead: [text(`${KIND_WORDS.claim} `), code(open[1]), text('.')],
+					say: [text(' '), ...capital(prop(claimed)), text(`. ${S.claimBelow}`)],
+					saidGoal: true
+				};
 			if (!nt)
 				return {
 					kind,
@@ -1816,6 +1923,33 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 					saidAdded: true
 				};
 			}
+			// `rintro ⟨x, xs | xt⟩`: one goal for each alternative, each with its own facts
+			const each = (ctx.addedEach ?? []).map((fs) =>
+				fs.filter((f) => !objects.some((o) => nameAndType(o.text)?.[0].trim() === f.name))
+			);
+			if (/\|/u.test(lean) && each.length > 1 && each.every((fs) => shownFacts(fs).length))
+				return {
+					kind: 'take',
+					lead: [text('Take')],
+					say: [
+						...(objects.length
+							? [text(' any '), ...list(objects.map((o) => object(o.text))), text('.')]
+							: []),
+						text(` There are ${COUNTS[each.length] ?? each.length} cases, each proved below: `),
+						...each.flatMap((fs, i) => [
+							text(
+								i === 0
+									? 'in the first, '
+									: i === each.length - 1
+										? '; in the last, '
+										: '; in the next, '
+							),
+							...list(shownFacts(fs).map((l) => fact(`${l.name} : ${l.type.text}`)))
+						]),
+						text('.')
+					],
+					saidAdded: true
+				};
 			return {
 				kind: 'take',
 				lead: [text('Take')],
@@ -2063,7 +2197,13 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			const on =
 				/^(?:induction|cases|rcases)\s+([\p{L}_][\p{L}\p{N}_'.]*)(?:\s+with\b[\s\S]*)?$/u.exec(
 					lean.trim()
-				)?.[1] ?? (word === 'induction' ? (/^induction\s+(\S+)/u.exec(lean)?.[1] ?? null) : null);
+				)?.[1] ??
+				(word === 'induction'
+					? (/^induction'?\s+([\p{L}_][\p{L}\p{N}_'.]*)/u.exec(lean)?.[1] ?? null)
+					: null);
+			// the principle a `using` names, and the facts the one case starts with (`ih`)
+			const by = /\busing\s+([\p{L}_][\p{L}\p{N}_'.]*)/u.exec(lean)?.[1];
+			const caseFacts = shownFacts(ctx.addedEach?.[0] ?? ctx.added ?? []);
 			// an induction on anything but a number: its cases by Lean's tags for them
 			const tags = ctx.tagsAfter ?? [];
 			if (
@@ -2075,13 +2215,21 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			)
 				return {
 					kind: word,
-					lead: [text('Induction')],
+					lead: [text(on ? 'Induction' : 'Induction.')],
 					say: [
-						...(on ? [text(' on '), code(on), text('.')] : [text('.')]),
+						...(on ? [text(' on '), code(on)] : []),
+						...(by ? [text(on ? ', by ' : ' By '), code(by)] : []),
+						...(on || by ? [text('.')] : []),
 						...(tags.length === 2 && tags[0] === 'nil' && tags[1] === 'cons'
 							? [text(' Two cases: the empty list, and a list built from a shorter one.')]
 							: tags.length === 1
-								? [text(' One case, proved below.')]
+								? caseFacts.length
+									? [
+											text(' One case, proved below, in which we know '),
+											...list(caseFacts.map((l) => fact(`${l.name} : ${l.type.text}`))),
+											text('.')
+										]
+									: [text(' One case, proved below.')]
 								: [
 										text(` One case for each of its ${COUNTS[tags.length] ?? tags.length} forms: `),
 										...list(tags.map((t) => [code(t)])),
@@ -2537,7 +2685,9 @@ function tacticSay(r: Row, lean: string, ctx: StepContext): StepSay | null {
 					saidGoal: true
 				};
 			if (!h || !q || !p) return null;
-			const now = ctx.known?.get(h);
+			// `contrapose! hx with k_lt_one`: the turned fact takes the new name
+			const named = /\swith\s+([^\s]+)\s*$/u.exec(lean)?.[1] ?? h;
+			const now = ctx.known?.get(named);
 			return {
 				kind: 'opposite',
 				lead: [text('The other way round.')],
@@ -2549,9 +2699,9 @@ function tacticSay(r: Row, lean: string, ctx: StepContext): StepSay | null {
 					text(' does not hold.'),
 					...(now && ctx.after
 						? [
-								text(' Now '),
-								code(h),
-								text(' says '),
+								...(named === h
+									? [text(' Now '), code(h), text(' says ')]
+									: [text(' Now it is called '), code(named), text(' and says ')]),
 								...prop(now),
 								text(', and left to prove is '),
 								...goalWords(ctx.after, ctx.decl),

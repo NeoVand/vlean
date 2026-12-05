@@ -10,7 +10,14 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { asLeanFile, boardAfter, buildFile, termIndex, type Term } from '#lib/derive/index.js';
-import { attributesIn, codeOnly, printedFormulas, readFile, type ReadBlock } from './read';
+import {
+	attributesIn,
+	codeOnly,
+	introducedIn,
+	printedFormulas,
+	readFile,
+	type ReadBlock
+} from './read';
 import { SYMBOL_BY_KEY, symbolsInSource, symbolsPrinted } from './symbols';
 import { contentsName, madeWord, sharedNamespace } from './kinds';
 import WORDS from './lean-words.json';
@@ -185,7 +192,8 @@ beforeAll(() => {
 				const add = (say: Say, shown: boolean, where = at) => d.says.push({ say, shown, where });
 				if (b.statement) {
 					add([...b.statement.lead, ...b.statement.say], true);
-					for (const x of b.statement.start ?? []) add(x, false);
+					// (its own numbered conditions are part of it at every level)
+					(b.statement.start ?? []).forEach((x, i) => add(x, i < (b.statement?.listed ?? 0)));
 					if (b.statement.proof) {
 						add([...b.statement.proof.lead, ...b.statement.proof.say], true);
 						for (const w of b.statement.proof.why) add([...w.say, ...w.more], false);
@@ -701,36 +709,25 @@ describe('every page, as text', () => {
 		const bad: string[] = [];
 		for (const p of stepsPages)
 			for (const d of p.decls) {
-				// the theorem's own binders are there from the start
-				const state = new Map<string, 'shown' | 'hidden'>([...d.bound].map((n) => [n, 'shown']));
+				// (the theorem's own conditions are named by its statement: "if p is odd (`hp`)")
+				const state = new Map<string, 'shown' | 'hidden'>();
 				for (const { say, shown, where } of d.says) {
-					let taking = false;
-					say.forEach((x, i) => {
-						if (x.t === 'text') {
-							if (/\btake $/u.test(x.s)) taking = true;
-							else if (!/^(?:, | and |, and )$/u.test(x.s)) taking = false;
-						}
-						if (x.t !== 'code' || !d.facts.has(x.s)) return;
+					// a name the sentence itself gives a meaning ("Fact `h`.", "`h`: …", "Here `h` says …")
+					const intros = new Set(introducedIn(say));
+					for (const [i, x] of say.entries()) {
+						if (x.t !== 'code' || !d.facts.has(x.s)) continue;
 						const prev = say[i - 1];
-						const next = say[i + 1];
-						const before = prev?.t === 'text' ? prev.s : '';
-						const after = next?.t === 'text' ? next.s : '';
-						// "Fact `h`.", "`h`: …", "Now `h` says …", "holds (`h`)", "take `x` and `h`"
-						const change = /(?:^|\s)Now $/u.test(before);
-						const intro =
-							/^:/u.test(after) ||
-							/(?:^|\s)(?:Fact|Claim|Now) $/u.test(before) ||
-							(/\($/u.test(before) && /^\)/u.test(after)) ||
-							taking;
-						if (intro && (shown || change || state.get(x.s) !== 'shown'))
-							state.set(x.s, shown ? 'shown' : 'hidden');
-						else if (!intro && shown && state.get(x.s) !== 'shown')
+						const change = prev?.t === 'text' && /(?:^|\s)Now $/u.test(prev.s);
+						if (intros.has(x.s)) {
+							if (shown || change || state.get(x.s) !== 'shown')
+								state.set(x.s, shown ? 'shown' : 'hidden');
+						} else if (shown && state.get(x.s) !== 'shown')
 							bad.push(`${where} ${x.s} (${state.get(x.s) ?? 'never said'})`);
-					});
+					}
 				}
 			}
 		if (process.env.GUARD) writeFileSync(process.env.GUARD, bad.join('\n'));
-		// pinned: may only go down (round 13: 140 before the lines that name were shown, then these)
+		// pinned (round 13: 140 before the lines that name were shown, then 60; round 14: none)
 		expect(bad.length).toBeLessThanOrEqual(STEPS_UNINTRODUCED);
 	});
 
@@ -797,11 +794,13 @@ describe('every page, as text', () => {
 });
 
 /**
- * Facts a sentence at "Steps" uses that no sentence shown there introduced (round 13): a name the
- * proof binds in a pattern (`rintro x ⟨xs, xt⟩`, `fun ⟨x, hx⟩ ↦`), an induction hypothesis, a fact
- * `wlog` or `contrapose!` adds. The count may only go down.
+ * Facts a sentence at "Steps" uses that no sentence shown there introduced (round 13: 60; round
+ * 14: 61 once the declaration's own binders were no longer taken as said, then none). A name the
+ * statement gives a condition is said there ("if p is odd (`hp`)"); one a pattern, a `fun`, an
+ * induction or `contrapose! … with` binds is said by its own step's sentence, or else by the first
+ * sentence that uses it ("Here `hx` says x ∈ s."). None may come back.
  */
-const STEPS_UNINTRODUCED = 60;
+const STEPS_UNINTRODUCED = 0;
 
 /**
  * The places still marked as not read, by file (round 10): declarations the data holds no record

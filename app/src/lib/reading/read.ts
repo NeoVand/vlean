@@ -9,7 +9,7 @@ import { boardAfter, boardAtStart, boardAtStep, pieceOf, termIndex } from '#lib/
 import type { ChainReason } from '#lib/derive/chain.js';
 import { goalTerms } from '#lib/derive/file.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
-import type { Formula, ProofModel, Row, Skeleton, Term } from '#lib/derive/index.js';
+import type { Board, Formula, ProofModel, Row, Skeleton, Term } from '#lib/derive/index.js';
 import type { AnatomyArg, TermStep } from '#lib/derive/schema.js';
 import { tokenize } from './lean-tokens';
 import { blanksSay, recordSentence, recordSteps, type Blank } from './record';
@@ -48,6 +48,8 @@ import {
 	startSay,
 	statementLines,
 	statementSay,
+	ownName,
+	type Named,
 	KIND_WORDS,
 	orSplit,
 	orCaseLead,
@@ -140,6 +142,8 @@ export interface ReadBlock {
 		lead: Say;
 		say: Say;
 		start?: Say[];
+		/** How many of `start`'s first lines are the statement's own (its numbered conditions): shown at every level. */
+		listed?: number;
 		/** A proof written as one term the data has no steps for, read from its text. */
 		proof?: { kind: ReadKind; lead: Say; say: Say; why: WhyFact[] };
 	};
@@ -288,6 +292,118 @@ function splitTopLevel(s: string, sep: string): string[] {
 	}
 	out.push(s.slice(from));
 	return out;
+}
+
+/**
+ * The names a declaration's header binds before its colon (`(hp : Odd p)`, `{a b : ℕ}`), from
+ * the text as written: a name in a binder's own type (`(h : ∀ (x : α), …)`) may be among them.
+ */
+export function headerBinders(text: string): { name: string; bracket: string }[] {
+	const code = codeOnly(text);
+	const out: { name: string; bracket: string }[] = [];
+	const start = /\b(?:theorem|lemma|example|def|abbrev|instance)\b/u.exec(code)?.index ?? 0;
+	let depth = 0;
+	let group = -1;
+	for (let i = start; i < code.length; i++) {
+		const ch = code[i];
+		if ('([{⦃⟨'.includes(ch)) {
+			if (depth === 0) group = i;
+			depth++;
+		} else if (')]}⦄⟩'.includes(ch)) {
+			depth--;
+			if (depth === 0 && group >= 0) {
+				// a binder group at the top: `(a b : T)`, its names before its first colon
+				const inner = code.slice(group + 1, i);
+				const colon = inner.indexOf(':');
+				if (colon > 0 && inner[colon + 1] !== '=')
+					for (const name of inner.slice(0, colon).trim().split(/\s+/u))
+						if (/^[\p{L}_][\p{L}\p{N}_'!?₀-₉]*$/u.test(name))
+							out.push({ name, bracket: code[group] });
+				group = -1;
+			}
+		} else if (depth === 0 && ch === ':') break;
+	}
+	return out;
+}
+
+/** A part of a statement as Lean prints it, from its place in the statement's text. */
+export function printedOf(sk: Skeleton, type: string): string | undefined {
+	if (sk.k === 'leaf') return sk.text;
+	const r = (sk as { range?: [number, number] }).range;
+	return r ? Array.from(type).slice(r[0], r[1]).join('') : undefined;
+}
+
+/**
+ * The names a sentence introduces: "Fact `h`.", "`h`: …", "Now `h` says", "holds (`h`)", "Here
+ * `h` says", and the names after "take" in a list.
+ */
+export function introducedIn(say: Say): string[] {
+	const out: string[] = [];
+	let taking = false;
+	say.forEach((x, i) => {
+		if (x.t === 'text') {
+			if (/\btake $/iu.test(x.s)) taking = true;
+			else if (!/^(?:, | and |, and )$/u.test(x.s)) taking = false;
+		}
+		if (x.t !== 'code') return;
+		const prev = say[i - 1];
+		const next = say[i + 1];
+		const before = prev?.t === 'text' ? prev.s : '';
+		const after = next?.t === 'text' ? next.s : '';
+		if (
+			/^(?::|, which says )/u.test(after) ||
+			/(?:^|\s)(?:Fact|Claim|Now|Here|call it|called) $/u.test(before) ||
+			(/\($/u.test(before) && /^\)/u.test(after)) ||
+			taking
+		)
+			out.push(x.s);
+	});
+	return out;
+}
+
+/** Lean's printed form, its line breaks and indentation as one space. */
+const printed = (t: string) => t.replace(/\s+/gu, ' ').trim();
+
+/**
+ * The opening state of a statement given as a numbered list, without the list again: "At the start
+ * we know α, ι and …, and the five conditions above, `hB`, … and `hf`. Left to prove: the claim
+ * after “Then”." Only when Lean's record agrees with the statement, compared on Lean's printed
+ * forms: each fact is a condition's name with its type, in order, and the goal is the claim.
+ */
+function conditionsAbove(
+	b: Board,
+	long: { names: (string | undefined)[]; types: (string | undefined)[] },
+	decl: Declaration
+): Say[] | null {
+	const g = b.goals[0];
+	if (!g || b.goals.length !== 1) return null;
+	const facts = g.facts.filter((f) => !f.inst);
+	if (
+		!long.names.length ||
+		facts.length !== long.names.length ||
+		facts.some(
+			(f, i) =>
+				f.name !== long.names[i] ||
+				long.types[i] === undefined ||
+				printed(f.type.text) !== printed(long.types[i] ?? '')
+		) ||
+		!printed(decl.type).endsWith(printed(g.target.text))
+	)
+		return null;
+	const objects: Say[] = [
+		...g.objects.map((o) => [math(o.name)]),
+		...g.facts.filter((f) => f.inst).map((f) => [math(f.type)])
+	];
+	const n = facts.length;
+	return [
+		[
+			text('At the start we know '),
+			...(objects.length ? [...list(objects), text(', and ')] : []),
+			text(`the ${n === 1 ? 'condition' : `${COUNTS[n] ?? n} conditions`} above, `),
+			...list(facts.map((f) => [code(f.name)])),
+			text('. Left to prove: the claim after “Then”.')
+		]
+	];
 }
 
 /**
@@ -1072,6 +1188,60 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const fallbackSaid = new Set<string>();
 	/** The pieces Lean tagged for a printed text, where the file prints that text with one set of pieces. */
 	let pieceIndex: Map<string, Term[]> | null = null;
+	/**
+	 * The names a declaration's statement gives its conditions (see `Named`): a binder's name as
+	 * the header writes it; a condition Lean prints as `P →` takes the next header name, in order,
+	 * when Lean's record has a fact of that name and that printed type in the proof.
+	 */
+	const namedOf = (text: string, decl: Declaration): Named | undefined => {
+		if (!decl.skeleton) return undefined;
+		const header = headerBinders(text);
+		const known = new Map<string, Set<string>>();
+		const within = (r?: number[] | null) => !!r && r[0] >= decl.range[0] && r[0] <= decl.range[3];
+		const add = (id: string) => {
+			const h = data.hyps[id];
+			if (!h?.isProp || h.isAuxDecl || h.isImplementationDetail) return;
+			known.set(h.userName, (known.get(h.userName) ?? new Set()).add(printed(h.type)));
+		};
+		for (const t of data.termSteps) if (within(t.range)) for (const id of t.ctx ?? []) add(id);
+		for (const t of data.tacticSteps)
+			if (within(t.range))
+				for (const g of t.goalsBefore) for (const id of data.goals[g]?.hyps ?? []) add(id);
+		// the conditions along the statement's outer `∀ … →` chain, in the order they are said; each
+		// takes the next name the header gives a condition (not an object's, not an instance's)
+		const objects = new Set<string>();
+		const conds: string[] = [];
+		for (let at: Skeleton = decl.skeleton; ;) {
+			if (at.k === 'forall') {
+				for (const x of at.binders) {
+					if (x.binder === 'instImplicit') continue;
+					if (x.prop) conds.push(x.type);
+					else {
+						objects.add(x.name);
+						if (x.bound) conds.push(x.bound);
+					}
+				}
+				at = at.body;
+			} else if (at.k === 'implies') {
+				conds.push(...at.premises.map((x) => printedOf(x, decl.type) ?? ''));
+				at = at.body;
+			} else break;
+		}
+		const left = header.filter((h) => h.bracket !== '[' && !objects.has(h.name));
+		// a `variable` the statement uses comes first in Lean's type, before the header's own: the
+		// header's names are the last ones; one before them is named by the one fact Lean knows of that form
+		const extra = conds.length - left.length;
+		return {
+			conds: conds.map((c, i) => {
+				if (i < extra) {
+					const ns = [...known].filter(([n, ts]) => ownName(n) && ts.has(printed(c)));
+					return c && ns.length === 1 ? ns[0][0] : undefined;
+				}
+				const n = left[i - Math.max(extra, 0)]?.name;
+				return n && ownName(n) && c && known.get(n)?.has(printed(c)) ? n : undefined;
+			})
+		};
+	};
 	/** Whether the token at an offset of a block is painted as a name of the proof or the library, other than the word it spells. */
 	const nameAt = (text: string, line: number, decl?: Declaration) => {
 		const at = new Map<number, Piece>();
@@ -1461,6 +1631,28 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			.map((x) => x.s);
 	};
 
+	/** The note of each symbol met for the first time in these formulas, on the block's notes. */
+	const noteSymbols = (out: ReadBlock, sym: { keys: string[] }[]) => {
+		for (const key of inRow(sym.flatMap((m) => m.keys))) {
+			const e = SYMBOL_BY_KEY.get(key)!;
+			// one note, not two: the word's note already explains it
+			if (e.alsoWord) {
+				if (metWords.has(e.alsoWord)) continue;
+				metWords.add(e.alsoWord);
+				const entry = (WORDS as Record<string, { plain: string }>)[e.alsoWord];
+				if (entry) out.words.push({ word: e.alsoWord, plain: entry.plain });
+				continue;
+			}
+			// one note a symbol: the note true for every meaning, where no meaning of it is said yet,
+			// and no other after it (a symbol with no such note has a note for each meaning)
+			if (e.fallback ? symbolTokens.has(e.token) : fallbackSaid.has(e.token)) continue;
+			if (e.fallback) fallbackSaid.add(e.token);
+			if (metWords.has(`symbol:${key}`)) continue;
+			metWords.add(`symbol:${key}`);
+			symbolTokens.add(e.token);
+			out.words.push({ word: `symbol:${key}`, plain: e.note, symbol: key });
+		}
+	};
 	const readBlock = (b: Block): ReadBlock => {
 		const decl = b.decl ? declOf.get(b.decl) : undefined;
 		const model = b.decl ? modelOf.get(b.decl) : undefined;
@@ -1552,22 +1744,29 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			// an instance that is a proof: its head as every other instance's ("For every natural number n, this gives …")
 			const instHead =
 				decl.kind === 'instance' ? declReading(data, { ...decl, isProof: false }) : null;
+			// the names the author gave the conditions before the colon (`(hp : Odd p)`): the
+			// statement says them, since the proof uses them
+			const named = (): Named | undefined => namedOf(b.text, decl);
 			const st = instHead
 				? { kind: instHead.kind, lead: instHead.lead, say: trimLead(instHead.say) }
-				: statementSay(decl);
+				: statementSay(decl, named());
 			out.statement = { ...st };
 			// a statement too long for one sentence: its conditions one under another
 			const long =
 				flatText(st.say).length > LONG_SENTENCE && decl.skeleton
-					? statementLines(decl.skeleton, decl.type)
+					? statementLines(decl.skeleton, decl.type, named())
 					: null;
 			if (long) out.statement.say = [text(' '), ...long.say];
 			if (model?.mode === 'tactic') {
 				const start = boardAtStart(model);
-				out.statement.start = startSay(start, decl, decl.type);
+				out.statement.start =
+					(long && conditionsAbove(start, long, decl)) || startSay(start, decl, decl.type);
 				lastLeft = start.goals[0]?.target.text ?? null;
 			}
-			if (long) out.statement.start = [...long.lines, ...(out.statement.start ?? [])];
+			if (long) {
+				out.statement.start = [...long.lines, ...(out.statement.start ?? [])];
+				out.statement.listed = long.lines.length;
+			}
 			if (b.bodyUnread) {
 				const at = b.text.indexOf(':=');
 				const body = at >= 0 ? b.text.slice(at + 2).replace(/--.*$/gmu, '') : '';
@@ -1797,7 +1996,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							tagsAfter: tagsAfter(r),
 							witnesses: witnessesOf(r),
 							partOf: partOf(r),
-							...(model ? goalsAround(model, r) : {})
+							...(model ? goalsAround(model, r) : {}),
+							addedEach: model ? addedEach(model, r) : undefined
 						});
 			// a long rewrite says the proofs written inside its rules on its own lines: they have no rows
 			if (s.lines)
@@ -2157,25 +2357,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				symbolsInSource(codeOnly(b.text), data.source)
 			];
 			out.symbolsUnshown = sym.flatMap((m) => m.unshown);
-			for (const key of inRow(sym.flatMap((m) => m.keys))) {
-				const e = SYMBOL_BY_KEY.get(key)!;
-				// one note, not two: the word's note already explains it
-				if (e.alsoWord) {
-					if (metWords.has(e.alsoWord)) continue;
-					metWords.add(e.alsoWord);
-					const entry = (WORDS as Record<string, { plain: string }>)[e.alsoWord];
-					if (entry) out.words.push({ word: e.alsoWord, plain: entry.plain });
-					continue;
-				}
-				// one note a symbol: the note true for every meaning, where no meaning of it is said yet,
-				// and no other after it (a symbol with no such note has a note for each meaning)
-				if (e.fallback ? symbolTokens.has(e.token) : fallbackSaid.has(e.token)) continue;
-				if (e.fallback) fallbackSaid.add(e.token);
-				if (metWords.has(`symbol:${key}`)) continue;
-				metWords.add(`symbol:${key}`);
-				symbolTokens.add(e.token);
-				out.words.push({ word: `symbol:${key}`, plain: e.note, symbol: key });
-			}
+			noteSymbols(out, sym);
 			for (const t of tokenize(b.text))
 				if (t.kind === 'comment' || t.kind === 'doc') out.comments.push(t.text);
 		}
@@ -2383,6 +2565,15 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const names = x.changed.map(namesLine);
 			if (names.some(Boolean)) x.names = names;
 		}
+		// a name the sentences use before any of them says what it means: said last, with its notes
+		const added = sayUnsaid(out, b);
+		if (added.length)
+			noteSymbols(
+				out,
+				added.map((f) =>
+					symbolsPrinted(f.terms?.length ? f : { text: f.text, terms: piecesOf(f.text, decl) })
+				)
+			);
 		return out;
 	};
 	/** Declarations whose reading has said why a fact has no name. */
@@ -3078,6 +3269,83 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	};
 	/** The case tags met in the declaration being read. */
 	const casesMet = new Set<string>();
+	// the facts Lean's record knows at a row, before it, by name (the first of each name)
+	const termById = new Map(data.termSteps.map((t) => [t.id, t]));
+	const knownAt = (r: Row): Map<string, Formula> => {
+		const ids =
+			r.stepId === undefined
+				? []
+				: r.origin === 'tactic'
+					? (tacticById.get(r.stepId)?.goalsBefore ?? []).flatMap((g) => data.goals[g]?.hyps ?? [])
+					: (termById.get(r.stepId)?.ctx ?? []);
+		const out = new Map<string, Formula>();
+		for (const id of ids) {
+			const h = data.hyps[id];
+			if (!h?.isProp || h.isAuxDecl || h.isImplementationDetail || out.has(h.userName)) continue;
+			out.set(h.userName, { text: h.type, terms: h.typeTerms });
+		}
+		return out;
+	};
+	/**
+	 * The facts each goal after a row has that Lean's record does not know before it: one list a
+	 * goal (`rintro ⟨x, xs | xt⟩` makes two). Only from the record: the board before a row is the
+	 * one after the row written above it, which may be another branch.
+	 */
+	const addedEach = (
+		model: ProofModel,
+		r: Row
+	): { name: string; type: Formula }[][] | undefined => {
+		if (r.stepId === undefined || r.origin !== 'tactic') return undefined;
+		const known = knownAt(r);
+		try {
+			return boardAfter(model, r).goals.map((g) =>
+				g.facts
+					.filter((f) => !f.inst && !known.has(f.name))
+					.map((f) => ({ name: f.name, type: f.type }))
+			);
+		} catch {
+			return undefined;
+		}
+	};
+	/**
+	 * At "Steps", a fact a sentence uses is one a sentence shown there introduced. Where none did
+	 * (a fact a pattern, a `fun` or an induction named on another line), the sentence ends by
+	 * saying it, from Lean's record of what is known there: "Here `hx` says x ∈ s."
+	 */
+	let saidDecl: string | undefined;
+	const said = new Set<string>();
+	const sayUnsaid = (out: ReadBlock, b: Block) => {
+		const added: Formula[] = [];
+		// a comment between two steps belongs to no declaration and keeps what is said
+		if (!b.decl) return added;
+		if (b.decl !== saidDecl) {
+			said.clear();
+			saidDecl = b.decl;
+		}
+		const codes = (x: Say) => x.flatMap((p) => (p.t === 'code' ? [p.s] : []));
+		const st = out.statement;
+		if (st) {
+			for (const c of codes([...st.lead, ...st.say])) said.add(c);
+			for (const x of (st.start ?? []).slice(0, st.listed ?? 0))
+				for (const c of codes(x)) said.add(c);
+			if (st.proof) for (const c of codes([...st.proof.lead, ...st.proof.say])) said.add(c);
+		}
+		for (const x of out.steps) {
+			const shown = [...x.lead, ...x.say];
+			const lines = x.changed.filter((_, i) => x.names?.[i]);
+			const facts = knownAt(x.row);
+			const own = new Set([...introducedIn(shown), ...lines.flatMap(introducedIn)]);
+			const missing = [...new Set(codes(shown))].filter(
+				(c) => !said.has(c) && !own.has(c) && facts.has(c)
+			);
+			for (const c of missing) {
+				x.say = [...x.say, text(' Here '), code(c), text(' says '), math(facts.get(c)!), text('.')];
+				added.push(facts.get(c)!);
+			}
+			for (const c of [...codes([...x.lead, ...x.say]), ...lines.flatMap(codes)]) said.add(c);
+		}
+		return added;
+	};
 	const readOne = (b: Block) => {
 		currentDecl = b.decl ? declOf.get(b.decl) : undefined;
 		currentModel = b.decl ? modelOf.get(b.decl) : undefined;

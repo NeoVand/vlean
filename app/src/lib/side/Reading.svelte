@@ -54,7 +54,7 @@
 	const more = $derived(
 		!!r.statement?.proof?.why.length ||
 			r.steps.some((s) => s.why.length > 0) ||
-			!!r.statement?.start?.length ||
+			(r.statement?.start?.length ?? 0) > (r.statement?.listed ?? 0) ||
 			r.steps.some((s) => s.changed.some((_, i) => !s.names?.[i])) ||
 			(docs && r.docs.length > 0) ||
 			(words && r.words.length > 0) ||
@@ -176,8 +176,9 @@
 				/>
 			</span>
 		</p>
-		{#each reasons ? (r.statement.start ?? []) : [] as s, i (i)}
-			<p class="changed"><Say say={s} /></p>
+		{#each r.statement.start ?? [] as s, i (i)}
+			<!-- the statement's own numbered conditions are part of it at every level -->
+			{#if reasons || i < (r.statement.listed ?? 0)}<p class="changed"><Say say={s} /></p>{/if}
 		{/each}
 		{#if r.statement.proof}
 			{@const p = r.statement.proof}

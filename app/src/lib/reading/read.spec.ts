@@ -247,7 +247,7 @@ describe('the reading', () => {
 
 	it('keeps a bounded condition: `∀ a < 3, ¬5 < a` says “if a < 3”', () => {
 		const st = at(ch('facts-along-the-way'), 72).statement!;
-		expect(flat(st.say)).toBe('For every natural number a, if a < 3, then ¬5 < a.');
+		expect(flat(st.say)).toBe('For every natural number a, if a < 3 (h₁), then ¬5 < a.');
 		// the "not" is said in words when typeset
 		const not = st.say.find((p) => p.t === 'math' && p.not);
 		expect(not && not.t === 'math' && not.not?.text).toBe('5 < a');
@@ -257,11 +257,11 @@ describe('the reading', () => {
 		const st = ch('the-library').find(
 			(b) => b.block.decl === 'Learn.pos_of_ne_zero_use'
 		)!.statement!;
-		expect(flat(st.say)).toBe('For every natural number a, if a ≠ 0, then 0 < a.');
+		expect(flat(st.say)).toBe('For every natural number a, if a ≠ 0 (h), then 0 < a.');
 		const pos = ch('facts-along-the-way').find(
 			(b) => b.block.decl === 'Learn.pos_of_ne_zero'
 		)!.statement!;
-		expect(flat(pos.say)).toBe('For every natural number a, if a ≠ 0, then 0 < a.');
+		expect(flat(pos.say)).toBe('For every natural number a, if a ≠ 0 (h), then 0 < a.');
 	});
 
 	it('takes a known “and” apart with “From”, as a witness is taken', () => {
@@ -449,7 +449,7 @@ describe('the reading', () => {
 	it('says an instance with its type, the variable line, and where a section ends', () => {
 		const bs = ch('the-library');
 		expect(flat(at(bs, 130).statement!.say)).toBe(
-			'For every type α with Preorder α, and all a, b and c of type α, if a < b and b ≤ c, then a < c.'
+			'For every type α with Preorder α, and all a, b and c of type α, if a < b (h₁) and b ≤ c (h₂), then a < c.'
 		);
 		expect(flat(at(bs, 174).command!)).toBe(
 			'Said once for the theorems below: α is a type with Preorder α, and a, b and c are of type α. A theorem below that mentions them takes them as its own.'
