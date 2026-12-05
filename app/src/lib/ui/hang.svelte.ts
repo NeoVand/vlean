@@ -90,6 +90,13 @@ export function slackOf(text: string, parts: string[]): number {
 }
 
 let ctx: CanvasRenderingContext2D | null | undefined;
+/** A family's name as the face list and a FontFace give it, without its quotes. */
+const unquote = (s: string) => s.trim().replace(/^(['"])(.*)\1$/u, '$2');
+/** A character's width in em, as the canvas draws it now. */
+function measure(ch: string): number {
+	// a no-break space is drawn as wide as a space; the canvas may take it from another face
+	return ctx ? ctx.measureText(ch === '\u00a0' ? ' ' : ch).width / 100 : 0.45;
+}
 /** Characters' widths read so far (not state: `fonts.gen` is what is watched). */
 const widths: Record<string, number> = Object.create(null) as Record<string, number>;
 /**
@@ -113,18 +120,24 @@ export function emWidth(text: string): number {
 		ctx = document.createElement('canvas').getContext('2d');
 		const face = getComputedStyle(document.documentElement).getPropertyValue('--math').trim();
 		if (ctx) ctx.font = `100px ${face || 'serif'}`;
-		// a face that came in changes the widths of its own characters only: those read
-		// before are read again, and formulas are drawn again only if there were any
+		const families = face.split(',').map(unquote);
+		// a face that came in changes the widths of its own characters only, and only if it is
+		// one the widths are read in (the formula face's families, upright, regular): those
+		// read before are read again, and formulas are drawn again only if one of them changed.
+		// (Any other face coming in, the sans of the page's words or an italic, changes none:
+		// drawn again for it, a long page's formulas were all set twice.)
 		document.fonts?.addEventListener('loadingdone', (e) => {
 			let changed = false;
 			for (const face of e.fontfaces) {
+				if (!families.includes(unquote(face.family))) continue;
+				if (face.style !== 'normal' || !['normal', '400'].includes(face.weight)) continue;
 				const ranges = rangesOf(face.unicodeRange);
 				for (const ch of Object.keys(widths)) {
 					const cp = ch.codePointAt(0) ?? 0;
-					if (ranges.some(([lo, hi]) => cp >= lo && cp <= hi)) {
-						delete widths[ch];
-						changed = true;
-					}
+					if (!ranges.some(([lo, hi]) => cp >= lo && cp <= hi)) continue;
+					const c = measure(ch);
+					if (Math.abs(c - widths[ch]) > 1e-4) changed = true;
+					widths[ch] = c;
 				}
 			}
 			if (changed) fonts.gen++;
@@ -140,8 +153,7 @@ export function emWidth(text: string): number {
 	for (const ch of text) {
 		let c = widths[ch];
 		if (c === undefined) {
-			// a no-break space is drawn as wide as a space; the canvas may take it from another face
-			c = ctx.measureText(ch === '\u00a0' ? ' ' : ch).width / 100;
+			c = measure(ch);
 			widths[ch] = c;
 		}
 		w += c;
