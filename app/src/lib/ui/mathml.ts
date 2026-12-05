@@ -408,11 +408,8 @@ export function mathHtml(ms: M[], tinted = false, beside = false): string {
 				return `<mpadded><mfrac><mrow>${mathHtml(m.num, t, beside)}</mrow><mrow>${mathHtml(m.den, t, beside)}</mrow></mfrac></mpadded>`;
 			case 'sqrt':
 				// in an mpadded the formula makes as wide as the root's sign and what it holds
-				// (Formula's hug): the engine gives the sign the room of its widest form. The
-				// root's own box still reaches past it, by that room, which is empty: clipped on
-				// the line's axis, so that it is not counted as the formula's width either (a box
-				// whose formula ends in a root measured 3 px wider than itself in Firefox)
-				return `<mpadded class="rt" style="overflow-x: clip"><msqrt>${mathHtml(m.arg, t, beside)}</msqrt></mpadded>`;
+				// (Formula's hug): the engine gives the sign the room of its widest form
+				return `<mpadded class="rt"><msqrt>${mathHtml(m.arg, t, beside)}</msqrt></mpadded>`;
 			case 'under':
 				// beside the sign, as Lean prints it (`∏ p ∈ S, f p`), when the range under it would
 				// be too wide for its column (Formula.svelte)
