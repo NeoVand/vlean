@@ -222,8 +222,8 @@ for (const [url, width] of [
 				if (f.closest('.moves')) continue;
 				// its width on one line: a copy that may not break
 				const copy = f.cloneNode(true) as HTMLElement;
-				// the formula alone: not its tail (the sentence's stop and "Known here", which may move on)
-				for (const w of copy.querySelectorAll('.wb, .tail')) w.remove();
+				// the formula alone: not the sentence's stop set in its last stretch
+				for (const w of copy.querySelectorAll('.stop')) w.remove();
 				copy.style.cssText =
 					'position:absolute;visibility:hidden;white-space:nowrap;width:max-content;max-width:none';
 				f.after(copy);
@@ -258,7 +258,7 @@ test('copying a page of typeset formulas yields Lean’s text, with no zero-widt
 	await page.goto('/side/infinitely-many-primes');
 	await expect(page.locator('section.moves').first()).toBeVisible();
 	// the breaks are there to be copied past: typeset formulas hold them
-	expect(await page.locator('.formula.typeset .wb').count()).toBeGreaterThan(0);
+	expect(await page.locator('.formula.typeset wbr').count()).toBeGreaterThan(0);
 	const copied = await copiedFrom(page.locator('main'));
 	expect(copied).toContain('n ≤ p');
 	expect(copied).not.toContain('\u200B');

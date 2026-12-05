@@ -385,7 +385,7 @@ test('the welcome example is drawn when the site is built, and works once the pa
 	expect(errors).toEqual([]);
 });
 
-test('at 390 px a sentence’s full stop and “Known here” stay on its last formula’s line', async ({
+test('at 390 px a sentence’s full stop stays on its last formula’s line, and “Known here” follows it', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -395,8 +395,11 @@ test('at 390 px a sentence’s full stop and “Known here” stay on its last f
 		.locator('.step-head');
 	expect(await heads.count()).toBeGreaterThanOrEqual(2);
 	for (const head of await heads.all()) {
-		// the formula that holds the sentence's end (a formula's stop mid-sentence is held the same way)
-		const tail = head.locator('.formula .tail', { has: page.locator('.known-toggle') });
+		// the formula that holds the sentence's end, its stop set in its last stretch (a formula's
+		// stop mid-sentence is held the same way), and "Known here" right after the formula
+		const holder = head.locator('.math', { has: page.locator('.known-toggle') });
+		await expect(holder).toHaveCount(1);
+		const tail = holder.locator('.formula .stop');
 		await expect(tail).toHaveCount(1);
 		await expect(tail).toContainText('.');
 		// the full stop does not begin a line of its own ("Known here" may: it moves whole)
@@ -585,7 +588,7 @@ test('“Known here” and the full stop come after the whole formula, never ins
 		await open(page, url);
 		await page.waitForTimeout(300);
 		const bad = await page.evaluate(() =>
-			[...document.querySelectorAll('.tail')].flatMap((t) => {
+			[...document.querySelectorAll('.formula .stop')].flatMap((t) => {
 				const f = t.closest('.formula');
 				const all = (f?.textContent ?? '').replace(/\s+/gu, '');
 				const tail = (t.textContent ?? '').replace(/\s+/gu, '');
@@ -593,6 +596,8 @@ test('“Known here” and the full stop come after the whole formula, never ins
 			})
 		);
 		expect(bad, url).toEqual([]);
+		// "Known here" is the sentence's: after the formula, never inside it
+		await expect(page.locator('.formula .known-toggle')).toHaveCount(0);
 	}
 	await open(page, '/side/infinitely-many-primes');
 	const define = page

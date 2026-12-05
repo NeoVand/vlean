@@ -104,7 +104,7 @@ for (const url of PAGES.filter((u) => u !== '/'))
 			for (const f of document.querySelectorAll<HTMLElement>('main .formula.typeset[data-lean]')) {
 				if (f.closest('.moves') || f.parentElement!.closest('.formula')) continue;
 				const copy = f.cloneNode(true) as HTMLElement;
-				for (const w of copy.querySelectorAll('.wb, .tail')) w.remove();
+				for (const w of copy.querySelectorAll('.stop')) w.remove();
 				copy.style.cssText =
 					'position:absolute;visibility:hidden;white-space:nowrap;width:max-content;max-width:none';
 				f.after(copy);

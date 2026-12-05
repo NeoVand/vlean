@@ -309,12 +309,9 @@
 	.step-head .sentence {
 		display: inline;
 	}
-	/* the sentence's last word and "Known here" do not part */
+	/* the sentence's end and "Known here": a line may end only at the gap between them, and
+	   nothing around them is no-wrap (Firefox honours no break inside a box that is) */
 	.keep {
-		white-space: nowrap;
-	}
-	/* but a term or a formula there wraps inside, its end still holding the control */
-	.keep :global(:is(.code, .formula)) {
 		white-space: normal;
 	}
 	.known-toggle {
@@ -322,9 +319,8 @@
 	}
 	/*
 	 * The space before "Known here", and the one place a line may end between the
-	 * sentence and it: when it does not fit, it goes to the next line whole. A soft
-	 * break under nowrap is honoured by every engine only between two characters
-	 * whose nearest common ancestor wraps: the span's own, never copied.
+	 * sentence and it: when it does not fit, it goes to the next line whole. The
+	 * space is the span's own (generated), never copied.
 	 */
 	.gap {
 		white-space: normal;

@@ -10,7 +10,11 @@
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 	import type { Snippet } from 'svelte';
 
-	/** `stop`: the mark right after the formula in its sentence, kept on its last line (as `tail` is). */
+	/**
+	 * `stop`: the text right after the formula in its sentence (its full stop), kept
+	 * on its last line; `tail`: a control after it (Known here), after which nothing
+	 * of the formula follows, so a line may end before it and it moves on whole.
+	 */
 	let {
 		f,
 		short,
@@ -48,20 +52,33 @@
 	}
 </script>
 
-{#snippet end()}{stop}{@render tail?.()}{/snippet}
-
 <span class="math" class:short {@attach fit}>
-	<Formula {f} tail={stop || tail ? end : undefined} typeset={tooWideAt ? false : undefined} />
+	<Formula {f} {stop} typeset={tooWideAt ? false : undefined} />{@render tail?.()}
 </span>
 
 <style>
 	.math {
 		overflow-wrap: anywhere;
 	}
-	/* one box, so no line ends inside it (a line may still end at a <wbr> under nowrap) */
+	/* one box, so no line ends inside it */
 	.math.short :global(.formula) {
 		display: inline-block;
 		white-space: nowrap;
+	}
+	/*
+	 * and no unit inside it wraps either. Nor does any hang its further lines, as
+	 * there are none: a unit's hang is a padding taken back by a negative indent,
+	 * and an engine that sizes the box to its contents may round that indent away
+	 * and find the unit a fraction of a pixel too narrow for its one line
+	 * ("a² = a" above "· a.", in a line 548 px wide)
+	 */
+	.math.short :global(.formula.typeset .blk) {
+		white-space: nowrap;
+	}
+	.math.short :global(:is(.formula, .formula .u)) {
+		padding-left: 0;
+		text-indent: 0;
+		margin-left: 0;
 	}
 	/* the browser draws a root a little wider than its bar: in running text that reads as a doubled space */
 	.math :global(msqrt) {

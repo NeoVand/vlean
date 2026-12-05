@@ -9,9 +9,10 @@
 	import { codeBreaks } from './wrap';
 
 	/**
-	 * `tail`: what must not part from the sentence's end (a control). When the
-	 * sentence ends in a formula and words without a space (its full stop), those
-	 * words and the tail are set inside the formula's last piece: no line ends between.
+	 * `tail`: a control at the sentence's end (Known here). When the sentence ends
+	 * in a formula and words without a space (its full stop), those words are set
+	 * inside the formula's last stretch, so that no line begins with them; the
+	 * control follows, and a line may end before it, which then moves on whole.
 	 */
 	let { say: given, tail }: { say: Say; tail?: Snippet } = $props();
 	/** A "not" typeset is said in words: "x < y does not hold"; as typed, Lean's `¬`. */
@@ -27,7 +28,7 @@
 				)
 			: given
 	);
-	/** Where the formula that takes the tail stands: the last formula, followed only by unspaced words. */
+	/** Where the formula that takes the sentence's end stands: the last formula, followed only by unspaced words. */
 	const holder = $derived.by(() => {
 		if (!tail) return -1;
 		for (let i = say.length - 1; i >= 0; i--) {
@@ -48,6 +49,13 @@
 			return /^[.,;:!?)\]]+/u.exec(next.s)?.[0] ?? '';
 		})
 	);
+	/** The unspaced words after the holder (its full stop), set in its last stretch. */
+	const after = $derived(
+		say
+			.slice(holder + 1)
+			.map((p) => (p.t === 'text' ? p.s : ''))
+			.join('')
+	);
 	/**
 	 * A formula this short is not broken inside: the line ends before it, after the
 	 * word that leads to it ("then"), rather than before one of its operators.
@@ -58,10 +66,6 @@
 		f.spans || f.was ? { text: f.text, terms: f.terms } : f;
 </script>
 
-{#snippet after()}{#each say.slice(holder + 1) as p, i (i)}{p.t === 'text'
-			? p.s
-			: ''}{/each}{@render tail?.()}{/snippet}
-
 {#each holder >= 0 ? say.slice(0, holder + 1) : say as p, i (i)}{#if p.t === 'text'}{p.s.slice(
 			stops[i - 1]?.length ?? 0
 		)}{:else if p.t === 'code'}<code class="code">
@@ -69,8 +73,8 @@
 		</code>{:else}<SayMath
 			f={plain(p.f)}
 			short={p.f.text.length <= SHORT}
-			tail={i === holder ? after : undefined}
-			stop={stops[i]}
+			tail={i === holder ? tail : undefined}
+			stop={i === holder ? after : stops[i]}
 		/>{/if}{/each}{#if holder < 0}{@render tail?.()}{/if}
 
 <style>

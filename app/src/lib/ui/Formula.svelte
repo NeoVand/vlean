@@ -95,9 +95,10 @@
 		type PText,
 		type OpMark
 	} from '#lib/derive/index.js';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import { mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
+	import { stretches } from './stretches';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
@@ -113,21 +114,23 @@
 		/** Single line, cut with an ellipsis (the full text is in the title). */
 		clip?: boolean;
 		/**
-		 * What follows the formula in its sentence and must not part from it (a full
-		 * stop, a control): set inside the formula's last unbreakable piece.
+		 * The text that follows the formula in its sentence and must not part from it
+		 * (its full stop): set inside the formula's last stretch, or, as Lean prints
+		 * it, its last unit. A control after it (Known here) is the sentence's, not
+		 * the formula's: a line may end before it.
 		 */
-		tail?: Snippet;
+		stop?: string;
 		/** Laid out as mathematics or not, whatever the lens says (a sentence's formula too wide for its column). */
 		typeset?: boolean;
 	}
 
-	let { f, tint = 'rewrite', clip = false, tail, typeset: given }: Props = $props();
+	let { f, tint = 'rewrite', clip = false, stop = '', typeset: given }: Props = $props();
 	const typeset = $derived(given ?? lens.typeset);
 
 	/**
-	 * The tail goes at the end of the formula's last piece that does not break (its
-	 * last unit), so that no line can end between the formula and it; again whenever
-	 * the formula's markup is drawn anew.
+	 * As Lean prints it, the stop goes at the end of the formula's last piece that
+	 * does not break (its last unit), so that no line can begin with it; again
+	 * whenever the formula's markup is drawn anew. (Typeset, it is in the markup.)
 	 */
 	const tailRoot = new WeakMap<HTMLElement, HTMLElement>();
 	function tailInside(node: HTMLElement) {
@@ -391,7 +394,7 @@
 	const fallbackHtml = $derived(
 		fallback
 			? plainMath
-				? typesetBreaks(tsHtml(fallback, rootAt ?? rootHang(false), true))
+				? stretches(tsHtml(fallback, rootAt ?? rootHang(false), true), headed(fallback), stop)
 				: oneMark(bhtml(fallback, false, rootAt ?? rootHang(false), true))
 			: plainMath
 				? clipMath
@@ -413,26 +416,6 @@
 	const MARKS = new RegExp(`[${RUN}${BRK}]`, 'gu');
 	const RUNS = new RegExp(RUN, 'gu');
 	const CLOSES = new RegExp(`^(?:</span>|${BRK})*${RUN}`, 'u');
-	/**
-	 * A break in a typeset formula, written twice at the same place, because no
-	 * one form is honoured by all three engines. The runs are `nowrap`: Blink and
-	 * Gecko break at a `<wbr>` there, WebKit does not. WebKit breaks inside a span
-	 * of its own whose `white-space` is `normal`, between two zero-width spaces;
-	 * Gecko does not break there. So the `<wbr>` stays, and the span stands right
-	 * after it. Both are zero-width, so whichever an engine takes, the line breaks
-	 * at the same place and the span left at the head of the next line is not
-	 * seen. The two characters are the span's generated content (`::before`), so
-	 * they are in no text of the page: not in what is copied, read or matched.
-	 *
-	 * A break with nothing after it but closing tags (before the sentence's full
-	 * stop, `tail`) is no break: Blink never broke there, and the stop must stay
-	 * on its formula's line.
-	 */
-	function typesetBreaks(html: string): string {
-		return html
-			.replace(/(?:<\/[a-z]+>|<wbr>)*$/u, (end) => end.replaceAll('<wbr>', ''))
-			.replaceAll('<wbr>', '<wbr><span class="wb"></span>');
-	}
 	function tsHtml(list: BItem[], at: Hang, start: boolean): string {
 		let out = '';
 		let buf: M[] = [];
@@ -638,7 +621,9 @@
 		);
 	}
 	const typesetHtml = $derived(
-		math && btree ? typesetBreaks(tsHtml(btree, rootAt ?? rootHang(false), true)) : ''
+		math && btree
+			? stretches(tsHtml(btree, rootAt ?? rootHang(false), true), headed(btree), stop)
+			: ''
 	);
 	const treeHtml = $derived(
 		btree && !math ? oneMark(bhtml(btree, true, rootAt ?? rootHang(false), true)) : typesetHtml
@@ -1015,7 +1000,7 @@
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 		{@html treeHtml}{#if shown && piece && hasCard(piece)}{@render card(
 				piece
-			)}{/if}{#if tail}{@render tailSpan()}{/if}
+			)}{/if}{#if stop && !math}{@render stopSpan()}{/if}
 	</span>
 {:else}
 	<!-- data-ranges="none": the data brought no sub-term ranges for a text of three words or more (the audit counts them) -->
@@ -1046,15 +1031,16 @@
 						{@render text(part.pieces)}
 					</mark>{:else}{@render text(
 						part.pieces
-					)}{/if}{/each}{/if}{#if tail}{@render tailSpan()}{/if}
+					)}{/if}{/each}{/if}{#if stop && !plainMath}{@render stopSpan()}{/if}
 		<!-- eslint-enable svelte/no-at-html-tags -->
 	</span>
 {/if}
 
-{#snippet tailSpan()}<span class="tail" {@attach tailInside}>{@render tail?.()}</span>{/snippet}
+{#snippet stopSpan()}<span class="stop" {@attach tailInside}>{stop}</span>{/snippet}
 
 <style>
-	.tail {
+	/* the sentence's stop, set in the sentence's face; typeset, it is in the last stretch */
+	.formula :global(.stop) {
 		font-family: var(--sans);
 		white-space: nowrap;
 	}
@@ -1163,17 +1149,18 @@
 		column-gap: 0.25em;
 		max-width: 100%;
 	}
-	/* typeset, the lines break only where the break structure says (`<wbr>` and a `.wb` span): each
-	   run is one MathML formula, an atomic box an engine would otherwise break beside */
+	/* typeset, the lines break only where the break structure says (stretches.ts): each stretch
+	   between two breaks is a no-wrap span, and the `<wbr>` between them stands directly in a
+	   block that wraps (the formula, a unit, a long name: `.blk`), with no box around it that does not:
+	   the one form all three engines honour. Each run is one MathML formula, an atomic box an
+	   engine would otherwise break beside, so nothing but the stretches holds them together */
 	.formula.typeset,
-	.formula.typeset :global(:is(.u, .gl, .pc, .gl > .pc)) {
-		white-space: nowrap;
-	}
-	.formula.typeset :global(.wb) {
+	.formula.typeset :global(.blk) {
 		white-space: normal;
 	}
-	.formula.typeset :global(.wb)::before {
-		content: '\200B\200B';
+	.formula.typeset :global(.nw),
+	.formula.typeset :global(.nw :not(.blk)) {
+		white-space: nowrap;
 	}
 	/* typeset, the colon's own medium space is the gap */
 	.headed.typeset {
