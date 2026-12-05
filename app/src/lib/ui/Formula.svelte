@@ -420,11 +420,11 @@
 	 * stop, `tail`) is no break: Blink never broke there, and the stop must stay
 	 * on its formula's line.
 	 */
-	const WB = '<span class="wb"></span>';
-	const typesetBreaks = (html: string) =>
-		html
+	function typesetBreaks(html: string): string {
+		return html
 			.replace(/(?:<\/[a-z]+>|<wbr>)*$/u, (end) => end.replaceAll('<wbr>', ''))
-			.replaceAll('<wbr>', WB);
+			.replaceAll('<wbr>', '<span class="wb"></span>');
+	}
 	function tsHtml(list: BItem[], at: Hang, start: boolean): string {
 		let out = '';
 		let buf: M[] = [];

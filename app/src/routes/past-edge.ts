@@ -19,7 +19,7 @@ export async function pastTheEdge(page: Page, most = 8): Promise<string[]> {
 			const cls = typeof el.className === 'string' ? el.className : '';
 			// a typeset formula's break is two zero-width spaces: left out of the text named
 			const text = (el.textContent ?? '')
-				.replace(/​/gu, '')
+				.replace(/\u200B/gu, '')
 				.replace(/\s+/gu, ' ')
 				.trim()
 				.slice(0, 50);

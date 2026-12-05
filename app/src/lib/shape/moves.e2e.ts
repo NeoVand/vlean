@@ -88,7 +88,10 @@ async function within(page: Page) {
 			const box = s.getBoundingClientRect();
 			const holder = s.parentElement!.getBoundingClientRect();
 			const name = (e: Element) =>
-				`${e.className.toString().split(' ')[0]} "${(e.textContent ?? '').replace(/​/gu, '').trim().slice(0, 30)}"`;
+				`${e.className.toString().split(' ')[0]} "${(e.textContent ?? '')
+					.replace(/\u200B/gu, '')
+					.trim()
+					.slice(0, 30)}"`;
 			if (box.right > holder.right + 0.5)
 				out.push(
 					`the picture ${Math.round(box.right)} > its container ${Math.round(holder.right)}`
@@ -149,5 +152,5 @@ test('copying a page of typeset formulas yields Lean’s text, with no zero-widt
 		return dt.getData('text/plain');
 	});
 	expect(copied).toContain('n ≤ p');
-	expect(copied).not.toContain('​');
+	expect(copied).not.toContain('\u200B');
 });
