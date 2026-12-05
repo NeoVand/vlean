@@ -133,9 +133,25 @@
 		if (!tailRoot.has(node) && node.parentElement) tailRoot.set(node, node.parentElement);
 		const root = tailRoot.get(node);
 		if (!root) return;
-		const units = root.querySelectorAll(':scope .u');
+		// the last unit, only if nothing of the formula follows it (`(n ! + 1).minFac` ends in words
+		// outside any unit): else the tail stays at the formula's end, where it was drawn
+		const units = [...root.querySelectorAll<HTMLElement>(':scope .u')].filter(
+			(u) => u !== node && !node.contains(u)
+		);
 		const last = units[units.length - 1];
-		if (last && last !== node && !node.contains(last)) last.append(node);
+		const range = document.createRange();
+		if (last) {
+			range.setStartAfter(last);
+			range.setEnd(root, root.childNodes.length);
+		}
+		const after = last
+			? range
+					.toString()
+					.replace(node.textContent ?? '', '')
+					.trim()
+			: '';
+		if (last && !after) last.append(node);
+		else if (node.parentElement !== root) root.append(node);
 	}
 
 	const host = getPieces();
