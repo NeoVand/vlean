@@ -616,6 +616,15 @@ function withoutHoles(say: Say): Say {
 	});
 }
 
+/** The names a term binds itself: `fun x h =>`, `fun ⟨xs, xt⟩ ↦`. */
+function boundIn(t: string): Set<string> {
+	return new Set(
+		[...t.matchAll(/\b(?:fun|λ)\s+([^↦]*?)\s*(?:↦|=>)/gu)].flatMap(
+			(m) => m[1].replace(/:[^)]*\)/gu, ')').match(/[\p{L}_][\p{L}\p{N}_'₀-₉]*/gu) ?? []
+		)
+	);
+}
+
 /** One name as written: `h`, `Nat.le_trans`, `hb.1` is not one. */
 const ONE_NAME = /^[\p{L}_][\p{L}\p{N}_'!?₀-₉]*(?:\.[\p{L}_][\p{L}\p{N}_'!?₀-₉]*)*$/u;
 
@@ -717,6 +726,8 @@ function withReason(x: StepReading): void {
 	const piece = x.say[at] as { t: 'text'; s: string };
 	const cut = /[.:](?:\s|$)/u.exec(piece.s)!.index;
 	if (piece.s[cut] === ':') return;
+	// a name the step's own term binds (`fun x h => …`) is no fact the proof knows
+	for (const n of boundIn(x.row.lean ?? '')) named.add(n);
 	const { joined, shown } = reasonOf(facts, named);
 	const before = piece.s.slice(0, cut);
 	const after = piece.s.slice(cut);
@@ -926,6 +937,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	/** A step that is a word the file made: what it stands for, and where it was made. */
 	/** The objects Lean named that a declaration's reading has said so far. */
 	const madeMet = new Map<string, Set<string>>();
+	/** Lean's record of each tactic step, by id. */
+	const stepById = new Map(data.tacticSteps.map((t) => [t.id, t]));
 	/** Whether the page has said why a fact without a name is called `this`. */
 	let thisSaid = false;
 	const madeWordStep = (x: StepReading) => {
@@ -2090,6 +2103,65 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					if (w.name.startsWith(ns) && ownNames.has(w.name)) w.name = w.name.slice(ns.length);
 			}
 		}
+		// a check inside a term (`lt_of_lt_of_le (by norm_num1) x_large`): what it checks, from Lean's
+		// record of where its block starts; checks of the same kind on one line said in one sentence
+		{
+			const inTerm = (x: StepReading) => {
+				let t = x.row.stepId != null ? stepById.get(x.row.stepId) : undefined;
+				const goal = t?.goalsBefore?.[0];
+				while (t && t.parentId != null) {
+					t = stepById.get(t.parentId);
+					if (t?.kind === 'Lean.Parser.Term.byTactic') {
+						// (a proof's own `:= by` is no check inside a term)
+						if (t.parentId == null) return undefined;
+						const g = goal ? data.goals[goal] : undefined;
+						return g ? { text: g.type as string, terms: g.targetTerms } : undefined;
+					}
+				}
+				return undefined;
+			};
+			const merged: StepReading[] = [];
+			for (const x of out.steps) {
+				const goal = x.kind === 'checks' ? inTerm(x) : undefined;
+				const first = x.say[0];
+				if (!goal || first?.t !== 'text' || !first.s.startsWith(' this ')) {
+					merged.push(x);
+					continue;
+				}
+				const tail = first.s.slice(' this'.length);
+				const last = merged[merged.length - 1] as
+					(StepReading & { checked?: Formula[] }) | undefined;
+				const rest = JSON.stringify([tail, x.say.slice(1)]);
+				if (
+					last?.checked &&
+					last.row.range?.[0] === x.row.range?.[0] &&
+					JSON.stringify([
+						(last as { tail?: string }).tail,
+						(last as { restSay?: Say }).restSay
+					]) === rest
+				) {
+					last.checked.push(goal);
+					last.say = [
+						text(' '),
+						...list(last.checked.map((f) => [math(f)])),
+						text(tail),
+						...x.say.slice(1)
+					];
+					for (const w of x.why) if (!last.why.some((y) => y.full === w.full)) last.why.push(w);
+					continue;
+				}
+				const y = Object.assign(x, { checked: [goal], tail, restSay: x.say.slice(1) });
+				y.say = [text(' '), math(goal), text(tail), ...x.say.slice(1)];
+				merged.push(y);
+			}
+			for (const x of merged) {
+				const y = x as StepReading & { checked?: unknown; tail?: unknown; restSay?: unknown };
+				delete y.checked;
+				delete y.tail;
+				delete y.restSay;
+			}
+			out.steps = merged;
+		}
 		// the same sentence again on the same line (`(by norm_num1)` three times): said once, with the count
 		{
 			const key = (x: StepReading) =>
@@ -2537,11 +2609,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					shownSaid(x, shown);
 				} else {
 					// (a name the term binds itself, `fun ⟨xs, xt⟩ ↦ …`, is not one it is built from)
-					const bound = new Set(
-						[...c.s.matchAll(/\bfun\s+([^↦]*?)\s*(?:↦|=>)/gu)].flatMap(
-							(m) => m[1].match(/[\p{L}_][\p{L}\p{N}_'₀-₉]*/gu) ?? []
-						)
-					);
+					const bound = boundIn(c.s);
 					const u = unlong([text(' This is '), c], line, decl, 0).filter(
 						(p) => p.t !== 'code' || !bound.has(p.s)
 					);

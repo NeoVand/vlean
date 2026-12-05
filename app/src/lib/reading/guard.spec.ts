@@ -40,6 +40,8 @@ interface Said {
 	made?: Set<string>;
 	/** The row's Lean, for a step's sentence. */
 	lean?: string;
+	/** The source line the row starts on. */
+	line?: string;
 	/** The sentences of one row, in order. */
 	row: string[];
 }
@@ -153,6 +155,7 @@ beforeAll(() => {
 					ns,
 					made,
 					lean: s.row.lean,
+					line: data.source.split('\n')[(s.row.range?.[0] ?? b.block.from) - 1],
 					row: [join(flat(s.lead), flat(s.say)), ...s.changed.map(flat)]
 				});
 			const code = b.block.kind === 'command' || b.block.kind === 'other';
@@ -399,6 +402,15 @@ describe('every page, as text', () => {
 				)
 					bad.push(`${r.where} ${s.slice(0, 120)}`);
 		}
+		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
+	it('says what a check inside a term checks, not "this"', () => {
+		const bad: string[] = [];
+		for (const r of rows)
+			for (const s of r.row)
+				if (/Lean checks this/u.test(s) && /[(,]\s*by\s/u.test(r.line ?? ''))
+					bad.push(`${r.where} ${s.slice(0, 120)}`);
 		expect(bad.slice(0, 20)).toEqual([]);
 	});
 
