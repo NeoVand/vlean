@@ -72,6 +72,15 @@
 		}
 		return out;
 	});
+	/** The first picture the page shows; each one after it says only that it is the same kind of picture. */
+	const firstPicture = $derived(
+		Math.min(
+			...[...ends.keys()].filter((i) => {
+				const d = (items[i] as ReadBlock).block.decl;
+				return d ? movesShown(d) : false;
+			})
+		)
+	);
 	/** Each step's row id to the first line of the block that reads it. */
 	const blockOfRow = $derived.by(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt on every change, never mutated after
@@ -172,7 +181,7 @@
 				{@const m = ends.get(i)}
 				{#if m && it.block.decl && movesShown(it.block.decl) && (embedded || prefs.view !== 'lean')}
 					<section class="moves-row" data-moves={it.block.decl}>
-						<Moves model={m} onpick={pick} />
+						<Moves model={m} onpick={pick} again={i > firstPicture} />
 					</section>
 				{/if}
 			{/if}
