@@ -56,6 +56,9 @@
 		line-height: 1;
 		vertical-align: 0.55em;
 		letter-spacing: 0;
+		/* its own box: inside a hanging unit of a formula (a negative first-line indent) it would
+		   take the unit's indent, and its dagger would stand a step to the left, over the name */
+		text-indent: 0;
 		color: var(--ink-2);
 		cursor: help;
 	}
