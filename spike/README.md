@@ -181,7 +181,17 @@ own tactic code (`Lean.Parser.Tactic._aux_Init_Tactics___macroRules_…`,
   diffs:        [ Diff ]
   fvarAliases:  [ { id, baseId, userName } ]   -- Lean's FVarAliasInfo nodes, as recorded
   tacticSteps:  [ TacticStep ]
-  termSteps:    [ TermStep ]
+  termSteps:    [ TermStep ]            -- (round 10c) the body of every declaration written
+                                        -- as a term (`:= t`) is a root term step whatever its
+                                        -- kind (`f a b`, `f <| g x`, `h.trans h₂`, a name),
+                                        -- with the anatomy a term after `exact` has
+  placeholders: [ { range, term, type, filled, parent, parentTactic } ]   (round 10c) every `_`
+                                        -- the source writes as a term (not a binder, not in a
+                                        -- `match` pattern), sorted by position: term is what
+                                        -- Lean put there (printed, with terms), type its type,
+                                        -- filled false if it is still a metavariable; parent the
+                                        -- nearest step above (`holes` is another table: the
+                                        -- holes of a step's shape key)
   tactics:      { kind: TacticDoc }     -- one entry per distinct tacticSteps[].kind, keyed as
                                         -- written there; also the `altOf` target of each
   syntaxDocs:   { kind: SyntaxDoc }     -- one entry per distinct termSteps[].kind

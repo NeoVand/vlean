@@ -1065,6 +1065,18 @@ print(f"round 9b: {r9['notations']} notations, {r9['binders']} skeleton binders 
       f"{r9['inductives']} inductives with inProp, {r9['commands']} # commands ({r9['msgsOut']} messages outside), "
       f"{len(r9['plainDiffers'])} constructors whose plain print differs")
 for n_, t_, p_ in r9["plainDiffers"]: print(f"  plain differs: {n_}: {t_!r} / {p_!r}")
+# round 10c: every placeholder is a `_` of the source, in order; every declaration body written
+# as a term (the term after `:=` of a theorem/def in its range) has a root term step
+last = -1; nph = 0
+for p_ in d.get("placeholders", []):
+    nph += 1
+    r = p_["range"]
+    if r[2] < last or at_bytes(r) != "_" or not isinstance(p_["term"].get("text"), str):
+        problems += 1; print("placeholder:", p_)
+    last = r[2]
+roots = {(t["range"][2], t["range"][5]) for t in d["termSteps"] if t["parentId"] is None and t["range"]}
+print(f"round 10c: {nph} placeholders, {len(roots)} root term steps, "
+      f"{sum(1 for v in (d.get('sourceForms') or {}).values() if v['printed'] == 'function')} constants printed in function form")
 for n, ok in named: print(f"named case {'ok' if ok else 'FAILED'}: {n}")
 problems += sum(not ok for _, ok in named)
 

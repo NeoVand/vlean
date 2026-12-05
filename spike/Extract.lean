@@ -2755,6 +2755,10 @@ structure St where
   stepStx : Std.HashMap Nat Syntax := {}         -- original tactic steps' syntax, by step id
   patPrinted : Std.HashMap (Nat × Nat) Json := {}  -- `match` patterns printed, by byte range
   recCalls : Array (Nat × Json) := #[]             -- recursive calls: start byte, { range, callee, args }
+  -- round 10c: the byte ranges of declaration bodies written as a term (`:= t`), each a term
+  -- step whatever its syntax; and every `_` the source writes, with what Lean put there
+  bodyRanges : Std.HashSet (Nat × Nat) := {}
+  placeholders : Array (Nat × Json) := #[]
 
 abbrev M := StateT St IO
 
@@ -3480,7 +3484,28 @@ partial def walk (ctx? : Option ContextInfo) (d : Down) : InfoTree → M Unit
       -- the scaffolding the `match` elaborator wraps around its own range (`?_` holes, the match
       -- re-elaborated), and `let_mvar%`, are not steps; what they contain is
       let scaffold := !isOriginalStx te.stx && rr.isSome && rr == d.matchRange
-      let emit := (d.wantTopTerm || structuralTermKinds.contains k) && !te.isBinder && !inPattern &&
+      -- a `_` the source writes: what Lean put there
+      if k == ``Parser.Term.hole && isOriginalStx te.stx && !te.isBinder && !inPattern then
+        if let some ir := r then
+          unless (← get).placeholders.any (·.1 == ir.sb) do
+            let res ← ci.runMetaM te.lctx do
+              let san ← sanitized te.lctx
+              withLCtx san (← localInstancesOf san) do
+                try
+                  let e ← instantiateMVars te.expr
+                  let (pj, cs) ← printedJson san e
+                  let ty ← try some <$> ppE (← inferType e) catch _ => pure none
+                  return some (pj, cs, ty, e.hasExprMVar)
+                catch _ => return none
+            if let some (pj, cs, ty, open?) := res then
+              registerConsts ci cs.toList
+              modify fun s => { s with placeholders := s.placeholders.push (ir.sb, Json.mkObj [
+                ("range", toJson ir), ("term", pj), ("type", toJson ty), ("filled", toJson !open?),
+                ("parent", toJson d.parent), ("parentTactic", toJson d.parentTactic)]) }
+      let bodies := (← get).bodyRanges
+      -- the outermost term node at the body's range (a `<|` before the application it expands to)
+      let isBody := d.parent.isNone && rr.any bodies.contains
+      let emit := (d.wantTopTerm || structuralTermKinds.contains k || isBody) && !te.isBinder && !inPattern &&
         !scaffold && k != `Lean.Parser.Term.letMVar
       -- a `calc` step's justification: its expected type is the step's relation
       if let some rg := rr then
@@ -4489,6 +4514,14 @@ structure FormCount where
   dotDefaultDot : Nat := 0
   deriving Inhabited
 
+/-- The byte ranges of the bodies of declarations written as a term (`:= t`, round 10c). -/
+partial def declBodyRanges (fm : FileMap) (s : Syntax) (acc : Std.HashSet (Nat × Nat)) :
+    Std.HashSet (Nat × Nat) :=
+  let acc := if s.getKind == ``Parser.Command.declValSimple then
+      match stxRange? fm s[1] with | some r => acc.insert (r.sb, r.eb) | none => acc
+    else acc
+  s.getArgs.foldl (fun acc c => declBodyRanges fm c acc) acc
+
 /-- The ranges of `match` patterns (`| pat, pat => …`). -/
 partial def matchPatternRanges (fm : FileMap) (s : Syntax) (acc : Array Range) : Array Range :=
   let acc := if s.getKind == ``Parser.Term.matchAlt then
@@ -4508,65 +4541,70 @@ def defaultDot (e : Expr) : MetaM Bool := do
     return false
   return !obj.getAppFn.isMVar
 
-/-- Round 10c. How the file writes each constant it applies, read from its elaboration: every
-term node that is an application `h args` whose head `h` is an identifier resolving to the
-constant `c` (function form; `@c` too), or `e.c args`, `e.c`, `x.c` with `x` a local, `e |>.c`
-(the dot), where the term elaborated to an application of `c`. Not counted: a mention of `c`
-not applied, `match` patterns, structure projections (the option does not change them), and
-syntax a macro made. Each written head counts once. -/
-def sourceForms (trees : Array InfoTree) (pats : Array Range) (fm : FileMap) :
+/-- The token that names the function of an application's syntax (`c` in `c a`, `@c a`). -/
+def appHeadTok? (s : Syntax) : Option Syntax :=
+  if s.getKind != ``Parser.Term.app then none
+  else if s[0].isIdent then some s[0]
+  else if s[0].getKind == ``Parser.Term.explicit && s[0][1].isIdent then some s[0][1]
+  else none
+
+/-- Round 10c. How the file writes each constant it applies, read from its elaboration:
+- the dot: a field access Lean recorded (`identProj`: `e.c`, `x.c a`, `e |>.c`, the `c` of
+  `n.succ.pred`) naming the constant `c`;
+- function form: an identifier written as the head of an application (`c a`, `@c a`, the
+  application `f <| x` and `x |> f` make) that resolves to `c` itself, not to a local's field
+  (`n.factorization`) nor a constant's field (`Nat.succ_le.mp`).
+Not counted: a mention of `c` not applied, `match` patterns, structure projections (the option
+does not change them), names a macro wrote. Each written name counts once. Whether Lean's default
+would print the application with the dot is asked of the nearest enclosing term (at most eight
+levels up) that holds an application of `c`. -/
+partial def sourceForms (trees : Array InfoTree) (pats : Array Range) (fm : FileMap) :
     IO (Std.HashMap Name FormCount) := do
   let seen ← IO.mkRef ({} : Std.HashSet (Name × Nat))
   let out ← IO.mkRef ({} : Std.HashMap Name FormCount)
-  for t in trees do
-    t.foldInfoM (init := ()) fun ci i _ => do
-      let .ofTermInfo ti := i | return
-      let s := ti.stx
-      let k := s.getKind
-      let cand : Option (Bool × Syntax) :=
-        if k == ``Parser.Term.app then
-          let h := s[0]
-          if h.isIdent then some (false, h)
-          else if h.getKind == ``Parser.Term.explicit && h[1].isIdent then some (false, h[1])
-          else if h.getKind == ``Parser.Term.proj then some (true, h[2])
-          else none
-        else if k == ``Parser.Term.proj || k == ``Parser.Term.pipeProj then some (true, s[2])
-        else if s.isIdent then some (false, s)
-        else none
-      let some (fieldTok, tok) := cand | return
-      unless tok.isIdent do return
-      let some p := tok.getPos? (canonicalOnly := true) | return
-      let some r := stxRange? fm s | return
-      if pats.any (fun pr => pr.sb ≤ r.sb && r.eb ≤ pr.eb) then return
-      let res? ← ci.runMetaM ti.lctx do
-        let e ← instantiateMVars ti.expr
-        unless e.isApp do return none
-        let .const c _ := e.getAppFn.consumeMData | return none
-        if (← getEnv).isProjectionFn c then return none
-        let last := c.componentsRev.headD .anonymous
-        let n := tok.getId.eraseMacroScopes
-        let lastOf (m : Name) : Name := m.componentsRev.headD .anonymous
-        let dot? : Option Bool ←
-          if fieldTok then pure (if n == last then some true else none)
-          else if (← getLCtx).findFromUserName? n.getRoot |>.isSome then
-            -- `x.c a`: a local's field
-            pure (if n.getNumParts ≥ 2 && lastOf n == last then some true else none)
-          else
-            let rs ← resolveGlobalName n
-            if rs.any (fun (c', fs) => c' == c && fs.isEmpty) then
-              -- an identifier alone is a mention, not an application written
-              pure (if k == ``Parser.Term.app then some false else none)
-            else if rs.any (fun (_, fs) => fs.getLast? == some (toString last)) then pure (some true)
-            else pure none
-        let some isDot := dot? | return none
-        return some (c, isDot, ← defaultDot e)
-      let some (c, isDot, dd) := res? | return
-      if (← seen.get).contains (c, p.byteIdx) then return
-      seen.modify (·.insert (c, p.byteIdx))
-      out.modify fun m =>
-        let f := (m[c]?).getD {}
-        m.insert c <| if isDot then { f with dot := f.dot + 1, dotDefaultDot := f.dotDefaultDot + (if dd then 1 else 0) }
-          else { f with function := f.function + 1, functionDefaultDot := f.functionDefaultDot + (if dd then 1 else 0) }
+  let visit (ci : ContextInfo) (ti : TermInfo) (anc : List (Syntax × Expr)) : IO Unit := do
+    let s := ti.stx
+    let k := s.getKind
+    let isDot := k == `Lean.Parser.Term.identProj
+    unless isDot || s.isIdent do return
+    let some p := s.getPos? (canonicalOnly := true) | return
+    unless isDot || (anc.take 4).any (fun (a, _) => (appHeadTok? a).any (·.getPos? == some p)) do return
+    let some r := stxRange? fm s | return
+    if pats.any (fun pr => pr.sb ≤ r.sb && r.eb ≤ pr.eb) then return
+    let res? ← ci.runMetaM ti.lctx do
+      let e ← instantiateMVars ti.expr
+      let .const c _ := e.getAppFn.consumeMData | return none
+      if (← getEnv).isProjectionFn c then return none
+      unless isDot do
+        -- the head names `c` itself: not a local, not a constant's field
+        let n := s.getId.eraseMacroScopes
+        if (← getLCtx).findFromUserName? n.getRoot |>.isSome then return none
+        unless (← resolveGlobalName n).any (fun (c', fs) => c' == c && fs.isEmpty) do return none
+      let mut dd := false
+      for (_, a) in anc.take 8 do
+        let a ← instantiateMVars a
+        if let some app := a.find? (fun x => x.isApp && x.getAppFn.consumeMData.isConstOf c) then
+          dd ← try defaultDot app catch _ => pure false
+          break
+      return some (c, dd)
+    let some (c, dd) := res? | return
+    if (← seen.get).contains (c, p.byteIdx) then return
+    seen.modify (·.insert (c, p.byteIdx))
+    out.modify fun m =>
+      let f := (m[c]?).getD {}
+      m.insert c <| if isDot then { f with dot := f.dot + 1, dotDefaultDot := f.dotDefaultDot + (if dd then 1 else 0) }
+        else { f with function := f.function + 1, functionDefaultDot := f.functionDefaultDot + (if dd then 1 else 0) }
+  let rec go (ctx? : Option ContextInfo) (anc : List (Syntax × Expr)) : InfoTree → IO Unit
+    | .context c t => go (c.mergeIntoOuter? ctx?) anc t
+    | .node i ts => do
+      let mut anc' := anc
+      if let some ci := ctx? then
+        if let .ofTermInfo ti := i then
+          visit ci ti anc
+          anc' := ((ti.stx, ti.expr) :: anc).take 8
+      for c in ts do go (i.updateContext? ctx?) anc' c
+    | .hole _ => pure ()
+  for t in trees do go none [] t
   out.get
 
 def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
@@ -4610,7 +4648,9 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
   let forms ← timed "sourceForms" <| sourceForms trees pats fm
   if cfg.form == "source" then
     functionFormRef.set <| forms.fold (init := {}) fun acc c f => if f.function > f.dot then acc.insert c else acc
-  let (_, st) ← timed "walk" <| (walkTrees.forM (walk none {})).run { tagged }
+  let bodyRanges := (#[header] ++ s.commands).foldl (init := ({} : Std.HashSet (Nat × Nat)))
+    fun acc c => declBodyRanges fm c acc
+  let (_, st) ← timed "walk" <| (walkTrees.forM (walk none {})).run { tagged, bodyRanges }
   let tactics := markReaderLevel st.tactics
   let (tactics, holes) := shapesOf fm st.identRes st.stepStx tactics
   -- links found by walking terms may name an fvar of an internal goal no step shows (a field
@@ -5000,6 +5040,7 @@ def run (path : System.FilePath) (tagged : Bool) : IO (String × String) := do
     ("fvarAliases", toJson st.aliases), ("diffs", toJson st.diffs),
     ("constantNames", toJson st.constNames), ("anatomies", toJson st.anatomies), ("props", toJson st.props),
     ("tacticSteps", toJson tactics), ("termSteps", toJson terms), ("holes", toJson holes),
+    ("placeholders", Json.arr <| (st.placeholders.qsort (·.1 < ·.1)).map (·.2)),
     ("tactics", tacTable), ("syntaxDocs", synTable),
     ("sourceForms", Json.mkObj <| (forms.toArray.qsort (fun a b => a.1.toString < b.1.toString)).toList.map fun (c, f) =>
       (c.toString, Json.mkObj [("function", toJson f.function), ("dot", toJson f.dot),
