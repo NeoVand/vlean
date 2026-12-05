@@ -988,6 +988,16 @@ among them. Then, published together because each was tested alone:
   25767bf answers it, and its pictures of pages with roots say whether
   any root's ink is cut by the clip.
 
+**GitHub on 25767bf.** Firefox refutes the root's clip: the box is 88 px
+in 85 px as before, so the clip comes out again with the next push of
+the picture's work. A refuted guess does not stay in the code. The other
+thirteen Firefox failures are the same. WebKit went from fourteen to
+eighteen, and all four new ones are Sensitivity not opening in time
+(`breaks.e2e.ts` at three widths, `rest.e2e.ts` at 280 px: `main` not
+found in 20 s). Nothing in those commits makes the page slower; the
+runner was. It says how close to the edge that page is in that engine,
+and that the opening time is the fault to clear first.
+
 **The column measured against its Lean: it fails our own rule.** "A view
 larger than the text it explains has failed." The live site, 1440 px,
 "Steps", each page's whole height:
