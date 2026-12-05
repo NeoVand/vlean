@@ -1066,6 +1066,55 @@ what "a step is drawn on the formula" should have meant from the start.
 It changes what a box shows, so it is looked at as pictures before it
 goes on the site.
 
+**That design was wrong, and the count said so before it was built
+in.** With my conditions the four pages get 0, 0, 3 and 12 such boxes,
+and the pages grow, because where a long box follows a long box the
+change is itself long (an unfolding of six lines). The statement is not
+restated after small changes. It is long after large ones and at the
+head of every part. Dropped; the code stays on a scratch branch.
+
+So squeezing rows does not reach the aim on a page whose statements are
+long, and Lean's own goal display is as long. The charter's answer is
+scale, and the scale the reader already has is the level. Like for like:
+at "Steps" the sentences say the steps and the structure and print no
+state after each step; the picture printed every state. Two experiments,
+measured and looked at before anything was committed:
+
+| page, "Steps", 1440 px | Lean only | sentences | picture | E3 | E2 | both |
+|---|---|---|---|---|---|---|
+| Bertrand | 4,175 | 10,339 | 11,620 | 11,129 | 11,417 | 10,926 |
+| Sensitivity | 7,319 | 24,155 | 27,955 | 24,797 | 27,801 | 24,627 |
+
+- E3: at "Steps" a step that changed only a piece of the statement is
+  drawn by its word alone, on its Lean line. A box stays at a goal's
+  first appearance, at the head of a part or a claim, after a change that
+  leaves something else to prove, and "Nothing left". The rule is by the
+  kind of change, never by the box's size, so that a reader can tell why
+  a row has a box. "Steps and reasons" draws every state as before, and
+  the key says so in words.
+- E2: the facts one step makes known stand in one card, a line each,
+  each line with its own track. Bertrand's line 101 is one card of six
+  lines where it was seven boxes.
+
+Seen: Bertrand 145 to 152 still shows how the proof goes (the start, the
+two parts, the facts rewritten in place in the left lane, the claim, the
+closings). Sensitivity 303 becomes four step words and then a wall of a
+statement, and the wall is the Lean's own: one line of Lean there holds
+five tactics on a goal of thirteen lines. No drawing of that goal is a
+lens yet. Both accepted; neither page is shorter than its sentences yet
+(within 6% and 2%).
+
+**Found while looking: the picture says something untrue at a
+`suffices`.** Bertrand 100 to 102: the name `this` stands on the wrong
+statement, and a box says "Proved here, so now known" of a statement
+that is only supposed there and is proved from line 103 on. The picture
+reads `suffices` as a `have` turned round. The sentences have had a
+guard against Lean's record for many rounds; the picture has had none.
+It gets one before anything else: every box in "What is known" is a
+hypothesis of Lean's context at that row, one marked proved is new
+there, and every box in "What is left to prove" is a goal Lean has at
+that point, over every file.
+
 **The sentences: a part that is announced is found (8d57de1,
 d0e4678).** Counted on the shelf: 57 "Part 1 of 2." and 28 "Part 2 of
 2.", and 25 leads that were the bare word "Part.". Now the first step
