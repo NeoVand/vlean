@@ -185,6 +185,12 @@ export interface Row {
 	caseTag?: string;
 	/** Case tag of the arm this row alone makes up (an arm of `induction … with`, a goal of `<;>`). */
 	arm?: string;
+	/**
+	 * The case's header, for the reading only, when its one step is written below its
+	 * bar (`| succ k ih =>` alone on its line): the bar's line is read on its own. It is
+	 * not a part of the tree (the picture and the outline draw the step alone).
+	 */
+	armHead?: Row;
 	/** What this row proves, for blocks and the "still to show" chain. */
 	label: Formula | null;
 	/** Goal key the step worked on, for the board. */

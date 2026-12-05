@@ -72,6 +72,8 @@ export function stepsOf(rows: Row[]): Row[] {
 	const out: Row[] = [];
 	const walk = (rs: Row[]) => {
 		for (const r of rs) {
+			// a case's bar on a line above its one step: read on its own line
+			if (r.armHead) out.push(r.armHead);
 			out.push(r);
 			for (const s of r.side ?? []) walk(s.children);
 			walk(r.children);
