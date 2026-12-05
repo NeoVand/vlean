@@ -657,6 +657,70 @@ function openerOf(model: ProofModel, stepId: number): number | undefined {
 	return best?.id;
 }
 
+/** The first step of a row, its own or its first child's, in Lean's record. */
+function firstStep(model: ProofModel, r: Row): TacticStepLike | undefined {
+	const steps = model.data.tacticSteps;
+	const own = r.stepId != null ? steps.find((t) => t.id === r.stepId) : undefined;
+	for (const c of r.children) {
+		if (c.origin !== 'tactic' || c.stepId == null) continue;
+		const t = steps.find((x) => x.id === c.stepId);
+		if (t?.goalsBefore.length) return t;
+	}
+	return own;
+}
+type TacticStepLike = ProofModel['data']['tacticSteps'][number];
+
+/**
+ * A part's place among the goals the step that made it left (`apply ConcaveOn.sub` leaves 2):
+ * k is its goal's place among them, n how many there are. Undefined where the record does not say.
+ */
+function partsByRecord(model: ProofModel, r: Row): { k: number; n: number } | undefined {
+	const data = model.data;
+	const s = firstStep(model, r);
+	const mv = s ? data.goals[s.goalsBefore[0]]?.mvarId : undefined;
+	const at = r.range?.[2];
+	if (!mv || at == null) return undefined;
+	// a block that works on the goal its part, or a part before it, already works on (each
+	// `repeat` inside an `all_goals`) is no new part of a split: one part, not counted
+	const goalOf = (x: Row) => {
+		const t = x.role === 'header' ? firstStep(model, x) : undefined;
+		return t ? data.goals[t.goalsBefore[0]]?.mvarId : undefined;
+	};
+	const parent = r.parentId ? model.byId.get(r.parentId) : undefined;
+	const sib = parent ? parent.children : model.rows;
+	if (
+		(parent && goalOf(parent) === mv) ||
+		sib.slice(0, sib.indexOf(r)).some((x) => goalOf(x) === mv)
+	)
+		return { k: 1, n: 1 };
+	const mvs = (ks: string[]) => ks.map((k) => data.goals[k]?.mvarId);
+	// (Lean's names for goals are its own per declaration: only this declaration's steps)
+	const d = model.decl.range;
+	const steps = data.tacticSteps.filter(
+		(t) => !t.discarded && t.range && t.range[2] >= d[2] && t.range[5] <= d[5]
+	);
+	let by: TacticStepLike | undefined;
+	for (const t of steps)
+		if (
+			t.range![5] <= at &&
+			mvs(t.goalsAfter).includes(mv) &&
+			!mvs(t.goalsBefore).includes(mv) &&
+			(!by || t.range![5] > by.range![5])
+		)
+			by = t;
+	if (!by) return undefined;
+	const before = new Set(mvs(by.goalsBefore));
+	// a goal Lean leaves that no step works on is one the others fill in (`apply le_trans` leaves
+	// the middle term `?b : ℝ`, which `apply h₀` settles): not a part
+	const end = by.range![5];
+	const worked = new Set(
+		steps.filter((t) => t.range![2] >= end).map((t) => data.goals[t.goalsBefore[0]]?.mvarId)
+	);
+	const made = mvs(by.goalsAfter).filter((m) => m && !before.has(m) && worked.has(m));
+	const k = made.indexOf(mv);
+	return k >= 0 ? { k: k + 1, n: made.length } : undefined;
+}
+
 /**
  * The board just before a row, from Lean's own record of its step (`goalsBefore`), never from the
  * row written above it, which may stand in another branch. A part (`· …`) starts where the step
@@ -1515,9 +1579,16 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const metCommands = new Set<string>();
 	/** Rows inside a long rewrite's rules (`(by lia)`), said on the rule's own line. */
 	const saidInside = new Set<Row>();
-	/** A part's place among its parent's parts, where there are several. */
+	/**
+	 * A part's place among the parts of the split that made it, from Lean's record: the goal the
+	 * part works on (the first goal of its first step), the step that made that goal (as
+	 * `openerOf` finds it), and the goals that step made. Without a record, among its parent's
+	 * parts as written.
+	 */
 	const partOf = (r: Row): { k: number; n: number } | undefined => {
 		if (r.role !== 'header' || !currentModel) return undefined;
+		const counted = partsByRecord(currentModel, r);
+		if (counted) return counted;
 		const parent = r.parentId ? currentModel.byId.get(r.parentId) : undefined;
 		const sib = (parent ? parent.children : currentModel.rows).filter((x) => x.role === 'header');
 		const k = sib.indexOf(r);
