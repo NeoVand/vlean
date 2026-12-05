@@ -513,6 +513,10 @@
 		font-weight: 600;
 		color: var(--ink-2);
 	}
+	/* (the step lane's words stand in from the tracks of the lines) */
+	.pic-head > span:nth-child(2) {
+		padding-left: 1.25rem;
+	}
 	.pic-head .known-head {
 		text-align: right;
 	}

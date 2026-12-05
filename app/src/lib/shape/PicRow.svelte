@@ -60,7 +60,7 @@
 				<span class="icon" data-pstep="{decl}|{at ?? ''}">
 					<Icon size={15} aria-hidden="true" />
 				</span>
-				<span class="words">
+				<span class="words" data-pwords="{decl}|{at ?? ''}">
 					{#if row}<Say say={row.step} />{:else}{KIND_WORDS[k]}{/if}
 				</span>
 			</span>
@@ -120,7 +120,7 @@
 	}
 	.ps {
 		min-width: 0;
-		padding-left: calc(min(var(--depth), 4) * 0.6rem);
+		padding-left: calc(1.25rem + min(var(--depth), 4) * 0.6rem);
 		font-family: var(--sans);
 		font-size: 0.85rem;
 		line-height: 1.35;
@@ -220,6 +220,7 @@
 		}
 		.ps {
 			order: -1;
+			padding-left: calc(min(var(--depth), 4) * 0.6rem);
 		}
 		.pk {
 			align-items: flex-start;

@@ -19,12 +19,15 @@
 		pictures: { decl: string; moves: Moves; column: Column }[];
 	} = $props();
 
-	type Line = { d: string; kind: 'join' | 'use' | 'rail' };
+	type Line = { d: string; kind: 'join' | 'use' | 'rail' | 'cross' };
+	/** Where a fact's track turns off to a step before its last: a dot; and, far below the fact, its name. */
+	type Dot = { x: number; y: number; name: string };
 	let lines: Line[] = $state([]);
+	let dots: Dot[] = $state([]);
 	let size = $state({ w: 0, h: 0 });
 
 	/** Use lines' tracks, between the known lane and the step: this far apart. */
-	const TRACK = 5;
+	const TRACK = 7;
 	/** The corner of a line that turns. */
 	const R = 5;
 
@@ -33,14 +36,18 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to one measuring
 		const boxes = new Map<string, DOMRect>();
 		for (const el of sheet.querySelectorAll<HTMLElement>(
-			'[data-pid], [data-pstep], [data-pwait]'
+			'[data-pid], [data-pstep], [data-pwait], [data-pwords]'
 		)) {
 			const r = el.getBoundingClientRect();
 			if (!r.width && !r.height) continue;
-			const key = el.dataset.pid ?? el.dataset.pstep ?? `wait:${el.dataset.pwait}`;
+			const key =
+				el.dataset.pid ??
+				el.dataset.pstep ??
+				(el.dataset.pwords ? `words:${el.dataset.pwords}` : `wait:${el.dataset.pwait}`);
 			boxes.set(key, new DOMRect(r.left - g.left, r.top - g.top, r.width, r.height));
 		}
 		const out: Line[] = [];
+		const dotsOut: Dot[] = [];
 		const turn = (x1: number, y1: number, x: number, y2: number, x2: number) => {
 			const r = Math.min(R, Math.abs(y2 - y1) / 2, Math.abs(x - x1), Math.abs(x2 - x) || R);
 			const s1 = Math.sign(x - x1) || 1;
@@ -92,34 +99,88 @@
 					kind: 'rail'
 				});
 			}
-			// uses: from the fact's box to the step's icon, each on a track of its own
-			const uses: { a: DOMRect; s: DOMRect }[] = [];
-			for (const r of moves.rows) {
-				const s = at(String(r.at));
-				if (!s) continue;
-				for (const u of r.uses) {
-					const a = at(u);
-					if (a) uses.push({ a, s });
+			// a claim proved inside crosses: from its "Nothing left" to the fact it became, level,
+			// broken where the step's words stand
+			for (const r of moves.rows)
+				for (const k of r.known) {
+					if (!k.proved) continue;
+					const d = at(k.proved);
+					const c = at(k.id);
+					if (!d || !c) continue;
+					const y = Math.max(d.top + 6, Math.min(d.bottom - 6, c.top + c.height / 2));
+					const w = boxes.get(`words:${decl}|${r.at}`);
+					const icon = at(String(r.at));
+					const from = icon ? Math.min(icon.left, w?.left ?? icon.left) - 4 : null;
+					const to = w ? w.right + 4 : null;
+					const broken = from !== null && to !== null && w && y > w.top - 2 && y < w.bottom + 2;
+					out.push({
+						d: broken
+							? `M ${c.right} ${y} H ${from} M ${to} ${y} H ${d.left}`
+							: `M ${c.right} ${y} H ${d.left}`,
+						kind: 'cross'
+					});
 				}
+			// uses: one track for each fact, from its box down to its last use, a stub to each step
+			// that uses it, with a dot where the stub leaves the track. The tracks stand between the
+			// known lane and the steps: a newer fact nearer the steps, a track taken again once its
+			// fact's last use is past
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to one measuring
+			const usesOf = new Map<string, DOMRect[]>();
+			for (const r of moves.rows) {
+				const st = at(String(r.at));
+				if (!st) continue;
+				for (const u of r.uses) usesOf.set(u, [...(usesOf.get(u) ?? []), st]);
 			}
-			uses.sort((p, q) => p.a.top - q.a.top);
+			const nameOf = new Map(
+				moves.rows.flatMap((r) => r.known.map((k) => [k.id, k.name] as const))
+			);
+			const facts = [...usesOf]
+				.flatMap(([id, steps]) => {
+					const a = at(id);
+					return a ? [{ id, a, steps: steps.sort((p, q) => p.top - q.top) }] : [];
+				})
+				.sort((p, q) => p.a.top - q.a.top);
+			if (!facts.length) continue;
+			const lane = Math.max(...facts.map((f) => f.a.right));
+			const steps = Math.min(...facts.flatMap((f) => f.steps.map((x) => x.left)));
 			const busy: number[] = [];
-			for (const { a, s } of uses) {
-				const y1 = a.top + a.height / 2;
-				const y2 = s.top + s.height / 2;
+			const placed = facts.map((f) => {
+				const y1 = f.a.top + f.a.height / 2;
+				const last = f.steps[f.steps.length - 1];
+				const y2 = Math.max(y1, last.top + last.height / 2);
 				let k = 0;
-				while (busy[k] !== undefined && busy[k] > Math.min(y1, y2) - 2) k++;
-				busy[k] = Math.max(y1, y2);
-				const x1 = a.right;
-				const x2 = s.left - 3;
-				const tx = Math.min(x2 - 4, x1 + 6 + k * TRACK);
+				while (busy[k] !== undefined && busy[k] > y1 - 3) k++;
+				busy[k] = y2;
+				return { ...f, y1, y2, k };
+			});
+			const room = Math.max(4, steps - 3 - lane - 8);
+			const track = Math.min(TRACK, room / Math.max(1, busy.length));
+			for (const f of placed) {
+				const x = lane + 6 + f.k * track;
+				const ends = f.steps.map((st) => ({ y: st.top + st.height / 2, x2: st.left - 3 }));
+				const last = ends[ends.length - 1];
 				out.push({
-					d: Math.abs(y2 - y1) < 1 ? `M ${x1} ${y1} H ${x2}` : turn(x1, y1, tx, y2, x2),
+					d:
+						Math.abs(last.y - f.y1) < 1
+							? `M ${f.a.right} ${f.y1} H ${last.x2}`
+							: turn(f.a.right, f.y1, x, last.y, last.x2),
 					kind: 'use'
 				});
+				for (const e of ends.slice(0, -1)) {
+					if (Math.abs(e.y - f.y1) < 1) continue;
+					out.push({ d: `M ${x} ${e.y} H ${e.x2}`, kind: 'use' });
+				}
+				// a dot where a stub leaves the track; the fact's name too when the fact is far above
+				for (const e of ends) {
+					if (Math.abs(e.y - f.y1) < 1) continue;
+					const far = e.y - f.y1 > innerHeight * 0.8;
+					if (e !== last || far)
+						dotsOut.push({ x, y: e.y, name: far ? (nameOf.get(f.id) ?? '') : '' });
+				}
 			}
 		}
 		lines = out;
+		dots = dotsOut;
 		size = { w: g.width, h: g.height };
 	}
 
@@ -137,7 +198,12 @@
 
 <svg class="pic-lines" width={size.w} height={size.h} aria-hidden="true">
 	{#each lines as l, i (i)}
+		{#if l.kind === 'cross'}<path d={l.d} class="halo" />{/if}
 		<path d={l.d} class={l.kind} />
+	{/each}
+	{#each dots as t, i (i)}
+		<circle cx={t.x} cy={t.y} r="2.5" class="dot" />
+		{#if t.name}<text x={t.x + 5} y={t.y - 4} class="chip">{t.name}</text>{/if}
 	{/each}
 </svg>
 
@@ -165,6 +231,25 @@
 	.use {
 		stroke: var(--violet);
 		opacity: 0.6;
+	}
+	.cross {
+		stroke: var(--gold-line);
+	}
+	.halo {
+		stroke: var(--paper);
+		stroke-width: 6;
+		stroke-linecap: butt;
+	}
+	.dot {
+		fill: var(--violet);
+	}
+	.chip {
+		font-family: var(--mono);
+		font-size: 10px;
+		fill: var(--violet);
+		paint-order: stroke;
+		stroke: var(--paper);
+		stroke-width: 3px;
 	}
 	.rail {
 		stroke: var(--ink-3);
