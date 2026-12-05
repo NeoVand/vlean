@@ -24,17 +24,17 @@ CHAPTERS = [
     (4, "rewriting-and-calculating", "Learn/C04_RewritingAndCalculating.lean",
      "Rewriting and calculating",
      "Replacing equals by equals with rw, chains with calc, and the words that calculate."),
-]
-# Chapters that are written and checked by Lean but held back from the contents: the reading
-# beside them is not yet right (design/side-by-side.md, "How the teaching is made"). Their
-# data is written, for the reader's tests, and the index lists them as planned.
-HELD = [
     (5, "the-words-of-logic", "Learn/C05_TheWordsOfLogic.lean",
      "And, or, there exists, for all",
      "The words of logic: how a proof uses each one, and how it proves each one."),
     (6, "facts-along-the-way", "Learn/C06_FactsAlongTheWay.lean",
      "Facts along the way, and proof by contradiction",
      "have, not, by_contra and contradiction."),
+]
+# Chapters that are written and checked by Lean but held back from the contents: the reading
+# beside them is not yet right (design/side-by-side.md, "How the teaching is made"). Their
+# data is written, for the reader's tests, and the index lists them as planned.
+HELD = [
     (7, "induction", "Learn/C07_Induction.lean", "Induction",
      "Proving something for every number, and definitions that go step by step."),
     (8, "one-expression", "Learn/C08_OneExpression.lean",

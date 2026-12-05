@@ -50,17 +50,33 @@
    "declarations": 16,
    "errors": 0,
    "bytes": 462977
-  }
- ],
- "planned": [
+  },
   {
    "number": 5,
-   "title": "And, or, there exists, for all"
+   "slug": "the-words-of-logic",
+   "title": "And, or, there exists, for all",
+   "about": "The words of logic: how a proof uses each one, and how it proves each one.",
+   "file": "spike/Learn/C05_TheWordsOfLogic.lean",
+   "json": "the-words-of-logic.json",
+   "textFrom": 9,
+   "declarations": 12,
+   "errors": 0,
+   "bytes": 358715
   },
   {
    "number": 6,
-   "title": "Facts along the way, and proof by contradiction"
-  },
+   "slug": "facts-along-the-way",
+   "title": "Facts along the way, and proof by contradiction",
+   "about": "have, not, by_contra and contradiction.",
+   "file": "spike/Learn/C06_FactsAlongTheWay.lean",
+   "json": "facts-along-the-way.json",
+   "textFrom": 9,
+   "declarations": 8,
+   "errors": 0,
+   "bytes": 237648
+  }
+ ],
+ "planned": [
   {
    "number": 7,
    "title": "Induction"
