@@ -83,6 +83,8 @@ export interface ChainReason {
 	args?: string[];
 	/** The source is a term as written, not a name (`mem_range.mp hi`). */
 	code?: boolean;
+	/** Where the rule stands in the file (a rewrite's rule): Lean's range of its node. */
+	range?: number[];
 	/**
 	 * No lemma: the line below is what Lean accepted the line above as, where the
 	 * two print differently (nested lemmas). Drawn as the fixed words "accepted by
@@ -244,7 +246,7 @@ function reasonOf(f: FileIndex, node: TacticStep, namespaces: string[]): ChainRe
 		rtl = true;
 		text = text.slice(arrow[0].length);
 	}
-	const r: ChainReason = { text, rtl };
+	const r: ChainReason = { text, rtl, range: node.range as number[] | undefined };
 	const consts = (node.namedConstants as string[] | undefined) ?? [];
 	const fvars = (node.namedFVars as string[] | undefined) ?? [];
 	if (consts.length) {

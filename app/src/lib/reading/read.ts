@@ -6,9 +6,11 @@
  */
 import { blocksOf, type Block } from '#lib/derive/blocks.js';
 import { boardAfter, boardAtStart, boardAtStep, termIndex } from '#lib/derive/index.js';
+import type { ChainReason } from '#lib/derive/chain.js';
+import { goalTerms } from '#lib/derive/file.js';
 import type { Declaration, LeanFile } from '#lib/derive/index.js';
 import type { Formula, ProofModel, Row, Skeleton } from '#lib/derive/index.js';
-import type { TermStep } from '#lib/derive/schema.js';
+import type { AnatomyArg, TermStep } from '#lib/derive/schema.js';
 import { tokenize } from './lean-tokens';
 import { blanksSay, recordSentence, recordSteps, type Blank } from './record';
 import { Painter } from './colours';
@@ -42,6 +44,8 @@ import {
 	type ReadKind,
 	code,
 	cutCheck,
+	splitWords,
+	type RuleCheck,
 	factParts,
 	oneLine,
 	list,
@@ -496,6 +500,88 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					.trim()
 			: null;
 	const metCommands = new Set<string>();
+	/** Rows inside a long rewrite's rules (`(by lia)`), said on the rule's own line. */
+	const saidInside = new Set<Row>();
+	/** A library fact's statement in words, as its Why line would say it. */
+	const statementOf = (name: string): Say | undefined => {
+		const full = data.constants[name] ? name : (painter.resolve(name, currentDecl) ?? name);
+		const own = ownDecl.get(full);
+		if (own) return ownFactSay(own);
+		const c = data.constants[full];
+		if (!c) return undefined;
+		// a definition used as a rule: what it stands for, written out
+		return c.kind === 'theorem'
+			? factSay(c.type, c.kind, c.typeTerms)
+			: [{ t: 'text', s: 'its definition, written out.' }];
+	};
+	/**
+	 * The conditions a rewrite's rule is given (`fact (by lia)`, `fact (h.2 hq)`): what each says, from
+	 * Lean's record of the rule, and how it is proved as written (a tactic, or a term).
+	 */
+	const checks = (rule: ChainReason): RuleCheck[] => {
+		const at = rule.range;
+		const full = rule.lemma?.full;
+		if (!at || !full) return [];
+		const node = data.tacticSteps.find(
+			(t) =>
+				t.range?.[2] === at[2] &&
+				t.range?.[5] === at[5] &&
+				(t.namedConstants as string[] | undefined)?.includes(full)
+		);
+		const top = node?.anatomy?.[0] != null ? data.anatomies[node.anatomy[0]] : undefined;
+		const find = (n: unknown): AnatomyArg | null => {
+			if (!n || typeof n !== 'object') return null;
+			const x = n as AnatomyArg & { body?: unknown };
+			if (x.head === full) return x;
+			for (const c of [...(x.args ?? []), ...(x.body ? [x.body] : [])]) {
+				const r = find(c);
+				if (r) return r;
+			}
+			return null;
+		};
+		const app = find(top);
+		if (!app?.args) {
+			// the record does not open the rule (an `←` rule is `Eq.symm` of it): the proofs written
+			// `by` inside it, each with what was left to prove where it stands
+			const seen = new Set<string>();
+			return data.tacticSteps.flatMap((t): RuleCheck[] => {
+				if (t.kind !== 'Lean.Parser.Term.byTactic' || !t.range) return [];
+				if (t.range[2] < at[2] || t.range[5] > at[5]) return [];
+				const g = data.goals[t.goalsBefore[0]];
+				if (!g || seen.has(g.mvarId)) return [];
+				seen.add(g.mvarId);
+				const by = data.tacticSteps.find((x) => x.parentId === t.id && x.kind === 'by');
+				const seq = by && data.tacticSteps.find((x) => x.parentId === by.id);
+				const how = seq?.range ? sourceAt(seq.range) : null;
+				return how
+					? [{ statement: { text: g.type, terms: goalTerms(g) }, how, checked: true }]
+					: [];
+			});
+		}
+		// the arguments as written, after the fact's name
+		const words = splitWords(rule.text.trim().replace(/^\((.*)\)$/su, '$1')).slice(1);
+		const out: RuleCheck[] = [];
+		app.args
+			.filter((x) => x.binder === 'explicit')
+			.forEach((x, k) => {
+				const w = words[k]
+					?.trim()
+					.replace(/^\((.*)\)$/su, '$1')
+					.trim();
+				if (!x.isProof || !x.prop || !w) return;
+				const statement = {
+					text: x.prop,
+					terms: x.propAt != null ? data.props?.[x.propAt]?.terms : undefined
+				};
+				const by = /^(?:show\s+[\s\S]+?\s+)?by\s+([\s\S]+)$/u.exec(w);
+				out.push(
+					by
+						? { statement, how: by[1].replace(/\s+/gu, ' '), checked: true }
+						: { statement, how: w.replace(/\s+/gu, ' '), checked: false }
+				);
+			});
+		return out;
+	};
 	/** The namespaces and sections open at this point, innermost last. */
 	const scopes: { kind: string; name: string; line: number }[] = [];
 
@@ -670,6 +756,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 		}
 		for (const r of b.rows) {
+			if (saidInside.has(r)) continue;
 			const facts = model ? factsBefore(model, r) : undefined;
 			// a known "or" split: its cases are said by their place, each with what it knows
 			if (r.move === 'split') {
@@ -772,8 +859,19 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							local: (n) => painter.isLocal(n) && !painter.resolve(n, decl),
 							used: usedFactsIn(data, r),
 							built: r.origin === 'tactic' ? builtBy(r) : undefined,
+							statementOf,
+							checks,
 							...(model ? goalsAround(model, r) : {})
 						});
+			// a long rewrite says the proofs written inside its rules on its own lines: they have no rows
+			if (s.lines)
+				(function drop(rs: Row[]) {
+					for (const x of rs) {
+						saidInside.add(x);
+						drop(x.side ?? []);
+						drop(x.children);
+					}
+				})(r.side ?? []);
 			// a term after `exact`, `refine` or `have … :=`: Lean's record of it, statement by statement
 			const rec = valueRecord(r, (n) => painter.isLocal(n) && !painter.resolve(n, decl));
 			// the sentence names the outermost fact (a conclusion) or the fact alone; the Why block derives it
@@ -801,9 +899,13 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					? offsetIn(b, next.range![0], next.range![0] > r.range![0] ? 0 : next.range![1])
 					: undefined
 			);
-			const w = derived
-				? derived.why
-				: whyIn(own, r.range![0], s.kind === 'contradiction' ? [] : (r.from ?? []), undefined, r);
+			const w = (
+				derived
+					? derived.why
+					: whyIn(own, r.range![0], s.kind === 'contradiction' ? [] : (r.from ?? []), undefined, r)
+			).filter(
+				(f) => s.linesSay !== 'all' && !s.linesSay?.some((n) => n === f.name || n === f.full)
+			);
 			const wh = r.role === 'header' && r.caseTag ? wlogs.get(r.caseTag) : undefined;
 			if (wh) {
 				s.kind = 'part';

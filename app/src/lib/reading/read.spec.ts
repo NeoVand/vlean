@@ -460,22 +460,44 @@ describe('the reading', () => {
 		expect(derivation(own.why).join(' ')).not.toMatch(/insert|Maximal/u);
 	});
 
-	it('reads a rewrite of three rules or more one rule to a line, the side that stays said once', () => {
+	it('reads a rewrite of three rules or more as a numbered list, each rule with its statement and conditions', () => {
 		const bs = blocks('gallery/wilson', 'wilson');
 		const s = stepsAt(bs, 54)[0];
 		expect(said(s)).toBe('Rewrite six times, one rule after another.');
 		expect(s.changed.map(flat)).toEqual([
-			'With pow_two, the right side becomes (-1) ^ ((p - 1) / 2) * (↑((p - 1) / 2)! * ↑((p - 1) / 2)!), and it stays so to the end.',
-			'With Nat.factorial_mul_descFactorial, read from right to left. Left side: ↑((p - 1 - (p - 1) / 2)! * (p - 1).descFactorial ((p - 1) / 2)).',
-			'With the equation p - 1 - (p - 1) / 2 = (p - 1) / 2 (Lean checks it, grind). Left side: ↑(((p - 1) / 2)! * (p - 1).descFactorial ((p - 1) / 2)).',
-			'With Nat.cast_mul. Left side: ↑((p - 1) / 2)! * ↑((p - 1).descFactorial ((p - 1) / 2)).',
-			'With cast_descFactorial. Left side: ↑((p - 1) / 2)! * ((-1) ^ ((p - 1) / 2) * ↑((p - 1) / 2)!).',
-			"With mul_rotate'. Both sides are the same, so nothing is left to prove."
+			'1. pow_two: a ^ 2 = a * a. The right side becomes (-1) ^ ((p - 1) / 2) * (↑((p - 1) / 2)! * ↑((p - 1) / 2)!), and stays so to the end.',
+			'2. Nat.factorial_mul_descFactorial: if k ≤ n, then (n - k)! * n.descFactorial k = n !. Read from right to left. Its condition (p - 1) / 2 ≤ p - 1 Lean checks (lia). Left side: ↑((p - 1 - (p - 1) / 2)! * (p - 1).descFactorial ((p - 1) / 2)).',
+			'3. The equation p - 1 - (p - 1) / 2 = (p - 1) / 2, which Lean checks (grind). Left side: ↑(((p - 1) / 2)! * (p - 1).descFactorial ((p - 1) / 2)).',
+			'4. Nat.cast_mul: ↑(m * n) = ↑m * ↑n. Left side: ↑((p - 1) / 2)! * ↑((p - 1).descFactorial ((p - 1) / 2)).',
+			'5. cast_descFactorial: if n ≤ p, then ↑((p - 1).descFactorial n) = (-1) ^ n * ↑n !. Its condition (p - 1) / 2 ≤ p Lean checks (lia). Left side: ↑((p - 1) / 2)! * ((-1) ^ ((p - 1) / 2) * ↑((p - 1) / 2)!).',
+			"6. mul_rotate': a * (b * c) = b * (c * a). Both sides are the same, so nothing is left to prove."
 		]);
+		// the rules' statements are on their lines: no Why block above them, and no rows for the `by`s inside
+		expect(s.why).toEqual([]);
+		expect([55, 56].flatMap((l) => stepsAt(bs, l))).toEqual([]);
 		const sq = stepsAt(blocks('gallery/sqrt-two-irrational', 'sqrt-two-irrational'), 106)[0];
 		expect(said(sq)).toBe(
 			'Rewrite three times, one rule after another. The left side stays ↑q throughout.'
 		);
+		expect(flat(sq.changed[2])).toBe(
+			'3. mul_self_sqrt: if 0 ≤ x, then √x * √x = x. Its condition 0 ≤ ↑q follows from Rat.cast_nonneg.2 hq. Both sides are the same, so nothing is left to prove.'
+		);
+		expect(sq.why).toEqual([]);
+	});
+
+	it('reads a calculation step’s rewrite and a `simp only` of three rules the same way', () => {
+		const g = stepsAt(blocks('gallery/gauss-sum', 'gauss-sum'), 182)[0];
+		expect(g.changed.map(flat)[0]).toBe(
+			'1. sum_const: ∑ _x ∈ s, b = #s • b. Left side: #(range n) • (n - 1).'
+		);
+		expect(g.why).toEqual([]);
+		const b = stepsAt(blocks('gallery/birthday', 'birthday'), 32)[0];
+		expect(b.changed.map(flat).slice(0, 3)).toEqual([
+			'1. Fintype.card_fin: ‖Fin n‖ = n.',
+			'2. Fintype.card_embedding_eq: ‖α ↪ β‖ = ‖β‖.descFactorial ‖α‖.',
+			'3. Fintype.card_fun: ‖α → β‖ = ‖β‖ ^ ‖α‖.'
+		]);
+		expect(b.why).toEqual([]);
 	});
 });
 
