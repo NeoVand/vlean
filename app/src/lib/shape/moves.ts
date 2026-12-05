@@ -122,28 +122,37 @@ const sayLength = (s: Say) =>
 	s.reduce((n, p) => n + (p.t === 'math' ? p.f.text.length : p.s.length), 0);
 
 /** The longest the step column's words may be before the kind's word stands alone. */
-const STEP_MAX = 26;
+const STEP_MAX = 40;
+
+/** The tactic a step runs, as written (`simp`, `linarith`): its first word, if it is a name. */
+const tacticOf = (r: Row): string | null => /^[a-z_][\w'?!]*/u.exec(r.lean.trim())?.[0] ?? null;
 
 /**
- * The step column's words: the reading's lead without the name it gives
- * ("Fact", "Claim": the name is on the box beside it) or its full stop; for "By" and "Lean checks", the library fact or the
- * tactic the reading names next, when it fits.
+ * The step column's words, whole, never a piece cut out of a sentence: the reading's lead
+ * without the name it gives ("Fact", "Claim": the name is on the box beside it) and
+ * without its closing mark; for "By", the library fact the reading names next; for a
+ * step Lean checks by itself, its lead and the tactic in brackets ("Lean simplifies
+ * (`simp`)"). A step the reading has no word of its own for ("The step `left`.") is the
+ * tactic's name, in code. Too long, the kind's word alone.
  */
 export function stepWords(r: Row): Say {
 	const s = stepSay(r);
 	const word: Say = [{ t: 'text', s: KIND_WORDS[s.kind] }];
-	// the lead's own words, without the name it gives and without its full stop
+	const tactic = tacticOf(r);
+	if (s.kind === 'step') return tactic ? [{ t: 'code', s: tactic }] : word;
+	// the lead's own words, without the name it gives and without its closing mark
 	const lead = s.lead
 		.filter((p) => p.t === 'text')
 		.map((p) => (p.t === 'text' ? p.s : ''))
 		.join('')
-		.replace(/[\s.]+$/, '')
+		.replace(/[\s.,;:]+$/u, '')
 		.trim();
 	const named = s.say.find((p): p is Extract<Part, { t: 'code' }> => p.t === 'code');
 	let out: Say = lead ? [{ t: 'text', s: lead }] : word;
-	if (named && s.kind === 'by') out = [{ t: 'text', s: 'By ' }, named];
-	else if (named && s.kind === 'checks')
-		out = [{ t: 'text', s: `${KIND_WORDS.checks} (` }, named, { t: 'text', s: ')' }];
+	// (a library fact's name breaks where a name may: never cut down to "By" alone)
+	if (named && s.kind === 'by') return [{ t: 'text', s: 'By ' }, named];
+	else if (s.kind === 'checks' && tactic)
+		out = [...out, { t: 'text', s: ' (' }, { t: 'code', s: tactic }, { t: 'text', s: ')' }];
 	return sayLength(out) > STEP_MAX ? word : out;
 }
 

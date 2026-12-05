@@ -118,9 +118,8 @@ describe('how a proof moves', () => {
 		const parts = m.rows.flatMap((r) => r.left).filter((b) => b.code);
 		expect(parts.map((b) => [b.label, b.code])).toContainEqual(['Case', 'h₁.refine_1']);
 		expect(parts.every((b) => b.title.length === 0)).toBe(true);
-		expect(text(m.rows.find((r) => r.kind === 'checks')!.step)).toBe('Lean checks (`dsimp`)');
-		// a lead past 26 characters: the kind's word alone
-		expect(m.rows.map((r) => text(r.step))).toContain('By');
+		// a step Lean checks by itself: its lead, and the tactic it runs
+		expect(text(m.rows.find((r) => r.kind === 'checks')!.step)).toBe('Lean simplifies (`dsimp`)');
 	});
 
 	it('a fact brought in again with the same statement is the same fact', () => {
@@ -291,6 +290,40 @@ describe('a fact Lean gives no name', () => {
 		expect(cards).toBeGreaterThan(1000);
 		expect(bad).toEqual([]);
 	});
+
+	it('a step’s words are whole: never "By" alone, a comma at the end, "The step", or a fact in the tactic’s brackets', () => {
+		const bad: string[] = [];
+		let steps = 0;
+		for (const file of files('')) {
+			const raw = JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')) as {
+				declarations?: unknown;
+			};
+			if (!raw.declarations) continue;
+			for (const m of buildFile(asLeanFile(raw))) {
+				let pic;
+				try {
+					pic = movesOf(m);
+				} catch {
+					continue;
+				}
+				for (const r of pic.rows.slice(1)) {
+					steps++;
+					const t = text(r.step);
+					const tactic = /^[a-z_][\w'?!]*/u.exec(r.row?.lean.trim() ?? '')?.[0];
+					const bracket = /\(`([^`]*)`\)$/u.exec(t)?.[1];
+					if (
+						t === 'By' ||
+						/[,;:]$/u.test(t) ||
+						/^The step/u.test(t) ||
+						(bracket !== undefined && bracket !== tactic)
+					)
+						bad.push(`${file} ${m.decl.name}: "${t}" for ${r.row?.lean.split('\n')[0]}`);
+				}
+			}
+		}
+		expect(steps).toBeGreaterThan(1000);
+		expect(bad).toEqual([]);
+	}, 60_000);
 
 	it('the parts of one split are titled in one kind of words, and never a bare "Part."', () => {
 		const bad: string[] = [];
