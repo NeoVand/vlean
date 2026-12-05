@@ -1978,9 +1978,11 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 							text(
 								i === 0
 									? 'in the first, '
-									: i === each.length - 1
-										? '; in the last, '
-										: '; in the next, '
+									: i < each.length - 1
+										? '; in the next, '
+										: each.length === 2
+											? '; in the second, '
+											: '; in the last, '
 							),
 							...list(shownFacts(fs).map((l) => fact(`${l.name} : ${l.type.text}`)))
 						]),

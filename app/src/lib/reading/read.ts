@@ -1261,12 +1261,14 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const namedOf = (text: string, decl: Declaration): Named | undefined => {
 		if (!decl.skeleton) return undefined;
 		const header = headerBinders(text);
+		// (a premise sliced from the statement may keep its brackets: `(∀ x ∈ s, Prime x) →`)
+		const bare = (c: string) => printed(c).replace(/^\(([\s\S]*)\)$/u, '$1');
 		const known = new Map<string, Set<string>>();
 		const within = (r?: number[] | null) => !!r && r[0] >= decl.range[0] && r[0] <= decl.range[3];
 		const add = (id: string) => {
 			const h = data.hyps[id];
 			if (!h?.isProp || h.isAuxDecl || h.isImplementationDetail) return;
-			known.set(h.userName, (known.get(h.userName) ?? new Set()).add(printed(h.type)));
+			known.set(h.userName, (known.get(h.userName) ?? new Set()).add(bare(h.type)));
 		};
 		for (const t of data.termSteps) if (within(t.range)) for (const id of t.ctx ?? []) add(id);
 		for (const t of data.tacticSteps)
@@ -1293,17 +1295,24 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			} else break;
 		}
 		const left = header.filter((h) => h.bracket !== '[' && !objects.has(h.name));
-		// a `variable` the statement uses comes first in Lean's type, before the header's own: the
-		// header's names are the last ones; one before them is named by the one fact Lean knows of that form
-		const extra = conds.length - left.length;
+		// in order: a condition takes the header's next name when Lean knows that name with its
+		// form; before the header's first, a `variable` the statement uses (Lean puts those first)
+		// is named by the one fact Lean knows of that form
+		const fits = (n: string | undefined, c: string) =>
+			!!n && ownName(n) && !!c && !!known.get(n)?.has(bare(c));
+		let j = 0;
 		return {
-			conds: conds.map((c, i) => {
-				if (i < extra) {
-					const ns = [...known].filter(([n, ts]) => ownName(n) && ts.has(printed(c)));
-					return c && ns.length === 1 ? ns[0][0] : undefined;
+			conds: conds.map((c) => {
+				const k = left.findIndex((h, i) => i >= j && fits(h.name, c));
+				if (k >= 0) {
+					j = k + 1;
+					return left[k].name;
 				}
-				const n = left[i - Math.max(extra, 0)]?.name;
-				return n && ownName(n) && c && known.get(n)?.has(printed(c)) ? n : undefined;
+				if (j > 0) return undefined;
+				const ns = [...known].filter(
+					([n, ts]) => ownName(n) && ts.has(bare(c)) && !left.some((h) => h.name === n)
+				);
+				return c && ns.length === 1 ? ns[0][0] : undefined;
 			})
 		};
 	};
