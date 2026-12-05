@@ -542,8 +542,14 @@
 						`${before.toFixed(2)} px → ${after.toFixed(2)} px (its box ${r.width.toFixed(2)} px)`
 				);
 			}
-			// (inner units first: an outer one is measured with theirs taken back)
-			for (const u of [...node.querySelectorAll<HTMLElement>('.u')].reverse()) {
+			// measured from the drawing with no unit trimmed, each time: measured with the trims
+			// in place, a unit inside another and the other moved room between them, pass after
+			// pass (Firefox, WebKit). Then inner units first: an outer one is measured with
+			// theirs taken back
+			const units = [...node.querySelectorAll<HTMLElement>('.u')].reverse();
+			const was = new Map(units.map((u) => [u, -(parseFloat(u.style.marginInlineEnd) || 0)]));
+			for (const u of units) u.style.marginInlineEnd = '';
+			for (const u of units) {
 				const rs = leaves(u);
 				let room = 0;
 				const lines = rs.length ? bands(rs) : 0;
@@ -552,9 +558,13 @@
 					const pad = parseFloat(getComputedStyle(u).paddingRight);
 					room = Math.max(0, box.right - pad - Math.max(...rs.map((r) => r.right)));
 				}
-				const before = -(parseFloat(u.style.marginInlineEnd) || 0);
+				const before = was.get(u) ?? 0;
 				const after = room > 0.5 ? room : 0;
-				if (Math.abs(after - before) < 0.5) continue;
+				// (within half a pixel of what was set: what was set stands)
+				if (Math.abs(after - before) < 0.5) {
+					u.style.marginInlineEnd = before ? `${(-before).toFixed(2)}px` : '';
+					continue;
+				}
 				u.style.marginInlineEnd = after ? `${(-after).toFixed(2)}px` : '';
 				touched(
 					`the room after "${(u.textContent ?? '').trim().slice(0, 40)}" of "${named()}" ` +

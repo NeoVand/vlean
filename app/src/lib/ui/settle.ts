@@ -104,7 +104,7 @@ export function settleStart() {
  * every pass (an engine that measures a box differently once it has been changed)
  * would keep the page at work for as long as it is open: after `MAX_PASSES` passes
  * in a row that changed something, nothing is observed again until the window
- * changes or the faces come in, the page is settled as it stands, and one warning
+ * changes, the faces come in or the reader presses something (a level, a fold), the page is settled as it stands, and one warning
  * names what the last passes changed. A fault in one engine costs a pixel there,
  * not a page that never rests.
  */
@@ -117,7 +117,7 @@ let resume: (() => void) | null = null;
 /** Passes in a row that changed something, and what the last ones changed. */
 let streak = 0;
 let lastChanges: string[][] = [];
-/** Past the bound: not observed again until the window or the faces change. */
+/** Past the bound: not observed again until the window or the faces change, or a press. */
 let resting = false;
 
 /**
@@ -204,6 +204,8 @@ export function watch(column: Element, look: () => void): () => void {
 	if (!observer) {
 		observer = new ResizeObserver(looks);
 		addEventListener('resize', wake);
+		// a press may change what is on the page (a level, a fold opened): looked at again
+		addEventListener('click', wake, true);
 		document.fonts?.addEventListener('loadingdone', wake);
 	}
 	const set = watched.get(column) ?? new Set();
