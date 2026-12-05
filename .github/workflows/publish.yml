@@ -28,8 +28,15 @@ concurrency:
 jobs:
   build:
     name: build the site
-    # A snapshot of a helper's unfinished work is not published.
-    if: ${{ !startsWith(github.event.head_commit.message, 'Snapshot of work in progress') }}
+    # A snapshot of a helper's unfinished work in the reader is not published:
+    # the push is skipped when its last commit is a snapshot that touches app/.
+    # A snapshot of other folders (spike/) on top of finished commits is not a
+    # reason to hold those back.
+    if: >-
+      ${{ !startsWith(github.event.head_commit.message, 'Snapshot of work in progress')
+          || !( contains(format(',{0}', join(github.event.head_commit.modified, ',')), ',app/')
+             || contains(format(',{0}', join(github.event.head_commit.added, ',')), ',app/')
+             || contains(format(',{0}', join(github.event.head_commit.removed, ',')), ',app/') ) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
