@@ -219,12 +219,32 @@
 			.join('');
 	}
 	/** The parts of a list that go whole onto a line: its words (a no-break space joins), and its units. */
-	function partsOf(items: BItem[]): string[] {
+	function partsOf(items: BItem[], glued: boolean): string[] {
 		const units: string[] = [];
+		/** A list's text up to the end of its first unit (null: it holds none). */
+		const toUnit = (list: BItem[]): string | null => {
+			let out = '';
+			for (const it of list) {
+				if (it.k === 'text') out += it.t.text;
+				else if (it.k === 'unit') return out + itemsText(it.items);
+				else {
+					const inner = toUnit(it.k === 'node' ? it.kids : it.items);
+					if (inner !== null) return out + inner;
+					out += itemsText(it.k === 'node' ? it.kids : it.items);
+				}
+			}
+			return null;
+		};
 		const walk = (list: BItem[]) => {
 			for (const it of list) {
 				if (it.k === 'unit') units.push(itemsText(it.items));
-				else if (it.k !== 'text') walk(it.k === 'node' ? it.kids : it.items);
+				else if (it.k !== 'text') {
+					// typeset, a sign glued to the unit it leads is set inside it (stretches.ts),
+					// and goes onto a line with it, whole (`• LinearMap.id)`)
+					const led = glued && it.k === 'glue' ? toUnit(it.items) : null;
+					if (led !== null) units.push(led);
+					walk(it.k === 'node' ? it.kids : it.items);
+				}
 			}
 		};
 		walk(items);
@@ -298,7 +318,7 @@
 	);
 	/** The formula's own hang (rule 8), capped by its slack as a unit's is (hang.ts). */
 	const rootOf = (items: BItem[]) =>
-		rootHang(headed(items), slackOf(itemsText(items), partsOf(items)));
+		rootHang(headed(items), slackOf(itemsText(items), partsOf(items, typeset)));
 	const rootAt = $derived(btree ? rootOf(btree) : fallback ? rootOf(fallback) : null);
 	const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 	const esc = (s: string) => s.replace(/[&<>"]/gu, (c) => ESC[c]);
@@ -372,7 +392,7 @@
 				const h = hangOf(
 					at,
 					first,
-					slackOf(itemsText(it.items), partsOf(it.items)),
+					slackOf(itemsText(it.items), partsOf(it.items, false)),
 					sign,
 					openerWidth(it.items, false),
 					ledBy(it.items, sign)
@@ -518,7 +538,7 @@
 						const h = hangOf(
 							at,
 							first,
-							slackOf(itemsText(inner), partsOf(inner)),
+							slackOf(itemsText(inner), partsOf(inner, true)),
 							sign,
 							openerWidth(inner, true),
 							ledBy(inner, sign)

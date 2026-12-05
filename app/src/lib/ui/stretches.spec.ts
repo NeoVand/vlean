@@ -80,4 +80,18 @@ describe('a typeset formula in stretches', () => {
 			`<span class="nw"><span class="gl"><span class="blk u"><span class="nw"><span class="gl">${m('⇑')}</span>${m('(f')}</span><wbr><span class="nw">${m('+g')}<span class="gl">${m(')')}</span></span></span></span></span>`
 		);
 	});
+
+	it('makes a unit that what went inside it puts first in its parent one that opens the parent', () => {
+		// `↑(` glued before the unit `#s` inside a unit whose further lines hang by 2 steps:
+		// it now starts the parent's first line, and takes that line's room, as an opener does
+		const inner = `<span class="u" style="--h0:0;--h1:0">${m('#s')}<wbr>${m('∩t')}</span>`;
+		const html = `<span class="u" style="--h0:2;--h1:1"><span class="gl">${m('↑(')}${inner}</span><wbr>${m('+c')}</span>`;
+		expect(stretches(html)).toBe(
+			`<span class="nw"><span class="ld blk u" style="--h0:2;--h1:1"><span class="nw"><span class="gl">` +
+				`<span class="op blk u" style="--h0:0;--h1:0;--p0:2;--p1:1"><span class="nw"><span class="gl">${m('↑(')}</span>${m('#s')}</span><wbr><span class="nw">${m('∩t')}</span></span>` +
+				`</span></span><wbr><span class="nw">${m('+c')}</span></span></span>`
+		);
+		// with no hang to give back, nothing changes
+		expect(stretches(html.replace('--h0:2;--h1:1', '--h0:0;--h1:0'))).not.toContain('op ');
+	});
 });

@@ -189,7 +189,27 @@ test('at 390 px the welcome page’s picture is drawn, its formula wrapped: a + 
 	await expect(moves).toHaveAttribute('data-drawn', '');
 	const f = moves.locator('.box [data-lean="a + b = k + m + (k + m)"]').first();
 	await expect(f).toBeVisible();
-	expect(await f.evaluate(linesOf)).toBeGreaterThan(1);
+	// the room its box gives it, and its width on one line (a copy, nothing allowed to wrap)
+	const { room, one, past } = await f.evaluate((f) => {
+		const text = f.closest('.text') ?? f.parentElement!;
+		const cs = getComputedStyle(text);
+		const copy = f.cloneNode(true) as HTMLElement;
+		copy.style.cssText = 'position:absolute;visibility:hidden;width:max-content';
+		for (const e of copy.querySelectorAll<HTMLElement>('*')) e.style.whiteSpace = 'nowrap';
+		for (const w of copy.querySelectorAll('wbr')) w.remove();
+		f.after(copy);
+		const one = copy.getBoundingClientRect().width;
+		copy.remove();
+		return {
+			room: text.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+			one,
+			past: text.scrollWidth - text.clientWidth
+		};
+	});
+	const lines = await f.evaluate(linesOf);
+	const widths = `${Math.round(one)} px on one line, ${Math.round(room)} px of room in its box, ${lines} lines, ${past} px past the box`;
+	expect(past, widths).toBeLessThanOrEqual(0);
+	expect(lines, widths).toBeGreaterThan(1);
 });
 
 // Euclid's reading has no formula wider than its column at 390 px (the widest, `(n ! + 1).minFac`,
@@ -278,7 +298,10 @@ test('the welcome page as first served keeps the picture’s room: nothing below
 		const moves = page.locator('section.moves').first();
 		await expect(moves).toBeAttached();
 		if (js) await expect(moves).toHaveAttribute('data-drawn', '');
-		await page.evaluate(() => document.fonts.ready);
+		// the faces in (a value read, not a promise awaited: in a page without scripts Firefox
+		// never settles one)
+		await page.waitForLoadState('networkidle');
+		await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
 		const y = await moves.evaluate((s) => {
 			let n: Element | null = s;
 			while (n && !n.nextElementSibling) n = n.parentElement;

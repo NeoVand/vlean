@@ -38,17 +38,26 @@
 			const box = column.getBoundingClientRect();
 			const style = getComputedStyle(column);
 			const right = box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
-			for (const m of node.querySelectorAll('math')) {
+			// (with the sentence's stop, set in the formula's last stretch: it goes with the formula)
+			for (const m of node.querySelectorAll('math, .stop')) {
 				if (m.getBoundingClientRect().right > right + 1) {
 					tooWideAt = width;
 					return;
 				}
 			}
 		};
-		const seen = new ResizeObserver(() => requestAnimationFrame(check));
+		const again = () => requestAnimationFrame(check);
+		const seen = new ResizeObserver(again);
 		seen.observe(column);
 		seen.observe(node);
-		return () => seen.disconnect();
+		// the formula widens when its faces come in, the column staying as it was; and an
+		// inline box is never reported by the observer (it has no size of its own to watch)
+		document.fonts.addEventListener('loadingdone', again);
+		void document.fonts.ready.then(again);
+		return () => {
+			seen.disconnect();
+			document.fonts.removeEventListener('loadingdone', again);
+		};
 	}
 </script>
 

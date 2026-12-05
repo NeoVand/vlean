@@ -241,11 +241,23 @@
 		void moves;
 		void whole.size;
 		if (!grid) return;
-		const ro = new ResizeObserver(() => measure());
+		// measured in the frame after a change of size, not in the observer's own call: what
+		// it finds (a box cut short, and its mark) changes the grid's size again, and a change
+		// made there is one the observer must report in the same frame (Safari's engine warns
+		// of a loop, "ResizeObserver loop completed with undelivered notifications")
+		let frame = 0;
+		const later = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => measure());
+		};
+		const ro = new ResizeObserver(later);
 		ro.observe(grid);
 		measure();
 		void document.fonts?.ready.then(() => measure());
-		return () => ro.disconnect();
+		return () => {
+			ro.disconnect();
+			cancelAnimationFrame(frame);
+		};
 	});
 
 	const lineClass = (l: Line) => [l.kind, hot && (l.ends.includes(hot) ? 'hot' : 'cold')];

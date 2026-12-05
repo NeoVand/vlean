@@ -25,10 +25,11 @@
  * Pure: the markup in, the markup out, so the page as first served has it too.
  */
 
-type Node =
+export type Node =
 	{ k: 'el'; tag: string; open: string; kids: Node[] } | { k: 'leaf'; html: string } | { k: 'wbr' };
 
-const TOKENS = /<math\b[^>]*>[\s\S]*?<\/math>|<wbr\s*\/?>|<\/[a-z]+\s*>|<[a-z]+\b[^>]*>|[^<]+/giu;
+const TOKENS =
+	/<math\b(?:[^>"]|"[^"]*")*>[\s\S]*?<\/math>|<wbr\s*\/?>|<\/[a-z]+\s*>|<[a-z]+\b(?:[^>"]|"[^"]*")*>|[^<]+/giu;
 
 /** The markup as a tree: elements, the `<wbr>` marks, and leaves (a MathML run, a text). */
 export function parse(html: string): Node[] {
@@ -93,8 +94,9 @@ function block(
 	inGlue: boolean,
 	stop = '',
 	before: Item[] = [],
-	after: Item[] = []
-): string {
+	after: Item[] = [],
+	hang: Hang | null = null
+): { html: string; led: boolean } {
 	const items = [...before, ...itemsOf(kids, [], inGlue, []), ...after];
 	const stretches: Item[][] = [[]];
 	for (const it of items) {
@@ -103,9 +105,28 @@ function block(
 		} else stretches[stretches.length - 1].push(it);
 	}
 	const kept = stretches.filter((s) => s.length);
-	if (!kept.length) return stopHtml(stop);
-	return kept.map((s, i) => stretch(s, i === kept.length - 1 ? stop : '')).join('<wbr>');
+	if (!kept.length) return { html: stopHtml(stop), led: false };
+	let led = false;
+	const html = kept
+		.map((s, i) => {
+			const r = stretch(s, i === kept.length - 1 ? stop : '', i === 0 ? hang : null);
+			if (i === 0) led = r.opens;
+			return r.html;
+		})
+		.join('<wbr>');
+	return { html, led };
 }
+
+/**
+ * A unit's hanging indent (Formula.svelte, `--h0`, `--h1`): its further lines'
+ * indent, in steps, as the formula is laid out inline and as a block.
+ */
+type Hang = [string, string];
+const hangOf = (n: Node): Hang | null => {
+	if (n.k !== 'el' || !classes(n).includes('u')) return null;
+	const m = /--h0:([\d.]+);--h1:([\d.]+)/u.exec(n.open);
+	return m && (Number(m[1]) || Number(m[2])) ? [m[1], m[2]] : null;
+};
 
 const esc = (s: string) => s.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;');
 /** The stop, in a span of its own: set in the sentence's face, not the formula's. */
@@ -114,8 +135,11 @@ const stopHtml = (s: string) => (s ? `<span class="stop">${esc(s)}</span>` : '')
 type Thing = Extract<Item, { k: 'thing' }>;
 const isBlockThing = (it: Item): it is Thing => it.k === 'thing' && it.node.k === 'el';
 
-/** One stretch: its things, with copies of the inline boxes around them opened and closed as needed. */
-function stretch(items: Item[], stop: string): string {
+/**
+ * One stretch: its things, with copies of the inline boxes around them opened and
+ * closed as needed. `hang`: the enclosing unit's, when the stretch is its first.
+ */
+function stretch(items: Item[], stop: string, hang: Hang | null): { html: string; opens: boolean } {
 	// A unit is as wide as its line at most, so a sign glued before it, or a bracket after it,
 	// would pass the line's end once the unit fills it: they go inside it, with the boxes around
 	// them, in its first and its last stretch, where they wrap with it. (Not into a long name: it
@@ -124,12 +148,43 @@ function stretch(items: Item[], stop: string): string {
 	if (blocks.length === 1 && items.length > 1 && classes(blocks[0].node).includes('u')) {
 		const b = blocks[0];
 		const at = items.indexOf(b);
-		return stretchOf([b], stop, items.slice(0, at), items.slice(at + 1));
+		// What went inside it from before it makes it the first thing of the enclosing unit's
+		// first line, where that unit's hang is given back; as a box it is only as wide as
+		// the unit's narrower further lines, and would break where its one line fits. So it
+		// takes that room as a unit that opens its parent does (Formula.svelte, `.op`): by a
+		// negative margin of the parent's hang, the parent's first line then not indented back
+		// (`.ld`); its box is as wide as the first line.
+		const opens = !!hang && at > 0 && !classes(b.node).includes('op');
+		return {
+			html: stretchOf([b], stop, items.slice(0, at), items.slice(at + 1), opens ? hang : null),
+			opens
+		};
 	}
-	return stretchOf(items, stop, [], []);
+	return { html: stretchOf(items, stop, [], [], null), opens: false };
 }
 
-function stretchOf(items: Item[], stop: string, before: Item[], after: Item[]): string {
+/** A unit's opening tag, made one that opens its parent, whose hang is `hang` (`.op`, `--p0`, `--p1`). */
+const asOpener = (open: string, hang: Hang) =>
+	open
+		.replace(/\bclass="/u, 'class="op ')
+		.replace(
+			/\bstyle="([^"]*)"/u,
+			(_, st: string) => `style="${st};--p0:${hang[0]};--p1:${hang[1]}"`
+		);
+
+/** A unit's opening tag, its first line not indented back (`.ld`): its first thing takes that room. */
+const asLed = (open: string) =>
+	classes({ k: 'el', tag: '', open, kids: [] }).includes('ld')
+		? open
+		: open.replace(/\bclass="/u, 'class="ld ');
+
+function stretchOf(
+	items: Item[],
+	stop: string,
+	before: Item[],
+	after: Item[],
+	opener: Hang | null
+): string {
 	let out = '<span class="nw">';
 	let open: Node[] = [];
 	// a stop after a block that ends the stretch goes inside it, at the end of its own last
@@ -149,11 +204,13 @@ function stretchOf(items: Item[], stop: string, before: Item[], after: Item[]): 
 		open = it.path;
 		const n = it.node;
 		if (n.k === 'leaf') out += n.html;
-		else if (n.k === 'el')
-			out +=
-				asBlock(n.open) +
-				block(n.kids, false, it === last ? inner : '', before, after) +
-				closeTag(n);
+		else if (n.k === 'el') {
+			const inside = block(n.kids, false, it === last ? inner : '', before, after, hangOf(n));
+			let open = asBlock(n.open);
+			if (opener) open = asOpener(open, opener);
+			if (inside.led) open = asLed(open);
+			out += open + inside.html + closeTag(n);
+		}
 	}
 	for (let i = open.length - 1; i >= 0; i--) out += closeTag(open[i]);
 	return `${out}${stopHtml(stop)}</span>`;
@@ -167,13 +224,13 @@ function stretchOf(items: Item[], stop: string, before: Item[], after: Item[]): 
  */
 export function stretches(html: string, flex = false, stop = ''): string {
 	const nodes = parse(html);
-	if (!flex) return block(nodes, false, stop);
+	if (!flex) return block(nodes, false, stop).html;
 	const last = nodes.findLastIndex((n) => n.k !== 'wbr');
 	return nodes
 		.map((n, i) => {
 			const end = i === last ? stop : '';
 			if (n.k === 'el')
-				return asBlock(n.open) + block(n.kids, classes(n).includes('gl'), end) + closeTag(n);
+				return asBlock(n.open) + block(n.kids, classes(n).includes('gl'), end).html + closeTag(n);
 			return n.k === 'leaf' ? n.html + stopHtml(end) : '';
 		})
 		.join('');

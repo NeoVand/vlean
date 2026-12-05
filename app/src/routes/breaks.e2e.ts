@@ -57,12 +57,40 @@ for (const { width, typeset } of FACES)
 						right: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth)
 					};
 				};
-				/** Two boxes on different lines: neither reaches into the other's height. */
-				const apart = (a: DOMRect, b: DOMRect) => b.top >= a.bottom - 2 || a.top >= b.bottom - 2;
-				const linesOf = (rects: DOMRect[]) => {
-					const tops: DOMRect[] = [];
-					for (const r of rects) if (!tops.some((t) => !apart(t, r))) tops.push(r);
-					return tops.length;
+				/**
+				 * Of two runs in reading order, the later starts a new line: it lies back to
+				 * the left of the earlier one's end, and its middle lower than the earlier
+				 * one's. (Not "their heights do not overlap": a run's box is its glyphs'
+				 * height in some engines, and a comma's, small and low, need not reach into
+				 * the box of what precedes it on its line.)
+				 */
+				const mid = (r: DOMRect) => (r.top + r.bottom) / 2;
+				const apart = (a: DOMRect, b: DOMRect) => b.left < a.right - 2 && mid(b) > mid(a) + 2;
+				const shown = (m: Element) => m.getBoundingClientRect().width > 0.5;
+				const linesOf = (runs: Element[]) => {
+					const rs = runs.filter(shown).map((m) => m.getBoundingClientRect());
+					return 1 + rs.slice(1).filter((r, i) => apart(rs[i], r)).length;
+				};
+				/** Where a formula's first new line starts: the block it breaks in, its width, and its width on one line. */
+				const whereBroken = (runs: Element[]) => {
+					const ms = runs.filter(shown);
+					const at = ms.findIndex(
+						(m, i) => i > 0 && apart(ms[i - 1].getBoundingClientRect(), m.getBoundingClientRect())
+					);
+					if (at < 0) return '';
+					const blk = ms[at].closest('.blk, .formula') as HTMLElement;
+					const copy = blk.cloneNode(true) as HTMLElement;
+					copy.style.cssText =
+						'position:absolute;visibility:hidden;white-space:nowrap;width:max-content;max-width:none';
+					for (const e of copy.querySelectorAll<HTMLElement>('*')) e.style.whiteSpace = 'nowrap';
+					for (const w of copy.querySelectorAll('wbr')) w.remove();
+					blk.after(copy);
+					const one = copy.getBoundingClientRect().width;
+					copy.remove();
+					const r = (x: number) => Math.round(x * 100) / 100;
+					const a = ms[at - 1].getBoundingClientRect();
+					const b = ms[at].getBoundingClientRect();
+					return ` (breaks before "${ms[at].textContent}" in ${blk.className.replace(/svelte-\w+/u, '').trim()} ${r(blk.getBoundingClientRect().width)} px wide, ${r(one)} px on one line; "${ms[at - 1].textContent}" ${r(a.left)}–${r(a.right)} at ${r(a.top)}–${r(a.bottom)}, the next ${r(b.left)}–${r(b.right)} at ${r(b.top)}–${r(b.bottom)})`;
 				};
 				const wide: string[] = [];
 				const past: string[] = [];
@@ -87,13 +115,13 @@ for (const { width, typeset } of FACES)
 					f.after(copy);
 					const one = copy.getBoundingClientRect().width;
 					copy.remove();
-					const lines = linesOf(maths.map((m) => m.getBoundingClientRect()));
+					const lines = linesOf(maths);
 					const tall = !!f.querySelector('mfrac, msqrt, mroot, munderover, munder, mover');
 					// (measured from where the formula starts: it fits if it fits the rest of its line)
 					const rest = col.right - maths[0].getBoundingClientRect().left;
 					if (one <= rest - 1 && lines > 1 && !tall)
 						wide.push(
-							`${lean}: ${Math.round(one)} px on one line, ${Math.round(rest)} px left on its line, ${lines} lines`
+							`${lean}: ${Math.round(one)} px on one line, ${Math.round(rest)} px left on its line, ${lines} lines${whereBroken(maths)}`
 						);
 					if (one > col.right - col.left + 1 && lines < 2)
 						wide.push(

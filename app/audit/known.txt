@@ -53,7 +53,6 @@ light plain 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refi
 light plain 390 | wilson | split unit | unit "∃ (_ : a ∈ univ), @125px" #66
 light typeset 1440 | cantor | capitals | div.target  <  section.show "False" #117
 light typeset 1440 | euclid | capitals | div.target  <  section.show "∃ 𝑝 , 𝑛 ≤ 𝑝 ∧ Prime 𝑝" #117
-light typeset 1440 | sb | split unit | unit "((Equiv.equivEmpty α).trans @256px" #46
 light typeset 1440 | sb | split unit | unit "(Equiv.equivEmpty β).symm) @256px" #46
 light typeset 390 | bertrand | split unit | unit "logx+2·x·log(2·x) @191px" #66
 light typeset 390 | bertrand | split unit | unit "+2·x·log(2·x) @160px" #66
@@ -66,7 +65,6 @@ light typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi
 light typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=> ei) @267px" #66
 light typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=> ei) @267px" #66
 light typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=> ei) @267px" #66
-light typeset 390 | sens | split unit | unit "((coeffs y).support @137px" #66
 light typeset 390 | vitali | broken name | name "not_false_iff" #66
 light typeset 390 | vitali | broken name | name "Set.mem_of_mem_inter_right" #66
 light typeset 390 | vitali | connecting word ends line | line "pos Filter. Eventually. and .exists_ gt @208px" #66
@@ -121,7 +119,6 @@ dark plain 390 | wilson | label alone | line "refine_3.refine_1 | refine_3.refin
 dark plain 390 | wilson | split unit | unit "∃ (_ : a ∈ univ), @125px" #66
 dark typeset 1440 | cantor | capitals | div.target  <  section.show "False" #117
 dark typeset 1440 | euclid | capitals | div.target  <  section.show "∃ 𝑝 , 𝑛 ≤ 𝑝 ∧ Prime 𝑝" #117
-dark typeset 1440 | sb | split unit | unit "((Equiv.equivEmpty α).trans @256px" #46
 dark typeset 1440 | sb | split unit | unit "(Equiv.equivEmpty β).symm) @256px" #46
 dark typeset 390 | bertrand | split unit | unit "logx+2·x·log(2·x) @191px" #66
 dark typeset 390 | bertrand | split unit | unit "+2·x·log(2·x) @160px" #66
@@ -134,7 +131,6 @@ dark typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=
 dark typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=> ei) @267px" #66
 dark typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=> ei) @267px" #66
 dark typeset 390 | sens | split unit | unit "•(⇑(εq)∘⇑(fm.succ)∘funi=> ei) @267px" #66
-dark typeset 390 | sens | split unit | unit "((coeffs y).support @137px" #66
 dark typeset 390 | vitali | broken name | name "not_false_iff" #66
 dark typeset 390 | vitali | broken name | name "Set.mem_of_mem_inter_right" #66
 dark typeset 390 | vitali | connecting word ends line | line "pos Filter. Eventually. and .exists_ gt @208px" #66
