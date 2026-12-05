@@ -9,6 +9,7 @@
  * and what changed, and nothing more.
  */
 import type { Formula } from '#lib/derive/index.js';
+import { infixTerms } from './infix';
 import type { Board, Row, Skeleton, SkeletonBinder } from '#lib/derive/index.js';
 
 /** A piece of a sentence. */
@@ -642,15 +643,45 @@ function factParts(type: string): { ifs: string[]; then: string } {
 
 /** A fact's statement, after its name and a colon: "if A and B, then C." or "C." */
 export function factSay(type: string, kind?: string): Say {
-	if (kind && kind !== 'theorem') return end([math(type)]);
+	if (kind && kind !== 'theorem') return pieced(end([math(type)]));
 	const { ifs, then } = factParts(type);
-	if (!ifs.length) return end(prop(then));
-	return end([text('if '), ...list(ifs.map((i) => prop(i))), text(', then '), ...prop(then)]);
+	if (!ifs.length) return pieced(end(logicWords(then)));
+	return pieced(
+		end([text('if '), ...list(ifs.map((i) => logicWords(i))), text(', then '), ...logicWords(then)])
+	);
+}
+
+/**
+ * A statement's "or", "and", "if and only if" in words, as a sentence says them
+ * (`propWords`): `a < b ∨ b ≤ a` is "a < b or b ≤ a".
+ */
+function logicWords(t: string): Say {
+	const s = bare(t.trim());
+	const iff = splitTop(s, ' ↔ ');
+	if (iff.length === 2)
+		return [...logicWords(iff[0]), text(' exactly when '), ...logicWords(iff[1])];
+	const or = splitTop(s, ' ∨ ');
+	if (or.length > 1) return list(or.map(logicWords), 'or');
+	const and = splitTop(s, ' ∧ ');
+	if (and.length > 1) return list(and.map(logicWords));
+	return prop(bare(s));
+}
+
+/** The formulas of a sentence with no pieces of Lean's given the pieces their signs show (`infix.ts`). */
+function pieced(say: Say): Say {
+	const give = (f: Formula): Formula => {
+		if (f.terms?.length) return f;
+		const read = infixTerms(f.text);
+		return read.length ? { ...f, read } : f;
+	};
+	return say.map((p) =>
+		p.t === 'math' ? { ...p, f: give(p.f), ...(p.not ? { not: give(p.not) } : {}) } : p
+	);
 }
 
 /** A theorem of this file in a Why line: in words, as its own Theorem line says it. */
 export function ownFactSay(d: { type: string; skeleton?: Skeleton }): Say {
-	return d.skeleton ? end(propWords(d.skeleton, d.type)) : factSay(d.type);
+	return d.skeleton ? pieced(end(propWords(d.skeleton, d.type))) : factSay(d.type);
 }
 
 /** "Given f1." after a fact: the proof's own facts it is handed. */
@@ -728,6 +759,8 @@ export interface StepContext {
 	/** What was left to prove before the step and after it (the first goal), from Lean's record. */
 	before?: Formula;
 	after?: Formula;
+	/** Every goal open after the step, in Lean's order. */
+	goalsAfter?: Formula[];
 	/** The facts known after the step that were not known before it, from Lean's record. */
 	added?: { name: string; type: Formula }[];
 	/**
@@ -745,6 +778,35 @@ export interface StepContext {
 	terms?: { kind: string; a: TermRecord }[];
 	/** Whether a name is one of the proof's own (a hypothesis, a fact proved above). */
 	local?: (name: string) => boolean;
+	/**
+	 * The known facts the step's proof used (Lean's `directFVars` that are
+	 * statements), in the order they stand in what is known; `unnamed`: how many
+	 * more it used that have no name the reader can see.
+	 */
+	used?: { names: string[]; unnamed: number };
+	/** Lean's record of the term a tactic step built (`left` builds `Or.inl ?_`). */
+	built?: TermRecord;
+}
+
+/** Up to four facts by name; beyond that the first three and "and N more known facts". */
+export function usedSay(used: { names: string[]; unnamed: number }): Say {
+	const all = used.names.length + used.unnamed;
+	if (!all) return [];
+	const shown =
+		all > 4 || used.unnamed ? used.names.slice(0, Math.min(3, used.names.length)) : used.names;
+	const rest = all - shown.length;
+	const items: Say[] = shown.map((n) => [code(n)]);
+	if (rest)
+		items.push([
+			text(
+				shown.length
+					? `${COUNTS[rest] ?? rest} more known fact${rest === 1 ? '' : 's'}`
+					: rest === 1
+						? 'a known fact'
+						: `${COUNTS[rest] ?? rest} known facts`
+			)
+		]);
+	return [text(', using '), ...list(items)];
 }
 
 const ORDINALS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
@@ -833,14 +895,25 @@ export interface OrCase {
 	at: number;
 	said: boolean;
 	/** The fact the case knows, when the split names it and its statement is Lean's record. */
-	knows?: { name: string; type: string };
+	knows?: { name: string; type: string; not?: string };
 }
 
 /** "First case. h: 511 < n." */
 export function orCaseLead(oc: OrCase): { lead: Say; knows: Say } {
 	return {
 		lead: [text(`${caseWord(oc.at)}.`)],
-		knows: oc.knows ? [text(' '), ...fact(`${oc.knows.name} : ${oc.knows.type}`), text('.')] : []
+		knows: !oc.knows
+			? []
+			: oc.knows.not
+				? // "Second case. h: P does not hold." (a `by_cases`, which split on P)
+					pieced([
+						text(' '),
+						code(oc.knows.name),
+						text(': '),
+						math(oc.knows.not),
+						text(' does not hold.')
+					])
+				: [text(' '), ...fact(`${oc.knows.name} : ${oc.knows.type}`), text('.')]
 	};
 }
 
@@ -1069,7 +1142,7 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				kind: 'part',
 				lead: [text(`${caseWord(oc.at)}.`)],
 				say: [
-					...(added.length
+					...(added.length && !oc.knows?.not
 						? [text(' '), ...list(added.map((l) => fact(`${l.name} : ${l.type.text}`))), text('.')]
 						: orCaseLead(oc).knows),
 					...(!oc.said && label.length ? [text(' Left to prove: '), ...label, text('.')] : [])
@@ -1103,6 +1176,9 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			say: [text(' this by working out both sides: they are the same ('), code('rfl'), text(').')],
 			saidGoal: true
 		};
+
+	const more = tacticSay(r, lean, ctx);
+	if (more) return more;
 
 	// `left` / `right` on an "or": one side is enough
 	const side = /^(left|right)$/u.exec(lean)?.[1];
@@ -1156,11 +1232,16 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 	}
 
 	if (tag === 'suffices' || /^suffices\b/u.test(lean)) {
+		// what is now left to prove is the statement it names (Lean's record of the state after it)
 		const f = e[0] ? nameAndType(e[0].text) : null;
 		return {
 			kind: 'enough',
 			lead: [text('It is enough')],
-			say: end([text(' to prove '), math(f ? f[1] : (r.label ?? { text: '' }))])
+			say: end([
+				text(' to prove '),
+				ctx.after ? math(ctx.after) : math(f ? f[1] : (r.label ?? { text: '' }))
+			]),
+			saidGoal: !!ctx.after
 		};
 	}
 
@@ -1488,24 +1569,19 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 				saidGoal: true
 			};
 		}
-		case 'machine': {
-			const how = SIMPLIFIERS.test(lean)
-				? 'by simplifying'
-				: CALCULATORS.test(lean)
-					? 'by calculation'
-					: SEARCHERS.test(lean)
-						? 'by searching for a proof'
-						: 'on its own';
-			const word = /^[\w?!]+/u.exec(lean)?.[0] ?? tag;
-			const say: Say = [
-				text(` ${r.closes ? 'this' : 'part of this'} ${how} (`),
-				code(word),
-				text(')')
-			];
-			if (r.hints.length) say.push(text(', using '), ...list(r.hints.map((h) => [code(h)])));
-			say.push(text('.'));
-			return { kind: 'checks', lead: [text('Lean checks')], say };
-		}
+		case 'machine':
+			return machineSay(
+				r,
+				lean,
+				SIMPLIFIERS.test(lean)
+					? 'by simplifying'
+					: CALCULATORS.test(lean)
+						? 'by calculation'
+						: SEARCHERS.test(lean)
+							? 'by searching for a proof'
+							: 'on its own',
+				ctx
+			);
 		case 'chain':
 			return { kind: 'calculation', lead: [text('Calculation.')], say: [] };
 		default:
@@ -1540,12 +1616,388 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			],
 			saidGoal: !!ctx.after
 		};
+	// a step that works by itself, whatever shape it was found in
+	if (SIMPLIFIERS.test(lean) || CALCULATORS.test(lean) || SEARCHERS.test(lean))
+		return machineSay(
+			r,
+			lean,
+			SIMPLIFIERS.test(lean)
+				? 'by simplifying'
+				: CALCULATORS.test(lean)
+					? 'by calculation'
+					: 'by searching for a proof',
+			ctx
+		);
 	// anything else: the step's Lean word, then what changed
 	return {
 		kind: 'step',
 		lead: [text('The step '), code(/^\S+/u.exec(lean)?.[0] ?? tag), text('.')],
 		say: []
 	};
+}
+
+/** The names written after a tactic's word, up to `at`, `with`, `using` or `:`. */
+function argNames(lean: string): string[] {
+	return lean
+		.replace(/^\S+\s*/u, '')
+		.split(/\s+(?:at|with|using|to)\s+|\s*:\s*/u)[0]
+		.split(/\s+/u)
+		.filter((x) => /^[\p{L}_][\p{L}\p{N}_'!?₀-₉.]*$/u.test(x));
+}
+
+/**
+ * The steps that are not a move of their own in the proof's shape, each said in
+ * a sentence true of what Lean records before and after it (`by_cases`,
+ * `push_neg`, `clear`, `subst`, `wlog`, …). Null for any other step.
+ */
+function tacticSay(r: Row, lean: string, ctx: StepContext): StepSay | null {
+	const word = /^[\w'!?]+/u.exec(lean)?.[0] ?? '';
+	const at = /\sat\s+([^\s⊢]+)/u.exec(lean)?.[1];
+	/** "Now h says …", from Lean's record of the facts after the step. */
+	const nowSays = (h: string | undefined): Say => {
+		const f = h ? ctx.known?.get(h) : undefined;
+		return h && f ? [text(' Now '), code(h), text(' says '), ...prop(f), text('.')] : [];
+	};
+	switch (word) {
+		case 'by_cases': {
+			const m = /^by_cases\s+(?:([^\s:]+)\s*:\s*)?([\s\S]+)$/u.exec(lean);
+			const name = m?.[1] ?? 'h';
+			const p = ctx.known?.get(name) ?? (m ? { text: m[2].trim() } : undefined);
+			return {
+				kind: 'cases',
+				lead: [text('Cases.')],
+				say: p
+					? [text(' Either '), math(p), text(' holds or it does not, so there are two cases.')]
+					: [text(' A statement holds or it does not, so there are two cases.')],
+				saidGoal: true,
+				saidAdded: true
+			};
+		}
+		case 'push_neg':
+		case 'push_cast':
+		case 'push': {
+			const cast = word === 'push_cast' || /^push\s+(?:cast|Nat\.cast|Int\.cast)\b/u.test(lean);
+			const not = word === 'push_neg' || /^push\s+Not\b/u.test(lean);
+			const what = cast
+				? 'Move the change of number kind inward'
+				: not
+					? 'Move the “not” inward'
+					: 'Move it inward';
+			const says = nowSays(at);
+			return {
+				kind: 'rewrite',
+				lead: [text(`${what}${at ? ',' : '.'}`)],
+				say: at ? [text(' in '), code(at), text('.'), ...says] : [],
+				saidAdded: !!at && says.length > 0
+			};
+		}
+		case 'clear': {
+			const ns = argNames(lean);
+			if (!ns.length) return null;
+			return {
+				kind: 'step',
+				lead: [text('Set aside')],
+				say: [
+					text(' '),
+					...list(ns.map((n) => [code(n)])),
+					text(`: ${ns.length === 1 ? 'it is' : 'they are'} not needed from here on.`)
+				],
+				saidGoal: true
+			};
+		}
+		case 'lia':
+			return machineSay(r, lean, 'by calculation', ctx);
+		case 'trivial':
+		case 'triv':
+			return { kind: 'checks', lead: [text('Lean sees this')], say: [text(' at once.')] };
+		case 'congr':
+			return {
+				kind: 'step',
+				lead: [text('Both sides have the same shape.')],
+				say: r.after.length
+					? [
+							text(' It is enough to prove that their parts are equal: '),
+							...list(
+								r.after.map((a) => [math(a)]),
+								';'
+							),
+							text('.')
+						]
+					: [text(' Their parts are equal, so they are.')],
+				saidGoal: true
+			};
+		case 'infer_instance':
+			return {
+				kind: 'checks',
+				lead: [text('Lean finds this')],
+				say: [text(' in the library by itself.')]
+			};
+		case 'symm':
+			return { kind: 'step', lead: [text('Swap the two sides.')], say: [] };
+		case 'solve_by_elim':
+			return {
+				kind: 'checks',
+				lead: [text('Lean finishes this')],
+				say: [
+					text(' from the known facts, applying one to another'),
+					...(ctx.used ? usedSay(ctx.used) : []),
+					text('.')
+				]
+			};
+		case 'classical':
+			return {
+				kind: 'step',
+				lead: [text('From here on')],
+				say: [text(' the proof may use that every statement either holds or does not.')],
+				saidGoal: true
+			};
+		case 'subst': {
+			const n = argNames(lean)[0];
+			if (!n) return null;
+			// the fact named, or the one about the variable named
+			const facts = [...(ctx.facts ?? [])];
+			const h = ctx.facts?.get(n)
+				? ([n, ctx.facts.get(n)!] as const)
+				: facts.find(([, f]) => {
+						const sides = splitTop(f.text, ' = ').map((x) => x.trim());
+						return sides.length === 2 && sides.includes(n);
+					});
+			const sides = h ? splitTop(h[1].text, ' = ').map((x) => x.trim()) : [];
+			if (!h || sides.length !== 2) return null;
+			// `subst x` replaces x; `subst h` (h : a = b) replaces b when it is a name, else a (as Lean does)
+			const isName = (x: string) => /^[\p{L}_][\p{L}\p{N}_'₀-₉]*$/u.test(x);
+			const [old, by] =
+				sides[1] === n || (sides[0] !== n && isName(sides[1]))
+					? [sides[1], sides[0]]
+					: [sides[0], sides[1]];
+			return {
+				kind: 'step',
+				lead: [text('Put '), math({ text: by }), text(' for '), math({ text: old })],
+				say: [text(' everywhere, since '), code(h[0]), text(' says they are equal.')],
+				saidAdded: false
+			};
+		}
+		case 'wlog': {
+			const m = /^wlog\s+([^\s:]+)\s*:\s*([\s\S]+?)(?:\s+generalizing\b[\s\S]*)?$/u.exec(lean);
+			if (!m) return null;
+			return {
+				kind: 'enough',
+				lead: [text('It is enough')],
+				say: [
+					text(' to prove this when '),
+					math({ text: m[2].trim() }),
+					text(' holds ('),
+					code(m[1]),
+					text('). Why that is enough is proved first.')
+				],
+				saidGoal: true,
+				saidAdded: true
+			};
+		}
+		case 'apply_fun': {
+			const f = /^apply_fun\s+([\s\S]+?)\s+at\s/u.exec(lean)?.[1];
+			if (!f || !at) return null;
+			return {
+				kind: 'step',
+				lead: [text('Apply')],
+				say: [text(' '), code(f), text(' to both sides of '), code(at), text('.'), ...nowSays(at)],
+				saidAdded: true
+			};
+		}
+		case 'rsuffices': {
+			const pat = /^rsuffices\s+(⟨[^⟩]*⟩|\S+)/u.exec(lean)?.[1];
+			const ns = (pat ?? '')
+				.replace(/[⟨⟩]/gu, '')
+				.split(/[,\s]+/u)
+				.filter((x) => x && x !== '_');
+			return {
+				kind: 'enough',
+				lead: [text('It is enough')],
+				say: [
+					text(' to prove '),
+					...(r.after[0] ? [math(r.after[0])] : [text('the statement written')]),
+					text(ns.length ? '; from it, take ' : '.'),
+					...(ns.length ? [...list(ns.map((n) => [code(n)])), text(', and go on with them.')] : [])
+				],
+				saidGoal: true,
+				saidAdded: true
+			};
+		}
+		case 'assumption_mod_cast': {
+			const one = ctx.used?.names.length === 1 && !ctx.used.unnamed ? ctx.used.names[0] : null;
+			return {
+				kind: 'checks',
+				lead: [text(one ? 'This is' : 'This is one of the known facts')],
+				say: [
+					...(one ? [text(' '), code(one)] : []),
+					text(', once the kinds of number are matched.')
+				]
+			};
+		}
+		case 'trans': {
+			const b = lean.replace(/^trans\s*/u, '').trim();
+			return {
+				kind: 'step',
+				lead: [text('In two steps')],
+				say: [
+					...(b ? [text(', through '), math({ text: b })] : []),
+					text('.'),
+					...((ctx.goalsAfter ?? r.after).length >= 2
+						? [
+								text(' Left to prove: '),
+								...list((ctx.goalsAfter ?? r.after).slice(0, 2).map((a) => [math(a)])),
+								text('.')
+							]
+						: [])
+				],
+				saidGoal: true
+			};
+		}
+		case 'exfalso':
+			return {
+				kind: 'step',
+				lead: [text('It is enough to reach a contradiction.')],
+				say: [],
+				saidGoal: true
+			};
+		case 'ac_rfl':
+			return {
+				kind: 'checks',
+				lead: [text('Both sides are the same')],
+				say: [text(' up to the order and the brackets.')]
+			};
+		case "assumption'":
+			return {
+				kind: 'checks',
+				lead: [text('Each of the things left to prove')],
+				say: [text(' is one of the known facts.')]
+			};
+		case 'lift': {
+			const m = /^lift\s+(\S+)\s+to\s+(\S+)(?:\s+using\s+(\S+))?/u.exec(lean);
+			if (!m) return null;
+			const kind = TYPE_WORDS[m[2]]?.[0];
+			const why = m[3] ? ctx.facts?.get(m[3]) : undefined;
+			return {
+				kind: 'step',
+				lead: [text('Take '), math({ text: m[1] }), text(' as ')],
+				say: [
+					text(kind ? `a ${kind}` : 'a '),
+					...(kind ? [] : [code(m[2])]),
+					...(m[3]
+						? [
+								text(', which '),
+								code(m[3]),
+								text(' allows'),
+								...(why ? [text(': '), ...prop(why)] : [])
+							]
+						: []),
+					text('. Where '),
+					math({ text: m[1] }),
+					text(' stood, '),
+					math({ text: `↑${m[1]}` }),
+					text(' now stands: the same number.')
+				],
+				saidAdded: true
+			};
+		}
+		case 'swap':
+			return {
+				kind: 'step',
+				lead: [text('Take the second of the things left to prove first.')],
+				say: [],
+				saidGoal: false
+			};
+		case 'delta':
+		case 'unfold': {
+			const ns = lean
+				.replace(/^\S+\s*/u, '')
+				.split(/\s+at\s+/u)[0]
+				.trim()
+				.split(/\s+/u)
+				.filter(Boolean);
+			return {
+				kind: 'rewrite',
+				lead: [
+					text('Write out what '),
+					...list(ns.map((n) => [code(n)])),
+					text(` ${ns.length > 1 ? 'mean' : 'means'}.`)
+				],
+				say: nowSays(at),
+				saidAdded: !!at
+			};
+		}
+		case 'left':
+		case 'right': {
+			// on an "or" the general sentence says it; on anything else, what Lean built
+			const b = ctx.built;
+			if (!b?.head || (ctx.before && splitTop(ctx.before.text, ' ∨ ').length >= 2)) return null;
+			if (b.head === 'Or.inl' || b.head === 'Or.inr') {
+				const side = b.head === 'Or.inl' ? 'left' : 'right';
+				return {
+					kind: 'side',
+					lead: [text(side === 'left' ? 'Left side.' : 'Right side.')],
+					say: [
+						text(' Lean reads what is left to prove as an “or”'),
+						...(b.prop ? [text(', '), math({ text: b.prop })] : []),
+						text(`, and it is enough to prove its ${side} side`),
+						...(ctx.after
+							? [text(': '), ...goalWords(ctx.after, ctx.decl), text('.')]
+							: [text('.')])
+					],
+					saidGoal: true
+				};
+			}
+			return {
+				kind: 'step',
+				lead: [text(word === 'left' ? 'The first way' : 'The last way')],
+				say: [text(' of building this: '), code(b.head), text('.')]
+			};
+		}
+		case 'ext': {
+			const xs = argNames(lean);
+			const t = ctx.before?.text ?? '';
+			const sets =
+				/\b(?:Set|Finset)\b|[⊆∪∩]|''/u.test(t) ||
+				(/^\S+\s*=\s*\S+$/u.test(t) && ctx.after?.text.includes(' ∈ '));
+			const what = ctx.after?.text.includes(' ↔ ') || sets ? 'sets' : 'functions';
+			return {
+				kind: 'step',
+				lead: [text(`Two ${what} are equal`)],
+				say: [
+					text(` when they agree on every ${what === 'sets' ? 'element' : 'value'}.`),
+					...(exprs(r).length
+						? [text(' Take any '), ...list(exprs(r).map((o) => object(o.text))), text('.')]
+						: xs.length
+							? [text(' Take any '), ...list(xs.map((x) => [math({ text: x })])), text('.')]
+							: [])
+				]
+			};
+		}
+		default:
+			return null;
+	}
+}
+
+/**
+ * A step that works by itself (`omega`, `simp`, `lia`): how, then the facts it
+ * was given (`simp [h]`), or else those Lean saw it use. `simpa … using e`
+ * names e, as `exact e` does.
+ */
+function machineSay(r: Row, lean: string, how: string, ctx: StepContext): StepSay {
+	const word = /^[\w?!]+/u.exec(lean)?.[0] ?? r.tag;
+	const say: Say = [text(` ${r.closes ? 'this' : 'part of this'} ${how} (`), code(word), text(')')];
+	const from = /\busing!?\s+([\s\S]+)$/u.exec(lean)?.[1].replace(/\s+/gu, ' ').trim();
+	if (from) say.push(text(' from '), code(from));
+	const hints = r.hints.filter((h) => !/^using!?\s/u.test(h));
+	if (hints.length) say.push(text(', using '), ...list(hints.map((h) => [code(h)])));
+	else if (ctx.used) {
+		// (not the facts named after `using`: they are said already)
+		const named = (n: string) =>
+			!!from && from.split(/[^\p{L}\p{N}_'.₀-₉]+/u).some((w) => w === n || w.startsWith(`${n}.`));
+		say.push(...usedSay({ ...ctx.used, names: ctx.used.names.filter((n) => !named(n)) }));
+	}
+	say.push(text('.'));
+	return { kind: 'checks', lead: [text('Lean checks')], say };
 }
 
 /** A rewrite's rule as words: `← h` is "h, read from right to left". */
@@ -1806,7 +2258,13 @@ export function localConclusion(name: string): StepSay {
 /** What changed, when the sentence has not said it. */
 export function changedSay(r: Row, s: StepSay, decl?: StepContext['decl']): Say[] {
 	const out: Say[] = [];
-	const added = r.lines.filter((l) => l.isProp || l.value === undefined);
+	const lines = r.lines.filter((l) => l.isProp || l.value === undefined);
+	// a fact the step changed: "Now h says …"
+	const changed = lines.filter((l) => l.replaces !== undefined && l.replaces === l.name);
+	const added = lines.filter((l) => !changed.includes(l));
+	if (!s.saidAdded)
+		for (const l of changed)
+			out.push(end([text('Now '), code(l.name), text(' says '), ...prop(l.type)]));
 	if (!s.saidAdded && added.length)
 		out.push(
 			end([

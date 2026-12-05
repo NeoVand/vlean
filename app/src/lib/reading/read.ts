@@ -264,7 +264,12 @@ function boardBefore(model: ProofModel, r: Row) {
 function goalsAround(
 	model: ProofModel,
 	r: Row
-): { before?: Formula; after?: Formula; added: { name: string; type: Formula }[] } {
+): {
+	before?: Formula;
+	after?: Formula;
+	goalsAfter: Formula[];
+	added: { name: string; type: Formula }[];
+} {
 	const one = (b: () => { goals: { target: Formula }[] }) => {
 		try {
 			const g = b().goals;
@@ -286,10 +291,37 @@ function goalsAround(
 	return {
 		before: one(() => boardBefore(model, r)),
 		after: one(() => boardAfter(model, r)),
+		goalsAfter: (() => {
+			try {
+				return boardAfter(model, r).goals.map((g) => g.target);
+			} catch {
+				return [];
+			}
+		})(),
 		added: facts(() => boardAfter(model, r))
 			.filter((f) => !was.has(f.name))
 			.map((f) => ({ name: f.name, type: f.type }))
 	};
+}
+
+/**
+ * The known facts a tactic step's proof used, from Lean's record (`directFVars`
+ * that are statements), in the order they stand in what is known before it.
+ */
+function usedFactsIn(data: LeanFile, r: Row): { names: string[]; unnamed: number } | undefined {
+	if (r.origin !== 'tactic' || r.stepId == null) return undefined;
+	const step = data.tacticSteps.find((t) => t.id === r.stepId);
+	const ids = (step?.directFVars as string[] | undefined) ?? [];
+	if (!step || !ids.length) return undefined;
+	const order = data.goals[step.goalsBefore[0]]?.hyps ?? [];
+	const facts = ids
+		.filter((id) => data.hyps[id]?.isProp && !data.hyps[id].isImplementationDetail)
+		.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+	if (!facts.length) return undefined;
+	const names = facts
+		.filter((id) => !data.hyps[id].inaccessible)
+		.map((id) => data.hyps[id].userName);
+	return { names, unnamed: facts.length - names.length };
 }
 
 function factsAfter(model: ProofModel, r: Row): Map<string, Formula> | undefined {
@@ -550,6 +582,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		if (b.kind === 'statement') {
 			lastLeft = null;
 			orCases.clear();
+			wlogs.clear();
 			casesMet.clear();
 		}
 		if (b.kind === 'statement' && decl) {
@@ -637,6 +670,31 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 					}
 				}
 			}
+			// `by_cases h : P`: two cases, tagged `pos` and `neg` by Lean, knowing h: P and h: ¬P
+			const bc = /^by_cases\s+(?:([^\s:]+)\s*:\s*)?/u.exec(r.lean.trim());
+			if (bc && model) {
+				const name = bc[1] ?? 'h';
+				let goals: { facts: { name: string; type: Formula }[] }[] = [];
+				try {
+					goals = boardAfter(model, r).goals;
+				} catch {
+					goals = [];
+				}
+				// Lean tags them `pos` and `neg` whatever case they are in
+				const typeIn = (at: number) => goals[at]?.facts.findLast((x) => x.name === name)?.type.text;
+				const p = typeIn(0);
+				['pos', 'neg'].forEach((tag, at) => {
+					const type = typeIn(at);
+					const not = at === 1 && p ? { not: p } : {};
+					orCases.set(tag, { at, said: false, ...(type ? { knows: { name, type, ...not } } : {}) });
+				});
+			}
+			// `wlog h : P`: the part Lean asks for first (tagged `isFalse`) proves why P may be assumed
+			const wl = /^wlog\s+([^\s:]+)\s*:\s*([\s\S]+?)(?:\s+generalizing\b[\s\S]*)?$/u.exec(
+				r.lean.trim()
+			);
+			if (wl)
+				wlogs.set(`${r.caseTag ? `${r.caseTag}.` : ''}isFalse`, { name: wl[1], p: wl[2].trim() });
 			// where a calculation stands: its steps are counted for a step proved by lines under it
 			let calcStep: { k: number; of: number } | undefined;
 			if (r.calc) calc = { id: r.id, of: r.calc.links, k: 0 };
@@ -683,6 +741,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							terms: r.origin === 'tactic' ? termsOf(r) : undefined,
 							known: model ? factsAfter(model, r) : undefined,
 							local: (n) => painter.isLocal(n) && !painter.resolve(n, decl),
+							used: usedFactsIn(data, r),
+							built: r.origin === 'tactic' ? builtBy(r) : undefined,
 							...(model ? goalsAround(model, r) : {})
 						});
 			// the row's own text in the block: from where it starts to where the next row starts
@@ -698,6 +758,27 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				undefined,
 				r
 			);
+			const wh = r.role === 'header' && r.caseTag ? wlogs.get(r.caseTag) : undefined;
+			if (wh) {
+				s.kind = 'part';
+				s.lead = [{ t: 'text', s: 'Why that is enough.' }];
+				s.say = [
+					{ t: 'text', s: ' Suppose the statement holds whenever ' },
+					{ t: 'math', f: { text: wh.p } },
+					{ t: 'text', s: ' does. Here it does not (' },
+					{ t: 'code', s: wh.name },
+					{ t: 'text', s: ').' },
+					...(r.label
+						? [
+								{ t: 'text' as const, s: ' Left to prove: ' },
+								...goalWords(r.label, decl),
+								{ t: 'text' as const, s: '.' }
+							]
+						: [])
+				];
+				s.saidGoal = true;
+				s.saidAdded = true;
+			}
 			const oc = r.caseTag ? orCases.get(r.caseTag) : undefined;
 			if (oc && orFirst) {
 				const w = orCaseLead(oc);
@@ -1023,6 +1104,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	let lastLeft: string | null = null;
 	/** The cases of the known "or"s split in the declaration being read, by case tag. */
 	const orCases = new Map<string, OrCase>();
+	/** The parts that prove why a `wlog` may assume what it assumes: case tag to the assumption. */
+	const wlogs = new Map<string, { name: string; p: string }>();
 	/** The calculation being read: its row, its number of steps and the last step met. */
 	let calc: { id: string; of: number; k: number } | null = null;
 	/** How the names in a term are looked up, for reading it as a chain of facts. */
@@ -1062,6 +1145,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const anatomyOf = (r: Row) =>
 		r.origin === 'term' && r.stepId != null
 			? record(data.termSteps.find((x) => x.id === r.stepId)?.anatomy)
+			: undefined;
+	/** Lean's record of the term a tactic step built (`left`: `Or.inl ?_`). */
+	const builtBy = (r: Row) =>
+		r.stepId != null
+			? record(data.tacticSteps.find((t) => t.id === r.stepId)?.anatomy?.[0])
 			: undefined;
 	/** Lean's records of the terms written inside a row, outermost first. */
 	const termsOf = (r: Row) => {

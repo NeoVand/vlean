@@ -1,9 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { asLeanFile, buildFile, parseMarkdown } from '#lib/derive/index.js';
+import {
+	asLeanFile,
+	buildFile,
+	layout,
+	parseMarkdown,
+	pieceTree,
+	type M,
+	type Term
+} from '#lib/derive/index.js';
+import { subtermIndex } from '#lib/side/pieces.js';
 import { guideOf, readFile, type ReadBlock } from './read';
-import type { Say } from './sentences';
+import { usedSay, type Say } from './sentences';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const load = (p: string) => asLeanFile(JSON.parse(readFileSync(`${DATA}/${p}.json`, 'utf8')));
@@ -244,8 +253,11 @@ describe('the reading', () => {
 		expect(said(at(bs, 25).steps[0])).toBe(
 			'Step from k to k + 1. We know k and ih: k < 2 ^ k (the induction hypothesis). Left to prove: k + 1 < 2 ^ (k + 1).'
 		);
-		// a step case with no row of its own for its arm: its first row says it
-		expect(said(at(bs, 94).steps[0])).toMatch(
+		// a case whose one step is written below its bar: the bar's line is its own block
+		expect(at(bs, 93).block.from).toBe(93);
+		expect(at(bs, 93).block.to).toBe(93);
+		expect(said(at(bs, 94).steps[0])).toMatch(/^Calculation\. /u);
+		expect(said(at(bs, 93).steps[0])).toMatch(
 			/^Step from k to k \+ 1\. We know k and ih: 2 \* sumTo k = k \* \(k \+ 1\) \(the induction hypothesis\)\. Left to prove: /u
 		);
 	});
@@ -343,4 +355,96 @@ describe('the reading', () => {
 			'Conclusion. Suppose h2: n < 2. Take 2. Then 2 is prime, which is prime_two; n < 2, which is h2; and 2 ≤ 2 * n, by Nat.mul_le_mul_left. This is what was to be proved.'
 		);
 	});
+});
+
+describe('a calculating step names the facts it used', () => {
+	const bs = blocks('learn/rewriting-and-calculating', 'learn-rewriting-and-calculating');
+	const at = (line: number) => bs.flatMap((b) => b.steps).find((s) => s.row.range![0] === line)!;
+	it('omega and linarith, in the order of what is known', () => {
+		expect(flat(at(157).lead) + flat(at(157).say)).toBe(
+			'Lean checks this by calculation (omega), using h.'
+		);
+		expect(flat(at(160).lead) + flat(at(160).say)).toBe(
+			'Lean checks this by calculation (linarith), using h₁ and h₂.'
+		);
+	});
+	it('up to four by name; beyond, the first three and how many more', () => {
+		const n = (k: number) => Array.from({ length: k }, (_, i) => `h${i}`);
+		expect(flat(usedSay({ names: n(4), unnamed: 0 }))).toBe(', using h0, h1, h2 and h3');
+		expect(flat(usedSay({ names: n(6), unnamed: 0 }))).toBe(
+			', using h0, h1, h2 and three more known facts'
+		);
+		expect(flat(usedSay({ names: [], unnamed: 2 }))).toBe(', using two known facts');
+	});
+});
+
+describe('a fact in a Why line is said and typeset as a sentence says it', () => {
+	const files = [
+		...[
+			'why-lean',
+			'a-first-theorem',
+			'known-and-left-to-prove',
+			'rewriting-and-calculating',
+			'the-words-of-logic',
+			'facts-along-the-way',
+			'induction',
+			'one-expression',
+			'the-library',
+			'euclid-line-by-line'
+		].map((c) => `learn/${c}`),
+		'Euclid',
+		'gallery/bertrand',
+		'gallery/sqrt-two-irrational'
+	];
+	const shape = (text: string, terms: Term[]) => {
+		const walk = (ms: M[]): string[] =>
+			ms.flatMap((m) =>
+				m.t === 'node'
+					? walk(m.kids)
+					: m.t === 'sup'
+						? ['sup(', ...walk(m.base), '|', ...walk(m.exp), ')']
+						: m.t === 'frac'
+							? ['frac(', ...walk(m.num), '|', ...walk(m.den), ')']
+							: m.t === 'sqrt'
+								? ['sqrt(', ...walk(m.arg), ')']
+								: m.t === 'under'
+									? ['under']
+									: m.t === 'op'
+										? [m.text]
+										: m.t === 'text'
+											? [m.text.replace(/\s+/gu, '')].filter(Boolean)
+											: [m.t]
+			);
+		return walk(layout(pieceTree(text, terms)) ?? []).join(' ');
+	};
+	for (const p of files)
+		it(p, () => {
+			const d = load(p);
+			const index = subtermIndex(d);
+			let compared = 0;
+			for (const b of readFile(d, buildFile(d), { file: p }).filter(
+				(x): x is ReadBlock => !('fold' in x)
+			))
+				for (const f of [...b.steps.flatMap((s) => s.why), ...(b.statement?.proof?.why ?? [])])
+					for (const part of [...f.say]) {
+						if (part.t !== 'math') continue;
+						// "or", "if and only if" are words, as in a sentence
+						expect(part.f.text, f.full).not.toMatch(/ [∨↔] /u);
+						// as the typesetter takes them: its own pieces, else the file's for the same text,
+						// else those read from its operators
+						const lean = index.get(part.f.text);
+						const drawn = part.f.terms ?? lean ?? part.f.read;
+						// a statement with an operator is typeset, not left as plain text (a binder, a
+						// function or an absolute value bar is read only from Lean's own pieces)
+						if (/[\^*/+≤<=≠∣√]/u.test(part.f.text) && !/[∀∃∑∏λ↦|]|\bfun\b/u.test(part.f.text))
+							expect(drawn?.length ?? 0, `${f.full}: ${part.f.text}`).toBeGreaterThan(0);
+						if (!lean) continue;
+						compared++;
+						expect(shape(part.f.text, drawn ?? []), `${f.full}: ${part.f.text}`).toBe(
+							shape(part.f.text, lean)
+						);
+					}
+			console.log(p, 'Why statements compared with the sentence path:', compared);
+			expect(compared).toBeGreaterThanOrEqual(0);
+		});
 });

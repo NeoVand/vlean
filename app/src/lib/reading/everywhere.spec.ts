@@ -82,12 +82,19 @@ describe('every sentence', () => {
 		);
 		expect(bad.map((x) => `${x.file}:${x.line} ${flat(x.lead)}${flat(x.say)}`)).toEqual([]);
 	});
-	it.runIf(process.env.STEPS_LIST)('lists the tactics that have no sentence', () => {
-		const n = new Map<string, number>();
+	it('gives every step a sentence of its own on the shelf, in the tutorial and in the benchmark files', () => {
+		const n = new Map<string, Map<string, number>>();
 		for (const x of all) {
 			const m = /^The step (\S+?)\.?$/u.exec(flat(x.lead).replace(/`/gu, '').trim());
-			if (m) n.set(m[1], (n.get(m[1]) ?? 0) + 1);
+			if (!m) continue;
+			const where = x.file.startsWith('books/') ? 'books' : 'reader';
+			const k = n.get(where) ?? new Map<string, number>();
+			const key = where === 'books' ? m[1] : `${m[1]} (${x.file}:${x.line})`;
+			k.set(key, (k.get(key) ?? 0) + 1);
+			n.set(where, k);
 		}
-		console.log([...n].sort((a, b) => b[1] - a[1]));
+		// the book's files: what remains, listed for the report
+		console.log('"The step X." in the book files:', [...(n.get('books') ?? [])]);
+		expect([...(n.get('reader') ?? [])]).toEqual([]);
 	});
 }, 120_000);

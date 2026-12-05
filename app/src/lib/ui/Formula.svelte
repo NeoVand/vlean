@@ -164,7 +164,11 @@
 	/** The formula as drawn: `_root_.` cut before a known name (see `rootname.ts`). */
 	const drawn = $derived(
 		unroot(
-			{ text: f.text, spans: f.spans, terms: clip ? undefined : (f.terms ?? lookup(f.text)) },
+			{
+				text: f.text,
+				spans: f.spans,
+				terms: clip ? undefined : (f.terms ?? lookup(f.text) ?? f.read)
+			},
 			(n) => !!names?.current[n]
 		)
 	);
