@@ -116,5 +116,7 @@ export async function visit(page: Page, base: string, p: AuditPage): Promise<boo
 	await page.mouse.move(0, 0);
 	await page.waitForTimeout(500);
 	await page.evaluate(() => document.fonts.ready.then(() => true));
+	// and until the page's formulas have settled (settle.ts)
+	await page.locator('html[data-settled]').waitFor({ state: 'attached', timeout: 15_000 });
 	return true;
 }

@@ -17,6 +17,7 @@
  * When one fails, the formulas are named, with their widths and the runs parted.
  */
 import { expect, test } from '@playwright/test';
+import { settled } from './past-edge';
 
 const PAGES = [
 	'/side/bertrand',
@@ -53,8 +54,7 @@ for (const { width, typeset } of FACES)
 			// with everything the page can say on it: the reasons and what changed hold most of the formulas
 			await page.goto(`${url}?detail=everything`);
 			await expect(page.locator('main .formula').first()).toBeVisible({ timeout: 20_000 });
-			await page.evaluate(() => document.fonts.ready);
-			await page.waitForTimeout(800);
+			await settled(page);
 			const found = await page.evaluate((WORD_SPACE) => {
 				/** The nearest box around an element that is not inline: the column it is laid out in. */
 				const columnOf = (el: Element) => {

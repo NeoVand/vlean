@@ -7,6 +7,7 @@
 <script lang="ts">
 	import Formula from '#lib/ui/Formula.svelte';
 	import { lens } from '#lib/ui/lens.svelte.js';
+	import { lookLater } from '#lib/ui/settle.js';
 	import type { Formula as FormulaT } from '#lib/derive/index.js';
 	import type { Snippet } from 'svelte';
 
@@ -59,7 +60,9 @@
 				past = Math.max(past, m.getBoundingClientRect().right - right);
 			if (past > 1) tooWideAt = width + Math.ceil(past);
 		};
-		const again = () => requestAnimationFrame(check);
+		// (each look waited for: the page says when its formulas have settled, settle.ts)
+		const look = lookLater(check);
+		const again = look.ask;
 		const seen = new ResizeObserver(again);
 		seen.observe(column);
 		seen.observe(node);
@@ -75,6 +78,7 @@
 		return () => {
 			seen.disconnect();
 			redrawn.disconnect();
+			look.stop();
 			document.fonts.removeEventListener('loadingdone', again);
 		};
 	}

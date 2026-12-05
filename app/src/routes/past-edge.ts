@@ -31,3 +31,11 @@ export async function pastTheEdge(page: Page, most = 8): Promise<string[]> {
 		return out;
 	}, most);
 }
+
+/**
+ * Until the page's formulas have settled (settle.ts): each formula too wide for its
+ * column has been measured and drawn again in the form that fits, and the faces are in.
+ */
+export async function settled(page: Page, timeout = 15_000): Promise<void> {
+	await page.locator('html[data-settled]').waitFor({ state: 'attached', timeout });
+}

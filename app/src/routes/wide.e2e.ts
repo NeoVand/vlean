@@ -11,7 +11,7 @@
  * "Explain" control.
  */
 import { expect, test } from '@playwright/test';
-import { pastTheEdge } from './past-edge';
+import { pastTheEdge, settled } from './past-edge';
 
 const SHELF = [
 	'cantor',
@@ -82,13 +82,10 @@ for (const { width, opens } of FACES)
 			await page.goto(opens ? url : full(url));
 			await expect(page.locator('main')).toBeVisible({ timeout: 30000 });
 			await page.waitForLoadState('networkidle');
-			// a formula too wide to typeset in its column is drawn again as Lean prints it, once measured
-			const wide = () => page.evaluate(() => document.documentElement.scrollWidth);
-			await expect
-				.poll(wide, { timeout: 4000 })
-				.toBeLessThanOrEqual(width)
-				.catch(() => {});
-			const sw = await wide();
+			// a formula too wide to typeset in its column is drawn again as Lean prints it, once
+			// measured: the page says when every such formula has been
+			await settled(page);
+			const sw = await page.evaluate(() => document.documentElement.scrollWidth);
 			const past = sw <= width ? [] : await pastTheEdge(page);
 			expect(past, `the page is ${sw} px wide in a window of ${width} px`).toEqual([]);
 			expect(sw).toBeLessThanOrEqual(width);
@@ -106,7 +103,7 @@ for (const url of PAGES.filter((u) => u !== '/'))
 		await page.goto(full(url));
 		await expect(page.locator('main')).toBeVisible({ timeout: 30000 });
 		await page.waitForLoadState('networkidle');
-		await page.waitForTimeout(600);
+		await settled(page);
 		const bad = await page.evaluate(() => {
 			const lines = (root: Element) => {
 				const tops: number[] = [];

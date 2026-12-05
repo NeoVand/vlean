@@ -98,6 +98,7 @@
 	import { onMount } from 'svelte';
 	import AuthorWords from './AuthorWords.svelte';
 	import { digitGroups, GROUP, mathHtml, msText, ownsEdge, spacedEdge } from './mathml';
+	import { lookLater } from './settle';
 	import { opensWithUnit, stretches } from './stretches';
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
@@ -366,17 +367,14 @@
 				limitsBeside = false;
 			}
 		};
-		let frame = 0;
-		const later = () => {
-			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(check);
-		};
+		const look = lookLater(check);
+		const later = look.ask;
 		const seen = new ResizeObserver(later);
 		seen.observe(column);
 		void document.fonts.ready.then(later);
 		return () => {
 			seen.disconnect();
-			cancelAnimationFrame(frame);
+			look.stop();
 		};
 	}
 	/**
@@ -440,18 +438,15 @@
 			set(give / 2);
 			later();
 		};
-		let frame = 0;
-		const later = () => {
-			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(check);
-		};
+		const look = lookLater(check);
+		const later = look.ask;
 		if (give < 1) node.style.setProperty('--give', String(give));
 		const seen = new ResizeObserver(later);
 		seen.observe(column);
 		void document.fonts.ready.then(later);
 		return () => {
 			seen.disconnect();
-			cancelAnimationFrame(frame);
+			look.stop();
 		};
 	}
 	/** No ranges in the data: the brackets' ranges, for breaking only. */
