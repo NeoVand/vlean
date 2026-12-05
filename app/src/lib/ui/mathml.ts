@@ -401,7 +401,11 @@ export function mathHtml(ms: M[], tinted = false, beside = false): string {
 			case 'sup':
 				return `<msup><mrow>${mathHtml(m.base, t, beside)}</mrow><mrow>${mathHtml(m.exp, t, beside)}</mrow></msup>`;
 			case 'frac':
-				return `<mfrac><mrow>${mathHtml(m.num, t, beside)}</mrow><mrow>${mathHtml(m.den, t, beside)}</mrow></mfrac>`;
+				// in an mpadded, which every engine lays out as what it holds: Gecko sets a row by
+				// TeX's rules, and a fraction (or a row that is only a fraction) is TeX's Inner, so
+				// after a space or a letter it adds a thin space of its own that no other engine draws
+				// (a relation with a fraction on its right: 3.8 px before it, 6.6 px after)
+				return `<mpadded><mfrac><mrow>${mathHtml(m.num, t, beside)}</mrow><mrow>${mathHtml(m.den, t, beside)}</mrow></mfrac></mpadded>`;
 			case 'sqrt':
 				// in an mpadded the formula makes as wide as the root's sign and what it holds
 				// (Formula's hug): the engine gives the sign the room of its widest form
