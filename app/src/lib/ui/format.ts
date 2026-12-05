@@ -169,6 +169,28 @@ export function inaccParts(text: string): { s: string; inacc: boolean }[] {
 	return out;
 }
 
+/**
+ * The same parts, each mark held with the end of the name it stands on (`fst✝` in
+ * `(fst✝, snd✝)`): `name` is that end. A mark never leaves its name: the two are set
+ * in one box that does not wrap (Firefox and WebKit end a line before an inline box
+ * whatever stands before it).
+ */
+export function inaccHeld(text: string): { s: string; inacc: boolean; name?: string }[] {
+	const out: { s: string; inacc: boolean; name?: string }[] = [];
+	for (const q of inaccParts(text)) {
+		const prev = out[out.length - 1];
+		if (!q.inacc || !prev || prev.inacc) {
+			out.push(q);
+			continue;
+		}
+		const end = /[\p{L}\p{N}_'.!?₀-₉]+$/u.exec(prev.s)?.[0] ?? '';
+		if (end.length === prev.s.length) out.pop();
+		else prev.s = prev.s.slice(0, prev.s.length - end.length);
+		out.push({ ...q, name: end });
+	}
+	return out;
+}
+
 /** How the mark is drawn: a real dagger, then the index. */
 export function inaccShown(mark: string): string {
 	return `†${mark.slice(1)}`;

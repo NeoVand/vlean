@@ -103,7 +103,7 @@
 	import Self from './Formula.svelte';
 	import Name from './Name.svelte';
 	import { getNames, getPieces, getRowFocus } from './context';
-	import { inaccParts, inaccShown, nameRuns, runs } from './format';
+	import { inaccHeld, inaccParts, inaccShown, nameRuns, runs } from './format';
 	import { unroot } from './rootname';
 	import Inacc from './Inacc.svelte';
 	import { lens } from './lens.svelte.js';
@@ -599,9 +599,9 @@
 		let out = '';
 		pieces.forEach((p, i) => {
 			if (i) out += '<wbr>';
-			for (const q of inaccParts(p))
+			for (const q of inaccHeld(p))
 				out += q.inacc
-					? `<span class="inacc" data-inacc data-lean-root data-lean="${esc(q.s)}">${esc(inaccShown(q.s))}</span>`
+					? `<span class="inacc-hold">${esc(q.name ?? '')}<span class="inacc" data-inacc data-lean-root data-lean="${esc(q.s)}">${esc(inaccShown(q.s))}</span></span>`
 					: esc(q.s);
 		});
 		return out;
@@ -1203,10 +1203,9 @@
 </script>
 
 {#snippet text(pieces: string[])}{#each pieces as p, i (i)}{#if i}<wbr
-			/>{/if}{#each inaccParts(p) as q, j (j)}{#if q.inacc}<Inacc
-					mark={q.s}
-					card={!tree}
-				/>{:else}{q.s}{/if}{/each}{/each}{/snippet}
+			/>{/if}{#each inaccHeld(p) as q, j (j)}{#if q.inacc}<span class="inacc-hold">
+					{q.name}<Inacc mark={q.s} card={!tree} />
+				</span>{:else}{q.s}{/if}{/each}{/each}{/snippet}
 
 <!-- Lean's text in the card: a generated name's mark drawn as the dagger here too (the mono cross reads as a plus) -->
 {#snippet plainText(s: string)}{#each inaccParts(s) as q, j (j)}{#if q.inacc}<Inacc
@@ -1593,6 +1592,13 @@
 		text-decoration: underline dotted var(--amber-line);
 		text-decoration-thickness: 2px;
 		text-underline-offset: 3px;
+	}
+	/* A name's end and its mark, in one box that does not wrap: the mark never leaves its name.
+	   Its own indent: inside a hanging unit it would take the unit's. */
+	.formula :global(.inacc-hold) {
+		display: inline-block;
+		white-space: nowrap;
+		text-indent: 0;
 	}
 	/* An inaccessible name's mark: the text font's dagger, small, in secondary ink, never an operator. */
 	.formula :global(mtext.inacc) {

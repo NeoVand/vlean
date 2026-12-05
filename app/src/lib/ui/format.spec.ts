@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { middleCut, nameRuns } from './format';
+import { inaccHeld, middleCut, nameRuns } from './format';
 
 describe('a stage label on one line (defect 62)', () => {
 	it('keeps a short label whole', () => {
@@ -48,5 +48,22 @@ describe('a long name in a formula breaks before a dot and after an underscore, 
 			[true, 'Some.longName.here'],
 			[false, '] (B a)']
 		]);
+	});
+});
+
+describe('a made-up name’s mark is held with its name', () => {
+	it('takes the end of the name before the mark, and nothing else', () => {
+		expect(inaccHeld('(fst✝, snd✝).2)')).toEqual([
+			{ s: '(', inacc: false },
+			{ s: '✝', inacc: true, name: 'fst' },
+			{ s: ', ', inacc: false },
+			{ s: '✝', inacc: true, name: 'snd' },
+			{ s: ').2)', inacc: false }
+		]);
+		expect(inaccHeld('n✝¹ + 1')).toEqual([
+			{ s: '✝¹', inacc: true, name: 'n' },
+			{ s: ' + 1', inacc: false }
+		]);
+		expect(inaccHeld('a + b')).toEqual([{ s: 'a + b', inacc: false }]);
 	});
 });
