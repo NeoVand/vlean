@@ -81,7 +81,7 @@ test('in "Lean and picture" the first proof of a page has a key: one sentence, a
 			['Goes next', 'went'],
 			['Came here', 'came']
 		] as const)
-			if (words.includes(word))
+			if ((words as readonly string[]).includes(word))
 				expect(
 					await key.locator('li', { hasText: word }).evaluate((li, how) => {
 						const sample = li.querySelector('.formula')!;
