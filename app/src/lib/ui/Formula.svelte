@@ -328,6 +328,12 @@
 	/** The formula's lines with the ranges under their signs, and the column then. */
 	let linesUnder = 0;
 	let tooManyAt = 0;
+	/** How often the range has moved since the window last changed. */
+	let limitMoves = 0;
+	const move = (beside: boolean) => {
+		limitMoves++;
+		limitsBeside = beside;
+	};
 	/** Lines a formula takes: a run wholly below the band of those before starts a new one. */
 	function linesOf(node: HTMLElement): number {
 		const rs = [...node.querySelectorAll('math')]
@@ -360,11 +366,13 @@
 				);
 				linesUnder = linesOf(node);
 				if (tooManyAt && width > tooManyAt) tooManyAt = 0;
-				if (rangeWidth > width / 3 && !tooManyAt) limitsBeside = true;
-			} else if (rangeWidth <= width / 3) limitsBeside = false;
+				// a column as wide as what it holds would widen with the range beside the sign and
+				// send it back under, and so on: twice moved, it stays under until the window changes
+				if (rangeWidth > width / 3 && !tooManyAt && limitMoves < 2) move(true);
+			} else if (rangeWidth <= width / 3) move(false);
 			else if (linesOf(node) > linesUnder) {
 				tooManyAt = width;
-				limitsBeside = false;
+				move(false);
 			}
 		};
 		const look = lookLater(check);
@@ -372,9 +380,15 @@
 		const seen = new ResizeObserver(later);
 		seen.observe(column);
 		void document.fonts.ready.then(later);
+		const resized = () => {
+			limitMoves = 0;
+			later();
+		};
+		addEventListener('resize', resized);
 		return () => {
 			seen.disconnect();
 			look.stop();
+			removeEventListener('resize', resized);
 		};
 	}
 	/**
@@ -387,6 +401,7 @@
 	const GIVE_MIN = 0.25;
 	let give = 1;
 	let gaveAt = 0;
+	let resizedSince = false;
 	/** Leaf boxes of a unit (its runs, its plain text) and the lines they take. */
 	function leaves(u: Element): DOMRect[] {
 		const rs: DOMRect[] = [];
@@ -424,7 +439,10 @@
 		};
 		const check = () => {
 			const width = column.clientWidth;
-			if (give < 1 && width > gaveAt) set(1);
+			// (a column as wide as what it holds narrows as the step does: the step comes back
+			// only when the window changes)
+			if (give < 1 && width > gaveAt && resizedSince) set(1);
+			resizedSince = false;
 			if (width >= NARROW_COLUMN || give <= GIVE_MIN) return;
 			const style = getComputedStyle(column);
 			const room = width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -444,9 +462,15 @@
 		const seen = new ResizeObserver(later);
 		seen.observe(column);
 		void document.fonts.ready.then(later);
+		const resized = () => {
+			resizedSince = true;
+			later();
+		};
+		addEventListener('resize', resized);
 		return () => {
 			seen.disconnect();
 			look.stop();
+			removeEventListener('resize', resized);
 		};
 	}
 	/** No ranges in the data: the brackets' ranges, for breaking only. */
