@@ -57,6 +57,7 @@ import {
 	stepSay,
 	localConclusion,
 	splitApp,
+	prop,
 	madeIntro,
 	termSay,
 	type TermNames,
@@ -352,6 +353,7 @@ export function introducedIn(say: Say): string[] {
 		const after = next?.t === 'text' ? next.s : '';
 		if (
 			/^(?::|, which says )/u.test(after) ||
+			(/^ says /u.test(after) && /(?:^|\s)(?:Here|, and|,) $/u.test(before)) ||
 			/(?:^|\s)(?:Fact|Claim|Now|Here|call it|called) $/u.test(before) ||
 			(/\($/u.test(before) && /^\)/u.test(after)) ||
 			taking
@@ -975,6 +977,67 @@ const LONG_SENTENCE = 400;
 /** The kinds of step whose sentence states something proved, and so takes its reason. */
 const REASONED = new Set<ReadKind>(['fact', 'claim', 'conclusion', 'contradiction']);
 
+/** A name as Lean writes it, in a term. */
+const IDENT = /[\p{L}_][\p{L}\p{N}_'!?₀-₉]*/gu;
+
+/**
+ * Where a step's sentence names a fact of its Why that is handed facts of the proof, and does
+ * not say them, they follow its name: "By `LE.le.trans` from `hB`, `ut` and `au`, …".
+ */
+function givenAfterName(x: StepReading, known: Map<string, Formula>): void {
+	const saidIn = () =>
+		new Set([...x.lead, ...x.say].flatMap((q) => (q.t === 'code' ? (q.s.match(IDENT) ?? []) : [])));
+	const insert = (k: number, given: string[]) => {
+		x.say = [
+			...x.say.slice(0, k + 1),
+			text(' from '),
+			...list(given.map((g) => [code(g)])),
+			...x.say.slice(k + 1)
+		];
+	};
+	// (not where the sentence goes on with what the fact is used for)
+	const free = (k: number) => {
+		const next = x.say[k + 1];
+		return !(next?.t === 'text' && /^(?:, used for| from)/u.test(next.s));
+	};
+	// (a name the step's own term binds, `fun h2 => …`, is no fact the proof knows)
+	const bound = new Set(boundIn(x.row.lean ?? ''));
+	// (only after "By `f`" or ", by `f`": "follows from `f`" goes on otherwise)
+	const byAt = (k: number) => {
+		const prev = x.say[k - 1];
+		return k === 0
+			? x.lead.some((q) => q.t === 'text' && q.s === 'By')
+			: prev?.t === 'text' && /(?:^|\s)(?:By|by) $/u.test(prev.s);
+	};
+	for (const w of x.why) {
+		if (!w.given?.length) continue;
+		const said = saidIn();
+		const fresh = [...new Set(w.given)].filter((g) => !said.has(g) && !bound.has(g));
+		const k = x.say.findIndex((q) => q.t === 'code' && (q.s === w.name || q.s === w.full));
+		if (fresh.length && k >= 0 && free(k) && byAt(k)) insert(k, fresh);
+	}
+	// "By `f`, …" where the Lean applies `f` itself (`apply f _ epos`): the proof's facts it is handed
+	if (x.kind !== 'by' || !x.lead.some((q) => q.t === 'text' && q.s === 'By')) return;
+	const k = x.say.findIndex((q) => q.t === 'code');
+	if (k < 0 || !free(k)) return;
+	const head = (x.say[k] as { s: string }).s;
+	const term = (x.row.lean ?? '')
+		.trim()
+		.split('\n')[0]
+		.replace(/^·\s*/u, '')
+		.replace(/^(?:apply|refine|exact|convert!?)\s+/u, '')
+		.split(/\s+using\s|;|<;>/u)[0];
+	const first = /^\(*\s*([^\s()]+)/u.exec(term)?.[1] ?? '';
+	const short = head.split('.').at(-1)!;
+	if (first !== head && first !== short && !first.includes('.') && !term.includes(`).${short}`))
+		return;
+	const said = saidIn();
+	const given = [...new Set(term.match(IDENT) ?? [])].filter(
+		(g) => known.has(g) && !said.has(g) && !bound.has(g) && g !== head
+	);
+	if (given.length) insert(k, given);
+}
+
 /**
  * A step's short reason, in its first sentence: the facts of its Why, by name, outermost first,
  * each with the proof's own facts it is handed ("p is prime, by `minFac_prime` from `f1`").
@@ -982,7 +1045,9 @@ const REASONED = new Set<ReadKind>(['fact', 'claim', 'conclusion', 'contradictio
  * keeps its words. The Why then drops a line that only names a fact the sentence has named.
  */
 function withReason(x: StepReading): void {
-	if (!REASONED.has(x.kind) || !x.why.length) return;
+	// (a link of a calculation proved by a term, `_ < ε / 2 + ε / 2 := add_lt_add (hs n ngeNs) …`)
+	const link = x.kind === 'calculation' && !!x.row.link;
+	if ((!REASONED.has(x.kind) && !link) || !x.why.length) return;
 	const named = new Set([...x.lead, ...x.say].flatMap((p) => (p.t === 'code' ? [p.s] : [])));
 	const facts = x.why.filter((w) => w.name && !w.own);
 	if (!facts.length || facts.some((w) => named.has(w.name) || named.has(w.full))) return;
@@ -2565,6 +2630,12 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const names = x.changed.map(namesLine);
 			if (names.some(Boolean)) x.names = names;
 		}
+		// a fact whose proof is a fact of the proof itself: the sentence says which, and how
+		for (const x of out.steps) {
+			ownValue(x);
+			partsGiven(x);
+			givenAfterName(x, knownAt(x.row));
+		}
 		// a name the sentences use before any of them says what it means: said last, with its notes
 		const added = sayUnsaid(out, b);
 		if (added.length)
@@ -2644,11 +2715,37 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			if (seen.has(o.full)) return;
 			seen.add(o.full);
 			const c = data.constants[o.full];
+			// a fact reached through a fact of the proof applied in place (`(hR0 x).trans_le H`)
+			const recv = (() => {
+				const at = t.lastIndexOf(o.name, o.at);
+				if (at < 2 || t[at - 1] !== '.' || t[at - 2] !== ')') return [];
+				let depth = 0;
+				for (let k = at - 2; k >= 0; k--) {
+					if (t[k] === ')') depth++;
+					else if (t[k] === '(' && --depth === 0) {
+						const words = t.slice(k + 1, at - 2).match(IDENT) ?? [];
+						return !!words[0] && isFact(words[0]) && isLocal(words[0])
+							? words.filter((w) => isFact(w) && isLocal(w))
+							: [];
+					}
+				}
+				return [];
+			})();
+			// (`hav.2.mono`: the fact is `hav`, a part of it is used)
+			const local = o.local?.replace(/(?:\.(?:1|2|mp|mpr|left|right))+$/u, '');
 			const given = [
-				...(o.local && isFact(o.local) ? [o.local] : []),
+				...(local && isFact(local) ? [local] : []),
+				...recv,
 				...(isArgument(t, t.lastIndexOf(o.name, o.at))
 					? []
-					: argsAfter(t, o.at).filter((a) => isFact(a)))
+					: argsAfter(t, o.at).flatMap((a) => {
+							if (isFact(a)) return [a];
+							// a fact of the proof applied in place (`(hs n ngeNs)`): it and the facts it is handed
+							const words = a.match(IDENT) ?? [];
+							return /^\(/u.test(a) && !!words[0] && isFact(words[0]) && isLocal(words[0])
+								? words.filter((w) => isFact(w) && isLocal(w))
+								: [];
+						}))
 			];
 			const h = here.get(i);
 			// an "if and only if" used in one direction (`.2`, `.mpr`): from which statement to which
@@ -3287,6 +3384,103 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		return out;
 	};
 	/**
+	 * A fact the step states whose proof is one the proof already has, as the Lean writes it
+	 * (`have h₆ : … := h₄`, `:= hx.1`, `:= h₀ 20 (by norm_num)`): its sentence ends by saying so
+	 * ("…, which is `h₄`.", "…, the first part of `hx`.", "…, from `h₀` at 20."). Only a name
+	 * Lean's record knows there as a fact; an argument that is no fact is what it is used for.
+	 */
+	const ownValue = (x: StepReading) => {
+		if (x.kind !== 'fact') return;
+		const lean = (x.row.lean ?? '').trim().replace(/^·\s*/u, '');
+		const at = lean.indexOf(':=');
+		if (!/^have\b/u.test(lean) || at < 0) return;
+		const value = lean.slice(at + 2).trim();
+		// (a check written as an argument, `(by norm_num)`, has its own row)
+		if (/\n|\bby\b|\bfun\b|[<|$]/u.test(value.replace(/\(\s*by\b[^()]*\)/gu, ''))) return;
+		const words = splitTopLevel(value, ' ').filter(Boolean);
+		const m = /^([\p{L}_][\p{L}\p{N}_'!?₀-₉]*)((?:\.[12])*)$/u.exec(words[0] ?? '');
+		const known = knownAt(x.row);
+		if (!m || !known.has(m[1])) return;
+		const last = x.say.at(-1);
+		if (last?.t !== 'text' || !last.s.endsWith('.')) return;
+		if (x.say.some((q) => q.t === 'text' && /, by /u.test(q.s))) return;
+		const parts = m[2].split('.').filter(Boolean);
+		const args = words.slice(1).filter((a) => !/^\(\s*by\b/u.test(a));
+		const bare = (a: string) => a.replace(/^\((.*)\)$/su, '$1');
+		const facts = args.filter((a) => known.has(a));
+		const objects = args.filter((a) => !known.has(a) && /^[^(⟨]/u.test(a));
+		if (parts.length && args.length) return;
+		if (args.length !== facts.length + objects.length) return;
+		const said: Say = !args.length
+			? [
+					text(parts.length ? ', ' : ', which is '),
+					...parts
+						.slice()
+						.reverse()
+						.flatMap((q, i) => [
+							text(`${i ? ' of ' : ''}the ${q === '1' ? 'first' : 'second'} part`)
+						]),
+					...(parts.length ? [text(' of ')] : []),
+					code(m[1])
+				]
+			: [
+					text(', from '),
+					code(m[1]),
+					...(objects.length
+						? [text(' at '), ...list(objects.map((o) => [math({ text: bare(o) })]))]
+						: []),
+					...(facts.length
+						? [text(objects.length ? ', with ' : ' with '), ...list(facts.map((f) => [code(f)]))]
+						: [])
+				];
+		x.say = [
+			...x.say.slice(0, -1),
+			...(last.s.length > 1 ? [text(last.s.slice(0, -1))] : []),
+			...said,
+			text('.')
+		];
+	};
+	/**
+	 * Facts of the proof handed in as parts of what is chosen (`use p, pp`, `refine ⟨p, ?_, pp⟩`,
+	 * `exact ⟨h _ xs, xu⟩`), named in the sentence after its first: "Given here: p is prime, which
+	 * is `pp`." Only a part written as a fact's bare name, of a fact Lean's record knows there.
+	 */
+	const partsGiven = (x: StepReading) => {
+		const lean = (x.row.lean ?? '').trim().replace(/^·\s*/u, '');
+		const inner =
+			/^use\s+([\s\S]+?),?$/u.exec(lean)?.[1] ??
+			/^(?:refine|exact)\s+⟨([\s\S]*)⟩$/u.exec(lean)?.[1];
+		if (!inner) return;
+		const known = knownAt(x.row);
+		const said = new Set([...x.lead, ...x.say].flatMap((q) => (q.t === 'code' ? [q.s] : [])));
+		const given = [...new Set(splitTopLevel(inner, ',').map((a) => a.trim()))].filter(
+			(a) => known.has(a) && !said.has(a)
+		);
+		if (!given.length) return;
+		const k = x.say.findIndex((q) => q.t === 'text' && /\.(?:\s|$)/u.test(q.s));
+		if (k < 0) return;
+		const piece = x.say[k] as { t: 'text'; s: string };
+		const cut = /\.(?:\s|$)/u.exec(piece.s)!.index + 1;
+		const sentence: Say = [
+			text(' Given here: '),
+			// (each part holds a comma: they are joined by ", and")
+			...given.flatMap((g, i) => [
+				...(i ? [text(given.length > 2 && i < given.length - 1 ? ', ' : ', and ')] : []),
+				...prop(known.get(g)!),
+				text(', which is '),
+				code(g)
+			]),
+			text('.')
+		];
+		x.say = [
+			...x.say.slice(0, k),
+			text(piece.s.slice(0, cut)),
+			...sentence,
+			...(piece.s.slice(cut) ? [text(piece.s.slice(cut))] : []),
+			...x.say.slice(k + 1)
+		];
+	};
+	/**
 	 * The facts each goal after a row has that Lean's record does not know before it: one list a
 	 * goal (`rintro ⟨x, xs | xt⟩` makes two). Only from the record: the board before a row is the
 	 * one after the row written above it, which may be another branch.
@@ -3338,10 +3532,18 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const missing = [...new Set(codes(shown))].filter(
 				(c) => !said.has(c) && !own.has(c) && facts.has(c)
 			);
-			for (const c of missing) {
-				x.say = [...x.say, text(' Here '), code(c), text(' says '), math(facts.get(c)!), text('.')];
+			// one sentence: "Here `hp` says p 0 = false, and `hq` says q 0 = false."
+			missing.forEach((c, i) => {
+				x.say = [
+					...x.say,
+					text(i === 0 ? ' Here ' : missing.length > 2 && i < missing.length - 1 ? ', ' : ', and '),
+					code(c),
+					text(' says '),
+					math(facts.get(c)!)
+				];
 				added.push(facts.get(c)!);
-			}
+			});
+			if (missing.length) x.say = [...x.say, text('.')];
 			for (const c of [...codes([...x.lead, ...x.say]), ...lines.flatMap(codes)]) said.add(c);
 		}
 		return added;

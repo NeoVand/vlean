@@ -107,6 +107,8 @@ let knownLines: { where: string; line: string }[] = [];
 let notRead: string[] = [];
 /** Blocks of a proof's Lean that start a step and have no reading at all. */
 let emptySteps: string[] = [];
+/** Steps whose proof used a fact (Lean's `directFVars`) that neither their sentence nor their Why names. */
+let unsaidFacts: string[] = [];
 
 beforeAll(() => {
 	rows = [];
@@ -116,6 +118,7 @@ beforeAll(() => {
 	knownLines = [];
 	notRead = [];
 	emptySteps = [];
+	unsaidFacts = [];
 	blockWords = [];
 	wordPages = [];
 	symbolPages = [];
@@ -144,6 +147,7 @@ beforeAll(() => {
 		wordPages.push(wp);
 		const steps: (typeof stepsPages)[number] = { file, decls: [] };
 		stepsPages.push(steps);
+		const tacticById = new Map(data.tacticSteps.map((t) => [t.id, t]));
 		const factsOf = (name: string) => {
 			const facts = new Set<string>();
 			const d = data.declarations.find((x) => x.name === name);
@@ -201,6 +205,55 @@ beforeAll(() => {
 				}
 				for (const x of b.steps) {
 					const w = `${file}:${x.row.range?.[0] ?? b.block.from}`;
+					// the facts Lean's record says the step's proof used, and whether its sentence or Why says each
+					const step =
+						x.row.origin === 'tactic' && x.row.stepId != null
+							? tacticById.get(x.row.stepId)
+							: undefined;
+					const used = ((step?.directFVars as string[] | undefined) ?? []).flatMap((id) => {
+						const h = data.hyps[id];
+						return h?.isProp && !h.isImplementationDetail && !h.isAuxDecl && !h.inaccessible
+							? [h.userName]
+							: [];
+					});
+					if (used.length) {
+						const codes = (y: Say) => y.flatMap((q) => (q.t === 'code' ? [q.s] : []));
+						const named = new Set([
+							...codes([...x.lead, ...x.say, ...x.changed.flat()]),
+							...x.why.flatMap((y) => [
+								y.name,
+								...(y.given ?? []),
+								...(y.after ?? []),
+								...codes([...y.say, ...y.more, ...(y.lead ?? [])])
+							])
+						]);
+						// a name inside a written term counts (`h₁ 15` in "Rewrite with `h₁ 15`")
+						const tokens = new Set(
+							[...named].flatMap((c) => c.match(/[\p{L}_][\p{L}\p{N}_'!?.₀-₉]*/gu) ?? [])
+						);
+						// (a fact the step's Lean writes: Lean's record also lists facts a tactic only carries along)
+						const written = new Set(x.row.lean.match(/[\p{L}_][\p{L}\p{N}_'!?₀-₉]*/gu) ?? []);
+						const missing = [...new Set(used)].filter(
+							(n) => written.has(n) && !named.has(n) && !tokens.has(n)
+						);
+						if (missing.length)
+							pendingFacts.push({
+								where: `${w} [${x.kind}]`,
+								missing,
+								lean: x.row.lean.trim().split('\n')[0].slice(0, 80),
+								// a calculation's head: its rows below, each a link, may say them
+								calc: x.row.calc && x.row.range ? [x.row.range[0], x.row.range[3]] : undefined
+							});
+					}
+					if (x.row.range)
+						lineCodes.push({
+							line: x.row.range[0],
+							codes: [x.lead, x.say, ...x.changed].flatMap((y) =>
+								y.flatMap((q) =>
+									q.t === 'code' ? (q.s.match(/[\p{L}_][\p{L}\p{N}_'!?₀-₉]*/gu) ?? []) : []
+								)
+							)
+						});
 					add([...x.lead, ...x.say], true, w);
 					for (const y of x.why) add([...y.say, ...y.more], false, w);
 					x.changed.forEach((c, i) => add(c, !!x.names?.[i], w));
@@ -342,12 +395,25 @@ beforeAll(() => {
 			if (code && !b.command && !b.statement && !b.steps.length)
 				silent.push({ where: at, first: b.block.text.trim().split('\n')[0] });
 		};
+		const pendingFacts: { where: string; missing: string[]; lean: string; calc?: number[] }[] = [];
+		const lineCodes: { line: number; codes: string[] }[] = [];
 		for (const it of items) {
 			if ('fold' in it) {
 				for (const x of it.inner) read(x, it.kind === 'header');
 				continue;
 			}
 			read(it);
+		}
+		for (const f of pendingFacts) {
+			const below = f.calc
+				? new Set(
+						lineCodes
+							.filter((l) => l.line > f.calc![0] && l.line <= f.calc![1])
+							.flatMap((l) => l.codes)
+					)
+				: new Set<string>();
+			const missing = f.missing.filter((n) => !below.has(n));
+			if (missing.length) unsaidFacts.push(`${f.where} ${missing.join(', ')}  ‹${f.lean}›`);
 		}
 	}
 }, 300_000);
@@ -731,6 +797,12 @@ describe('every page, as text', () => {
 		expect(bad.length).toBeLessThanOrEqual(STEPS_UNINTRODUCED);
 	});
 
+	it('names each fact a step’s proof used, in its sentence or its Why', () => {
+		if (process.env.UNSAID) writeFileSync(process.env.UNSAID, unsaidFacts.join('\n'));
+		// pinned: may only go down
+		expect(unsaidFacts.length).toBeLessThanOrEqual(UNSAID_FACTS);
+	});
+
 	it('notes each symbol a page meets once, by the meaning its piece selects, or counts it as not shown', () => {
 		const bad: string[] = [];
 		let unshown = 0;
@@ -801,6 +873,16 @@ describe('every page, as text', () => {
  * sentence that uses it ("Here `hx` says x ∈ s."). None may come back.
  */
 const STEPS_UNINTRODUCED = 0;
+
+/**
+ * Steps whose proof used a fact of the proof (Lean's `directFVars`, one its Lean writes) that
+ * neither their sentence nor the reasons under Why name (round 14: 185, then 69). A calculation's
+ * head counts its rows below. What is left: facts inside a `fun` within a term (`fun a hau =>
+ * (ut' hau).1`), deep terms (`(hcc.total hpc hqc).elim (fun h ↦ …)`), a rewrite's rule applied to
+ * a fact (`rw [prime_p.factorization]`), `suffices … by` with facts used only after `by`, and facts
+ * a `cases` or `induction` carries along. The count may only go down.
+ */
+const UNSAID_FACTS = 69;
 
 /**
  * The places still marked as not read, by file (round 10): declarations the data holds no record

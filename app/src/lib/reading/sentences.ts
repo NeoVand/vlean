@@ -1432,7 +1432,17 @@ function partReason(t: string, ctx: StepContext): Say {
 			: [text(', by '), code(x)];
 	}
 	const app = splitApp(x);
-	if (app && !/[()⟨⟩]/u.test(app.head)) return [text(', by '), code(app.head)];
+	if (app && !/[()⟨⟩]/u.test(app.head)) {
+		// the proof's own facts it is handed: "x ∈ t, by `h` from `xs`"
+		const given = app.args.filter(
+			(a) => ctx.local?.(a) && (ctx.facts?.has(a) || ctx.known?.has(a))
+		);
+		return [
+			text(', by '),
+			code(app.head),
+			...(given.length ? [text(' from '), ...list(given.map((g) => [code(g)]))] : [])
+		];
+	}
 	return [text(', by '), code(x)];
 }
 
@@ -1863,7 +1873,35 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			if (from >= 0 || tag === 'obtain' || tag === 'rcases' || r.opens) {
 				let source: Say | null = null;
 				const written = codes(r)[0] ?? names(r)[0] ?? r.using[0];
-				if (written) source = [code(written)];
+				// `rcases cs (ε / 2) ε2pos with …`: the fact, what it is taken at, and the facts it is handed
+				const applied = /^(?:rcases|obtain\b[^:=]*:=)\s*(.+?)(?:\s+with\b[\s\S]*)?$/u.exec(
+					lean.trim()
+				)?.[1];
+				const app = applied ? splitApp(applied) : null;
+				// (a fact known before the step or after it: the board before a step may be another branch's)
+				const isFact = (a: string) => !!(ctx.facts?.has(a) || ctx.known?.has(a));
+				const plain = (a: string) => /^[^⟨]/u.test(a) && !/^\(\s*by\b/u.test(a) && a !== '_';
+				if (
+					app &&
+					app.args.length &&
+					!app.proj &&
+					isFact(app.head) &&
+					app.args.every((a) => a === '_' || plain(a))
+				) {
+					const facts = app.args.filter(isFact);
+					const objects = app.args.filter((a) => plain(a) && !isFact(a));
+					source = [
+						code(app.head),
+						...(objects.length ? [text(', for '), ...list(objects.map((a) => [math(a)]))] : []),
+						...(facts.length
+							? [
+									text(objects.length ? ' and with ' : ', with '),
+									...list(facts.map((a) => [code(a)]))
+								]
+							: []),
+						text(',')
+					];
+				} else if (written) source = [code(written)];
 				else {
 					// `obtain ⟨…⟩ := fact args`: the fact, and what it is used for
 					const term =
@@ -2696,7 +2734,9 @@ function tacticSay(r: Row, lean: string, ctx: StepContext): StepSay | null {
 					math(p),
 					text(' does not hold, then '),
 					math(q),
-					text(' does not hold.'),
+					text(' ('),
+					code(h),
+					text(') does not hold.'),
 					...(now && ctx.after
 						? [
 								...(named === h
@@ -2794,7 +2834,15 @@ function machineSay(r: Row, lean: string, how: string, ctx: StepContext): StepSa
 	// (a fact the step works on is not also a fact it uses)
 	const onNames = new Set(on.flatMap((p) => (p.t === 'code' ? [p.s] : [])));
 	if (without.length) say.push(text(', without '), ...list(without.map((h) => [code(h)])));
-	if (hints.length) say.push(text(', using '), ...list(hints.map((h) => [code(h)])));
+	// the proof's own facts written among the hints (`simp [π, hy]`), in the order written
+	const own = r.using.filter(
+		(u) =>
+			!onNames.has(u) &&
+			!hints.includes(u) &&
+			new RegExp(`[\\[,\\s]${escapeRe(u)}[\\],\\s]`, 'u').test(lean)
+	);
+	const written = [...hints, ...own].sort((a, b) => lean.indexOf(a) - lean.indexOf(b));
+	if (hints.length) say.push(text(', using '), ...list(written.map((h) => [code(h)])));
 	else if (ctx.used) {
 		// (not the facts named after `using`: they are said already)
 		const named = (n: string) =>
@@ -2883,7 +2931,7 @@ function rewriteSay(r: Row, ctx: StepContext): StepSay {
 			}
 	}
 	if (goal && goal.reasons.length >= 3) {
-		const long = rewriteLines(goal, r.closes, ctx);
+		const long = rewriteLines(goal, r.closes, ctx, r.lean);
 		say.push(...(hyps.length ? [text(' Then')] : []), ...long.say);
 		return {
 			kind: 'rewrite',
@@ -2915,7 +2963,7 @@ function rewriteSay(r: Row, ctx: StepContext): StepSay {
 		if (r.closes) {
 			if (goal.end?.k === 'same' && last && sidesSame(last.f))
 				say.push(text(` ${S.bothSidesSame}`));
-			else say.push(text(' After this, what was left to prove holds as it stands.'));
+			else closing(say, goal.end, r.lean);
 		}
 	}
 	return {
@@ -3000,7 +3048,8 @@ function ruleSay(x: ChainReason, ctx: StepContext): Say {
 function rewriteLines(
 	goal: NonNullable<Row['chains']>[number],
 	closes: boolean,
-	ctx: StepContext
+	ctx: StepContext,
+	lean = ''
 ): { say: Say; lines: Say[] } {
 	const n = goal.reasons.length;
 	const after = goal.lines.slice(1, n + 1);
@@ -3043,10 +3092,33 @@ function rewriteLines(
 		const side = right ? cut(l, 'lhs') : left ? cut(l, 'rhs') : null;
 		if (side) out.push(text(right ? ' Left side: ' : ' Right side: '), math(side), text('.'));
 		else out.push(text(' Left to prove: '), ...goalWords(l.f, ctx.decl), text('.'));
-		if (last && closes) out.push(text(' After this, what was left to prove holds as it stands.'));
+		if (last && closes) closing(out, goal.end, lean);
 		return out;
 	});
 	return { say, lines };
+}
+
+/** A text matched as it is, in a regular expression with the `u` flag. */
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
+/**
+ * How a rewrite that closes what is left ends: with the fact Lean's record says closed it
+ * (`rwa`'s `assumption`: "…: p 0 = q 0, which is `h₀`."), with a fact found among those known,
+ * or as it stands.
+ */
+function closing(
+	say: Say,
+	end: { k: string; name?: string } | null | undefined,
+	lean: string
+): void {
+	const last = say.at(-1);
+	if (end?.k === 'which' && end.name) {
+		if (last?.t === 'text' && last.s === '.')
+			say.splice(say.length - 1, 1, text(', which is '), code(end.name), text('.'));
+		else say.push(text(' This is '), code(end.name), text('.'));
+	} else if (/^rwa\b/u.test(lean.trim()))
+		say.push(text(' Lean finds it among the facts already known.'));
+	else say.push(text(' After this, what was left to prove holds as it stands.'));
 }
 
 /** A term cut into its head, the head's projection (`.mpr`, `.2`) and its arguments. */
