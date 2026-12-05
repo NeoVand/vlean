@@ -105,7 +105,7 @@
 			// a definition or an instance is not a proof: nothing is "left to prove" in it
 			if (it.model.decl.isProof !== true) continue;
 			try {
-				const moves = movesOf(it.model);
+				const moves = movesOf(it.model, { checks: prefs.level !== 'steps' });
 				// a declaration with no step (an `alias`): a start and nothing under it shows nothing
 				if (!moves.rows.some((r) => r.at >= 0)) continue;
 				out.set(it.block.decl, {
@@ -368,7 +368,7 @@
 				marks={pic.marks}
 				sentence={s ? sentenceAt(s) : term ? termAt(term) : null}
 			/>
-		{:else if s && !s.part && s.kind !== 'part'}
+		{:else if s && !s.part && s.kind !== 'part' && !pic.moves.folded.has(r.id)}
 			<!-- a step the picture has no row for: its word alone -->
 			<PicRow decl={pic.decl} row={null} left={[]} kind={s.kind} sentence={sentenceAt(s)} />
 		{/if}

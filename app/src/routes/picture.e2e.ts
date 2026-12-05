@@ -90,6 +90,30 @@ test('in "Lean and picture" the first proof of a page has a key: one sentence, a
 	}
 });
 
+test('at "Steps" a small check inside a term is no row of the picture, and the reading still says it: Bertrand, line 98', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const line = page.locator('section.pair[data-from="98"]');
+	// the picture: one row, the `refine`, which says it holds two checks
+	await page.goto('/side/bertrand?view=picture&detail=steps');
+	await settled(page, 30_000);
+	await expect(line.locator('.prow')).toHaveCount(1);
+	await expect(line.locator('.prow .words')).toHaveText(
+		/Conclusion\s*with two small checks by Lean/u
+	);
+	// at "Steps and reasons" each check has its row again
+	await page.goto('/side/bertrand?view=picture&detail=reasons');
+	await settled(page, 30_000);
+	await expect(line.locator('.prow')).toHaveCount(3);
+	await expect(line.locator('.checks')).toHaveCount(0);
+	// "Side by side" at "Steps": the reading's sentence for the two checks stands as before
+	await page.goto('/side/bertrand?view=side&detail=steps');
+	await settled(page, 30_000);
+	await expect(line).toContainText('Lean checks');
+	await expect(line).toContainText('by calculation (norm_num1)');
+});
+
 test('in "Lean and picture" a definition is not drawn as a proof', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/side/learn-induction?view=picture');

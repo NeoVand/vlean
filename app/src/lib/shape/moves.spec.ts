@@ -446,3 +446,53 @@ describe('a term proof threads by Lean’s own tree', () => {
 		expect(bad).toEqual([]);
 	}, 60_000);
 });
+
+describe('a small check inside a term is no row of its own (`checks: false`)', () => {
+	const files = (dir: string): string[] =>
+		readdirSync(resolve(DATA, dir), { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory()
+				? files(`${dir}${e.name}/`)
+				: e.name.endsWith('.json') && e.name !== 'index.json'
+					? [`${dir}${e.name.slice(0, -5)}`]
+					: []
+		);
+	it('Bertrand, line 98: `refine div_nonneg (log_nonneg (by norm_num1)) (by norm_num1)`', () => {
+		const m = model('gallery/bertrand', 'Bertrand.real_main_inequality');
+		const all = movesOf(m);
+		const some = movesOf(m, { checks: false });
+		const at98 = (p: typeof all) => p.rows.filter((r) => r.row?.range?.[0] === 98);
+		// with every check: the `refine` and its two `norm_num1`
+		expect(at98(all).length).toBe(3);
+		// without: the `refine` alone, which says it holds two checks
+		expect(at98(some).map((r) => [r.row?.kind, r.checks])).toEqual([
+			['Lean.Parser.Tactic.refine', 2]
+		]);
+		expect(at98(some)[0].left.map((b) => b.kind)).toEqual(['done']);
+		expect(['t282', 't287'].filter((id) => some.folded.has(id))).toEqual(['t282', 't287']);
+		expect(some.gaps).toEqual(all.gaps);
+	});
+	it('the site: each check folds into a row the picture has, and no gap is new', () => {
+		let folded = 0;
+		let held = 0;
+		let steps = 0;
+		const bad: string[] = [];
+		for (const file of files('gallery/')) {
+			const data = asLeanFile(JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')));
+			for (const m of buildFile(data)) {
+				if (m.decl.isProof !== true) continue;
+				const all = movesOf(m);
+				const some = movesOf(m, { checks: false });
+				if (some.gaps.length !== all.gaps.length) bad.push(`${m.decl.name}: gaps`);
+				const rows = new Set(some.rows.map((r) => r.row?.id));
+				for (const id of some.folded) if (rows.has(id)) bad.push(`${m.decl.name}: ${id} drawn`);
+				folded += all.rows.length - some.rows.length;
+				const c = some.rows.filter((r) => r.checks);
+				steps += c.length;
+				held += c.reduce((n, r) => n + (r.checks ?? 0), 0);
+			}
+		}
+		expect(bad).toEqual([]);
+		// 39 rows go: 36 checks counted at 25 steps (the other three are rows inside a check)
+		expect([folded, held, steps]).toEqual([39, 36, 25]);
+	}, 60_000);
+});

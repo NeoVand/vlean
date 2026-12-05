@@ -102,6 +102,8 @@ export interface MoveRow {
 	left: LeftBox[];
 	/** Fact boxes this step names, or its reading names as used (a line from each to the step). */
 	uses: string[];
+	/** Small checks inside the step's term that have no rows of their own (`movesOf`'s `checks`). */
+	checks?: number;
 }
 
 export interface Moves {
@@ -110,6 +112,8 @@ export interface Moves {
 	cols: number;
 	/** Where the data did not give what a rule needs: row id and what was missing. */
 	gaps: { row: string; what: string }[];
+	/** The rows of small checks that have no rows of their own (`checks: false`): no row is drawn for them. */
+	folded: Set<string>;
 }
 
 interface GoalThread {
@@ -219,10 +223,39 @@ function armsOf(r: Row): { row: Row; goal: string }[] {
 	);
 }
 
-export function movesOf(model: ProofModel): Moves {
+/**
+ * A small check inside a term: a `by` written inside a step's term (`(by norm_num1)`), all on
+ * one line of Lean. A `by` the author spread over lines of its own is a proof laid out to be
+ * read, and keeps its rows.
+ */
+export function smallCheck(side: Row): boolean {
+	return !!side.range && side.range[0] === side.range[3];
+}
+
+export interface MovesOptions {
+	/**
+	 * Whether the small checks inside a term have rows of their own (detail "Steps and reasons"
+	 * and "Everything"). When not, the step whose term holds them says how many there are, and
+	 * what they use is used at its row.
+	 */
+	checks?: boolean;
+}
+
+export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 	const f = indexOf(model.data);
 	const threads = threadsOf(model);
 	const all = allRows(model);
+	// the rows of a small check, when they have none of their own: each to the step that holds it
+	const folded = new Map<string, Row>();
+	if (opts.checks === false) {
+		const under = (r: Row, host: Row) => {
+			folded.set(r.id, host);
+			for (const sd of r.side ?? []) under(sd, host);
+			for (const c of r.children) under(c, host);
+		};
+		for (const r of all)
+			if (!folded.has(r.id)) for (const sd of r.side ?? []) if (smallCheck(sd)) under(sd, r);
+	}
 	const gaps: Moves['gaps'] = [];
 	let nextBox = 0;
 	const box = (p: string) => `${p}${nextBox++}`;
@@ -302,7 +335,7 @@ export function movesOf(model: ProofModel): Moves {
 		open.set(model.start?.goal ?? 'root', { col: 0, last: id, text: claim0.text, claim: null });
 	} else gaps.push({ row: 'start', what: 'no initial goal and no conclusion' });
 
-	const steps = all.filter((r) => r.role === 'step');
+	const steps = all.filter((r) => r.role === 'step' && !folded.has(r.id));
 	// a fact proved inside a claim appears where the claim closes
 	const deferred = new Map<string, string>(); // claim row id -> its thread key
 	const headerOf = new Map<string, Row>(); // goal mvar -> the header that takes it up
@@ -594,6 +627,18 @@ export function movesOf(model: ProofModel): Moves {
 			});
 	});
 
+	// a small check without rows: counted at the step that holds it, and what it makes or uses
+	// stands at that step's row
+	for (const [id, host] of folded) {
+		const mr = rowOf.get(host.id);
+		if (!mr) {
+			gaps.push({ row: id, what: 'a small check in a row the picture does not have' });
+			continue;
+		}
+		rowOf.set(id, mr);
+		if ((host.side ?? []).some((sd) => sd.id === id)) mr.checks = (mr.checks ?? 0) + 1;
+	}
+
 	// facts: made at a row, or where the claim that proves them closes
 	for (const t of threads.list) {
 		if (t.made === null) continue;
@@ -699,7 +744,7 @@ export function movesOf(model: ProofModel): Moves {
 		};
 		m.known.sort((a, b) => rank(a) - rank(b));
 	}
-	return { rows: out, cols: Math.max(1, taken.length), gaps };
+	return { rows: out, cols: Math.max(1, taken.length), gaps, folded: new Set(folded.keys()) };
 }
 
 /**

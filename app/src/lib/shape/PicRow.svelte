@@ -98,6 +98,7 @@
 				</span>
 				<span class="words" data-pwords="{decl}|{at ?? ''}">
 					{#if row}<Say say={row.step} />{:else}{KIND_WORDS[k]}{/if}
+					{#if row?.checks}<span class="checks">{SHAPE.checks(row.checks)}</span>{/if}
 				</span>
 			</span>
 			{#if sentence && !wide}<span class="sentence"><Say say={sentence} /></span>{/if}
@@ -179,6 +180,10 @@
 	.ps .words {
 		min-width: 0;
 		overflow-wrap: break-word;
+	}
+	.checks {
+		display: block;
+		color: var(--ink-3);
 	}
 	.sentence {
 		display: block;

@@ -4057,6 +4057,9 @@ export const SHAPE = {
 	keyCame: 'Came here',
 
 	waiting: (n: number) => (n === 1 ? '1 part waits' : `${n} parts wait`),
+	/** Beside a step whose term holds small checks that have no rows at "Steps" (`(by norm_num1)`). */
+	checks: (n: number) =>
+		n === 1 ? 'with one small check by Lean' : `with ${COUNTS[n] ?? n} small checks by Lean`,
 	provedHere: 'Proved here, so now known.',
 	/** Over the fact a case of an induction may use: the statement for a smaller value. */
 	hypothesis: 'Induction hypothesis',
