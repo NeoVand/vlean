@@ -1,0 +1,16 @@
+{
+	"Iff.mp": "read from left to right",
+	"Iff.mpr": "read from right to left",
+	"Eq.symm": "used with its two sides swapped",
+	"Ne.symm": "used with its two sides swapped",
+	"Iff.symm": "used with its two sides swapped",
+	"Or.symm": "used with its two sides swapped",
+	"And.left": "used for its first part only",
+	"And.right": "used for its second part only",
+	"LT.lt.le": "weakened from < to ≤",
+	"Eq.le": "weakened from = to ≤",
+	"Eq.ge": "weakened from = to ≥",
+	"LT.lt.ne": "used to say that its two sides are not equal",
+	"LT.lt.ne'": "used to say that its two sides are not equal",
+	"Iff.of_eq": "an equality of statements, read as \"exactly when\""
+}

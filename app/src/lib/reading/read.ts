@@ -28,6 +28,7 @@ import {
 import { isProofPage, recursionOf, signOf } from '#lib/derive/defn.js';
 import WORDS from './lean-words.json';
 import ATTRS from './lean-attributes.json';
+import GLUE from './lean-glue.json';
 import {
 	S,
 	changedSay,
@@ -83,6 +84,8 @@ export interface WhyFact {
 	more: Say;
 	/** The proof's own facts it is handed (`f1`), for the step's short reason. */
 	given?: string[];
+	/** A line for a fact of the proof itself (`h`, used with its sides swapped): no reason of its own. */
+	own?: boolean;
 	/** In a derivation: how deep the part is (0 the outermost fact), and what it proves ("1 < n ! + 1, by"). */
 	depth?: number;
 	lead?: Say;
@@ -523,6 +526,108 @@ function oneThought(steps: StepReading[]): void {
 	}
 }
 
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+
+/** The glue between facts (`Iff.mpr`, `Eq.symm`): which way a fact is used, not a fact of its own. */
+function glueOf(w: WhyFact): string | undefined {
+	return (GLUE as Record<string, string>)[w.full] ?? (GLUE as Record<string, string>)[w.name];
+}
+
+/** What glue is applied to, as written: `name` in `name.mpr`, or the head of `(name …).mpr`. */
+function glueReceiver(full: string, lean: string): string | undefined {
+	const dot = escapeRe(full.split('.').pop()!);
+	const m =
+		new RegExp(
+			`(?<![\\p{L}\\p{N}_.'])([\\p{L}_][\\p{L}\\p{N}_'.!?₀-₉]*?)\\.${dot}(?![\\p{L}\\p{N}_'])`,
+			'u'
+		).exec(lean) ??
+		new RegExp(
+			`\\(\\s*([\\p{L}_][\\p{L}\\p{N}_'.!?₀-₉]*)[^()]*(?:\\([^()]*\\)[^()]*)*\\)\\.${dot}(?![\\p{L}\\p{N}_'])`,
+			'u'
+		).exec(lean);
+	return m?.[1];
+}
+
+/** Glue said of what it is applied to: "the first part of `hb`", "`h`, read from right to left". */
+function glueSay(full: string, recv: string): Say {
+	if (full === 'And.left') return [text('the first part of '), code(recv)];
+	if (full === 'And.right') return [text('the second part of '), code(recv)];
+	return [code(recv), text(`, ${(GLUE as Record<string, string>)[full]}`)];
+}
+
+/**
+ * A sentence whose fact is glue (`This is `And.right`, used for `h``, `By `LT.lt.ne'``): said
+ * of the fact it is applied to, and a tactic's word (`By apply hb.1`) is not part of the name.
+ */
+function glueHead(lead: Say, say: Say, lean: string): void {
+	const by = flatText(lead).trim() === 'By';
+	const k = say.findIndex(
+		(p, i) =>
+			p.t === 'code' &&
+			((by && i <= 1) ||
+				(i > 0 && say[i - 1].t === 'text' && /This is $/u.test((say[i - 1] as { s: string }).s)))
+	);
+	if (k < 0) return;
+	const c = say[k] as { t: 'code'; s: string };
+	// `apply hb.1`: the tactic's word is not the fact's
+	c.s = c.s.replace(/^(?:apply|exact|refine|refine')\s+/u, '');
+	const glue = (GLUE as Record<string, string>)[c.s];
+	const part = glue ? null : /^([\p{L}_][\p{L}\p{N}_'.₀-₉]*?)\.(1|2|left|right)$/u.exec(c.s);
+	let words: Say | null = null;
+	if (part)
+		words = [
+			text(part[2] === '1' || part[2] === 'left' ? 'the first part of ' : 'the second part of '),
+			code(part[1])
+		];
+	else if (glue) {
+		const recv = glueReceiver(c.s, lean);
+		if (recv) words = glueSay(c.s, recv);
+	}
+	if (!words) return;
+	// with "used for …" up to the stop when it is the glue's own receiver
+	let end = k + 1;
+	while (say[end]?.t === 'text' && !(say[end] as { s: string }).s) end++;
+	const next = say[end];
+	if (glue && next?.t === 'text' && next.s === ', used for ' && say[end + 1]) end += 2;
+	else end = k + 1;
+	say.splice(k, end - k, ...words);
+}
+
+/**
+ * A Why without its glue: `(h_iff …).mpr` is `h_iff`, read from right to left. The glue's line
+ * goes. What it says is said on the line of the fact it is applied to, found in the Lean as
+ * written (`X.mpr`, `(X …).mpr`); a fact of the proof so used (`h.symm`) gets a line of its own.
+ * Glue whose fact the Lean does not show that way is left out, its words with it.
+ */
+function withoutGlue(why: WhyFact[], lean = ''): WhyFact[] {
+	if (!why.some((w) => w.name && glueOf(w))) return why;
+	const out = why.filter((w) => !(w.name && glueOf(w)));
+	for (const w of why) {
+		const phrase = w.name ? glueOf(w) : undefined;
+		if (!phrase) continue;
+		const recv = glueReceiver(w.full, lean);
+		if (!recv) continue;
+		const at = out.find(
+			(x) => x.name && (x.name === recv || x.full === recv || x.full.endsWith(`.${recv}`))
+		);
+		const rest = (w.given ?? []).filter((g) => g !== recv);
+		if (at) {
+			if (!flatText(at.more).includes(phrase.replace(/^read/u, 'Read')))
+				at.more = [...at.more, text(` Here it is ${phrase}.`)];
+			if (rest.length) at.given = [...(at.given ?? []), ...rest];
+		} else if ((w.given ?? []).includes(recv))
+			out.push({
+				name: recv,
+				full: recv,
+				own: true,
+				say: [],
+				more: [text(`Here it is ${phrase}.`)],
+				given: rest
+			});
+	}
+	return out;
+}
+
 /** A Why line's words without its "Given f1 and f2." */
 function withoutGiven(more: Say): Say {
 	const i = more.findIndex((p) => p.t === 'text' && p.s === ' Given ');
@@ -548,7 +653,7 @@ const REASONED = new Set<ReadKind>(['fact', 'claim', 'conclusion', 'contradictio
 function withReason(x: StepReading): void {
 	if (!REASONED.has(x.kind) || !x.why.length) return;
 	const named = new Set([...x.lead, ...x.say].flatMap((p) => (p.t === 'code' ? [p.s] : [])));
-	const facts = x.why.filter((w) => w.name);
+	const facts = x.why.filter((w) => w.name && !w.own);
 	if (!facts.length || facts.some((w) => named.has(w.name) || named.has(w.full))) return;
 	// the end of the first sentence: a stop in the words (not inside a formula or a name)
 	const at = x.say.findIndex((p) => p.t === 'text' && /[.:](?:\s|$)/u.test(p.s));
@@ -1836,6 +1941,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				if (t.kind === 'comment' || t.kind === 'doc') out.comments.push(t.text);
 		}
 		// a step's short reason: the facts that prove it, by name, in its own sentence
+		for (const x of out.steps) x.why = withoutGlue(x.why, x.row.lean ?? '');
+		if (out.statement?.proof)
+			out.statement.proof.why = withoutGlue(out.statement.proof.why, b.text);
+		for (const x of out.steps) glueHead(x.lead, x.say, x.row.lean ?? '');
+		if (out.statement?.proof) glueHead(out.statement.proof.lead, out.statement.proof.say, b.text);
 		for (const x of out.steps) withReason(x);
 		// the first fact stated without a name: why it is called `this`, once a page
 		for (const x of out.steps)

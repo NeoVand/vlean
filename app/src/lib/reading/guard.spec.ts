@@ -3,6 +3,7 @@
  * at the level of the reading's text: a sentence that ends with nothing, a Lean line with no
  * reading, a name Lean made up, the same sentence twice, a sentence too long to read.
  */
+import GLUE from './lean-glue.json';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -357,6 +358,16 @@ describe('every page, as text', () => {
 					if (per[f] > 1) bad.push(`${r.where} said again`);
 				}
 			}
+		expect(bad.slice(0, 20)).toEqual([]);
+	});
+
+	it('names no glue (`Iff.mpr`, `Eq.symm`) as a fact in a sentence, and no tactic word in a name', () => {
+		const glue = Object.keys(GLUE).map((g) => `\`${g}\``);
+		const bad: string[] = [];
+		for (const r of rows)
+			for (const s of r.row)
+				if (glue.some((g) => s.includes(g)) || /\bBy `(?:apply|exact|refine) /u.test(s))
+					bad.push(`${r.where} ${s.slice(0, 120)}`);
 		expect(bad.slice(0, 20)).toEqual([]);
 	});
 
