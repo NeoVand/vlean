@@ -2334,7 +2334,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			if (r > 0) at += 1;
 			row.forEach((p, i) => {
 				const prev = i > 0 ? row[i - 1] : undefined;
-				if ((p.paint === 'library' || p.paint === 'own') && p.full) {
+				// a word written against its bracket is Lean's syntax (`congr($h x)`), not the theorem `congr`
+				const syntax = row[i + 1]?.text.startsWith('(');
+				if ((p.paint === 'library' || p.paint === 'own') && p.full && !syntax) {
 					occ.push({
 						name: p.text.replace(/^\./u, ''),
 						// a fact reached through a dot (`hp.two_le`) is said by its full name

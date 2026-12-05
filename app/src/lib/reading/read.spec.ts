@@ -130,6 +130,13 @@ describe('the reading', () => {
 		expect(notes.map((n) => n.symbol)).toEqual(['↑ (number)']);
 	});
 
+	it('does not read the syntax `congr(…)` as the theorem `congr`', () => {
+		const bs = blocks('gallery/sensitivity', 'sensitivity');
+		const s = bs.flatMap((b) => b.steps).find((x) => x.row.range?.[0] === 95)!;
+		expect(flat(s.lead) + flat(s.say)).toBe('Conclusion. This follows from h and hx.');
+		expect(s.why.map((w) => w.name)).not.toContain('congr');
+	});
+
 	it('gives a sign one note per row: the precise one, or the general one when two precise ones meet', () => {
 		for (const [path, name] of [
 			['gallery/imo-1988-q6', 'imo-1988-q6'],
