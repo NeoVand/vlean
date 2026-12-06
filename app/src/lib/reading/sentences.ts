@@ -162,6 +162,7 @@ export const S = {
 	inductionHypothesis: 'the induction hypothesis',
 	natCases: 'Two cases: 0, and the step from a number to the next.',
 	reasonBelow: 'Its reason is the proof written under it.',
+	reasonAfter: 'Its reason is the proof written after it, on this line.',
 	claimBelow: 'It is proved on the lines below.',
 	claimFirst: 'It is proved first, on the lines below; then the proof goes on with it.',
 	bothSidesSame: 'Both sides are the same, so nothing is left to prove.',
@@ -1672,6 +1673,17 @@ export function eitherSay(each?: { name: string; type: Formula }[][]): Say | und
 	]);
 }
 
+/** A proof after `by` written whole on the line of the `by` (`… := by rw [sumTo]; ring`). */
+function onItsLine(r: Row): boolean {
+	const line = r.range?.[0];
+	const all = (x: Row): Row[] => [x, ...x.children.flatMap(all)];
+	return (
+		line != null &&
+		r.children.length > 0 &&
+		r.children.flatMap(all).every((x) => x.range?.[0] === line)
+	);
+}
+
 /** The reading of one step, from what the model knows of it. */
 export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): StepSay {
 	const e = exprs(r);
@@ -1694,8 +1706,11 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			return {
 				kind: 'calculation',
 				lead: [text(`Step ${ctx.calcStep.k} of ${ctx.calcStep.of}.`)],
-				say: [...(r.label ? [text(' '), math(r.label), text('.')] : []), text(` ${S.reasonBelow}`)],
-				reason: [text(S.reasonBelow)],
+				say: [
+					...(r.label ? [text(' '), math(r.label), text('.')] : []),
+					text(` ${onItsLine(r) ? S.reasonAfter : S.reasonBelow}`)
+				],
+				reason: [text(onItsLine(r) ? S.reasonAfter : S.reasonBelow)],
 				saidGoal: true
 			};
 		// (a name the part only carries on from the goal it came from names nothing here)

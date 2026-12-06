@@ -2858,7 +2858,13 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							row: r,
 							kind: 'calculation',
 							lead: [text(`Step ${r.link.k} of ${r.link.of}.`)],
-							say: [text(' '), math(r.link.relation), text(`. ${S.reasonBelow}`)],
+							say: [
+								text(' '),
+								math(r.link.relation),
+								text(
+									`. ${r.children.every((x) => x.range?.[0] === r.range?.[0]) ? S.reasonAfter : S.reasonBelow}`
+								)
+							],
 							why: [],
 							changed: []
 						});

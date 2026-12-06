@@ -358,6 +358,10 @@ describe('the reading', () => {
 		expect(at(bs, 93).block.from).toBe(93);
 		expect(at(bs, 93).block.to).toBe(93);
 		expect(said(at(bs, 94).steps[0])).toMatch(/^Calculation\. /u);
+		// a step whose proof is written after it, on its own line, says so: not "under it"
+		expect(said(at(bs, 94).steps[1])).toMatch(
+			/^Step 1 of 3\. .*Its reason is the proof written after it, on this line\.$/u
+		);
 		expect(said(at(bs, 93).steps[0])).toMatch(
 			/^Step from k to k \+ 1\. We know k and ih: 2 \* sumTo k = k \* \(k \+ 1\) \(the induction hypothesis\)\. Left to prove: /u
 		);
