@@ -649,27 +649,44 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 				proved: null
 			});
 		// the objects Lean's context gains at the step, from its record (`intro n`, `rintro ⟨x, hx⟩`,
-		// `obtain`, the arms of a `rcases`, a `fun x ↦` of a term): each named one that is not a proposition, not an
-		// instance and not a name Lean made up, where the lines and a definition's sentence (which
-		// says the object and its value) leave it out
+		// `obtain`, the arms of a `rcases`, a `fun x ↦` of a term): each named one that is not a
+		// proposition, not an instance and not a name Lean made up, where the lines and a
+		// definition's sentence (which says the object and its value) leave it out. A tactic
+		// step: the locals of its goals after that none of its goals before has; a term: its board
 		if (!mr.known.some((k) => k.kind === 'object' && !k.lean)) {
 			const listed = new Set(mr.known.map((k) => k.lean?.name));
 			const seen = new Set<string>();
-			for (const g of boardAfter(model, r).goals)
-				for (const o of g.objects) {
-					if (!o.added || o.inst || MADE.test(o.name) || listed.has(o.name)) continue;
-					const key = `${o.name}|${o.type.text}`;
-					if (seen.has(key)) continue;
-					seen.add(key);
-					mr.known.push({
-						id: box('o'),
-						kind: 'object',
-						...named(o.name, o.type, 'object'),
-						from: null,
-						proved: null,
-						lean: { name: o.name, type: o.type.text }
-					});
-				}
+			const ts =
+				r.origin === 'tactic' && r.stepId !== undefined ? f.tactics.get(r.stepId) : undefined;
+			const locals = (keys: string[]) =>
+				keys.flatMap((k) => {
+					const g = f.goal(k);
+					return g ? f.goalLocals(g) : [];
+				});
+			let gained: { name: string; type: Formula }[];
+			if (ts) {
+				const before = new Set(locals(ts.goalsBefore).map((l) => l.fvarId));
+				gained = locals(ts.goalsAfter)
+					.filter((l) => !l.isProp && !l.isInst && !before.has(l.fvarId))
+					.map((l) => ({ name: l.name, type: { text: l.type, terms: l.terms } }));
+			} else
+				gained = boardAfter(model, r).goals.flatMap((g) =>
+					g.objects.filter((o) => o.added && !o.inst)
+				);
+			for (const o of gained) {
+				if (MADE.test(o.name) || listed.has(o.name)) continue;
+				const key = `${o.name}|${o.type.text}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				mr.known.push({
+					id: box('o'),
+					kind: 'object',
+					...named(o.name, o.type, 'object'),
+					from: null,
+					proved: null,
+					lean: { name: o.name, type: o.type.text }
+				});
+			}
 		}
 	});
 
