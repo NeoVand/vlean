@@ -190,7 +190,16 @@ describe('at "Steps" a step that changes only a piece of the statement is drawn 
 				const closed = all.rows.some((r) =>
 					r.left.some((x) => x.kind === 'done' && x.from === b.id)
 				);
-				const head = !!b.label || b.title.length > 0 || under.get(c.above) !== 1 || closed;
+				// (a statement drawn in other words than the one above: "a + b is even", opened)
+				const drawn = (x: Say) =>
+					x.flatMap((p) => (p.t === 'text' && /\p{L}/u.test(p.s) ? [p.s.trim()] : [])).join('|');
+				const above = all.rows.flatMap((r) => r.left).find((x) => x.id === c.above);
+				const head =
+					!!b.label ||
+					b.title.length > 0 ||
+					under.get(c.above) !== 1 ||
+					closed ||
+					(!!above && drawn(above.say) !== drawn(b.say));
 				expect(kept.has(b.id), b.id).toBe(!(thin && !head));
 				if (thin && !head) dropped++;
 			}
@@ -218,6 +227,26 @@ describe('at "Steps" a step that changes only a piece of the statement is drawn 
 				.get(above.id)
 				?.some((s) => s.tag === 'came')
 		).toBe(true);
+	});
+
+	it('a step that opens a statement drawn with a word for a definition is drawn with what it opened to: `use k + m` after "a + b is even"', () => {
+		const data = load('learn/why-lean');
+		const index = subtermIndex(data);
+		const terms = (t: string) => index.get(t);
+		const m = buildFile(data).find((x) => x.decl.name === 'Learn.even_add_even')!;
+		const all = movesOf(m, { checks: false });
+		const at = all.rows.find((r) => r.row?.lean === 'use k + m')!;
+		const b = at.left[0];
+		const above = all.rows.flatMap((r) => r.left).find((x) => x.id === b.from)!;
+		expect(text(above.say)).toBe('a + b is even');
+		expect(text(b.say)).toBe('a + b = k + m + (k + m)');
+		// on Lean's pieces the step changes a piece (`a + b` stays, the equation came round it) …
+		expect(changesOf(all, terms).find((c) => c.below === b.id)?.change.k).toBe('marked');
+		// … but the page drew "is even" in words: what the step opened it to is drawn
+		const thin = thinned(all, terms);
+		expect(thin.rows.find((r) => r.at === at.at)!.left.map((x) => text(x.say))).toEqual([
+			'a + b = k + m + (k + m)'
+		]);
 	});
 
 	it('a box the same as the one above is not drawn either (none on the site today: made so here)', () => {

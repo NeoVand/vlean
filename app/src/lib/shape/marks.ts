@@ -277,12 +277,20 @@ export function withMarks(say: Say, spans: Span[] | undefined): Say {
 }
 
 /**
+ * The words a statement is drawn with around its formula ("is even"), as one text; not the
+ * ": " after a claim's name.
+ */
+const words = (say: Say) =>
+	say.flatMap((p) => (p.t === 'text' && /\p{L}/u.test(p.s) ? [p.s.trim()] : [])).join('|');
+
+/**
  * The picture at "Steps": no goal box where a step changed only a piece of the statement
  * (`marked`) or left it as it was (`same`). The row keeps its step's word, and the lane's
  * line passes through to the next box drawn, which then marks the change from the last box
  * drawn; where that change, added up, is too much (`TOO_MUCH`), it has no marks (marksOf).
  * Kept: a goal's first box, the head of a part or of a claim, a box after a change that is
- * too much (or that cannot be told), the boxes of a split, "Nothing left", and the box just
+ * too much (or that cannot be told), a box drawn in other words than the one above it (a
+ * word for a definition, "is even", that the step opens), the boxes of a split, "Nothing left", and the box just
  * above "Nothing left": the statement the closing step proves is drawn right above it.
  */
 export function thinned(moves: Moves, terms: (text: string) => Term[] | undefined): Moves {
@@ -304,6 +312,9 @@ export function thinned(moves: Moves, terms: (text: string) => Term[] | undefine
 		if (!a || !b || b.kind !== 'goal' || (c.change.k !== 'marked' && c.change.k !== 'same'))
 			continue;
 		if (under.get(a.id) !== 1 || b.label || b.title.length || closes.has(b.id)) continue;
+		// the test is on what is drawn: a statement drawn with a word for a definition ("a + b
+		// is even") that the step opens (`a + b = r + r`) changes more than a piece on the page
+		if (words(a.say) !== words(b.say)) continue;
 		drop.add(b.id);
 	}
 	const fromOf = new Map<string, string | null>();
