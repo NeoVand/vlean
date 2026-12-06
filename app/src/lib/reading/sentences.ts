@@ -1673,6 +1673,23 @@ export function eitherSay(each?: { name: string; type: Formula }[][]): Say | und
 	]);
 }
 
+/** The arguments written after a name, at the top level: `q (n + 1) h` gives q, n + 1 and h. */
+function argsOf(s: string): string[] {
+	const out: string[] = [];
+	let depth = 0;
+	let cur = '';
+	for (const ch of s.trim()) {
+		if ('([{⟨'.includes(ch)) depth++;
+		else if (')]}⟩'.includes(ch)) depth--;
+		if (/\s/u.test(ch) && depth === 0) {
+			if (cur) out.push(cur);
+			cur = '';
+		} else cur += ch;
+	}
+	if (cur) out.push(cur);
+	return out.map((a) => (/^\(.*\)$/u.test(a) ? a.slice(1, -1) : a));
+}
+
 /** A proof after `by` written whole on the line of the `by` (`… := by rw [sumTo]; ring`). */
 function onItsLine(r: Row): boolean {
 	const line = r.range?.[0];
@@ -1984,6 +2001,22 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 		const c = funSay(lean, ctx);
 		if (c) return c;
 	}
+
+	// `specialize h x`: a known "for every" (or "if … then") used for x, in place
+	const spec = /^specialize\s+([^\s(]+)\s+([\s\S]+)$/u.exec(lean);
+	if (spec)
+		return {
+			kind: 'step',
+			lead: [text('Use')],
+			say: [
+				text(' '),
+				code(spec[1]),
+				text(' for '),
+				...list(argsOf(spec[2]).map((a) => [math({ text: a })])),
+				text('.')
+			],
+			reason: null
+		};
 
 	switch (r.move) {
 		case 'define': {
