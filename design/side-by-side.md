@@ -1403,6 +1403,74 @@ reader's line ends up 876 to 11,047 px below (Sensitivity line 200,
 "Everything", 390 px: 11,047). Live today. Next for the detail builder
 after the opening view.
 
+**The loop is stopped; what is parked (2026-12-06).** The owner asked
+for a report and for the loop to stop. The three builders finished the
+commit in hand and started nothing new. Nothing in this entry is on
+`main` or on the site. It is in this session's container only: three
+local branches and some patch files in the scratch folder
+(`/tmp/claude-0/s/956420042772/scratchpad/`). If the container is
+reclaimed before the owner chooses, it is gone, and this entry is what
+remains of it.
+
+What the site serves: the app at 97be0fd. GitHub on that commit:
+Chromium green, Firefox 14 failed, WebKit 14 failed, each the known
+list and nothing new.
+
+- **`shape`, 0560b79, one commit above 97be0fd: one step, one row.**
+  All 746 unit tests pass on this tree. The whole Chromium suite passed
+  on the same commit before it was rebased (38dfd73, 577 passed), not
+  on this tree, and `picture.e2e` was not run on it. Set aside:
+  `rule1-7c-guard-wip.diff` (the count in digits after the step's word,
+  and the guard on "all N parts are done", which gives false alarms on
+  AIGenerated and Sensitivity and has one lint error);
+  `8c-proto.diff` (the key's band, without my two changes of wording);
+  `8b-mathml.diff` (half of the mark's extent, not to be committed as
+  it stands).
+- **`scale`, 928460d, nine commits above 97be0fd.** Seven draw a page
+  in pieces (b9b395f to 8944501). On that tree the whole suite gave 579
+  passed and 2 failed: `side.e2e:503` (the bar at 390 px, see "A line
+  kept in the bar" above) and `levels.e2e:93` (not diagnosed; it
+  probably counts rows before they are drawn). Then 47e73d4 (a page
+  opens in "Lean and picture" from 900 px) and 928460d (the welcome
+  page's sample beside its picture). On those two: no type errors, 741
+  unit tests pass, and the suite was stopped at about 74 of 588 tests
+  with `moves.e2e:42` and `moves.e2e:110` failed. Nobody has looked at
+  why. Set aside: `scale9/tab-on-opening-view.patch` (the hanging tab,
+  never built) and `scale9/side-fixes.patch` (the `side.e2e` tests ask
+  for the view they check, never run).
+- **`side`, 9094b33, nine commits above 97be0fd: the sentences, round
+  22.** `ext` is said by the fact Lean's record has it use (4 of 38
+  wrong before, 0 after; this mends the false "Two functions are
+  equal" at Sensitivity 217). Every name written in a step's brackets
+  is said (50 of 120 steps left one out before). "Left to prove" says
+  "and" where Lean has ∧ (27 before, 3 after; the 24 in named facts
+  are not mended). A step done in some parts only says which parts. A
+  step said for several parts names the step. The 750 unit tests
+  passed one commit below the head; the head only removes two needless
+  assertions and had lint alone. The suite was stopped at 131 of 579
+  with no failure. Set aside: `r22/kinds-wip.diff` (`specialize` as
+  "Use", `constructor` as "Split", `ext` in the picture as "By V.ext"
+  instead of "Take"; it fails two √2 picture tests that nobody opened).
+
+None of the three is ready to publish as it stands. If the work goes
+on, the order is: `shape` first (`picture.e2e`, then the whole suite on
+`main`, then the push); then `scale` (the tab, `levels.e2e:93`, the two
+`moves.e2e` failures, a rebase, the whole suite, pieces and the opening
+view in one push); then `side` (a rebase onto `PARTS`, the whole
+suite). After that the lists in the entries above stand as written.
+
+One finding to keep from the reader builder's last report: at "Steps" a
+row with more to show ends in "Explain", which opens its "Known here";
+every other row ends in "Known here". Two names for the end of a row is
+one too many. Not decided.
+
+Asked of the owner and not answered: whether to land this work and
+then stop, to push the three branches to GitHub as they are (their yes
+is needed; the rule is `main` only), or to leave them; whether the
+underline that shows what changed may be mended in `ui/Formula.svelte`
+(a builder was refused that edit and I did not make it for it); which
+of the old pictures at `/old` they miss.
+
 **The first proof a newcomer meets, looked at in the picture view
 (`even_add_even`, live).** At "Steps and reasons" it is the lens we
 want: beside `use k + m` the word "Choose", "k + m." under it, and the
