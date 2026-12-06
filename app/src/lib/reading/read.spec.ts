@@ -279,7 +279,7 @@ describe('the reading', () => {
 	it('says the cases of a known “or” by their place, each with what it knows', () => {
 		const bs = ch('the-words-of-logic');
 		expect(said(at(bs, 67).steps[0])).toBe(
-			'Cases. h says one of two things, so there are two cases. In each, a ≤ b is left to prove.'
+			'Cases. h says one of two things, so there are two cases. In each, a ≤ b is left to prove. Either h₁: a < b, or h₂: a = b.'
 		);
 		expect(said(at(bs, 68).steps[0])).toBe('First case. h₁: a < b.');
 		expect(said(at(bs, 69).steps[0])).toBe('Second case. h₂: a = b.');

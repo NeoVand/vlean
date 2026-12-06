@@ -1657,6 +1657,21 @@ export function partLead(tag: string | undefined, k: number, n: number): Say {
 	return [text(KNOWN_PARTS[last] ?? `Part ${k} of ${n}.`)];
 }
 
+/**
+ * The alternatives of an "or" a step takes apart, each with the facts Lean's record gives its goal:
+ * "either `xs`: x ∈ s and `nxt`: x ∉ t, or `xt`: x ∈ t". Undefined unless every one has a fact to say.
+ */
+export function eitherSay(each?: { name: string; type: Formula }[][]): Say | undefined {
+	if (!each || each.length < 2) return undefined;
+	// (a fact Lean gives no name a proof can use is not one to tell the cases apart by)
+	const facts = each.map((fs) => shownFacts(fs).filter((f) => !MADE.test(f.name)));
+	if (facts.some((fs) => !fs.length)) return undefined;
+	return facts.flatMap((fs, i) => [
+		text(i === 0 ? 'either ' : ', or '),
+		...list(fs.map((l) => (l.name ? fact(`${l.name} : ${l.type.text}`) : prop(l.type))))
+	]);
+}
+
 /** The reading of one step, from what the model knows of it. */
 export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): StepSay {
 	const e = exprs(r);
@@ -2188,6 +2203,23 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 			};
 		}
 		case 'suppose': {
+			// `rintro (⟨xs, nxt⟩ | xt)`: an "or" assumed; its alternatives, each with the facts Lean's
+			// record gives its goal
+			const either = /\|/u.test(lean) ? eitherSay(ctx.addedEach) : undefined;
+			if (either && /^rintro\b/u.test(lean))
+				return {
+					kind: 'suppose',
+					lead: [text('Suppose')],
+					say: [
+						text(
+							` one of ${COUNTS[ctx.addedEach!.length] ?? ctx.addedEach!.length} things, so there are ${COUNTS[ctx.addedEach!.length] ?? ctx.addedEach!.length} cases, each proved below: `
+						),
+						...either,
+						text('.')
+					],
+					reason: null,
+					saidAdded: true
+				};
 			const said = e.length
 				? e.map((x) => fact(x))
 				: shownFacts(r.lines).map((l) => fact(`${l.name} : ${l.type.text}`));

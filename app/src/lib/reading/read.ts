@@ -56,6 +56,7 @@ import {
 	type OrCase,
 	stepSay,
 	partLead,
+	eitherSay,
 	type StepContext,
 	alone,
 	localConclusion,
@@ -900,6 +901,113 @@ function focusList(r: Row): { host: Row; say: Say } | undefined {
 			text('.')
 		]
 	};
+}
+
+/**
+ * The names each alternative of an `rcases … with a | b` or `obtain a | b := …` pattern gives,
+ * one list per alternative (`rfl` is kept as a name: that alternative is an equation used up at
+ * once); undefined when the pattern has no top-level `|`, or when an alternative names nothing.
+ */
+function orNames(lean: string): string[][] | undefined {
+	const m =
+		/^rcases\b[\s\S]*?\swith\s+([\s\S]*)$/u.exec(lean) ??
+		/^obtain\s+([\s\S]*?)\s*(?::=|:\s)/u.exec(lean);
+	if (!m) return undefined;
+	let pat = m[1].trim();
+	while (pat.startsWith('(') && pat.endsWith(')') && closesAt(pat) === pat.length - 1)
+		pat = pat.slice(1, -1).trim();
+	const alts: string[] = [];
+	let depth = 0;
+	let from = 0;
+	for (let i = 0; i < pat.length; i++) {
+		const c = pat[i];
+		if ('(⟨['.includes(c)) depth++;
+		else if (')⟩]'.includes(c)) depth--;
+		else if (c === '|' && depth === 0) {
+			alts.push(pat.slice(from, i));
+			from = i + 1;
+		}
+	}
+	alts.push(pat.slice(from));
+	if (alts.length < 2) return undefined;
+	const names = alts.map((a) =>
+		(a.match(/[^\s()⟨⟩[\],|:@-]+/gu) ?? []).filter((w) => w !== '_' && !w.startsWith('-'))
+	);
+	return names.every((n) => n.length > 0) ? names : undefined;
+}
+
+/** Where the bracket that opens `s` closes. */
+function closesAt(s: string): number {
+	let depth = 0;
+	for (let i = 0; i < s.length; i++) {
+		if (s[i] === '(') depth++;
+		else if (s[i] === ')' && --depth === 0) return i;
+	}
+	return -1;
+}
+
+/**
+ * For each goal a step leaves, the facts Lean's record has in it that the goal the step worked on
+ * did not (by Lean's own name for each fact, so `rcases h with h | h` gives a new `h` in each).
+ */
+function newEach(model: ProofModel, r: Row): { name: string; type: Formula }[][] | undefined {
+	const names = orNames(r.lean.trim());
+	if (!names) return undefined;
+	const data = model.data;
+	const step = r.stepId != null ? data.tacticSteps.find((t) => t.id === r.stepId) : undefined;
+	const before = step ? data.goals[step.goalsBefore[0]] : undefined;
+	if (!step || !before) return undefined;
+	const made = madeBy(model, step);
+	if (names.length !== made.length) return undefined;
+	const had = new Set(before.hyps);
+	// an `rfl` alternative is its side of the "or" itself, which the step uses up at once
+	const ors = names.some((n) => n.includes('rfl'))
+		? orSides(r.lean.trim(), before, data)
+		: undefined;
+	if (ors === null || (ors && ors.length !== names.length)) return undefined;
+	return made.map((mv, i) => {
+		if (names[i].length === 1 && names[i][0] === 'rfl')
+			return ors ? [{ name: '', type: { text: ors[i] } }] : [];
+		const g = step.goalsAfter.map((k) => data.goals[k]).find((x) => x?.mvarId === mv);
+		return (g?.hyps ?? [])
+			.filter((h) => !had.has(h))
+			.map((h) => data.hyps[h])
+			.filter((h) => h && h.isProp && names[i].includes(h.userName))
+			.map((h) => ({ name: h.userName, type: { text: h.type } }));
+	});
+}
+
+/**
+ * The sides of the "or" a pattern takes apart, from its statement: the fact `rcases h with …`
+ * names (as the goal before the step has it), or the statement `obtain … : A ∨ B := …` writes.
+ * Null when the statement is not at hand (`rcases (zero_le r).eq_or_lt with …`).
+ */
+function orSides(
+	lean: string,
+	before: ProofModel['data']['goals'][string],
+	data: ProofModel['data']
+): string[] | null {
+	const h = /^rcases\s+([^\s()]+)\s+with\b/u.exec(lean)?.[1];
+	const named = h
+		? before.hyps.map((k) => data.hyps[k]).find((x) => x?.userName === h)?.type
+		: undefined;
+	const stated = /^obtain\s+[\s\S]*?\s:\s([\s\S]*?)\s*:=/u.exec(lean)?.[1];
+	const t = named ?? stated;
+	if (!t) return null;
+	const sides: string[] = [];
+	let depth = 0;
+	let from = 0;
+	for (let i = 0; i < t.length; i++) {
+		const c = t[i];
+		if ('(⟨[{'.includes(c)) depth++;
+		else if (')⟩]}'.includes(c)) depth--;
+		else if (c === '∨' && depth === 0) {
+			sides.push(t.slice(from, i).trim());
+			from = i + 1;
+		}
+	}
+	sides.push(t.slice(from).trim());
+	return sides;
 }
 
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
@@ -2861,6 +2969,11 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				lone && r.closes && painter.isLocal(lone) && !painter.resolve(lone, decl)
 					? localConclusion(lone)
 					: stepSay(r, model ? partsAfter(model, r) : [], ctx);
+			// `rcases h with a | b`, `obtain a | b := …`: every alternative, with its facts
+			const alts = model ? eitherSay(newEach(model, r)) : undefined;
+			// (unless the sentence names them already: "either 511 < n or n ≤ 511")
+			if (alts && !/\beither\b|in the first, /iu.test(flatText(s.say)))
+				s.say = [...s.say, text(' Either '), ...alts.slice(1), text('.')];
 			// a long rewrite says the proofs written inside its rules on its own lines: they have no rows
 			if (s.lines)
 				(function drop(rs: Row[]) {

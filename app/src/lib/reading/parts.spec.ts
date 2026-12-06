@@ -145,6 +145,15 @@ describe('a sentence said once for several parts (round 20)', () => {
 			/`hp` says p 0 = false in the first and second parts and p 0 = true in the third and fourth parts/u
 		);
 	});
+	it('an “or” taken apart names every alternative, from the goals after the step', () => {
+		expect(lines('books/mil/sets-and-functions-sets.solutions').get(51)?.[0]).toMatch(
+			/either `xs`: x ∈ s, or `xt`: x ∈ t\./u
+		);
+		expect(lines('AIGenerated').get(41)?.[0]).toMatch(
+			/Either `h₆`: n % 2 = 0, or `h₆`: n % 2 = 1\./u
+		);
+		expect(lines('gallery/imo-1988-q6').get(293)?.[0]).toMatch(/Either x = 0, or x = 1\./u);
+	});
 	it('MIL 95: a calculation’s step whose proof is `t <;> u` is that step; `t <;> u` is read on its line', () => {
 		const mil = lines('books/mil/discrete-inductive-types');
 		expect(mil.get(95)).toEqual([expect.stringMatching(/^Step 2 of 3\. /u)]);
