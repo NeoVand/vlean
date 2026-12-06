@@ -44,6 +44,11 @@ for (const theme of ['light', 'dark'] as const) {
 			test(`page ${w}`, async ({ page: p, baseURL }) => {
 				await prepare(p, { theme, typeset: false, width: 1440 });
 				await visit(p, baseURL!, page(w));
+				// The clicks that bring a page to its state scroll it, by an amount that depends
+				// on timing, and a bar that sticks to the window's top is then pictured wherever
+				// that left it. A whole page is pictured from its top.
+				await p.evaluate(() => window.scrollTo(0, 0));
+				await expect.poll(() => p.evaluate(() => window.scrollY)).toBe(0);
 				await expect(p).toHaveScreenshot(`page-${w}-${theme}.png`, {
 					fullPage: true,
 					maxDiffPixelRatio: 0.002
