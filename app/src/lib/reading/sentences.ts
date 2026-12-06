@@ -2572,14 +2572,41 @@ export function stepSay(r: Row, parts: Formula[] = [], ctx: StepContext = {}): S
 					]),
 					saidGoal: true
 				};
+			// `constructor`: what is left to prove is built of parts ("and", "if and only if"), and each
+			// is proved; no case is told apart from another
+			const split =
+				word === 'cases' &&
+				!on &&
+				/^(?:constructor|fconstructor|and_intros|split_ands)\b/u.test(lean);
+			const said = longParts ? partsHead(cases.length) : partsSay(cases, ctx.tagsAfter);
 			return {
 				kind: word,
 				lead: [
-					text(word === 'induction' ? (on ? 'Induction' : 'Induction.') : on ? 'Cases' : 'Cases.')
+					text(
+						word === 'induction'
+							? on
+								? 'Induction'
+								: 'Induction.'
+							: split
+								? 'Split'
+								: on
+									? 'Cases'
+									: 'Cases.'
+					)
 				],
 				say: [
 					...(on ? [text(' on '), code(on), text('.')] : []),
-					...(longParts ? partsHead(cases.length) : partsSay(cases, ctx.tagsAfter))
+					...(split && said[0]?.t === 'text'
+						? [
+								text(
+									said[0].s.replace(
+										/^ What is left to prove splits into/u,
+										' what is left to prove into'
+									)
+								),
+								...said.slice(1)
+							]
+						: said)
 				],
 				reason: on ? [text('On '), code(on), text('.')] : null,
 				...(longParts

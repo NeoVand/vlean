@@ -298,7 +298,7 @@ describe('the reading', () => {
 
 	it('sets the parts of a split as a sentence', () => {
 		expect(said(at(ch('the-words-of-logic'), 46).steps[0])).toBe(
-			'Cases. What is left to prove splits into two parts, each proved below: first 0 < a, then 0 < b.'
+			'Split what is left to prove into two parts, each proved below: first 0 < a, then 0 < b.'
 		);
 	});
 
