@@ -348,12 +348,15 @@ for (const f of ['infinitely-many-primes', 'sqrt-two-irrational', 'bertrand', 'k
 		expect(empty).toEqual([]);
 	});
 
-test('the lanes’ headings stand over their lanes, and the lane of what is left to prove is the widest', async ({
-	page
-}) => {
-	for (const width of [1440, 1024]) {
-		await page.setViewportSize({ width, height: 900 });
-		for (const f of ['bertrand', 'sensitivity']) {
+for (const width of [1440, 1024]) {
+	for (const f of ['bertrand', 'sensitivity']) {
+		test(`the lanes’ headings stand over their lanes, and the lane of what is left to prove is the widest: ${f} at ${width}`, async ({
+			page
+		}) => {
+			// One heavy page per test: its time-out is its own settling wait and the
+			// measuring after it, not four pages' sum under the default 30 s.
+			test.setTimeout(90_000);
+			await page.setViewportSize({ width, height: 900 });
 			await page.goto(`/side/${f}?view=picture&detail=steps`);
 			await settled(page, 60_000);
 			const found = await page.evaluate(() =>
@@ -377,9 +380,9 @@ test('the lanes’ headings stand over their lanes, and the lane of what is left
 				expect(x.off, `${x.decl} at ${width}`).toBeLessThan(1);
 				expect(x.left, `${x.decl} at ${width}`).toBeGreaterThan(x.known);
 			}
-		}
+		});
 	}
-});
+}
 
 test('the facts one step makes known stand in one card, a line each, objects of one type on one line, and each line reaches the card’s edge, where its track leaves: Bertrand, line 101', async ({
 	page
