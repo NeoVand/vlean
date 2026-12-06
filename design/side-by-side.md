@@ -1299,7 +1299,8 @@ Firefox works out a right edge as x + width from sixtieths of a pixel and
 gives a hair more for most card positions. The test now measures against
 the border's inner edge (0 in Chromium), allows half a pixel and says by
 how much. The rule for edge tests: the tolerance is never the value the
-design gives.
+design gives. GitHub on 39e67a1: Firefox passes it; Chromium green,
+Firefox and WebKit at their known 14 each.
 
 **A step done for every part at once, tried (2026-12-06, a switch on a
 scratch branch).** Two rules, measured at 1440 px, "Steps".
@@ -1348,7 +1349,10 @@ nothing between: E3 called the change "a piece" because Lean's term kept
 the body of the "there is", while what was drawn before was a word. E3's
 test has to be on what is drawn. The key is one sentence of 55 words.
 And the key stands in the picture's column on the theorem's row, which
-leaves 270 px of empty paper in the Lean column.
+leaves 270 px of empty paper in the Lean column. The first is mended
+(d8bf197): a box is kept when it is drawn with other words around its
+formula than the box above. Over 638 proofs that changes one box, this
+one.
 
 **The opening view changes now, not at "no longer than the sentences"
 (decided 2026-12-06).** I had told the owner that "Lean and picture"
