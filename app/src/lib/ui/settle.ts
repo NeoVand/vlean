@@ -201,8 +201,17 @@ export function settleStart() {
  * changes, the faces come in or the reader presses something (a level, a fold), the page is settled as it stands, and one warning
  * names what the last passes changed. A fault in one engine costs a pixel there,
  * not a page that never rests.
+ *
+ * What is counted is a pass that changed something already looked at. A formula's first
+ * look in a column never watched before is not counted: it is a formula coming onto the
+ * page, not a look going back and forth, and a page drawn in pieces brings new ones on
+ * many passes in a row. (A formula drawn anew in a column watched before still counts.)
+ * Counted so, every shelf page's longest run is one pass shorter than it was when every
+ * changing pass was counted (Chromium, at 1440, 390 and 280 px, as opened and with
+ * everything shown: the worst was 3, now 2), and the bound is one lower with it, so
+ * that what is allowed beyond the worst page is what it was.
  */
-const MAX_PASSES = 4;
+const MAX_PASSES = 3;
 const watched = new Map<Element, Map<Look, Rank>>();
 let observer: ResizeObserver | null = null;
 let changes: string[] = [];
@@ -233,6 +242,7 @@ function forTests(): ForTests | null {
 export function touched(what: string) {
 	changes.push(what);
 	if (lookingAt) changedIn.add(lookingAt);
+	if (!lookingAt || !firstLook.has(lookingAt)) again = true;
 }
 
 /** The first changes of a pass, and how many more (a page of formulas can say hundreds). */
@@ -259,6 +269,17 @@ const sizeOf = (e: ResizeObserverEntry) => `${e.contentRect.width} ${e.contentRe
 /** The column whose look is running, and the columns whose looks changed something in the pass. */
 let lookingAt: Element | null = null;
 let changedIn = new Set<Element>();
+/**
+ * The bound counts the passes in a row that changed something already looked at: the
+ * first look at a column never watched before (the formulas of a piece just drawn) is no
+ * sign of a page that will not rest. Drawn a piece at a time, a long page has new formulas in every
+ * frame for seconds, each set in its form at its first look; counted, they reached the
+ * bound on Sensitivity while nothing was changing back and forth.
+ */
+const watchedAnew = new WeakSet<Element>();
+const everWatched = new WeakSet<Element>();
+let firstLook = new Set<Element>();
+let again = false;
 /** A column's look, run with the column named, so that what it changes is put down to it. */
 function lookIn(column: Element, look: Look): Look {
 	const at = <T>(run: () => T): T => {
@@ -298,8 +319,11 @@ function wake() {
 function looks(entries: ResizeObserverEntry[]) {
 	changes = [];
 	changedIn = new Set();
+	firstLook = new Set();
+	again = false;
 	const done = new Map<Look, [Element, Rank]>();
 	for (const e of entries) {
+		if (watchedAnew.delete(e.target)) firstLook.add(e.target);
 		const size = sizeOf(e);
 		const same = !due.has(e.target) && seenAt.get(e.target) === size;
 		due.delete(e.target);
@@ -320,15 +344,18 @@ function looks(entries: ResizeObserverEntry[]) {
 	const t = forTests();
 	if (t) t.changingPasses++;
 	if (paused) return;
-	streak++;
-	lastChanges = [...lastChanges.slice(-1), changes];
+	if (again) {
+		streak++;
+		lastChanges = [...lastChanges.slice(-1), changes];
+	}
 	for (const el of watched.keys()) observer!.unobserve(el);
 	if (streak > MAX_PASSES) {
 		// nothing observed again until the window or the faces change: the page rests as it is
 		resting = true;
 		if (t) t.boundReached++;
 		console.warn(
-			`vlean: the formulas' looks changed something on ${MAX_PASSES + 1} passes in a row; ` +
+			`vlean: the formulas' looks changed something already looked at on ${MAX_PASSES + 1} ` +
+				`passes in a row (a formula's first look in a new column is not counted); ` +
 				`the page is left as it stands. The last two passes changed:\n` +
 				lastChanges.map((c, i) => `pass ${i + 1}:\n  ${shown(c)}`).join('\n')
 		);
@@ -362,6 +389,11 @@ export function watch(column: Element, look: Look, rank: Rank = RANK.page): () =
 	watched.set(column, set);
 	set.set(look, rank);
 	due.add(column);
+	// (a column watched for the first time; a formula drawn again in a column already watched,
+	// as one set in another form is, counts: changing back and forth is what the bound is for)
+	// (and only the first time ever: a formula drawn anew unwatches its column, then watches it)
+	if (!everWatched.has(column)) watchedAnew.add(column);
+	everWatched.add(column);
 	if (!paused) {
 		// (observed already: observed anew, so that the first look comes, as for a new one)
 		if (!fresh) observer.unobserve(column);

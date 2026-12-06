@@ -96,3 +96,58 @@ describe('a column is looked at again only when it is due', () => {
 		expect(runs.n).toBe(2);
 	});
 });
+
+describe('the bound counts passes that changed what was looked at before', () => {
+	type Counts = { changingPasses: number; boundReached: number };
+	beforeEach(() => {
+		// frames come at once, so that each pass is observed again before the next
+		vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => {
+			f(0);
+			return 0;
+		});
+		vi.stubGlobal('document', {
+			fonts: { status: 'loaded', addEventListener() {} },
+			documentElement: { removeAttribute() {}, setAttribute() {} }
+		});
+		vi.stubGlobal('window', globalThis);
+		delete (globalThis as { __vleanLooksForTests?: unknown }).__vleanLooksForTests;
+		vi.stubGlobal('console', { ...console, warn: () => {} });
+	});
+	const counts = () =>
+		(globalThis as unknown as { __vleanLooksForTests: Counts }).__vleanLooksForTests;
+
+	it('does not count a pass whose changes are all first looks at columns never watched before', async () => {
+		const s: Settle = await import('./settle');
+		for (let i = 0; i < 8; i++) {
+			const column = {} as Element;
+			s.watch(column, () => s.touched(`a new formula ${i}`), s.RANK.fit);
+			call([{ target: column, contentRect: { width: 100, height: 20 } }]);
+		}
+		expect(counts().changingPasses).toBe(8);
+		expect(counts().boundReached).toBe(0);
+	});
+	it('counts a column that changes something on every pass, and reaches the bound', async () => {
+		const s: Settle = await import('./settle');
+		const column = {} as Element;
+		s.watch(column, () => s.touched('back and forth'), s.RANK.fit);
+		const pass = () => call([{ target: column, contentRect: { width: 100, height: 20 } }]);
+		// the first look, then three passes in a row that change it again: at the bound of three
+		for (let i = 0; i < 4; i++) pass();
+		expect(counts().boundReached).toBe(0);
+		// and a fourth: past it
+		pass();
+		expect(counts().boundReached).toBe(1);
+	});
+	it('counts a formula drawn anew in a column it was watched in before', async () => {
+		const s: Settle = await import('./settle');
+		const column = {} as Element;
+		// the first look, then four formulas drawn anew: past the bound of three
+		for (let i = 0; i < 5; i++) {
+			// a formula set in another form on every pass: its column unwatched, then watched again
+			const stop = s.watch(column, () => s.touched('set in another form'), s.RANK.fit);
+			call([{ target: column, contentRect: { width: 100, height: 20 } }]);
+			stop();
+		}
+		expect(counts().boundReached).toBe(1);
+	});
+});
