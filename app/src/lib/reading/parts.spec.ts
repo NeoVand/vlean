@@ -131,14 +131,19 @@ describe('a sentence said once for several parts (round 20)', () => {
 		]);
 		expect(mil.get(170)?.[0]).toMatch(/In the first: .*0 % 4 = 3\. In the second: .*1 % 4 = 3\./u);
 	});
-	it('Sensitivity 217: `ext <;> … <;> [a; b]` is read once, for the two goals `ext` leaves', () => {
+	it('Sensitivity 217: `ext <;> … <;> [a; b]` says the shape of the line; each part’s own step is read on its line', () => {
 		const sens = lines('gallery/sensitivity');
 		expect(sens.get(217)).toHaveLength(1);
-		expect(sens.get(217)?.[0]).toMatch(/In each of the two parts/u);
-		expect(sens.get(217)?.[0]).not.toMatch(/eight parts|8 parts/u);
 		expect(sens.get(217)?.[0]).toMatch(
-			/a step of its own in each part: in the first part, `let q`, written in full on line 218; and in the second, `let q`, written in full on line 219\./u
+			/This leaves two things to prove, each proved below\. Then, in each of the two parts, the same steps: `change _ = \(0 : V n\)`, `simp only`, `apply ih` and `intro p`\. What they leave differs from part to part, as each part’s state shows\. Each part then has a step of its own, on lines 218 and 219\.$/u
 		);
+		expect(sens.get(218)).toEqual([
+			'In the first part: define q to be fun i => if h : i = 0 then true else p (i.pred h).'
+		]);
+		expect(sens.get(219)).toEqual([
+			'In the second part: define q to be fun i => if h : i = 0 then false else p (i.pred h).'
+		]);
+		expect(sens.get(221)).toEqual(['Use `h` for q. Now `h` says (ε q) (v₁, v₂) = 0.']);
 	});
 	it('Sensitivity 205 to 209: `cases hp : p 0 <;> cases hq : q 0` is four parts, each with what hp and hq say', () => {
 		const sens = lines('gallery/sensitivity');

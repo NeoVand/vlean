@@ -860,7 +860,11 @@ function splitList(inner: string): string[] {
  * its own; the list gives each part its own step, said in order: "Then, in the first part, `a`; in
  * the second, `b`."
  */
-function focusList(r: Row): { host: Row; say: Say } | undefined {
+function focusList(
+	r: Row
+):
+	| { host: Row; say: Say; own?: { k: number; line: number; col: number; lean: string }[] }
+	| undefined {
 	const inner = r.children[0];
 	if (inner?.role !== 'header' || inner.tag !== '<;>' || inner.range?.[2] !== r.range?.[2])
 		return undefined;
@@ -888,6 +892,23 @@ function focusList(r: Row): { host: Row; say: Say } | undefined {
 		];
 	};
 	const ord = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+	// each part's step on a line of its own: the sentence says where, and each line is read there
+	const colOf = raw.map((x, k) => {
+		const at = r.lean.indexOf(x, k === 0 ? listAt : 0);
+		const before = r.lean.slice(0, Math.max(at, 0));
+		// (the row's text is set back by its column on every line)
+		return before.length - (before.lastIndexOf('\n') + 1) + (r.range?.[1] ?? 0);
+	});
+	if (lineOf.every((l, k) => l !== r.range?.[0] && lineOf.indexOf(l) === k))
+		return {
+			host,
+			say: [
+				text(
+					` Each part then has a step of its own, on ${lineOf.length === 2 ? `lines ${lineOf[0]} and ${lineOf[1]}` : `lines ${lineOf.slice(0, -1).join(', ')} and ${lineOf[lineOf.length - 1]}`}.`
+				)
+			],
+			own: raw.map((x, k) => ({ k, line: lineOf[k], col: colOf[k], lean: x.trim() }))
+		};
 	return {
 		host,
 		say: [
@@ -2187,8 +2208,81 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const saidInside = new Set<Row>();
 	/** Words said at the end of a row's sentence, for a row read inside it (`t <;> [a; b]`). */
 	const tails = new Map<Row, Say>();
-	/** A sentence that `t <;> u` joined its u's into: as it was before, and the rows joined. */
-	const joins = new Map<StepReading, { base: Say; rows: Row[] }>();
+	/** The readings of a `t <;> [a; b]` list's steps written on lines of their own, after t's. */
+	const owns = new Map<Row, StepReading[]>();
+	/**
+	 * A sentence that `t <;> u <;> …` joined its u's into: as it was before, the rows joined, how
+	 * many of them were said part by part, and the parts.
+	 */
+	const joins = new Map<
+		StepReading,
+		{ base: Say; rows: Row[]; apart: number; each?: StepReading['each'] }
+	>();
+	const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+	/**
+	 * A step of a `t <;> [a; b]` list written on its line, from Lean's record of it: the name it
+	 * defines, the fact it adds, or what it leaves to prove. Read "In the first part: …".
+	 */
+	const ownSteps = (
+		r: Row,
+		own: { k: number; line: number; col: number; lean: string }[]
+	): StepReading[] =>
+		own.map((o) => {
+			const st = data.tacticSteps.find(
+				(t) => t.range?.[0] === o.line && t.range[1] === o.col && t.goalsBefore.length === 1
+			);
+			const before = st ? data.goals[st.goalsBefore[0]] : undefined;
+			const after = st?.goalsAfter.map((g) => data.goals[g]).find(Boolean);
+			const had = new Set(before?.hyps ?? []);
+			const added = (after?.hyps ?? [])
+				.filter((h) => !had.has(h))
+				.map((h) => data.hyps[h])
+				.filter(Boolean);
+			const say: Say = [];
+			for (const h of added) {
+				if (h.isLet && h.value)
+					say.push(
+						text(say.length ? ', and define ' : ' define '),
+						math({ text: h.userName }),
+						text(' to be '),
+						math({ text: h.value })
+					);
+				else
+					say.push(
+						text(say.length ? ', and now we know ' : ' now we know '),
+						code(h.userName),
+						text(': '),
+						math({ text: h.type })
+					);
+			}
+			if (!say.length && after) say.push(text(' left to prove: '), math({ text: after.type }));
+			if (!say.length) say.push(text(' '), code(o.lean.split(/\s/u)[0]));
+			const end = st?.range ?? null;
+			const row: Row = {
+				...r,
+				id: `${r.id}.${o.k + 1}`,
+				stepId: st?.id,
+				tag: o.lean.split(/\s/u)[0],
+				lean: o.lean,
+				range: end
+					? [o.line, o.col, end[2], end[3], end[4], end[5]]
+					: [o.line, o.col, 0, o.line, o.col, 0],
+				move: null,
+				children: [],
+				side: undefined,
+				calc: undefined,
+				link: undefined,
+				armHead: undefined
+			};
+			return {
+				row,
+				kind: 'step',
+				lead: [text(`In the ${ORD[o.k] ?? `${o.k + 1}th`} part:`)],
+				say: [...say, text('.')],
+				why: [],
+				changed: []
+			};
+		});
 	/**
 	 * A part's place among the parts of the split that made it, from Lean's record: the goal the
 	 * part works on (the first goal of its first step), the step that made that goal (as
@@ -2777,6 +2871,7 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			const focus = r.role === 'step' ? focusList(r) : undefined;
 			if (focus) {
 				tails.set(focus.host, focus.say);
+				if (focus.own) owns.set(focus.host, ownSteps(r, focus.own));
 				continue;
 			}
 			// `t <;> u` and `all_goals u`: the header says nothing of its own, u is read once for every part
@@ -3434,8 +3529,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			// (an induction so done is one thought of its own, below)
 			const host = one?.join ? out.steps.findLast((x) => x.row === one.join) : undefined;
 			if (host && host.kind !== 'induction') {
-				const j = joins.get(host) ?? { base: [...host.say], rows: [] };
+				const j = joins.get(host) ?? { base: [...host.say], rows: [], apart: 0, each: st.each };
 				j.rows.push(r);
+				if (differs) j.apart++;
 				joins.set(host, j);
 				host.say = [
 					// (parts the line proves are not "proved below")
@@ -3462,22 +3558,41 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 			out.steps.push(st);
 		}
-		// `cases hp : p 0 <;> cases hq : q 0`: cases on one, and in each on the other; the parts in
-		// all, by Lean's record, each with what its two facts say
 		for (const [host, j] of joins) {
+			// `cases hp : p 0 <;> cases hq : q 0`: cases on one, and in each on the other; the parts in
+			// all, by Lean's record, each with what its two facts say
 			const both = casesBoth(host.row, j.rows);
-			if (!both) continue;
-			host.lead = [text('Cases')];
-			host.say = both;
+			if (both) {
+				host.lead = [text('Cases')];
+				host.say = both;
+				host.changed = [];
+				host.each = undefined;
+				continue;
+			}
+			// a line whose joined steps differ from part to part more than once: the shape of the
+			// line, and what each part comes to is left to its state
+			if (j.apart < 2 || !j.each) continue;
+			const n = COUNTS[j.each.rows.length] ?? String(j.each.rows.length);
+			host.say = [
+				...j.base,
+				text(` Then, in each of the ${n} parts, the same steps: `),
+				...list(j.rows.map((x) => [code(x.lean.trim())])),
+				text('. What they leave differs from part to part, as each part’s state shows.')
+			];
 			host.changed = [];
-			host.each = undefined;
+			host.each = j.each;
 		}
 		joins.clear();
 		for (const [host, say] of tails) {
-			const st = out.steps.findLast((x) => x.row === host);
-			if (st) st.say = [...st.say, ...say];
+			const at = out.steps.findLastIndex((x) => x.row === host);
+			if (at < 0) continue;
+			const st = out.steps[at];
+			st.say = [...st.say, ...say];
+			const mine = owns.get(host);
+			if (mine) out.steps.splice(at + 1, 0, ...mine);
 		}
 		tails.clear();
+		owns.clear();
 		if (decl && kinds) out.steps = notProofSteps(b, decl, out.steps);
 		// the value of a definition is said in its head: a line of it alone is not unread
 		const valueLine = !!(decl && kinds && b.kind === 'step');
