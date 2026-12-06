@@ -1289,6 +1289,119 @@ picture view needs the move's sentence in it ("Take any natural number
 n."), at the cost of height, is for the owner to see on the page and
 say.
 
+**GitHub on 1623f95, and a tolerance set on the value itself
+(39e67a1).** Chromium green, WebKit its known 14, Firefox 15: the known
+14 and the test of "one card for a step's facts", for 31 of the page's 33
+card lines. A line ends where the card's border begins, so it stands
+exactly one border inside the card's outer edge, and the test allowed
+exactly 1 px against the outer edge. Chromium gives 1.000000 for all 33;
+Firefox works out a right edge as x + width from sixtieths of a pixel and
+gives a hair more for most card positions. The test now measures against
+the border's inner edge (0 in Chromium), allows half a pixel and says by
+how much. The rule for edge tests: the tolerance is never the value the
+design gives.
+
+**A step done for every part at once, tried (2026-12-06, a switch on a
+scratch branch).** Two rules, measured at 1440 px, "Steps".
+
+| | Bertrand | Sensitivity | 204–209 | 217–225 | 303–306 |
+|---|---|---|---|---|---|
+| today | 10,795 | 25,839 | 1,133 | 799 | 2,549 |
+| one step, one row | 10,697 | 22,819 | 392 | 724 | 455 |
+| a part told by its facts | 10,817 | 23,959 | 795 | 799 | 986 |
+| both | 10,719 | 22,861 | 412 | 724 | 455 |
+
+Euclid and √2 do not change. The sentences at "Steps" are 10,420 and
+24,880.
+
+- One step, one row is right, and it goes in: five lines of Lean that
+  were 1,133 px of picture are 392 ("Cases", "Cases in each of the two
+  parts", "Lean simplifies (simp) in each of the four parts", "congr in
+  each of the four parts: nothing left in two of the four parts", …).
+  The guard checks a merged row against every row it stands for, and a
+  count "in K of N" against what Lean's record closes there.
+- What it hid, and the rule that puts it back. In IMO 1988 six different
+  obligations were drawn at the six copies of `clear`; with one `clear`
+  row they were drawn nowhere until three lines later. A merged row takes
+  up no part. The rule from the day before already says where a part's
+  box goes: on the first row that is the part's own, which is its bullet.
+- Parts that never get a row of their own and differ only in a piece
+  (the duality lemma's four) get no box at "Steps". Parts with no row of
+  their own that truly differ: to be counted; by default their statements
+  stand once under the first merged row.
+- A part told by its facts, as built, is dropped: it wrote a known fact
+  ("IH: …") into a box of "What is left to prove". What tells parts
+  apart are facts, and facts belong in "What is known": to try, one card
+  at the split's row, a line a name, its value by part ("hp: p 0 = false
+  in parts 1 and 2, p 0 = true in parts 3 and 4").
+- When a row's closures leave none of a split's parts open, the row says
+  so ("all four parts are done"); N parts going to one row are one line
+  with its count, not N lines (Königsberg drew eleven onto one word).
+
+**The first proof a newcomer meets, looked at in the picture view
+(`even_add_even`, live).** At "Steps and reasons" it is the lens we
+want: beside `use k + m` the word "Choose", "k + m." under it, and the
+statement it leaves; beside `rw [hk, hm]` the two facts' lines running
+in. At "Steps" it has three faults. `use k + m` is drawn by its word
+alone, so the picture goes from "a + b is even" to an equation with
+nothing between: E3 called the change "a piece" because Lean's term kept
+the body of the "there is", while what was drawn before was a word. E3's
+test has to be on what is drawn. The key is one sentence of 55 words.
+And the key stands in the picture's column on the theorem's row, which
+leaves 270 px of empty paper in the Lean column.
+
+**The opening view changes now, not at "no longer than the sentences"
+(decided 2026-12-06).** I had told the owner that "Lean and picture"
+would become the view a page opens in once it was no longer than "Side
+by side" on every page. It is shorter on the short pages and 3 to 4%
+longer on the two long ones, and after one step, one row Sensitivity is
+8% shorter and Bertrand under 3% longer. Both views are two and a half
+to three and a half times the Lean, so "no longer than the sentences"
+was never the rule that matters, and the owner's words are plain: the
+pictures are seen with the code. So: where the window is at least 900
+px wide a page opens in "Lean and picture"; narrower, as before, because
+the stacked picture does not yet say which box is known and which is
+left to prove. A reader's own choice still wins. The welcome page's
+sample is the proof as its page opens, with the two views that keep the
+Lean in sight as a control right above it; the old picture under the
+proof leaves the welcome page. The owner is told that the plan changed.
+
+**The sentences, round 21 (six commits), and what reading them against
+Lean's record found.** A list's opener is never said without its list
+(the cut sentence at Sensitivity 205 and five more; a guard over every
+file: no sentence ends with a colon, no list number stands without its
+item). `cases hp : p 0 <;> cases hq : q 0` is said from the record:
+"Cases on p 0, and in each case on q 0: four parts in all", with what hp
+and hq say in each. The tutorial was read again against the page: five
+places where prose and page disagreed, mended on the side that was wrong
+(three in the prose, two in the reading: `constructor` "splits what is
+left to prove", not "Cases"; a calculation step's proof "written after
+it, on this line"). Found in review, sent back as round 22:
+
+- "Two functions are equal when they agree on every value" at
+  Sensitivity 217, where Lean's record says the fact used was `V.ext`, a
+  fact about pairs. The sentence chose "sets" or "functions" by a pattern
+  on the goal's text: a guess. The record names the fact for all 41
+  `ext` steps on the shelf (Set.ext 26, Finset.ext 5, Q.ext 5, funext 4,
+  V.ext 1); the sentence is to follow it.
+- `first | … | …` under `all_goals` says the way that worked in the first
+  part as if it were all parts.
+- "The same step in each part." with no word for what the step does.
+- `simp [hp, hq, IH, duality, …]` read "using hp, hq, IH and …" with
+  three names that stand on the line left unsaid.
+
+**The page drawn a screen at a time: no longer slower (four commits,
+in their suite).** A piece is a time (50 ms), not a count of lines; the
+check a sentence asks for after its formulas are set runs with the
+others of the same turn, all reads then all writes; and each row of the
+sheet is its own stacking context, because every positioned box of the
+page sat in one list that the browser walked again in every frame (a
+frame after a row was appended took 15 to 22 ms, with it 4 ms).
+Sensitivity, whole page drawn: 18.0 s rough → 9.1 s at 390 px, 15.2 →
+7.4 s at 1280 px, against 7 to 14 s for the page drawn at once; first
+screen at 1.5 to 2 s where the page was blank before. A line under the
+bar says how far the drawing has come.
+
 **The sentences: a part that is announced is found (8d57de1,
 d0e4678).** Counted on the shelf: 57 "Part 1 of 2." and 28 "Part 2 of
 2.", and 25 leads that were the bare word "Part.". Now the first step
