@@ -619,21 +619,6 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 			}
 		}
 
-		// what `obtain` takes out: the objects Lean added at this row, when the lines leave them out
-		if (r.tag === 'obtain' && !r.lines.some((l) => !l.isProp)) {
-			const listed = new Set(r.lines.map((l) => l.name));
-			for (const g of boardAfter(model, r).goals.slice(0, 1))
-				for (const o of g.objects)
-					if (o.added && !listed.has(o.name))
-						mr.known.push({
-							id: box('o'),
-							kind: 'object',
-							...named(o.name, o.type, 'object'),
-							from: null,
-							proved: null,
-							lean: { name: o.name, type: o.type.text }
-						});
-		}
 		// objects the step introduced or defined
 		for (const l of r.lines)
 			if (!l.isProp && !l.inst)
@@ -663,6 +648,29 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 				from: null,
 				proved: null
 			});
+		// the objects Lean's context gains at the step, from its record (`intro n`, `rintro ⟨x, hx⟩`,
+		// `obtain`, the arms of a `rcases`, a `fun x ↦` of a term): each named one that is not a proposition, not an
+		// instance and not a name Lean made up, where the lines and a definition's sentence (which
+		// says the object and its value) leave it out
+		if (!mr.known.some((k) => k.kind === 'object' && !k.lean)) {
+			const listed = new Set(mr.known.map((k) => k.lean?.name));
+			const seen = new Set<string>();
+			for (const g of boardAfter(model, r).goals)
+				for (const o of g.objects) {
+					if (!o.added || o.inst || MADE.test(o.name) || listed.has(o.name)) continue;
+					const key = `${o.name}|${o.type.text}`;
+					if (seen.has(key)) continue;
+					seen.add(key);
+					mr.known.push({
+						id: box('o'),
+						kind: 'object',
+						...named(o.name, o.type, 'object'),
+						from: null,
+						proved: null,
+						lean: { name: o.name, type: o.type.text }
+					});
+				}
+		}
 	});
 
 	// a small check without rows: counted at the step that holds it, and what it makes or uses

@@ -46,10 +46,17 @@ describe('how a proof moves', () => {
 		// each box joined to the one above
 		const right = m.rows.flatMap((r) => r.left);
 		right.slice(1).forEach((b, i) => expect(b.from).toBe(right[i].id));
-		// the facts at the row that makes them, each line to the step that names it
-		expect(m.rows[1].known.map((k) => k.name)).toEqual(['hab', 'hbc']);
-		expect(m.rows[3].uses).toEqual([m.rows[1].known[0].id]);
-		expect(m.rows[4].uses).toEqual([m.rows[1].known[1].id]);
+		// the objects and facts at the row that makes them (`intro a b c hab hbc`), each line
+		// to the step that names it
+		expect(m.rows[1].known.map((k) => [k.kind, k.name])).toEqual([
+			['object', 'a'],
+			['object', 'b'],
+			['object', 'c'],
+			['fact', 'hab'],
+			['fact', 'hbc']
+		]);
+		expect(m.rows[3].uses).toEqual([m.rows[1].known[3].id]);
+		expect(m.rows[4].uses).toEqual([m.rows[1].known[4].id]);
 		expect(m.gaps).toEqual([]);
 	});
 
@@ -598,5 +605,19 @@ describe('a fact rewritten in place is replaced', () => {
 			}
 		}
 		expect(seen).toBeGreaterThan(0);
+	});
+});
+
+describe('an object a step takes is known from that step', () => {
+	it('`intro n` in Euclid’s `not_bddAbove_setOfPred_prime`: n : ℕ stands at its row', () => {
+		const m = moves('gallery/infinitely-many-primes', 'Nat.not_bddAbove_setOfPred_prime');
+		const r = m.rows.find((x) => x.row?.lean === 'intro n')!;
+		expect(r.known.map((k) => [k.kind, k.name, text(k.say)])).toEqual([['object', 'n', ': ℕ']]);
+	});
+	it('a definition’s sentence stands for its object: `let p := minFac (n ! + 1)` has no second box', () => {
+		const m = moves('gallery/infinitely-many-primes', 'Nat.exists_infinite_primes');
+		const r = m.rows.find((x) => x.row?.lean.startsWith('let p'))!;
+		expect(r.known).toHaveLength(1);
+		expect(r.known[0].lean).toBeUndefined();
 	});
 });
