@@ -2187,6 +2187,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const saidInside = new Set<Row>();
 	/** Words said at the end of a row's sentence, for a row read inside it (`t <;> [a; b]`). */
 	const tails = new Map<Row, Say>();
+	/** A sentence that `t <;> u` joined its u's into: as it was before, and the rows joined. */
+	const joins = new Map<StepReading, { base: Say; rows: Row[] }>();
 	/**
 	 * A part's place among the parts of the split that made it, from Lean's record: the goal the
 	 * part works on (the first goal of its first step), the step that made that goal (as
@@ -2254,6 +2256,51 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		}
 	>();
 	/** A library fact's statement in words, as its Why line would say it. */
+	const casesBoth = (t: Row, us: Row[]): Say | undefined => {
+		const pat = /^cases\s+([^\s:]+)\s*:\s*([\s\S]+)$/u;
+		const a = pat.exec(t.lean.trim());
+		const b = us.length ? pat.exec(us[0].lean.trim()) : null;
+		if (!a || !b || us.some((u) => u.lean.trim() !== us[0].lean.trim())) return undefined;
+		// the goals the whole line leaves: the `<;>` step around t, in Lean's record
+		let st = t.stepId != null ? data.tacticSteps.find((x) => x.id === t.stepId) : undefined;
+		while (st && !/<;>/u.test(st.kind))
+			st =
+				st.parentTacticId != null
+					? data.tacticSteps.find((x) => x.id === st!.parentTacticId)
+					: undefined;
+		const goals = st?.goalsAfter.map((g) => data.goals[g]).filter(Boolean) ?? [];
+		if (goals.length < 2) return undefined;
+		const fact = (g: (typeof goals)[number], name: string) =>
+			[...g.hyps]
+				.reverse()
+				.map((h) => data.hyps[h])
+				.find((h) => h?.userName === name);
+		const n = COUNTS[goals.length] ?? String(goals.length);
+		const ord = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+		const each =
+			goals.length <= ord.length && goals.every((g) => fact(g, a[1]) && fact(g, b[1]))
+				? goals
+						.flatMap((g, k): Say => [
+							text(k === 0 ? ' In the first part, ' : `; in the ${ord[k]}, `),
+							code(a[1]),
+							text(': '),
+							math({ text: fact(g, a[1])!.type }),
+							text(' and '),
+							code(b[1]),
+							text(': '),
+							math({ text: fact(g, b[1])!.type })
+						])
+						.concat([text('.')])
+				: [];
+		return [
+			text(' on '),
+			math({ text: a[2].trim() }),
+			text(', and in each case on '),
+			math({ text: b[2].trim() }),
+			text(`: ${n} parts in all, each proved below.`),
+			...each
+		];
+	};
 	const statementOf = (name: string): Say | undefined => {
 		const full = data.constants[name] ? name : (painter.resolve(name, currentDecl) ?? name);
 		const own = ownDecl.get(full);
@@ -3274,7 +3321,18 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						x[0]?.t === 'text' ? [text(x[0].s.replace(/^\s+/u, '')), ...x.slice(1)] : x;
 					if (perPart.length <= ord.length && perPart.every((x) => flatText(x).length <= 200)) {
 						s.lead = [head];
-						s.say = perPart.flatMap((x, k) => [text(` In the ${ord[k]}: `), ...trim(x)]);
+						// (parts whose sentence is word for word the same are said together)
+						const groups: { at: number[]; say: Say }[] = [];
+						perPart.forEach((x, k) => {
+							const g = groups.find((y) => shown(y.say) === shown(x));
+							if (g) g.at.push(k);
+							else groups.push({ at: [k], say: x });
+						});
+						const which = (at: number[]) => {
+							const w = at.map((k) => ord[k]);
+							return w.length === 1 ? w[0] : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`;
+						};
+						s.say = groups.flatMap((g) => [text(` In the ${which(g.at)}: `), ...trim(g.say)]);
 					} else {
 						// many parts, or long: what all of them say, to the last sentence they share
 						const a = perPart[0];
@@ -3284,14 +3342,28 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 							perPart.every((x) => JSON.stringify(x[k]) === JSON.stringify(a[k]))
 						)
 							k++;
+						// (cut where a sentence ends, never inside one: not after a list's number, "below: 1.")
 						let cut = 0;
 						for (let i = 0; i < k; i++) {
 							const p = a[i];
-							if (p.t === 'text' && /\.\s*$/u.test(p.s)) cut = i + 1;
+							if (
+								p.t === 'text' &&
+								/(?:^|[^\d.])\.\s*$/u.test(p.s) &&
+								!/(?:^|[:.\s])\d+\.\s*$/u.test(p.s)
+							)
+								cut = i + 1;
 						}
+						// a sentence that opens a list the parts fill in differently is said without its list
+						const opener =
+							/^\s*What is left to prove splits into (two|three|four|five|six|\d+) parts\b/u.exec(
+								flatText(a.slice(cut, k))
+							);
 						s.lead = [head];
 						s.say = [
 							...(cut ? [text(' '), ...trim(a.slice(0, cut))] : []),
+							...(opener
+								? [text(` What is left to prove splits into ${opener[1]} parts in each.`)]
+								: []),
 							text(' What it gives differs from part to part, as each part’s state shows.')
 						];
 					}
@@ -3356,6 +3428,9 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			// (an induction so done is one thought of its own, below)
 			const host = one?.join ? out.steps.findLast((x) => x.row === one.join) : undefined;
 			if (host && host.kind !== 'induction') {
+				const j = joins.get(host) ?? { base: [...host.say], rows: [] };
+				j.rows.push(r);
+				joins.set(host, j);
 				host.say = [
 					// (parts the line proves are not "proved below")
 					...(one!.joinDone
@@ -3381,6 +3456,17 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 			out.steps.push(st);
 		}
+		// `cases hp : p 0 <;> cases hq : q 0`: cases on one, and in each on the other; the parts in
+		// all, by Lean's record, each with what its two facts say
+		for (const [host, j] of joins) {
+			const both = casesBoth(host.row, j.rows);
+			if (!both) continue;
+			host.lead = [text('Cases')];
+			host.say = both;
+			host.changed = [];
+			host.each = undefined;
+		}
+		joins.clear();
 		for (const [host, say] of tails) {
 			const st = out.steps.findLast((x) => x.row === host);
 			if (st) st.say = [...st.say, ...say];

@@ -140,9 +140,15 @@ describe('a sentence said once for several parts (round 20)', () => {
 			/a step of its own in each part: in the first part, `let q`, written in full on line 218; and in the second, `let q`, written in full on line 219\./u
 		);
 	});
-	it('Sensitivity 209: a fact said for four parts says what it is in each', () => {
-		expect(lines('gallery/sensitivity').get(209)?.[1]).toMatch(
-			/`hp` says p 0 = false in the first and second parts and p 0 = true in the third and fourth parts/u
+	it('Sensitivity 205 to 209: `cases hp : p 0 <;> cases hq : q 0` is four parts, each with what hp and hq say', () => {
+		const sens = lines('gallery/sensitivity');
+		expect(sens.get(205)).toEqual([
+			'Cases on p 0, and in each case on q 0: four parts in all, each proved below. In the first part, `hp`: p 0 = false and `hq`: q 0 = false; in the second, `hp`: p 0 = false and `hq`: q 0 = true; in the third, `hp`: p 0 = true and `hq`: q 0 = false; in the fourth, `hp`: p 0 = true and `hq`: q 0 = true.'
+		]);
+		expect(sens.get(206)?.[0]).toMatch(/^In each of the four parts/u);
+		// parts whose sentence is word for word the same are said together
+		expect(sens.get(209)?.[0]).toMatch(
+			/^The same step in each part\. In the first and fourth: Both sides have the same shape\. It is enough to prove .* In the second and third: Both sides have the same shape\. Their parts are equal, so they are\.$/u
 		);
 	});
 	it('an “or” taken apart names every alternative, from the goals after the step', () => {
@@ -355,8 +361,10 @@ describe('a sentence said for several parts is true of each, over the shelf and 
 				let name: string | undefined;
 				for (let i = Math.max(0, from); i < whole.length; i++) {
 					const p = whole[i];
-					const k = p.t === 'text' ? /^ In the (\w+): $/u.exec(p.s) : null;
-					if (k && ORD.includes(k[1])) scope = [ORD.indexOf(k[1])];
+					// "In the first: …", "In the first and fourth: …"
+					const k = p.t === 'text' ? /^ In the ([\w, ]+): $/u.exec(p.s) : null;
+					const ks = k ? k[1].split(/, | and /u).map((w) => ORD.indexOf(w)) : [];
+					if (ks.length && ks.every((x) => x >= 0)) scope = ks;
 					if (p.t === 'code') {
 						const next = whole[i + 1];
 						name = next?.t === 'text' && /^(?:: | says )$/u.test(next.s) ? p.s : undefined;

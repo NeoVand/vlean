@@ -809,7 +809,7 @@ export function fieldSay(data: LeanFile, d: Declaration): FieldLine[] {
 					say: [
 						text(' '),
 						...(g ? lawSay(g.type).slice(0, -1) : [text('it')]),
-						text('. Proved here:')
+						text('. Its proof follows.')
 					]
 				}
 			});
