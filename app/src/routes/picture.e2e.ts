@@ -399,14 +399,19 @@ test('the facts one step makes known stand in one card, a line each, objects of 
 	await expect(card.locator('.fline.fact')).toHaveCount(5);
 	await expect(card.locator('.fline').first()).toHaveClass(/object/u);
 	// on the whole page: every line of a card ends at the card's right edge, and nothing
-	// stands to the right of a card
+	// stands to the right of a card. A line ends where the card's border begins, so it is
+	// measured against the border's inner edge: against the outer one it is a whole border
+	// away, and an engine that rounds otherwise (Firefox) calls that a hair more than one.
 	const off = await page.evaluate(() => {
 		const out: string[] = [];
 		for (const c of document.querySelectorAll('.pk > .pbox.card')) {
 			const r = c.getBoundingClientRect();
-			for (const l of c.querySelectorAll('.fline'))
-				if (Math.abs(l.getBoundingClientRect().right - r.right) > 1)
-					out.push(`line ${l.getAttribute('data-pid')}`);
+			const inner = r.right - parseFloat(getComputedStyle(c).borderRightWidth);
+			for (const l of c.querySelectorAll('.fline')) {
+				const by = l.getBoundingClientRect().right - inner;
+				if (Math.abs(by) > 0.5)
+					out.push(`line ${l.getAttribute('data-pid')}: ${by.toFixed(3)} px past the border`);
+			}
 			for (const o of c.parentElement!.querySelectorAll(':scope > .pbox'))
 				if (o !== c && o.getBoundingClientRect().left >= r.right - 1)
 					out.push(`beside ${o.getAttribute('data-pid')}`);
