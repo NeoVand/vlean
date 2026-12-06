@@ -55,9 +55,10 @@ What a reader needs is not in that line: what the fact named `Nat.dvd_add_iff_ri
 what is known at this point of the proof, and what is still to be proved. The author had all
 of it on the screen while writing, because Lean shows it there. None of it is in the text.
 
-This site puts it back. Beside each piece of Lean stands a reading: what the step does, what
-each named fact says, and what has changed. Below is a small theorem shown that way. You are
-not expected to follow the Lean yet. Look at how the two sides go together.
+This site puts it back. With each piece of Lean stands a reading: what the step does, what
+each named fact says, and what has changed. Below is a small theorem shown that way, and under
+it a picture of how its proof moves, with a few words above the picture on how to read it. You
+are not expected to follow the Lean yet. Look at how each line and its reading go together.
 -/
 
 /-- The sum of two even numbers is even. -/

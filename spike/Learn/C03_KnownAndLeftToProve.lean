@@ -20,7 +20,9 @@ Each instruction changes one of the two, or both. The proof is finished when not
 to prove.
 
 The text of a proof holds only the instructions. The author watched what was known and what
-was left change after every line, on the screen. The reading shows the same to you.
+was left change after every line, on the screen. The reading shows the same to you. Its
+sentence for a line says what changed there. “Known here”, at the end of the sentence, opens
+the whole of it: everything that is known at that line, and what is left to prove.
 
 Three instructions do most of the moving: `exact`, `intro` and `apply`.
 

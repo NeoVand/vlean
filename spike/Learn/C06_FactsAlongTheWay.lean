@@ -53,7 +53,9 @@ being proved, *it* is what is left to prove, and b = 7 waits.
 2. That is h₁.
 
 Now the claim is proved. It moves from "left to prove" to "known": from here on hb is a
-fact like any other. The proof returns to b = 7, and `omega` gets it from hb.
+fact like any other. The proof returns to b = 7, and `omega` finishes. The reading names the
+facts that `omega` used, as Lean recorded them: h₁ and h₂. They were enough by themselves, so
+hb was not needed in the end. That happens, and the reading is how you find out.
 
 The lines set further in are the whole proof of the claim. You may skip them on a first
 reading and take the claim on trust. That is how to read a long proof: first the claims in
@@ -74,7 +76,8 @@ theorem not_five_lt (a : ℕ) (h₁ : a < 3) : ¬ 5 < a := by
   omega
 
 /-!
-After `intro h₂`, the fact h₂ is known, which says 5 < a. Left to prove is `False`. To prove
+After `intro h₂`, the fact h₂ is known, which says 5 < a. Left to prove is `False`, which the
+reading calls "a contradiction". To prove
 `False` is to show that the known facts cannot all be true together. Here h₁ says a < 3 and
 h₂ says 5 < a. `omega` finds that no number does both.
 

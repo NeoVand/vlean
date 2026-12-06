@@ -67,7 +67,7 @@ describe('the reading', () => {
 		)!.statement!.proof!;
 		expect(flat(root.say)).toContain('read from right to left');
 		const l3 = blocks('learn/known-and-left-to-prove', 'learn-known-and-left-to-prove').find(
-			(b) => b.block.from <= 103 && b.block.to >= 103 && b.statement
+			(b) => b.block.from <= 105 && b.block.to >= 105 && b.statement
 		)!.statement!.proof!;
 		expect(l3.why.map((f) => f.full)).toEqual(['Nat.le_add_right_of_le', 'Nat.le_trans']);
 		expect(flat(l3.why[1].more)).toBe(' Given hab and hbc.');
@@ -246,7 +246,7 @@ describe('the reading', () => {
 		bs.flatMap((b) => b.steps).filter((s) => s.row.range![0] === line);
 
 	it('keeps a bounded condition: `∀ a < 3, ¬5 < a` says “if a < 3”', () => {
-		const st = at(ch('facts-along-the-way'), 72).statement!;
+		const st = at(ch('facts-along-the-way'), 74).statement!;
 		expect(flat(st.say)).toBe('For every natural number a, if a < 3 (h₁), then ¬5 < a.');
 		// the "not" is said in words when typeset
 		const not = st.say.find((p) => p.t === 'math' && p.not);
@@ -304,14 +304,14 @@ describe('the reading', () => {
 
 	it('says what `by_contra` supposes, and a contradiction for `False`', () => {
 		const bs = ch('facts-along-the-way');
-		expect(said(at(bs, 105).steps[0])).toBe(
+		expect(said(at(bs, 108).steps[0])).toBe(
 			"Suppose the opposite, h': ¬a ≤ b. Left to prove: a contradiction."
 		);
-		expect(at(bs, 73).steps[0].changed.map(flat)).toEqual(['Left to prove: a contradiction.']);
+		expect(at(bs, 75).steps[0].changed.map(flat)).toEqual(['Left to prove: a contradiction.']);
 	});
 
 	it('reads `contradiction` as a contradiction', () => {
-		const s = at(ch('facts-along-the-way'), 126).steps[0];
+		const s = at(ch('facts-along-the-way'), 129).steps[0];
 		expect(s.kind).toBe('contradiction');
 		expect(said(s)).toBe(
 			'Contradiction. Two of the known facts cannot both be true, so nothing is left to prove.'
