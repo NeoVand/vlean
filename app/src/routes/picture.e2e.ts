@@ -420,3 +420,75 @@ test('the facts one step makes known stand in one card, a line each, objects of 
 	});
 	expect(off).toEqual([]);
 });
+
+for (const width of [1440, 1024]) {
+	test(`a Lean name in a step's word is not broken inside when it fits the lane on its own, and a longer one breaks at a dot before an underscore: Bertrand at ${width}`, async ({
+		page
+	}) => {
+		test.setTimeout(90_000);
+		await page.setViewportSize({ width, height: 900 });
+		await page.goto('/side/bertrand?view=picture&detail=steps');
+		await settled(page, 60_000);
+		const found = await page.evaluate(() =>
+			[...document.querySelectorAll('[data-pwords] code.name')].map((code) => {
+				const words = code.closest('[data-pwords]')!;
+				const room =
+					words.parentElement!.getBoundingClientRect().right - words.getBoundingClientRect().left;
+				/** Each character of the name, with the line it stands on. */
+				const chars: { c: string; line: number; part: number; w: number }[] = [];
+				const r = document.createRange();
+				[...code.querySelectorAll('.part')].forEach((part, p) => {
+					const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+					for (let t; (t = walk.nextNode() as Text | null);)
+						for (let i = 0; i < t.data.length; i++) {
+							r.setStart(t, i);
+							r.setEnd(t, i + 1);
+							const box = r.getBoundingClientRect();
+							chars.push({ c: t.data[i], line: Math.round(box.bottom), part: p, w: box.width });
+						}
+				});
+				const width = (el: Element) => {
+					r.selectNodeContents(el);
+					return [...r.getClientRects()].reduce((w, x) => w + x.width, 0);
+				};
+				const parts = [...code.querySelectorAll('.part')].map(width);
+				/** The width of the piece a break falls in, between `.` and `_` marks: only a piece longer than the lane breaks anywhere. */
+				const piece = (at: number) => {
+					let a = at;
+					while (a > 0 && !'._'.includes(chars[a - 1].c)) a--;
+					let b = at;
+					while (b < chars.length - 1 && !'._'.includes(chars[b].c)) b++;
+					return chars.slice(a, b + 1).reduce((w, x) => w + x.w, 0);
+				};
+				const all = parts.reduce((a, b) => a + b, 0);
+				const breaks = chars.flatMap((x, i) =>
+					i && chars[i - 1].line !== x.line ? [{ after: chars[i - 1], at: i }] : []
+				);
+				return {
+					name: code.textContent,
+					fits: all <= room + 0.5,
+					bad: breaks
+						.filter(
+							(b) =>
+								!(
+									b.after.c === '.' ||
+									(b.after.c === '_' && parts[b.after.part] > room + 0.5) ||
+									piece(b.at) > room + 0.5
+								)
+						)
+						.map((b) => code.textContent.slice(0, b.at) + ' / ' + code.textContent.slice(b.at)),
+					broken: breaks.length
+				};
+			})
+		);
+		expect(found.length).toBeGreaterThan(10);
+		for (const x of found) {
+			if (x.fits) expect(x.broken, `${x.name} fits the lane`).toBe(0);
+			expect(x.bad, x.name).toEqual([]);
+		}
+		// what the owner saw: "By Finset.prod_ / subset" (line 149), "Lean checks (norm_ / num1)"
+		const name = (t: string) => found.filter((x) => x.name === t);
+		expect(name('Finset.prod_subset').length).toBeGreaterThan(0);
+		expect(name('norm_num1').every((x) => x.broken === 0)).toBe(true);
+	});
+}

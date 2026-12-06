@@ -10,6 +10,7 @@
 	import Flag from '@lucide/svelte/icons/flag';
 	import { KIND_WORDS, SHAPE, type ReadKind, type Say as SayT } from '#lib/reading/sentences.js';
 	import Say from '#lib/side/Say.svelte';
+	import StepName from './StepName.svelte';
 	import { KIND_ICONS } from '#lib/side/kinds.js';
 	import type { KnownBox, LeftBox, MoveRow } from './moves';
 	import { withMarks } from './marks';
@@ -138,6 +139,9 @@
 	});
 </script>
 
+<!-- a Lean name in the step's word: whole where it fits the lane -->
+{#snippet stepName(s: string)}<StepName {s} />{/snippet}
+
 <div
 	class={['prow', !row && 'bare', at === -1 && 'start', slim && 'slim']}
 	style:--depth={row?.depth ?? 0}
@@ -194,7 +198,7 @@
 					<Icon size={15} aria-hidden="true" />
 				</span>
 				<span class="words" data-pwords="{decl}|{at ?? ''}">
-					{#if row}<Say say={row.step} />{:else}{KIND_WORDS[k]}{/if}
+					{#if row}<Say say={row.step} code={stepName} />{:else}{KIND_WORDS[k]}{/if}
 					{#if row?.checks}<span class="checks">{SHAPE.checks(row.checks)}</span>{/if}
 				</span>
 			</span>

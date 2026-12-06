@@ -17,8 +17,11 @@
 	 * last place to break. Where the box does not fit, that stretch goes down with it.
 	 * (Only a box holds: Firefox and WebKit end a line before an inline box whatever
 	 * character stands before it, a no-break space too.)
+	 *
+	 * `code`: how Lean's text in the sentence is drawn, where a place has its own way (the
+	 * picture's step lane keeps a name whole: shape/StepName.svelte).
 	 */
-	let { say: given, tail }: { say: Say; tail?: Snippet } = $props();
+	let { say: given, tail, code }: { say: Say; tail?: Snippet; code?: Snippet<[string]> } = $props();
 	/** A "not" typeset is said in words: "x < y does not hold"; as typed, Lean's `¬`. */
 	const say = $derived(
 		lens.typeset
@@ -97,9 +100,11 @@
 
 {#snippet part(p: Say[number], i: number, rest = false)}{#if p.t === 'text'}{rest
 			? p.s
-			: p.s.slice(stops[i - 1]?.length ?? 0)}{:else if p.t === 'code'}<code class="code">
-			{#each codeBreaks(p.s) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}
-		</code>{:else}<SayMath
+			: p.s.slice(stops[i - 1]?.length ?? 0)}{:else if p.t === 'code'}{#if code}{@render code(
+				p.s
+			)}{:else}<code class="code">
+				{#each codeBreaks(p.s) as c, k (k)}{#if k}<wbr />{/if}{c}{/each}
+			</code>{/if}{:else}<SayMath
 			f={plain(p.f)}
 			short={p.f.text.length <= SHORT}
 			tail={i === holder ? tail : undefined}
