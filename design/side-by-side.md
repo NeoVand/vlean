@@ -1219,6 +1219,67 @@ that proves it, a part proved by one line is one box with its tick, and
 the Lean lines of a split stand together again. Counted first (how many
 splits, and where goals are taken up out of order), then built.
 
+Built and counted (46952f1): 227 splits on the shelf, every one of
+which drew its first part on the splitting row; in 215 the very next
+line takes that part up, in 11 a later line, none because of `swap` or
+`rotate_left`; 9 splits have a part no row takes up, which stays at the
+split. A part box is titled with the reading's lead for the part, word
+for word (13 of 519 had no title where the reading had a lead; now
+none). Heights: Bertrand 10,981 → 10,813, Sensitivity 25,932 → 25,855.
+Less than hoped, because the rows it mends were tall for another reason
+too.
+
+**The tactic-heavy benchmark, looked at: a step done for every part at
+once is drawn once for each part.** Sensitivity 204 to 209, five lines
+of Lean (`cases hp : p 0 <;> cases hq : q 0`, then `all_goals` with a
+`simp only` and a `congr 1; simp`): about 850 px of picture. Three
+"Cases" rows with two boxes of four lines that differ in one word; then
+"Lean simplifies (simp)" four times, each with a four-line box that
+again differs in a word or two. The owner's verdict on the old pages,
+"more complicated than the source code", is true of this screen. The
+sentences were mended in rounds 19 and 20 (such a step is said once;
+what differs between the parts is said by the facts that tell them
+apart). The picture gets the same two rules, tried as a measured
+experiment before any commit:
+
+- One step, one row: its word once, with "in each of the 4 parts". At
+  "Steps" no box a part; "Nothing left" once, for how many; at "Steps
+  and reasons" the parts' states under the one row.
+- A part is told by what tells it apart: where a split's parts differ
+  from the statement before the split only in a piece, a part's box at
+  "Steps" is its title and the facts the split gave it (`hp: p 0 =
+  false`), not the statement again with one word changed.
+
+**The sentences, round 20: a sentence said for several parts is true of
+each.** 76 reading rows are said once for several parts; in 26 the parts
+differ, and each of those is now said part by part ("In the first:
+Suppose `neq`: n = 0. In the second: Suppose `neq`: n = 1."), from each
+part's own record. The number of parts is the record's number of goals
+(two rows had said "two parts" of one goal). An "or" taken apart names
+every alternative where the statement is at hand: 30 of 37 patterns,
+where it was 11. The guard, over every file: N is the number of goals,
+and every fact a sentence names holds, with the statement it prints, in
+every part it speaks for. Found by me on the build before it went out:
+Sensitivity 205 ends "…, each proved below: 1. What it gives differs
+from part to part", a shared opening cut inside a sentence; the live
+row ended "each proved below:" with nothing after the colon, so the cut
+is older and the round made it visible. Back to the builder with a guard
+of its own: no sentence ends with a colon, and no sentence is a strict
+prefix of the one it was cut from.
+
+**The page drawn a screen at a time, rough (not published).**
+Sensitivity: words on the page at 0.3 to 0.5 s, the first screen at 2 to
+3 s, where the page was blank for 12 to 14 s. But the whole page drawn
+at 15 to 18 s, later than before, because each piece's looks ran over
+every column already on the page (10 to 22 changing passes). That is
+what is cut next: a piece's cost must not grow with the page drawn so
+far. While pieces come, a line in the bar at the top says so ("Drawing
+the rest of the file: lines 1 to N of M."), because find-in-page cannot
+find what is not drawn yet and the line at the foot is out of sight. An
+address far down draws everything up to it first and lands within 24 px.
+The press on Detail is still one long task (redrawing every row at
+once); it is its own piece of work after the opening.
+
 **An open question for the owner's look, not built.** In "Lean and
 picture" the reading's sentences are a press away, and the step's word
 ("Take", "From", "By ConcaveOn.sub") is the shortest form of a sentence.
