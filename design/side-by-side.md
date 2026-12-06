@@ -810,6 +810,27 @@ of the looks (drawing, then fit, then page) and not the fault itself.
 The ranks go on the site as the rule stated above, on its reasoning, and
 the other two engines' runs over the next pushes are the evidence.
 
+Before they went out (13d9d60) one browser test failed twice with them
+in the tree, a page not settled in time, so they were measured against
+the commit just before them, four alternating runs under the same load,
+time until the page says it is settled: Sensitivity side by side 12.1 s
+with ranks and 13.8 s without; in the picture view 16.3 s and 14.6 s,
+with single runs from 12.8 to 19.1 s; Bertrand 6.0 s and 6.3 s. No
+difference that the spread does not swallow. The test that failed opens
+four heavy pages inside one budget of 30 s and had crept from 19 s to 30
+s over four suites as the picture grew and the machine filled; it
+becomes four tests. And the numbers say again what the fault is: a
+reader waits twelve seconds or more on this machine for Sensitivity, in
+either view, whatever the looks do. Only drawing the page a screen at a
+time answers that.
+
+The skip rule (a column that reported the same size again is not looked
+at again; one that its own look changed is looked at once more) has a
+test for each of its cases and, measured alone, changes nothing: the
+pages settle in two passes with it and without. It is there for the page
+drawn a screen at a time, where without it each new piece made every
+look on the page run again (27.8 s and twenty passes in the trial).
+
 ## The owner's second look: the pictures are gone (2026-12-05)
 
 Their words: "it looks like all the visual stuff are gone". They are right
@@ -1165,10 +1186,47 @@ was the rule everywhere: only `obtain` drew the objects it takes. Over
 the shelf, 236 rows take a named object that a later drawn box uses
 (intro 100, rcases 62, rintro 26, ext 25, refine 13, induction' 6, wlog
 3, choose 1), and the name reached the reader only inside a formula.
-The lane's own heading promises more. Being built: on the row of any
-step after which Lean's context has a new named local that is not a
-proposition, not an instance and not a name Lean made up, the lane says
-so, as `obtain`'s row does.
+The lane's own heading promises more. Now: on the row of any step after
+which Lean's context has a new named local that is not a proposition,
+not an instance and not a name Lean made up, the lane has its object
+line, in the card with that step's facts, objects of one type on one
+line. A `let` or `set` gets no second box, because its "Define …" box
+already says the object and its value. Object boxes on the shelf: 381 →
+1,515; the guard now checks 16,438 boxes and a test holds the other
+direction too (no named object that a drawn step takes is missing from
+its row). The cost: about 22 px where the card of facts was already the
+tallest thing in its row, about 17 px on a one-line row that had no box
+(Bertrand +52 px, Sensitivity +344 px). Paid, because a lane headed
+"What is known" that leaves out what the proof just took is not true to
+its heading.
+
+Heights at "Steps", 1440 px, with all of this: Euclid 1,726 and √2 1,998
+(sentences 2,444 and 2,088), Bertrand 10,981 (sentences 10,339, Lean
+4,175), Sensitivity 25,932 (sentences 24,155, Lean 7,319). The two long
+pages are still 6% and 7% over their sentences.
+
+**Seen in the "after" pictures: one split, two rules.** The first part
+of a split is drawn on the row of the step that made the split, because
+it is what is left after that step; the later parts are drawn on the
+rows of their own Lean. So on Bertrand the box "0 ≤ log 4 / 3" stands at
+line 97 and the bullet that proves it, line 98, is 260 px further down
+with only "Conclusion → Nothing left" beside it, while line 99's part
+has its box and its tick on its own row. The same at 149/150 and
+103/104. The rule to try: a part's box stands on the row of the first
+Lean line that works on that part, which is the line that carries the
+reading's lead since round 18. Each statement is then beside the Lean
+that proves it, a part proved by one line is one box with its tick, and
+the Lean lines of a split stand together again. Counted first (how many
+splits, and where goals are taken up out of order), then built.
+
+**An open question for the owner's look, not built.** In "Lean and
+picture" the reading's sentences are a press away, and the step's word
+("Take", "From", "By ConcaveOn.sub") is the shortest form of a sentence.
+The first look asked for whole sentences and for nothing needed behind a
+press; the second asked for the pictures with the code. Whether the
+picture view needs the move's sentence in it ("Take any natural number
+n."), at the cost of height, is for the owner to see on the page and
+say.
 
 **The sentences: a part that is announced is found (8d57de1,
 d0e4678).** Counted on the shelf: 57 "Part 1 of 2." and 28 "Part 2 of
