@@ -390,8 +390,13 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 	 * made that row a part of its own. A row said once for every part ("In each of the four
 	 * parts:") or a step of its own ("Lean checks") titles none; and where the reading has no
 	 * words (or only a bare "Part."), no title: never Lean's tag as it stands (`hf.hf`).
+	 * A name in the words is said where the Lean writes it: on the row (`case mul =>`), or on
+	 * the step that made the part (`have h : …` and "The proof of `h`.").
 	 */
-	const partTitle = (h: Row | undefined): Pick<LeftBox, 'label' | 'code' | 'title'> => {
+	const partTitle = (
+		h: Row | undefined,
+		split?: Row
+	): Pick<LeftBox, 'label' | 'code' | 'title'> => {
 		// the reading's record of the row; where the reading has not run, the sentence of its header
 		const read = h ? readLead(h) : undefined;
 		const said = h?.role === 'header' && !read ? stepSay(h) : undefined;
@@ -400,8 +405,29 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 		// a bare "Part." says nothing the box does not; and a tag Lean made is said only where
 		// the Lean on the row writes it (`case mul =>`, `| zero =>`)
 		const bare = lead?.every((p) => p.t === 'text' && /^\s*Part\.?\s*$/u.test(p.s));
-		const tag = lead?.some((p) => p.t === 'code') && !/^(?:case|next|\|)\s/u.test(h!.lean.trim());
+		// (`this`: the name Lean gives a fact that the Lean leaves unnamed, `have : …`)
+		const written = (name: string) =>
+			name === 'this' ||
+			[h, split].some((x) => x?.lean.split(/[^\p{L}\p{N}_'.!?₀-₉]+/u).some((w) => w === name));
+		const tag = lead?.some((p) => p.t === 'code' && !written(p.s));
 		return { label: '', code: '', title: lead && !bare && !tag ? lead : [] };
+	};
+
+	/**
+	 * The row the reading made the part: from the row that takes it up, out through the rows
+	 * around it (a bullet around its `<;>`), the outermost the reading leads as a part, short
+	 * of the step that made the split and the rows around that.
+	 */
+	const partRow = (x: Row | undefined, split: Row): Row | undefined => {
+		const over = new Set<string>();
+		for (let y: Row | undefined = split; y; y = y.parentId ? model.byId.get(y.parentId) : undefined)
+			over.add(y.id);
+		let found: Row | undefined;
+		for (let y = x; y && !over.has(y.id); y = y.parentId ? model.byId.get(y.parentId) : undefined) {
+			const k = readLeadKind(y);
+			if (k === 'part' || k === 'side') found = y;
+		}
+		return found;
 	};
 
 	/** Where each open term thread began (its claim's box, or the statement's), once a term row is in it. */
@@ -524,8 +550,7 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 					const parts = arms.length
 						? arms
 						: produced.map((p) => ({ goal: p, row: headerOf.get(p) ?? caseRowOf.get(p) }));
-					const titles = parts.map((x) => partTitle(x.row));
-					for (const [i, { goal: p, row: h }] of parts.entries()) {
+					for (const { goal: p, row: h } of parts) {
 						// the part is drawn at the first row that takes it up (column.ts), so it shows
 						// the goal as Lean has it there: a metavariable another part has filled in
 						// since the split (`?b ≤ z`, then `y ≤ z`) is Lean's own later record of it
@@ -535,6 +560,9 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 								? f.tactics.get(takes.stepId)
 								: undefined;
 						const key = ts?.goalsBefore.find((k) => k === p || k.startsWith(`${p}#`)) ?? p;
+						// its title: the reading's lead for the part, on its header, or with no header
+						// on the first step that takes it up ("Part 2 of 2.", "The proof of `h`.")
+						const title = partTitle(partRow(h ?? takes, r) ?? h, r);
 						const goal = f.goal(key);
 						if (!goal) {
 							gaps.push({ row: r.id, what: `goal ${p} not in the data` });
@@ -547,7 +575,7 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 							id,
 							kind: 'goal',
 							col,
-							...titles[i],
+							...title,
 							say: prop(f1),
 							from: th.last,
 							goal: key

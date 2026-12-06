@@ -7,7 +7,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { asLeanFile, buildFile } from '#lib/derive/index.js';
 import type { Say } from '#lib/reading/sentences.js';
-import { readFile } from '#lib/reading/read.js';
+import { readFile, readLead, readLeadKind } from '#lib/reading/read.js';
+import type { Row } from '#lib/derive/index.js';
+import { subtermIndex } from '#lib/side/pieces.js';
+import { thinned } from './marks';
 import { hasChain, hasInduction, isHypothesis, movesOf, movesWorth, repeats } from './moves';
 import { columnOf } from './column';
 
@@ -297,7 +300,9 @@ describe('a fact Lean gives no name', () => {
 		}
 		expect(cards).toBeGreaterThan(1000);
 		expect(bad).toEqual([]);
-	});
+		// (it walks every proof of every data file and claims nothing of speed: its time-out is
+		// its work's, not the 5 s default, which a loaded machine passes)
+	}, 60_000);
 
 	it('a step’s words are whole: never "By" alone, a comma at the end, "The step", or a fact in the tactic’s brackets', () => {
 		const bad: string[] = [];
@@ -650,5 +655,95 @@ describe('a part of a split stands beside the Lean that takes it up', () => {
 		expect(rows.find((r) => r.line === 97)!.waiting).toBe(2);
 		expect(rows.find((r) => r.line === 98)!.boxes).toEqual(['0 ≤ log 4 / 3', 'done']);
 		expect(rows.find((r) => r.line === 99)!.boxes[0]).toMatch(/^ConvexOn ℝ \(Set.Ioi 0.5\)/u);
+	});
+});
+
+describe('a part’s box is titled as the reading leads the part', () => {
+	const files = (dir: string): string[] =>
+		readdirSync(resolve(DATA, dir), { withFileTypes: true }).flatMap((e) =>
+			e.isDirectory()
+				? files(`${dir}${e.name}/`)
+				: e.name.endsWith('.json') && e.name !== 'index.json'
+					? [`${dir}${e.name.slice(0, -5)}`]
+					: []
+		);
+	it('over every data file, at "Steps": the title of every part a Lean line takes up is the reading’s lead for that part, word for word', () => {
+		const bad: string[] = [];
+		let parts = 0;
+		for (const file of files('')) {
+			const raw = JSON.parse(readFileSync(resolve(DATA, `${file}.json`), 'utf8')) as {
+				declarations?: unknown;
+			};
+			if (!raw.declarations) continue;
+			const data = asLeanFile(raw);
+			const ms = buildFile(data);
+			readFile(data, ms, { file, foldHeader: true });
+			const index = subtermIndex(data);
+			for (const m of ms) {
+				if (m.decl.isProof !== true) continue;
+				const mv = thinned(movesOf(m, { checks: false }), (t) => index.get(t));
+				const c = columnOf(mv);
+				const up = (x: Row) => (x.parentId ? m.byId.get(x.parentId) : undefined);
+				for (const r of mv.rows) {
+					// a split's parts: two or more goals from one box, drawn away from the split's row
+					const from = new Map<string, number>();
+					for (const b of r.left)
+						if (b.kind === 'goal' && b.from) from.set(b.from, (from.get(b.from) ?? 0) + 1);
+					for (const b of r.left) {
+						if (b.kind !== 'goal' || !b.from || from.get(b.from)! < 2) continue;
+						const t = mv.rows.find((x) => x.at !== r.at && c.place.get(x.at)?.includes(b));
+						if (!t?.row || !r.row) continue;
+						parts++;
+						// the reading's lead for the part: the outermost row it leads as a part, from the
+						// line that takes it up out to (not into) the rows around the split
+						const over = new Set<string>();
+						for (let y: Row | undefined = r.row; y; y = up(y)) over.add(y.id);
+						let lead: Say = [];
+						for (let y: Row | undefined = t.row; y && !over.has(y.id); y = up(y)) {
+							const k = readLeadKind(y);
+							if (k === 'part' || k === 'side') lead = readLead(y) ?? [];
+						}
+						if (text(b.title).trim() !== text(lead).trim())
+							bad.push(
+								`${file} ${m.decl.name} ${t.row.range?.[0]}: "${text(b.title)}", read "${text(lead)}"`
+							);
+					}
+				}
+			}
+		}
+		expect(parts).toBeGreaterThan(400);
+		expect(bad).toEqual([]);
+		// (every proof of every data file, read and drawn: a time-out for that work, not for speed)
+	}, 120_000);
+	it('Bertrand 97 to 99: the parts of a counted part are numbered under it, in the picture as in the sentences', () => {
+		const data = asLeanFile(
+			JSON.parse(readFileSync(resolve(DATA, 'gallery/bertrand.json'), 'utf8'))
+		);
+		const ms = buildFile(data);
+		readFile(data, ms, { file: 'gallery/bertrand', foldHeader: true });
+		const m = ms.find((x) => x.decl.name === 'Bertrand.real_main_inequality')!;
+		const mv = movesOf(m, { checks: false });
+		const c = columnOf(mv);
+		const at = (line: number) =>
+			mv.rows
+				.filter((r) => r.row?.range?.[0] === line)
+				.flatMap((r) => c.place.get(r.at) ?? [])
+				.flatMap((b) => (b.kind === 'goal' && b.title.length ? [text(b.title)] : []));
+		expect(at(98)).toEqual(['Part 2.1.']);
+		expect(at(99)).toEqual(['Part 2.2.']);
+	});
+	it('a claim Lean opens with `have h : …` and no proof after it: its part says "The proof of `h`."', () => {
+		const data = asLeanFile(
+			JSON.parse(
+				readFileSync(resolve(DATA, 'books/mil/basics-using-theorems-and-lemmas.json'), 'utf8')
+			)
+		);
+		const ms = buildFile(data);
+		readFile(data, ms, { file: 'books/mil/basics-using-theorems-and-lemmas', foldHeader: true });
+		const m = ms.find((x) => x.decl.name === 'example@105')!;
+		const mv = movesOf(m, { checks: false });
+		const c = columnOf(mv);
+		const row = mv.rows.find((r) => r.row?.range?.[0] === 107)!;
+		expect(text(c.place.get(row.at)![0].title)).toBe('The proof of `h`.');
 	});
 });
