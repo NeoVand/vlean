@@ -370,7 +370,7 @@ export function introducedIn(say: Say): string[] {
 		const after = next?.t === 'text' ? next.s : '';
 		if (
 			/^(?::|, which says )/u.test(after) ||
-			(/^ says /u.test(after) && /(?:^|\s)(?:Here|, and|,) $/u.test(before)) ||
+			(/^ says /u.test(after) && /(?:^|\s)(?:Here|, and|,|;) $/u.test(before)) ||
 			/(?:^|\s)(?:Fact|Claim|Now|Here|call it|called) $/u.test(before) ||
 			(/\($/u.test(before) && /^\)/u.test(after)) ||
 			taking
