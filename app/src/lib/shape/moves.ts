@@ -526,7 +526,16 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 						: produced.map((p) => ({ goal: p, row: headerOf.get(p) ?? caseRowOf.get(p) }));
 					const titles = parts.map((x) => partTitle(x.row));
 					for (const [i, { goal: p, row: h }] of parts.entries()) {
-						const goal = f.goal(p);
+						// the part is drawn at the first row that takes it up (column.ts), so it shows
+						// the goal as Lean has it there: a metavariable another part has filled in
+						// since the split (`?b ≤ z`, then `y ≤ z`) is Lean's own later record of it
+						const takes = steps.slice(at + 1).find((x) => x.goalMvar === p);
+						const ts =
+							takes?.origin === 'tactic' && takes.stepId !== undefined
+								? f.tactics.get(takes.stepId)
+								: undefined;
+						const key = ts?.goalsBefore.find((k) => k === p || k.startsWith(`${p}#`)) ?? p;
+						const goal = f.goal(key);
 						if (!goal) {
 							gaps.push({ row: r.id, what: `goal ${p} not in the data` });
 							continue;
@@ -541,7 +550,7 @@ export function movesOf(model: ProofModel, opts: MovesOptions = {}): Moves {
 							...titles[i],
 							say: prop(f1),
 							from: th.last,
-							goal: p
+							goal: key
 						});
 						open.set(p, { col, last: id, text: f1.text, claim: th.claim });
 						// a fact the part's header brings in (an induction's hypothesis) is known from here

@@ -9,6 +9,7 @@ import { asLeanFile, buildFile } from '#lib/derive/index.js';
 import type { Say } from '#lib/reading/sentences.js';
 import { readFile } from '#lib/reading/read.js';
 import { hasChain, hasInduction, isHypothesis, movesOf, movesWorth, repeats } from './moves';
+import { columnOf } from './column';
 
 const DATA = resolve(import.meta.dirname, '../../../static/data');
 const model = (file: string, name: string) => {
@@ -619,5 +620,35 @@ describe('an object a step takes is known from that step', () => {
 		const r = m.rows.find((x) => x.row?.lean.startsWith('let p'))!;
 		expect(r.known).toHaveLength(1);
 		expect(r.known[0].lean).toBeUndefined();
+	});
+});
+
+describe('a part of a split stands beside the Lean that takes it up', () => {
+	const place = (m: ReturnType<typeof movesOf>) => {
+		const c = columnOf(m);
+		return m.rows.map((r) => ({
+			line: r.row?.range?.[0],
+			boxes: (c.place.get(r.at) ?? []).map((b) => (b.kind === 'done' ? 'done' : text(b.say))),
+			waiting: c.waiting.get(r.at) ?? 0
+		}));
+	};
+	it('MIL: `apply le_trans` waits two parts; each stands at its bullet, as Lean has it there', () => {
+		const rows = place(moves('books/mil/basics-using-theorems-and-lemmas', 'example@22'));
+		const split = rows.find((r) => r.line === 23)!;
+		// the part no row works on (the middle value, `?b : ℝ`) stays where it was made
+		expect(split.waiting).toBe(2);
+		expect(rows.find((r) => r.line === 24)!.boxes[0]).toBe('x ≤ ?b');
+		// by line 25 `apply h₀` has filled ?b with y: Lean's later record of the goal
+		expect(rows.find((r) => r.line === 25)!.boxes[0]).toBe('y ≤ z');
+	});
+	it('Bertrand 97 to 99: the split keeps its word, and each part is on its bullet’s row', () => {
+		const data = asLeanFile(
+			JSON.parse(readFileSync(resolve(DATA, 'gallery/bertrand.json'), 'utf8'))
+		);
+		const m = buildFile(data).find((x) => x.decl.name === 'Bertrand.real_main_inequality')!;
+		const rows = place(movesOf(m, { checks: false }));
+		expect(rows.find((r) => r.line === 97)!.waiting).toBe(2);
+		expect(rows.find((r) => r.line === 98)!.boxes).toEqual(['0 ≤ log 4 / 3', 'done']);
+		expect(rows.find((r) => r.line === 99)!.boxes[0]).toMatch(/^ConvexOn ℝ \(Set.Ioi 0.5\)/u);
 	});
 });

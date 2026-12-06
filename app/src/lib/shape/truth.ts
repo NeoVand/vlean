@@ -3,6 +3,7 @@
  * Lean's context at its row, with that name and that statement, and one marked "Proved
  * here" is new in the context after its step; every box of "What is left to prove" is a
  * goal Lean has there, and a claim's name is a hypothesis Lean makes with that statement.
+ * A part of a split stands at the row that takes it up (column.ts), and is checked there.
  * "At its row" is the step's own record: before it, just after it, and inside the blocks
  * it opens (the arms of an `induction … with`, the claim beside a `suffices`); never a
  * later step, so that a box drawn before Lean has it is caught.
@@ -10,6 +11,7 @@
  */
 import { indexOf } from '#lib/derive/model.js';
 import type { ProofModel } from '#lib/derive/index.js';
+import { columnOf } from './column';
 import type { Moves } from './moves';
 
 export interface Untrue {
@@ -50,6 +52,9 @@ export function untrueBoxes(model: ProofModel, moves: Moves): Untrue[] {
 		if (p !== null) kidsOf.set(p, [...(kidsOf.get(p) ?? []), t]);
 	}
 	const drawn = new Set(moves.rows.flatMap((_, i) => stepOf(i)?.id ?? []));
+	// where the column draws each box of the right lane
+	const placed = new Map<string, number>();
+	for (const [at, boxes] of columnOf(moves).place) for (const b of boxes) placed.set(b.id, at);
 	moves.rows.forEach((mr, i) => {
 		const s = i === 0 ? undefined : stepOf(i);
 		const rowId = mr.row?.id ?? 'start';
@@ -110,6 +115,20 @@ export function untrueBoxes(model: ProofModel, moves: Moves): Untrue[] {
 		for (const b of mr.left) {
 			if (b.kind === 'done') continue;
 			const g = b.goal ? f.goal(b.goal) : undefined;
+			if (b.kind === 'goal' && placed.get(b.id) !== undefined && placed.get(b.id) !== mr.at) {
+				// a part the column draws at the row that takes it up (column.ts): there its goal
+				// is one Lean has before that row's step
+				const t = moves.rows.find((x) => x.at === placed.get(b.id));
+				const ts = t ? stepOf(moves.rows.indexOf(t)) : undefined;
+				if (!b.goal || !ts?.goalsBefore.includes(b.goal))
+					out.push({
+						row: t?.row?.id ?? rowId,
+						box: b.id,
+						kind: 'goal',
+						what: `${b.goal}: drawn at a row whose step does not begin on it`
+					});
+				continue;
+			}
 			if (b.kind === 'goal') {
 				if (!g) {
 					if (i > 0 || model.start?.goal)

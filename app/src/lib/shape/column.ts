@@ -4,9 +4,11 @@
  *
  * Width, not length, is what a long picture cannot have: beside the Lean it scrolls
  * with the Lean. So only the part being worked on has boxes. Where a step splits what
- * is left to prove, its first part stands there; each other part waits, a rail down
- * the right lane with the count at its top, and takes its place at the first row that
- * works on its goal (Lean's metavariable). A part no row works on stays where it was made.
+ * is left to prove, the step keeps its word and its parts wait, a rail down the right lane
+ * with the count at its top; each part takes its place at the first row that works on its
+ * goal (Lean's metavariable): its bullet's first step, its `case`, or with no header the
+ * first step on its goal, so that each part's statement stands beside the Lean that proves
+ * it, the first part as the others. A part no row works on stays where it was made.
  */
 import type { LeftBox, MoveRow, Moves } from './moves';
 
@@ -34,8 +36,10 @@ export function columnOf(m: Moves): Column {
 			if (b.kind === 'goal' && b.from) groups.set(b.from, [...(groups.get(b.from) ?? []), b]);
 		for (const parts of groups.values()) {
 			if (parts.length < 2) continue;
-			for (const b of parts.slice(1)) {
-				const t = m.rows.slice(i + 1).find((x) => b.goal && x.row?.goalMvar === b.goal);
+			for (const b of parts) {
+				// (the box may show a later record of the same metavariable: `key#1`)
+				const mvar = b.goal?.split('#')[0];
+				const t = m.rows.slice(i + 1).find((x) => mvar && x.row?.goalMvar === mvar);
 				if (!t) continue;
 				place.set(
 					r.at,
