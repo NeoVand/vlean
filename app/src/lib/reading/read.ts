@@ -124,6 +124,11 @@ export interface StepReading {
 	 * every step a reading returns.
 	 */
 	reason?: Say | null;
+	/**
+	 * A sentence said once for several parts (`t <;> u`, `all_goals u`): the row it is said for in
+	 * each part, in order, and how many goals Lean's record has the step work on.
+	 */
+	each?: { rows: Row[]; of?: number };
 }
 
 export interface LibDoc {
@@ -831,6 +836,102 @@ export function partRoles(model: ProofModel, by: number): (PartRole | undefined)
 /** Words that say a step leaves several things to prove (the guard over every data file reads them too). */
 export const ANNOUNCED =
 	/(?:two|three|four|five|six|seven|eight|nine|ten|\d+) (?:parts|cases|things|side conditions)|side condition|each of these|each of the|Two cases|One case for each|One part for each|splits into|In each of the|Why that is enough is proved first|so there are|In two steps|then the proof goes on|in parts:|This splits part/u;
+
+/** The top-level pieces of a list written `[a; b]`, split at its own `;` (not those inside brackets). */
+function splitList(inner: string): string[] {
+	const out: string[] = [];
+	let depth = 0;
+	let cur = '';
+	for (const ch of inner) {
+		if ('([{⟨'.includes(ch)) depth++;
+		else if (')]}⟩'.includes(ch)) depth--;
+		if (ch === ';' && depth === 0) {
+			out.push(cur.trim());
+			cur = '';
+		} else cur += ch;
+	}
+	if (cur.trim()) out.push(cur.trim());
+	return out;
+}
+
+/**
+ * `t <;> [a; b]`: a row whose first child is the `<;>` block before the list. The block is read on
+ * its own; the list gives each part its own step, said in order: "Then, in the first part, `a`; in
+ * the second, `b`."
+ */
+function focusList(r: Row): { host: Row; say: Say } | undefined {
+	const inner = r.children[0];
+	if (inner?.role !== 'header' || inner.tag !== '<;>' || inner.range?.[2] !== r.range?.[2])
+		return undefined;
+	const m = /<;>\s*\[([\s\S]*)\]\s*$/u.exec(r.lean);
+	const host = inner.children[0];
+	if (!m || !host) return undefined;
+	const raw = splitList(m[1]);
+	const steps = raw.map((x) => x.replace(/\s+/gu, ' '));
+	if (steps.length < 2) return undefined;
+	// a long step is named by its head and its line, not quoted whole
+	const listAt = m.index + m[0].indexOf('[') + 1;
+	let seen = 0;
+	const lineOf = raw.map((x) => {
+		const at = r.lean.indexOf(x, seen === 0 ? listAt : seen);
+		seen = at + x.length;
+		return (r.range?.[0] ?? 0) + (r.lean.slice(0, Math.max(at, 0)).match(/\n/gu)?.length ?? 0);
+	});
+	const shown = (x: string, k: number): Say => {
+		if (Array.from(x).length <= LONG) return [code(x)];
+		const head = /^(\S+)(?:\s+([^\s:]+))?/u.exec(x);
+		const named = head?.[2] && /^(?:let|set|have|obtain|show|suffices)$/u.test(head[1]);
+		return [
+			code(named ? `${head[1]} ${head[2]}` : (head?.[1] ?? x)),
+			text(`, written in full on line ${lineOf[k]}`)
+		];
+	};
+	const ord = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+	return {
+		host,
+		say: [
+			text(' Then a step of its own in each part:'),
+			...steps.flatMap((x, k) => [
+				text(
+					`${k ? (k === steps.length - 1 ? '; and in the ' : '; in the ') : ' in the '}${ord[k] ?? `part ${k + 1}`}${k ? '' : ' part'}, `
+				),
+				...shown(x, k)
+			]),
+			text('.')
+		]
+	};
+}
+
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+
+/**
+ * A statement as it is in each of several parts: the statement alone where it is the same in all,
+ * else each statement with the parts it is in ("p 0 = false in the first and second parts, and
+ * p 0 = true in the third and fourth").
+ */
+function partsSay(fs: (Formula | undefined)[]): Say {
+	const known = fs.filter((f): f is Formula => !!f);
+	if (known.length === fs.length && known.every((f) => f.text === known[0].text))
+		return [math(known[0])];
+	const groups: { f: Formula; at: number[] }[] = [];
+	fs.forEach((f, k) => {
+		if (!f) return;
+		const g = groups.find((x) => x.f.text === f.text);
+		if (g) g.at.push(k);
+		else groups.push({ f, at: [k] });
+	});
+	const words = (at: number[]) => {
+		const w = at.map((k) => ORDINALS[k] ?? `${k + 1}th`);
+		return w.length === 1 ? w[0] : `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}`;
+	};
+	return groups.flatMap((g, i) => [
+		...(i === 0
+			? []
+			: [text(groups.length === 2 ? ' and ' : i === groups.length - 1 ? ', and ' : ', ')]),
+		math(g.f),
+		text(` in the ${words(g.at)} part${g.at.length > 1 ? 's' : ''}`)
+	]);
+}
 
 const splitIds = new WeakMap<ProofModel, Set<number>>();
 const splitsCache = new WeakMap<ProofModel, ReturnType<typeof splitsOf>>();
@@ -1976,6 +2077,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	const metCommands = new Set<string>();
 	/** Rows inside a long rewrite's rules (`(by lia)`), said on the rule's own line. */
 	const saidInside = new Set<Row>();
+	/** Words said at the end of a row's sentence, for a row read inside it (`t <;> [a; b]`). */
+	const tails = new Map<Row, Say>();
 	/**
 	 * A part's place among the parts of the split that made it, from Lean's record: the goal the
 	 * part works on (the first goal of its first step), the step that made that goal (as
@@ -2032,7 +2135,15 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 	 */
 	const inEach = new Map<
 		Row,
-		{ n: number; copies: Row[]; lead: boolean; join?: Row; joinDone?: boolean; done?: boolean }
+		{
+			n: number;
+			copies: Row[];
+			lead: boolean;
+			join?: Row;
+			joinDone?: boolean;
+			done?: boolean;
+			of?: number;
+		}
 	>();
 	/** A library fact's statement in words, as its Why line would say it. */
 	const statementOf = (name: string): Say | undefined => {
@@ -2506,6 +2617,13 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 		}
 		for (const r of b.rows) {
 			if (saidInside.has(r)) continue;
+			// `t <;> [a; b]`: the steps before the list are the `<;>` block inside it, read there; the
+			// list, one step for each part, is said at the end of that line's sentence
+			const focus = r.role === 'step' ? focusList(r) : undefined;
+			if (focus) {
+				tails.set(focus.host, focus.say);
+				continue;
+			}
 			// `t <;> u` and `all_goals u`: the header says nothing of its own, u is read once for every part
 			const each =
 				r.role === 'header' && r.tag === '<;>'
@@ -2521,18 +2639,32 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						...x.children.flatMap(all),
 						...(x.side ?? []).flatMap(all)
 					];
-					const [first, ...rest] = each;
 					// (a part's bar on a line above it, as Lean's record places a lane of `t <;> u`, is no
 					// case written in the Lean: the parts are named where they are taken up, below)
 					for (const x of each) if (x.armHead) saidInside.add(x.armHead);
 					// a part's header (`·`, a tag) says nothing: its first step carries the count
-					const mine = first.role === 'header' ? first.children.flatMap(all) : [first];
-					if (first.role === 'header') saidInside.add(first);
+					for (const h of each) if (h.role === 'header') saidInside.add(h);
+					let lanes = each.map((h) => (h.role === 'header' ? h.children.flatMap(all) : [h]));
+					// `a <;> b <;> c` is one block whose rows are each later step once per goal it ran on
+					// (`change`, `change`, `simp`, `simp`, …): the parts are the goals, not the rows
+					if (r.tag === '<;>' && each.every((x) => x.role !== 'header')) {
+						const groups: Row[][] = [];
+						for (const x of each) {
+							const g = groups.find((y) => y[0].range?.[2] === x.range?.[2] && y[0].tag === x.tag);
+							if (g) g.push(x);
+							else groups.push([x]);
+						}
+						// (`simp <;> ring_nf <;> omega` on the one goal simp leaves: one part, two steps)
+						const n = groups[0].length;
+						if (groups.every((g) => g.length === n))
+							lanes = Array.from({ length: n }, (_, k) => groups.map((g) => g[k]));
+					}
+					if (lanes.length < 2) continue;
+					const [mine, ...rest] = lanes;
 					const copies = new Map<Row, Row[]>();
-					for (const h of rest)
-						for (const x of h.role === 'header' ? h.children.flatMap(all) : [h]) {
+					for (const lane of rest)
+						for (const x of lane) {
 							saidInside.add(x);
-							if (h.role === 'header') saidInside.add(h);
 							const k = mine.find((m) => m.range?.[2] === x.range?.[2] && m.tag === x.tag);
 							if (k) copies.set(k, [...(copies.get(k) ?? []), x]);
 						}
@@ -2550,17 +2682,33 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						r.stepId != null ? data.tacticSteps.find((x) => x.id === r.stepId) : undefined;
 					const mvs = (ks: string[]) => ks.map((k) => data.goals[k]?.mvarId);
 					const done = !!rec && mvs(rec.goalsAfter).every((m) => mvs(rec.goalsBefore).includes(m));
+					// the parts, by Lean's record: the goals t leaves, or the goals `all_goals` runs on
+					const rec0 =
+						t0?.stepId != null ? data.tacticSteps.find((x) => x.id === t0.stepId) : undefined;
+					const of = r.tag === '<;>' ? rec0?.goalsAfter.length : rec?.goalsBefore.length;
 					mine.forEach((m, i) =>
 						inEach.set(m, {
-							n: each.length,
+							n: lanes.length,
 							copies: copies.get(m) ?? [],
 							lead: i === 0 && !apart,
+							of,
 							...(join && m.range?.[0] === join.range?.[0] ? { join, joinDone: done } : {}),
 							...(i === mine.length - 1 && done ? { done: true } : {})
 						})
 					);
-					if (apart) {
-						const n = COUNTS[each.length] ?? String(each.length);
+					// a calculation's `_ ≤ … := by` whose proof is `t <;> u`: the line is that step of the
+					// calculation, and `t <;> u` is said on its own line below
+					if (apart && r.link)
+						out.steps.push({
+							row: r,
+							kind: 'calculation',
+							lead: [text(`Step ${r.link.k} of ${r.link.of}.`)],
+							say: [text(' '), math(r.link.relation), text(`. ${S.reasonBelow}`)],
+							why: [],
+							changed: []
+						});
+					else if (apart) {
+						const n = COUNTS[lanes.length] ?? String(lanes.length);
 						out.steps.push({
 							row: r,
 							kind: 'step',
@@ -2573,7 +2721,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 								)
 							],
 							why: [],
-							changed: []
+							changed: [],
+							each: { rows: lanes.map((l) => l[0]), of }
 						});
 					}
 				}
@@ -2936,6 +3085,43 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 			}
 			// a step done in every part: said once, with the count; what is left only when the same in each
 			const one = inEach.get(r);
+			// what the step says in each part, from each part's own record: a sentence said once for
+			// every part says only what is the same in all of them
+			const perPart =
+				one && model && one.copies.length
+					? [r, ...one.copies].map((x) => {
+							const leftless = (cs: Say[]) =>
+								cs.filter((c) => !(c[0]?.t === 'text' && /^Left to prove/u.test(c[0].s)));
+							if (x === r)
+								return [
+									...s.lead,
+									...s.say,
+									...leftless(changed).flatMap((c) => [text(' '), ...c])
+								];
+							const cx: StepContext = {
+								...ctx,
+								facts: factsBefore(model, x),
+								anatomy: anatomyOf(x),
+								terms: x.origin === 'tactic' ? termsOf(x) : undefined,
+								known: factsAfter(model, x),
+								used: usedFactsIn(data, x),
+								built: x.origin === 'tactic' ? builtBy(x) : undefined,
+								tagsAfter: tagsAfter(x),
+								witnesses: witnessesOf(x),
+								...goalsAround(model, x),
+								addedEach: addedEach(model, x)
+							};
+							const sx = stepSay(x, partsAfter(model, x), cx);
+							return [
+								...sx.lead,
+								...sx.say,
+								...leftless(changedSay(x, sx, decl)).flatMap((c) => [text(' '), ...c])
+							];
+						})
+					: undefined;
+			// (as shown: a goal Lean left to fill in, `?H_base.inr.inl.a`, is shown `_` in every part)
+			const shown = (x: Say) => flatText(x).replace(/\?[\p{L}\p{N}_.'₀-₉]+/gu, '_');
+			const differs = !!perPart && perPart.some((x) => shown(x) !== shown(perPart[0]));
 			if (one) {
 				if (model) {
 					const left = (x: Row) => {
@@ -2958,6 +3144,45 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						p.t === 'text' ? text(p.s.replace(/: they are the same(?= \()/u, '')) : p
 					);
 					s.lead = [text(`In each of the ${n} parts:`)];
+				}
+				// what differs from part to part is said part by part, never the first part's as all
+				if (differs && perPart) {
+					const n = COUNTS[one.n] ?? String(one.n);
+					const ord = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+					// (a step in some of the parts only: `repeat` that stops early in one)
+					const head = one.lead
+						? text(`In each of the ${n} parts, the same step.`)
+						: perPart.length < one.n
+							? text(
+									`In ${COUNTS[perPart.length] ?? perPart.length} of the ${n} parts, the same step.`
+								)
+							: text('The same step in each part.');
+					const trim = (x: Say): Say =>
+						x[0]?.t === 'text' ? [text(x[0].s.replace(/^\s+/u, '')), ...x.slice(1)] : x;
+					if (perPart.length <= ord.length && perPart.every((x) => flatText(x).length <= 200)) {
+						s.lead = [head];
+						s.say = perPart.flatMap((x, k) => [text(` In the ${ord[k]}: `), ...trim(x)]);
+					} else {
+						// many parts, or long: what all of them say, to the last sentence they share
+						const a = perPart[0];
+						let k = 0;
+						while (
+							k < a.length &&
+							perPart.every((x) => JSON.stringify(x[k]) === JSON.stringify(a[k]))
+						)
+							k++;
+						let cut = 0;
+						for (let i = 0; i < k; i++) {
+							const p = a[i];
+							if (p.t === 'text' && /\.\s*$/u.test(p.s)) cut = i + 1;
+						}
+						s.lead = [head];
+						s.say = [
+							...(cut ? [text(' '), ...trim(a.slice(0, cut))] : []),
+							text(' What it gives differs from part to part, as each part’s state shows.')
+						];
+					}
+					changed.splice(0, changed.length);
 				}
 				if (one.done)
 					changed.push([
@@ -3010,6 +3235,8 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				why: w,
 				changed: changed.map((c) => unlong(c, at, decl))
 			};
+			if (one && (one.lead || one.copies.length))
+				st.each = { rows: [r, ...one.copies], of: one.of };
 			if (s.reason === 'say') reasonIsSay.add(st);
 			else if (s.reason !== undefined) st.reason = s.reason && unlong(s.reason, at, decl);
 			// u of `t <;> u` on t's line: one sentence with t's
@@ -3025,15 +3252,27 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 						: host.say),
 					...host.changed.flatMap((c) => [text(' '), ...c]),
 					text(' '),
-					...st.lead,
-					...st.say
+					// (a part closed by a fact: "In each, this is `size_le`.", not "Conclusion." mid-line)
+					...(st.lead.length === 1 &&
+					st.lead[0].t === 'text' &&
+					st.lead[0].s === 'Conclusion.' &&
+					st.say[0]?.t === 'text' &&
+					st.say[0].s.startsWith(' This ')
+						? [text(`In each, this ${st.say[0].s.slice(6)}`), ...st.say.slice(1)]
+						: [...st.lead, ...st.say])
 				];
 				host.changed = st.changed;
+				host.each = st.each;
 				host.why = [...host.why, ...st.why.filter((f) => !host.why.some((g) => g.name === f.name))];
 				continue;
 			}
 			out.steps.push(st);
 		}
+		for (const [host, say] of tails) {
+			const st = out.steps.findLast((x) => x.row === host);
+			if (st) st.say = [...st.say, ...say];
+		}
+		tails.clear();
 		if (decl && kinds) out.steps = notProofSteps(b, decl, out.steps);
 		// the value of a definition is said in its head: a line of it alone is not unread
 		const valueLine = !!(decl && kinds && b.kind === 'step');
@@ -4327,13 +4566,27 @@ export function readFile(data: LeanFile, models: ProofModel[], opts: ReadOptions
 				(c) => !said.has(c) && !own.has(c) && facts.has(c)
 			);
 			// one sentence: "Here `hp` says p 0 = false, and `hq` says q 0 = false."
+			// (a sentence said for several parts says what the fact is in each, where that differs:
+			// "`hp` says p 0 = false in the first and second parts, and p 0 = true in the third and fourth")
+			const each = x.each && x.each.rows.length > 1 ? x.each.rows.map(knownAt) : undefined;
+			const says = missing.map((c) => partsSay(each?.map((m) => m.get(c)) ?? [facts.get(c)]));
+			// (statements said part by part are kept apart by semicolons)
+			const apart = says.some((y) => y.length > 1);
 			missing.forEach((c, i) => {
 				x.say = [
 					...x.say,
-					text(i === 0 ? ' Here ' : missing.length > 2 && i < missing.length - 1 ? ', ' : ', and '),
+					text(
+						i === 0
+							? ' Here '
+							: apart
+								? '; '
+								: missing.length > 2 && i < missing.length - 1
+									? ', '
+									: ', and '
+					),
 					code(c),
 					text(' says '),
-					math(facts.get(c)!)
+					...says[i]
 				];
 				added.push(facts.get(c)!);
 			});

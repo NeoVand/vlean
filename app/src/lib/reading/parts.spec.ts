@@ -119,7 +119,36 @@ describe('a part is what its split makes it', () => {
 	it('MIL: `gcongr <;> apply size_le` on one line: one sentence, that says it proves both parts', () => {
 		const mil = lines('books/mil/discrete-inductive-types');
 		expect(mil.get(94)).toHaveLength(1);
-		expect(mil.get(94)?.[0]).toMatch(/Conclusion\..*This proves both parts\.$/u);
+		expect(mil.get(94)?.[0]).toMatch(/In each, this is .?size_le.?\..*This proves both parts\.$/u);
+	});
+});
+
+describe('a sentence said once for several parts (round 20)', () => {
+	it('MIL 169: what differs from part to part is said part by part, never the first part’s as all', () => {
+		const mil = lines('books/mil/number-theory-infinitely-many-primes');
+		expect(mil.get(169)).toEqual([
+			'In each of the two parts, the same step. In the first: Suppose `neq`: n = 0. In the second: Suppose `neq`: n = 1.'
+		]);
+		expect(mil.get(170)?.[0]).toMatch(/In the first: .*0 % 4 = 3\. In the second: .*1 % 4 = 3\./u);
+	});
+	it('Sensitivity 217: `ext <;> … <;> [a; b]` is read once, for the two goals `ext` leaves', () => {
+		const sens = lines('gallery/sensitivity');
+		expect(sens.get(217)).toHaveLength(1);
+		expect(sens.get(217)?.[0]).toMatch(/In each of the two parts/u);
+		expect(sens.get(217)?.[0]).not.toMatch(/eight parts|8 parts/u);
+		expect(sens.get(217)?.[0]).toMatch(
+			/a step of its own in each part: in the first part, `let q`, written in full on line 218; and in the second, `let q`, written in full on line 219\./u
+		);
+	});
+	it('Sensitivity 209: a fact said for four parts says what it is in each', () => {
+		expect(lines('gallery/sensitivity').get(209)?.[1]).toMatch(
+			/`hp` says p 0 = false in the first and second parts and p 0 = true in the third and fourth parts/u
+		);
+	});
+	it('MIL 95: a calculation’s step whose proof is `t <;> u` is that step; `t <;> u` is read on its line', () => {
+		const mil = lines('books/mil/discrete-inductive-types');
+		expect(mil.get(95)).toEqual([expect.stringMatching(/^Step 2 of 3\. /u)]);
+		expect(mil.get(96)).toHaveLength(1);
 	});
 });
 
@@ -237,5 +266,117 @@ describe('every part of a split is announced, over the shelf and the tutorial', 
 	});
 	it('no case or direction is named by a name its split did not give', () => {
 		expect(borrowed).toEqual([]);
+	});
+});
+
+const WORD_COUNTS: Record<string, number> = {
+	two: 2,
+	three: 3,
+	four: 4,
+	five: 5,
+	six: 6,
+	seven: 7,
+	eight: 8,
+	nine: 9,
+	ten: 10
+};
+const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+
+describe('a sentence said for several parts is true of each, over the shelf and the tutorial', () => {
+	const count: string[] = [];
+	const unlinked: string[] = [];
+	const untrue: string[] = [];
+	let said = 0;
+	for (const path of files()) {
+		const raw = JSON.parse(readFileSync(path, 'utf8')) as { declarations?: unknown } | null;
+		if (!raw || !Array.isArray(raw.declarations)) continue;
+		const data = asLeanFile(raw);
+		const file = path.slice(DATA.length + 1);
+		// what a part knows around the step said for it: its goal before the step and the goals
+		// the step leaves (a fact the step gives is said with it)
+		const known = (x: Row) => {
+			const st = data.tacticSteps.find((t) => t.id === x.stepId);
+			const out = new Map<string, Set<string>>();
+			for (const k of [...(st?.goalsBefore.slice(0, 1) ?? []), ...(st?.goalsAfter ?? [])])
+				for (const h of data.goals[k]?.hyps ?? []) {
+					const d = data.hyps[h];
+					if (d) out.set(d.userName, (out.get(d.userName) ?? new Set()).add(d.type));
+				}
+			return out;
+		};
+		for (const it of readFile(data, buildFile(data), { file: 'x' })) {
+			if ('fold' in it) continue;
+			for (const x of it.steps) {
+				const whole: Say = [
+					...x.lead,
+					...x.say,
+					...x.changed.flatMap((c) => [{ t: 'text' as const, s: ' ' }, ...c])
+				];
+				const at = `${file}:${x.row.range?.[0]}`;
+				const text = flat(whole);
+				const m = /In each of the (\S+) parts/u.exec(text);
+				const some = /In (?!each )(\S+) of the (\S+) parts/u.exec(text);
+				const all = /The same step in each part/u.test(text);
+				if (!x.each) {
+					if (m || some || all) unlinked.push(`${at} "${text.slice(0, 80)}"`);
+					continue;
+				}
+				said++;
+				const { rows, of } = x.each;
+				const num = (w: string) => WORD_COUNTS[w] ?? +w;
+				const goals = new Set(
+					rows.map((y) => data.tacticSteps.find((t) => t.id === y.stepId)?.goalsBefore[0])
+				);
+				const wrong =
+					goals.size !== rows.length ||
+					(m && (num(m[1]) !== rows.length || (of != null && of !== rows.length))) ||
+					(some && (num(some[1]) !== rows.length || (of != null && of !== num(some[2])))) ||
+					(all && of != null && of !== rows.length);
+				if (wrong)
+					count.push(
+						`${at} rows ${rows.length}, record ${of}, goals ${goals.size}: "${text.slice(0, 60)}"`
+					);
+				// the facts it names, with the parts each is said for: all of them from the words that
+				// say it is for each part on, the k-th alone in "In the k-th: …", and those a
+				// statement names ("p 0 = true in the third and fourth parts")
+				const from = whole.findIndex(
+					(p) => p.t === 'text' && /In each of the|^In \S+ of the/u.test(p.s)
+				);
+				let scope = rows.map((_, k) => k);
+				let name: string | undefined;
+				for (let i = Math.max(0, from); i < whole.length; i++) {
+					const p = whole[i];
+					const k = p.t === 'text' ? /^ In the (\w+): $/u.exec(p.s) : null;
+					if (k && ORD.includes(k[1])) scope = [ORD.indexOf(k[1])];
+					if (p.t === 'code') {
+						const next = whole[i + 1];
+						name = next?.t === 'text' && /^(?:: | says )$/u.test(next.s) ? p.s : undefined;
+						continue;
+					}
+					if (p.t !== 'math' || !name) continue;
+					const after = whole[i + 1];
+					const named = after?.t === 'text' ? /^ in the ([\w, ]+?) parts?/u.exec(after.s) : null;
+					const parts = named ? named[1].split(/, | and /u).map((w) => ORD.indexOf(w)) : scope;
+					for (const k of parts) {
+						const has = known(rows[k]).get(name);
+						if (has && !has.has(p.f.text))
+							untrue.push(`${at} part ${k + 1}: \`${name}\` is not ${p.f.text}`);
+					}
+					if (!named) name = undefined;
+				}
+			}
+		}
+	}
+	it('says something for several parts somewhere', () => {
+		expect(said).toBeGreaterThan(50);
+	});
+	it('“In each of the N parts” is said only with the parts it is said for', () => {
+		expect(unlinked).toEqual([]);
+	});
+	it('N is the number of goals Lean’s record has the step work on, each part one of them', () => {
+		expect(count).toEqual([]);
+	});
+	it('every fact it names has, in each part it speaks for, the statement it prints', () => {
+		expect(untrue).toEqual([]);
 	});
 });
