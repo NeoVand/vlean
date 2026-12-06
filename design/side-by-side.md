@@ -1339,6 +1339,70 @@ Euclid and √2 do not change. The sentences at "Steps" are 10,420 and
   so ("all four parts are done"); N parts going to one row are one line
   with its count, not N lines (Königsberg drew eleven onto one word).
 
+**One step, one row, as built (38dfd73, in its suite; not yet live).**
+Sensitivity at "Steps" 25,839 → 22,822 px, Bertrand 10,795 → 10,703.
+Over the 17 files of the shelf, 21 splits have parts that no row of
+their own takes up: in 17 the parts differ only in a piece (62 parts, no
+box, their line runs to the shared row's word), in 4 they truly differ
+(14 parts, drawn once under the first shared row). IMO's six
+obligations stand at their bullets ("Part 1 of 6." at line 204). The
+duality lemma reads "Nothing left in 2 of the 4 parts", then "Nothing
+left in the other 2: all 4 parts are done"; the phrases about parts are
+one list that the sentences use too. In the picture the count flows on
+after the step's word, in digits ("Cases in each of the 2 parts"), which
+saves a line a row in a lane 168 px wide. What still reads badly:
+Sensitivity 217, five tactics on one line, whose rows spill down beside
+the two lines after it; a rail that runs under a row's "Nothing left".
+
+**What a split does to "What is known", counted.** On the shelf and the
+machine-written benchmark, 78 splits; 32 give the parts new facts (55
+names), 21 write a fact the parts already had again with the case's
+value put in (32 names). Today's picture draws 58 cards that repeat a
+fact already drawn above, on 21 rows; the worst is one line of the
+machine-written proof (`rcases h₆ with (h₆ | h₆) <;> cases n with`),
+where "What is known" gets nine cards. To build: new facts as one card
+at the split's row, a line a name with its value by part; a fact only
+written again is not drawn again at "Steps", and the card says what was
+put in.
+
+**The key leaves the statement's row (prototype, accepted).** It was
+three sentences in the picture's column on the theorem's row, which left
+200 to 270 px of empty paper under the theorem in the Lean column, on
+the first screen of every page. It becomes one band across the sheet
+above the first proof: one sentence ("Beside each line of Lean, the
+picture shows the step it takes. What is known stands to its left, and
+what is left to prove to its right."), one line of marks with their
+words, each only on a page that uses it, and at "Steps" one quiet line
+on what "Steps" leaves out. The lanes' headings stay on the picture.
+Every page is 57 px shorter and the hole is gone.
+
+**A mark that begins a hair early (8b), and a refusal.** Of 3,202 marks
+on the shelf 1,087 begin or end more than 2 px outside their glyphs:
+the mark takes in the space before a sign, so on the first sample it
+starts under the tail of "b". Trimming the space in the typesetter
+alone breaks a mark into pieces wherever a formula may wrap. The clean
+fix needs one line in the formula's component; the permission system
+refused the picture builder that edit, so it is not made, by anyone,
+and the owner is told. Being tried inside the builder's own files: the
+data knows where a change begins and ends, so only those two spaces
+need to stand outside the mark.
+
+**A line kept in the bar was wrong (mine).** I asked for the "lines 1
+to N of M are drawn" line to have a row of its own in the bar so that
+nothing moves. The whole suite said what that costs: the bar at 390 px
+is 65 px where its test allows 56. A bar that sticks to the top of a
+phone must not grow for a message that lives a few seconds. The line
+becomes a tab that hangs from the bar over the page while pieces come;
+the page's own top margin makes room for it at the top, and that space
+scrolls away. The test stands.
+
+**A press on Detail loses the reader's place, measured.** With a Lean
+line at the top of the window, pressing "Steps and reasons" or
+"Everything" keeps the scroll offset while every row above grows: the
+reader's line ends up 876 to 11,047 px below (Sensitivity line 200,
+"Everything", 390 px: 11,047). Live today. Next for the detail builder
+after the opening view.
+
 **The first proof a newcomer meets, looked at in the picture view
 (`even_add_even`, live).** At "Steps and reasons" it is the lens we
 want: beside `use k + m` the word "Choose", "k + m." under it, and the
